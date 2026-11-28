@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "4a4fd68549e59bdff73d6ee6e97831e1e54a9ba5",
+  "source_commit": "ef1ea47f895250acd266de0480b331b56048d629",
   "skill_count": 25,
   "file_count": 154,
   "files": [
@@ -240,8 +240,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 34936,
-      "sha256": "1e9bdc66d2fdae5f6fd1e974b9770a0a806ee46aa941f34764f0280bc5af16dd"
+      "bytes": 35231,
+      "sha256": "7246c45814cead65792dcbc35a274a260210f9bc9d77f87f8fbc0287aa50bc74"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -275,15 +275,15 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 94388,
-      "sha256": "c2e81f17089c376aa2f3d6ebd516953e48777c0c4f68bb1d6c6fda2e7e1dcfe9"
+      "bytes": 94487,
+      "sha256": "bb44852a1496740a55d0c4cc9f93f07858e2f115a6bc413fb4117ebd95f12315"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 28599,
-      "sha256": "41ca79758e987d880b0a6200802fad0150bd20476a6b1c905cafa2d9507ba474"
+      "bytes": 28773,
+      "sha256": "d9751a260a6e5f18454bc7ca2b6ab6284ad9f1dba0670d99f7367432d0e0c01f"
     },
     {
       "path": "skills/orchestration/opc/scripts/delivery.mjs",
@@ -303,8 +303,8 @@
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 27286,
-      "sha256": "1ef507d2b51dc0b2d2e8795c48089e33a7e70afab987e123bf9d2fde34eacb69"
+      "bytes": 27363,
+      "sha256": "25188a74e39df2b981ebd5ecde6dc5fc57bded28eaece11b5aef085976bc10d0"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
