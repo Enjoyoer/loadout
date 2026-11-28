@@ -2093,7 +2093,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ join }} from 'node:path';
             import {{ localServerId, readOwnerJson, selectWorkerRoute }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ evaluateAgyQuotaProjection, readModelHolds }} from {json.dumps((SCRIPTS / 'agy-holds.mjs').as_uri())};
-            import {{ readRemoteTargets }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
+            import {{ isMappedServer, isRawMappedServer, readRemoteTargets }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
             import {{ parseRouteInputs, readRouteInputs, routeInputsPath }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
             import {{ writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
 
@@ -2148,6 +2148,11 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(evaluateAgyQuotaProjection(rawQuota, now), {{ 'gemini-4-neon-high': true, 'claude-opus-5-5-high': false }});
             assert.equal(localServerId(), 'srv-reader-local');
             assert.deepEqual(Object.keys(readRouteInputs().remote_targets.targets), ['srv-published']);
+            // Policy lookups use the published registry; the hold writer's lookups keep the raw one.
+            assert.equal(isMappedServer('srv-published'), true);
+            assert.equal(isMappedServer('srv-raw-only'), false);
+            assert.equal(isRawMappedServer('srv-raw-only'), true);
+            assert.equal(isRawMappedServer('srv-published'), false);
 
             const runOn = (platform, args) => spawnSync(process.execPath, ['--import', preload, routeCli, ...args],
               {{ encoding: 'utf8', env: {{ ...process.env, FAKE_PLATFORM: platform }} }});
@@ -2168,6 +2173,8 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
               assert.equal(mainPm.route.effort, 'medium');
               assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), skipped);
+              assert.deepEqual(mainPm.fallbackChain.map(step => step.provider),
+                ['agy-opc/gemini-4-neon-high', 'cursor/gemini-4-neon', 'agy-opc/claude-opus-5-5-high']);
             }};
 
             // 1. Published policy only: class defaults despite the forced raw switch and raw Devin signal, and main-pm skips

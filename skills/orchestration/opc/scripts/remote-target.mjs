@@ -50,6 +50,7 @@ const armedEntry = serverId => armedIn(policyTargets(), serverId);
 export const isArmedServer = serverId => armedEntry(serverId) != null;
 export const isRawMappedServer = serverId => mappedIn(readRemoteTargets()?.targets, serverId);
 const rawArmedEntry = serverId => armedIn(readRemoteTargets()?.targets, serverId);
+export const isRawArmedServer = serverId => rawArmedEntry(serverId) != null;
 // Decision 398a: Cursor overflow is pinned to the existing bounded native Cursor host (319b/320a), named only in the private
 // mapping: the single entry with "cursorOverflow": true, which must also be armed and linux. Zero or several such entries,
 // or one that is not armed linux, mean no Cursor host (fails closed); every other remote, including win32, is refused.

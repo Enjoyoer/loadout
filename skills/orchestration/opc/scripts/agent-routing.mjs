@@ -606,6 +606,7 @@ const MAX_LAUNCHER_CHAIN = 16;
 // The local Paseo CLI's JSON output for fixed, validated arguments (never PASEO_HOST); on Windows through cmd.exe, as the
 // installed CLI there is a command shim. Throws when it cannot be run or read.
 function localPaseoJson(args, maxBuffer) {
+  if (!args.every(arg => /^[A-Za-z0-9-]{1,128}$/.test(arg))) throw Error('unsafe paseo argument');
   const env = { ...process.env };
   delete env.PASEO_HOST;
   const options = { env, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer, windowsHide: true };
