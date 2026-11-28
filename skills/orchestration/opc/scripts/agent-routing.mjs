@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteCursorUnattendedMode, verifiedRemote,
 } from './remote-target.mjs';
+import { publishedRouting } from './route-inputs.mjs';
 
 const effortOrder = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const efforts = new Set(effortOrder);
@@ -388,7 +389,7 @@ export function taskProjectSlug(remote) {
 // its ParentAgentId chain, read from the local daemon) reports its working directory; an exclusion token found in the
 // project slug, origin, real checkout path, or any launcher's working directory excludes the lane. Anything that cannot be
 // established fails closed. Returns null when eligible, else a reason code (never echoes project identifiers).
-export function cursorEligibilityProblem({ task, lane, kind, targetDaemon, doc = readLocalRouting(), ancestry = undefined }) {
+export function cursorEligibilityProblem({ task, lane, kind, targetDaemon, doc = publishedRouting(), ancestry = undefined }) {
   if (canonicalWorkerClass(kind) !== 'code') return 'class';
   if (typeof lane !== 'string' || !lane || lane === 'main') return 'lane';
   if (!task || typeof task !== 'object' || task.ui === true || task.payment_data !== false) return 'sensitivity';
@@ -407,7 +408,7 @@ export function cursorEligibilityProblem({ task, lane, kind, targetDaemon, doc =
   if (liveOrigin !== task.repository.remote) return 'project';
   if (ancestry === undefined) ancestry = launcherAncestry();
   if (!Array.isArray(ancestry) || !ancestry.length || ancestry[0].id !== process.env.PASEO_AGENT_ID ||
-      ancestry.some(agent => typeof agent?.cwd !== 'string' || !agent.cwd.startsWith('/'))) return 'ancestry';
+      ancestry.some(agent => typeof agent?.cwd !== 'string' || !isAbsolute(agent.cwd))) return 'ancestry';
   if (cursorExcludedHit(excluded, [slug, liveOrigin, realDir, ...ancestry.map(agent => agent.cwd)])) return 'excluded';
   if (!offPaceLaunchAllowed(doc, ancestry.map(agent => agent.id))) return 'launcher';
   return null;
@@ -424,7 +425,7 @@ const cursorExcludedHit = (excluded, values) => {
 };
 // Decision 398a at launch: the Cursor host worktree Cursor runs in, read on the authenticated launch connection, must have the task's
 // recorded origin, and neither its origin, owner/repo, worktree path, nor project root may carry an exclusion token.
-function cursorRemoteWorkspaceProblem(task, workspace, doc = readLocalRouting()) {
+function cursorRemoteWorkspaceProblem(task, workspace, doc = publishedRouting()) {
   const excluded = cursorExclusions(doc);
   const { origin, cwd, projectRoot } = workspace ?? {};
   if (!excluded) return 'exclusions';
@@ -573,7 +574,8 @@ export function repeatsKey(text) {
   return false;
 }
 // The user's local OPC routing file, ~/.config/opc/routing.json, parsed, or null: read only on a Mac, from a regular file
-// (no symlink) owned by this user and writable by no one else, at most 1 MiB, with no repeated key anywhere.
+// (no symlink) owned by this user and writable by no one else, at most 1 MiB, with no repeated key anywhere. A raw
+// producer reader for Config's publisher; route selection reads the published bundle (route-inputs.mjs) instead.
 export function readLocalRouting() {
   return readOwnerJson(join(homedir(), '.config', 'opc', 'routing.json'));
 }
@@ -601,17 +603,24 @@ export function readOwnerJson(path) {
 // the local daemon, at most 16 agents, must all be readable and none may match. A missing or malformed list, or a chain
 // that cannot be read in full, allows no off-pace route.
 const MAX_LAUNCHER_CHAIN = 16;
-// The launcher chain as the local daemon reports it: [{id, cwd}] from PASEO_AGENT_ID up its ParentAgentId chain, or null.
-export function launcherAncestry() {
+// The local Paseo CLI's JSON output for fixed, validated arguments (never PASEO_HOST); on Windows through cmd.exe, as the
+// installed CLI there is a command shim. Throws when it cannot be run or read.
+function localPaseoJson(args, maxBuffer) {
   const env = { ...process.env };
   delete env.PASEO_HOST;
+  const options = { env, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer, windowsHide: true };
+  return JSON.parse(process.platform === 'win32'
+    ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"paseo ${args.join(' ')}"`], { ...options, windowsVerbatimArguments: true })
+    : execFileSync('paseo', args, options));
+}
+// The launcher chain as the local daemon reports it: [{id, cwd}] from PASEO_AGENT_ID up its ParentAgentId chain, or null.
+export function launcherAncestry() {
   const chain = [];
   for (let id = process.env.PASEO_AGENT_ID; chain.length < MAX_LAUNCHER_CHAIN;) {
     if (typeof id !== 'string' || !/^[A-Za-z0-9-]{8,128}$/.test(id)) return null;
     let agent;
     try {
-      agent = JSON.parse(execFileSync('paseo', ['inspect', id, '--json'],
-        { env, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer: 16 << 20 }));
+      agent = localPaseoJson(['inspect', id, '--json'], 16 << 20);
     } catch { return null; } // probe-ok: fails closed, an unreadable launcher chain allows no off-pace route; expires 2027-05-22
     if (agent?.Id !== id) return null;
     chain.push(Object.freeze({ id, cwd: typeof agent.Cwd === 'string' ? agent.Cwd : null }));
@@ -625,7 +634,7 @@ export function launcherChain() {
   return ancestry ? ancestry.map(agent => agent.id) : null;
 }
 // chain: a launcher chain read earlier in this process (launcherChain), so a caller holding a lock need not wait on it.
-export function offPaceLaunchAllowed(doc = readLocalRouting(), chain = undefined) {
+export function offPaceLaunchAllowed(doc = publishedRouting(), chain = undefined) {
   const prefixes = doc?.replacementExcludedLaunchers;
   if (!Array.isArray(prefixes) || prefixes.some(prefix => typeof prefix !== 'string' || !prefix || prefix.length > 128)) return false;
   if (chain === undefined) chain = launcherChain();
@@ -642,6 +651,14 @@ export function localServerId() {
       { env, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer: 1 << 20 }));
     return status?.localDaemon === 'running' && isTargetId(status.serverId) ? status.serverId : null;
   } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no parity lane; expires 2027-05-22
+}
+// The same read for route policy and launch checks on every host (decision 443a): localServerId stays the raw producer
+// and hold-writer reader; this one also runs the Windows CLI shim.
+export function localDaemonId() {
+  try {
+    const status = localPaseoJson(['daemon', 'status', '--json'], 1 << 20);
+    return status?.localDaemon === 'running' && isTargetId(status.serverId) ? status.serverId : null;
+  } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no local target; expires 2027-05-22
 }
 export const isReplacementMode = mode => mode === REPLACEMENT_RUNTIME.mode;
 // The request settings of every replacement launch, fixed: thinking and the one generic ACP feature, auto_accept, set
@@ -709,7 +726,7 @@ function validateRecordedOffPace(route) {
 }
 
 // A recorded replacement rebuilds on the same runtime as the target serves it now, never by the routing.json state: the
-// launch target is the recorded local Mac target and is the server the managed workspace was created on (its serverId),
+// launch target is the recorded local target (this host's platform and daemon) and is the server the managed workspace was created on (its serverId),
 // capabilities are MCP inspect_provider's for exactly the replacement provider with MCP list_models rows as models, and
 // they serve exactly the recorded model at its thinking and advertise the pinned mode. Otherwise the lane stops.
 function replacementMode(route, capabilities, target, serverId, remote = null, workspace = null) {
@@ -728,8 +745,8 @@ function replacementMode(route, capabilities, target, serverId, remote = null, w
     }
     capabilities = remote.capabilities;
   } else if (!exactKeys(target, ['daemon', 'local', 'platform']) || target.daemon !== receipt.target || target.local !== true ||
-      target.platform !== 'darwin' || remote != null || isMappedServer(target.daemon)) {
-    throw Error('replacement launch target is not the recorded local Mac target; the lane stops');
+      target.platform !== process.platform || remote != null || isMappedServer(target.daemon)) {
+    throw Error('replacement launch target is not the recorded local target; the lane stops');
   } else {
     // Local capabilities are the inspect_provider read of this launch, stamped with when it was read: an old matching
     // object never stands in for the target's current state.
@@ -881,9 +898,8 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
       throw Error(`no ${route.source} launch: the launcher is excluded, or the excluded-launcher list or launcher chain is unreadable`);
     }
     if (unapprovedOffPace(route)) throw Error(`recorded ${route.source} is not its approved runtime; the lane stops`);
-    if (route.source === 'replacement' &&
-        (isParityReason(route.reason) || kind !== 'code' || route.model === OPUS_REPLACEMENT_RUNTIME.model) &&
-        !isMappedServer(route.receipt.target) && localServerId() !== route.receipt.target) {
+    // Decision 443a: every local replacement receipt binds the authenticated local daemon, on any host.
+    if (route.source === 'replacement' && !isMappedServer(route.receipt.target) && localDaemonId() !== route.receipt.target) {
       throw Error(isParityReason(route.reason)
         ? 'the local daemon is not the parity agy receipt target, or its status is unreadable; the lane stops'
         : 'the local daemon is not the Neon receipt target, or its status is unreadable; the lane stops');
@@ -894,9 +910,13 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
         throw Error('payment-data sensitivity or project exclusion blocks Cursor (decision 398a); the lane stops');
       }
     }
-    if (route.source === 'pace-backup' && route.receipt.target != null) {
+    if (route.source === 'pace-backup') {
+      // Decision 443a: a targetless legacy backup receipt cannot bind its target on any host, so it never relaunches.
+      if (route.receipt.target == null) {
+        throw Error('a pace-backup receipt with no target cannot be bound to an authenticated daemon; resolve a new lane');
+      }
       const mapped = isMappedServer(route.receipt.target);
-      if ((mapped && !isArmedServer(route.receipt.target)) || (!mapped && localServerId() !== route.receipt.target)) {
+      if ((mapped && !isArmedServer(route.receipt.target)) || (!mapped && localDaemonId() !== route.receipt.target)) {
         throw Error('the local daemon is not the backup receipt target, or its status is unreadable; the lane stops');
       }
     }
@@ -1228,8 +1248,8 @@ export function resolveWorkerSurface({ provider, agentSettings = {}, role = 'wor
   }
   // The off-pace backup runs only on Pi, on its exact catalog row at its thinking; never native or unserved.
   // Bound backup lanes (plan, ui-design, ui-check, or remote code) bind target and workspace to either the admitted
-  // local daemon or a fresh authenticated remote attestation (no caller capabilities). Legacy local code backup
-  // receipts (no target key) stay unchanged and local-only.
+  // local daemon or a fresh authenticated remote attestation (no caller capabilities). A legacy local code backup
+  // receipt with no target key never relaunches (decision 443a, validateLaunchedWorkerRoute).
   if (selected.source === 'pace-backup') {
     let effectiveRows = rows, remotePiCaps = null;
     if (target?.local === false) {
@@ -1249,14 +1269,14 @@ export function resolveWorkerSurface({ provider, agentSettings = {}, role = 'wor
       remotePiCaps = remote.piCapabilities;
       effectiveRows = remotePiCaps.models;
     } else {
-      if (remote != null) throw Error('backup launch target is not the recorded local Mac target; the lane stops');
+      if (remote != null) throw Error('backup launch target is not the recorded local target; the lane stops');
       if (selected.receipt.target != null) {
         if (!isTargetId(serverId) || serverId !== selected.receipt.target) {
           throw Error('the managed workspace is not on the recorded target server; the backup lane stops');
         }
         if (!exactKeys(target, ['daemon', 'local', 'platform']) || target.daemon !== selected.receipt.target ||
-            target.local !== true || target.platform !== 'darwin' || isMappedServer(target.daemon)) {
-          throw Error('backup launch target is not the recorded local Mac target; the lane stops');
+            target.local !== true || target.platform !== process.platform || isMappedServer(target.daemon)) {
+          throw Error('backup launch target is not the recorded local target; the lane stops');
         }
       }
     }

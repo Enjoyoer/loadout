@@ -11,6 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
+FAKE_PUBLISHER = Path(__file__).resolve().parent / "route_inputs_fake.mjs"
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/opc/scripts"
 
 
@@ -981,6 +982,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, existsSync, writeFileSync }} from 'node:fs';
             import {{ execFileSync }} from 'node:child_process';
             import {{ join }} from 'node:path';
@@ -1000,6 +1002,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
               chmodSync(path, 0o600);
+              publishRouteInputs();
             }};
             const setSwitch = (forced) => {{
               const now = Date.now();
@@ -1350,6 +1353,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
             import {{ replacementReason }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
@@ -1362,6 +1366,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
               chmodSync(path, 0o600);
+              publishRouteInputs();
             }};
             const now = Date.now();
             writeOwner(join(opcDir, 'routing.json'), {{
@@ -1508,6 +1513,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ execFileSync }} from 'node:child_process';
             import {{ chmodSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
@@ -1525,6 +1531,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
               chmodSync(path, 0o600);
+              publishRouteInputs();
             }};
             const now = Date.now();
             writeOwner(join(opcDir, 'routing.json'), {{
@@ -1653,16 +1660,16 @@ class OpcDeliveryTest(unittest.TestCase):
                   taskId: updated.id, lane, title: 'Sol Backup', initialPrompt: 'Check',
                   workspace: {{ workspaceId: 'wks-a', cwd: '/tmp/wt-a', serverId: 'srv-daemon-a' }},
                   capabilities: piCaps, route: res.route, task: updated, taskClass: cls, target: badTarget,
-                }}), /backup launch target is not the recorded local Mac target/);
+                }}), /backup launch target is not the recorded local target/);
               }}
             }}
 
-            // Legacy code Sol backup receipt has no target key and stays unchanged and rebuildable across daemons.
+            // Decision 443a: a new code Sol backup receipt binds its local target like every other class.
             const codeTask = readTask(opnTaskPath);
             const codeCtx = {{ task: codeTask, lane: 'opn-code-sol', target: targetA, unavailable: unavailableFor(targetA) }};
             const codeSol = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: codeCtx }});
             assert.equal(codeSol.route.source, 'pace-backup');
-            assert.deepEqual(Object.keys(codeSol.route.receipt).sort(), ['lane', 'placement', 'task']);
+            assert.deepEqual(Object.keys(codeSol.route.receipt).sort(), ['lane', 'placement', 'target', 'task']);
             recordWorkerRoute(opnTaskPath, {{ lane: 'opn-code-sol', ...codeSol, taskClass: 'code', catalog, replacement: codeCtx }});
 
             // Switch local daemon from A to B (A-admit / B-launch): every new-class Sol backup stops on request AND brief.
@@ -1679,14 +1686,27 @@ class OpcDeliveryTest(unittest.TestCase):
                 task: updated, lane, taskClass: cls, catalog,
               }}), /local daemon is not the backup receipt target/);
             }}
-            // Legacy code Sol backup still launches without target or workspace.serverId even on daemon B.
+            // The bound code backup stops on daemon B too, and a targetless legacy code backup receipt cannot bind an
+            // authenticated daemon, so it refuses on every daemon (decision 443a).
             const legacyTask = readTask(opnTaskPath);
-            const legacyReq = buildManagedWorkerRequest({{
-              taskId: legacyTask.id, lane: 'opn-code-sol', title: 'Legacy Code Backup', initialPrompt: 'Build',
-              workspace: {{ workspaceId: 'wks-legacy', cwd: '/tmp/wt-legacy' }},
-              capabilities: piCaps, route: codeSol.route, task: legacyTask, taskClass: 'code',
-            }});
-            assert.equal(legacyReq.request.provider, 'pi/fleet/gpt-6.2-sol');
+            assert.throws(() => buildManagedWorkerRequest({{
+              taskId: legacyTask.id, lane: 'opn-code-sol', title: 'Code Backup', initialPrompt: 'Build',
+              workspace: {{ workspaceId: 'wks-a', cwd: '/tmp/wt-a', serverId: 'srv-daemon-a' }},
+              capabilities: piCaps, route: codeSol.route, task: legacyTask, taskClass: 'code', target: targetA,
+            }}), /local daemon is not the backup receipt target/);
+            const {{ target: _unbound, ...legacyReceipt }} = codeSol.route.receipt;
+            const legacyRoute = {{ ...codeSol.route, receipt: {{ ...legacyReceipt, lane: 'opn-code-legacy',
+              placement: managedWorkerNames({{ taskId: legacyTask.id, lane: 'opn-code-legacy' }}).branchName }} }};
+            const legacyRecTask = {{ ...legacyTask, routes: {{ ...legacyTask.routes,
+              'opn-code-legacy': {{ route: legacyRoute, reason: legacyRoute.reason, recorded_at: nowIso }} }} }};
+            for (const daemon of ['srv-daemon-b', 'srv-daemon-a']) {{
+              writeFileSync(daemonIdFile, daemon + '\\n');
+              assert.throws(() => buildManagedWorkerRequest({{
+                taskId: legacyRecTask.id, lane: 'opn-code-legacy', title: 'Legacy Code Backup', initialPrompt: 'Build',
+                workspace: {{ workspaceId: 'wks-legacy', cwd: '/tmp/wt-legacy' }},
+                capabilities: piCaps, route: legacyRoute, task: legacyRecTask, taskClass: 'code',
+              }}), /receipt with no target cannot be bound/);
+            }}
 
             // Mapped remote server claimed as local is refused at admission and at launch/brief.
             writeFileSync(daemonIdFile, 'srv-remote-example\\n');
@@ -1750,6 +1770,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, existsSync, readFileSync, statSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
             import {{
@@ -1771,6 +1792,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj, mode = 0o600) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode }});
               chmodSync(path, mode);
+              publishRouteInputs();
             }};
             const now = Date.now();
             writeOwner(join(opcDir, 'routing.json'), {{
@@ -2014,13 +2036,213 @@ class OpcDeliveryTest(unittest.TestCase):
             }});
             assert.equal(afterExpiry.route.model, REPLACEMENT_RUNTIME.model);
 
-            // 9. Corrupt/unsafe hold file fails closed!
+            // 9. Corrupt/unsafe hold file: the raw reader refuses it at once, but route selection reads only the published
+            // bundle (decision 443a), so it changes nothing until the publisher's next run, which publishes unknown holds;
+            // then the lane fails closed.
             chmodSync(agyHoldsPath(), 0o644);
             assert.equal(readModelHolds(), null);
+            const beforePublish = await resolveWorkerRoute({{
+              taskClass: 'code', scope: 'preserved', catalog,
+              replacement: {{ task: readTask(taskPath), lane: 'code-bad-holds', target, proof: proofFor(REPLACEMENT_RUNTIME.model) }},
+            }});
+            assert.equal(beforePublish.route.model, REPLACEMENT_RUNTIME.model);
+            assert.equal(publishRouteInputs().agy_holds, null);
             await assert.rejects(() => resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'code-bad-holds', target, proof: proofFor(REPLACEMENT_RUNTIME.model) }},
-            }}), /unsafe or malformed/);
+            }}), /published agy model holds are missing, malformed, or stale/);
+        """, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    @unittest.skipUnless(sys.platform == "darwin", "the raw producer readers are macOS-only")
+    def test_decision_443a_published_route_inputs(self):
+        # PM-specified 443a checks: the resolver reads only the published bundle (raw producer files that differ change
+        # nothing, while the raw exports keep reading them), the same on a Mac and under Linux; a missing, stale, unsafe or
+        # wholly malformed bundle takes the class defaults, a malformed section is unknown for its rule only, and an
+        # off-pace route that needs holds refuses without them.
+        root = Path(self.task).parent.parent
+        scratch_home = root / "scratch-home-443a"
+        opc_dir = scratch_home / ".config" / "opc"
+        opc_dir.mkdir(parents=True, mode=0o700)
+        fake_bin = root / "fake-bin-443a"
+        fake_bin.mkdir()
+        paseo_shim = fake_bin / "paseo"
+        paseo_shim.write_text(
+            "#!/bin/sh\n"
+            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
+            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"srv-reader-local\"}\\n'\n"
+            "  exit 0\n"
+            "fi\n"
+            "if [ \"$1\" = inspect ] && [ \"$2\" = pm-443a-0001 ]; then\n"
+            "  printf '{\"Id\":\"pm-443a-0001\",\"ParentAgentId\":null}\\n'\n"
+            "  exit 0\n"
+            "fi\n"
+            "exit 1\n"
+        )
+        paseo_shim.chmod(0o755)
+        env = {
+            **os.environ,
+            "HOME": str(scratch_home),
+            "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            "PASEO_AGENT_ID": "pm-443a-0001",
+        }
+        done = run("node", "--input-type=module", "-e", f"""
+            import assert from 'node:assert/strict';
+            import {{ spawnSync }} from 'node:child_process';
+            import {{ chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync }} from 'node:fs';
+            import {{ join }} from 'node:path';
+            import {{ localServerId, readOwnerJson, selectWorkerRoute }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            import {{ evaluateAgyQuotaProjection, readModelHolds }} from {json.dumps((SCRIPTS / 'agy-holds.mjs').as_uri())};
+            import {{ readRemoteTargets }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
+            import {{ parseRouteInputs, readRouteInputs, routeInputsPath }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
+            import {{ writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
+
+            const opcDir = {json.dumps(str(opc_dir))};
+            const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))};
+            const catalogPath = {json.dumps(str(root / 'catalog-443a.json'))};
+            const catalog = [['claude-opus-5-5', 'Opus'], ['claude-fable-5-1', 'Fable'], ['gpt-6.2-sol', 'Sol'],
+              ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.2-astra', 'Astra']].map(([id, label]) =>
+              ({{ id: 'fleet/' + id, label, thinkingOptions: ['low', 'medium', 'high', 'xhigh'].map(id => ({{ id }})) }}));
+            writeFileSync(catalogPath, JSON.stringify(catalog));
+            const preload = {json.dumps(str(root / 'fake-platform-443a.mjs'))};
+            writeFileSync(preload, "Object.defineProperty(process, 'platform', {{ value: process.env.FAKE_PLATFORM }});\\n");
+            const iso = ms => new Date(ms).toISOString();
+            const now = Date.now();
+            const writeRaw = (name, obj) => {{
+              writeFileSync(join(opcDir, name), JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
+              chmodSync(join(opcDir, name), 0o600);
+            }};
+            const forced = enabled => ({{ enabled, state: {{ off_pace: enabled, as_of: iso(now - 60_000), expires_at: iso(now + 3_600_000) }} }});
+            const hold = {{ recorded_at: iso(now - 1_000), until: iso(now + 3_600_000) }};
+
+            // Raw producer files: forced switch, Devin ready, a quota bucket at its floor, an Opus High hold on this reader's
+            // daemon and a raw-only armed target.
+            writeRaw('routing.json', {{ replacementExcludedLaunchers: [], antigravityFallback: forced(true) }});
+            writeRaw('devin-ready.json', {{ ready: true, as_of: iso(now - 5_000), expires_at: iso(now + 175_000), retry_at: null }});
+            const rawQuota = {{ ok: true, as_of: iso(now - 15_000), expires_at: iso(now + 180_000), buckets: {{
+              'gemini-5h': {{ group: 'Gemini Models', left: 0.01, reset: iso(now + 1_800_000) }},
+              '3p-5h': {{ group: 'Claude and GPT models', left: 0.9, reset: iso(now + 1_800_000) }} }} }};
+            writeRaw('agy-quota.json', rawQuota);
+            writeRaw('agy-model-holds.json', {{ schema: 1, probes: {{}}, holds: {{ 'srv-reader-local': {{ 'claude-opus-5-5-high': hold }} }} }});
+            writeRaw('neon-remote-targets.json', {{ targets: {{ 'srv-raw-only': {{ endpoint: 'ssh://raw-only', platform: 'linux', state: 'armed' }} }} }});
+
+            // The published fixture differs from every raw file: parity off, Devin unready, no quota hold, a Neon High hold
+            // on the shared main-PM hold target only, and a different registry.
+            const published = (overrides = {{}}) => ({{
+              schema: 1, published_at: iso(now - 1_000), expires_at: iso(now + 299_000),
+              routing: {{ antigravityFallback: null, replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
+              devin: {{ ready: false, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) }},
+              agy_quota: {{ as_of: iso(now - 15_000), expires_at: iso(now + 180_000),
+                held: {{ 'gemini-4-neon-high': false, 'claude-opus-5-5-high': false }} }},
+              agy_holds: {{ schema: 1, holds: {{ 'srv-mac-hold': {{ 'gemini-4-neon-high': hold }} }} }},
+              main_pm_hold_target: 'srv-mac-hold',
+              remote_targets: {{ targets: {{ 'srv-published': {{ endpoint: 'ssh://published', platform: 'win32', state: 'held' }} }} }},
+              ...overrides,
+            }});
+            writeRouteInputs(published());
+
+            // The raw exports Config's publisher imports keep reading the raw producer files.
+            assert.equal(readOwnerJson(join(opcDir, 'routing.json')).antigravityFallback.enabled, true);
+            assert.deepEqual(Object.keys(readModelHolds().holds), ['srv-reader-local']);
+            assert.deepEqual(Object.keys(readRemoteTargets().targets), ['srv-raw-only']);
+            assert.deepEqual(evaluateAgyQuotaProjection(rawQuota, now), {{ 'gemini-4-neon-high': true, 'claude-opus-5-5-high': false }});
+            assert.equal(localServerId(), 'srv-reader-local');
+            assert.deepEqual(Object.keys(readRouteInputs().remote_targets.targets), ['srv-published']);
+
+            const runOn = (platform, args) => spawnSync(process.execPath, ['--import', preload, routeCli, ...args],
+              {{ encoding: 'utf8', env: {{ ...process.env, FAKE_PLATFORM: platform }} }});
+            const selectors = [['code', 'preserved'], ['plan'], ['ui-design'], ['research'], ['code'], ['main-pm']];
+            const resolveAll = () => selectors.map(([cls, scope]) => {{
+              const args = ['--class', cls, ...(scope ? ['--scope', scope] : []), ...(cls === 'main-pm' ? [] : ['--catalog', catalogPath])];
+              const outs = ['darwin', 'linux'].map(platform => runOn(platform, args));
+              for (const out of outs) assert.equal(out.status, 0, cls + ': ' + out.stderr);
+              const [mac, linux] = outs.map(out => JSON.parse(out.stdout));
+              assert.deepEqual(linux, mac, cls);
+              return mac;
+            }});
+            const defaults = selectors.slice(0, 5).map(([cls, scope]) =>
+              JSON.parse(JSON.stringify(selectWorkerRoute({{ taskKind: cls, catalog, scope: scope ?? null }}))));
+            const expectDefaults = (outs, skipped) => {{
+              outs.slice(0, 5).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
+              const mainPm = outs[5];
+              assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
+              assert.equal(mainPm.route.effort, 'medium');
+              assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), skipped);
+            }};
+
+            // 1. Published policy only: class defaults despite the forced raw switch and raw Devin signal, and main-pm skips
+            // agy Neon High by the published hold target's hold, not by this reader's raw Opus High hold.
+            expectDefaults(resolveAll(), [true, false, false]);
+
+            // 2. The published bundle forces off pace and Devin first: the resolver follows it on both platforms.
+            writeRouteInputs(published({{
+              routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
+              devin: {{ ready: true, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) }},
+              agy_quota: {{ as_of: iso(now - 15_000), expires_at: iso(now + 180_000),
+                held: {{ 'gemini-4-neon-high': false, 'claude-opus-5-5-high': true }} }},
+            }}));
+            const forcedOuts = resolveAll();
+            for (const i of [0, 1, 2]) assert.equal(forcedOuts[i].route.source, 'devin-first', selectors[i].join(' '));
+            assert.deepEqual(forcedOuts[4].route, defaults[4]); // ordinary code stays Astra
+            assert.deepEqual(forcedOuts[5].fallbackChain.map(step => step.skipped), [true, false, true]);
+            assert.equal(forcedOuts[5].nextFallback, 'cursor/gemini-4-neon');
+
+            // 3. A malformed section is unknown for its rule only: a bad Devin window drops Devin first while the published
+            // forced switch still applies; a malformed holds section makes the forced off-pace code route refuse.
+            writeRouteInputs(published({{
+              routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
+              devin: {{ ready: true, as_of: iso(now - 5_000), expires_at: iso(now + 600_000) }},
+            }}));
+            assert.equal(readRouteInputs().devin, null);
+            assert.equal(readRouteInputs().routing.antigravityFallback.enabled, true);
+            const sectionOut = runOn('linux', ['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]);
+            assert.equal(sectionOut.status, 0, sectionOut.stderr);
+            assert.equal(JSON.parse(sectionOut.stdout).provider, 'agy-opc/gemini-4-neon-high');
+            writeRouteInputs(published({{
+              routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
+              agy_holds: {{ schema: 1, holds: {{ 'srv-mac-hold': {{ 'gemini-4-neon-high': {{ until: hold.until }} }} }} }},
+            }}));
+            assert.equal(readRouteInputs().agy_holds, null);
+            for (const platform of ['darwin', 'linux']) {{
+              const refused = runOn(platform, ['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]);
+              assert.notEqual(refused.status, 0);
+              assert.match(refused.stderr, /published agy model holds are missing, malformed, or stale/);
+            }}
+
+            // 4. Missing, stale, wholly malformed or unsafe bundles all read as missing: class defaults and the unskipped
+            // 404b ladder on both platforms, never the forced raw files.
+            const forcedBundle = published({{
+              routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
+              devin: {{ ready: true, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) }},
+            }});
+            const path = routeInputsPath();
+            const text = JSON.stringify(forcedBundle);
+            const cases = {{
+              missing: () => rmSync(path),
+              stale: () => writeRouteInputs({{ ...forcedBundle, published_at: iso(now - 400_000), expires_at: iso(now - 100_000) }}),
+              future: () => writeRouteInputs({{ ...forcedBundle, published_at: iso(now + 60_000), expires_at: iso(now + 300_000) }}),
+              'long window': () => writeRouteInputs({{ ...forcedBundle, expires_at: iso(now + 600_000) }}),
+              'bad schema': () => writeRouteInputs({{ ...forcedBundle, schema: 2 }}),
+              'unknown key': () => writeRouteInputs({{ ...forcedBundle, pq: [] }}),
+              'missing key': () => {{ const {{ devin: _d, ...rest }} = forcedBundle; writeRouteInputs(rest); }},
+              'repeated key': () => writeRouteInputs(text.replace('{{"schema":1,', '{{"schema":1,"sch\\u0065ma":1,')),
+              'not json': () => writeRouteInputs(text.slice(0, -1)),
+              oversized: () => writeRouteInputs(text.slice(0, -1) + ' '.repeat(1 << 20) + '}}'),
+              'group readable': () => {{ writeRouteInputs(forcedBundle); chmodSync(path, 0o640); }},
+              symlink: () => {{ const real = join(opcDir, 'real-inputs.json'); writeRouteInputs(forcedBundle, real); rmSync(path, {{ force: true }}); symlinkSync(real, path); }},
+              directory: () => {{ rmSync(path, {{ force: true }}); mkdirSync(path); }},
+              'group-writable dir': () => {{ writeRouteInputs(forcedBundle); chmodSync(opcDir, 0o770); }},
+            }};
+            writeRouteInputs(forcedBundle);
+            assert.equal(resolveAll()[0].route.source, 'devin-first'); // the forced bundle itself is honored
+            for (const [name, apply] of Object.entries(cases)) {{
+              apply();
+              assert.equal(readRouteInputs(), null, name);
+              expectDefaults(resolveAll(), [false, false, false]);
+              chmodSync(opcDir, 0o700);
+              rmSync(path, {{ recursive: true, force: true }});
+            }}
+            assert.equal(parseRouteInputs(text).schema, 1);
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
@@ -2064,6 +2286,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ spawnSync }} from 'node:child_process';
             import {{ chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
@@ -2081,6 +2304,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
               chmodSync(path, 0o600);
+              publishRouteInputs();
             }};
             const catalog = [
               ['claude-opus-5-5', 'Opus'],
@@ -2120,7 +2344,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.match(forcedRec.stderr, /requires exact bound target\\/workspace admission/);
             // Decision 443a (PM-specified): ordinary code ignores a fresh forcing switch and a ready Devin signal and selects
             // exact Pi Astra medium, Fast off, identically on a Mac and under a Linux or Windows platform, with the same
-            // catalog; the preserved scope still takes the Mac policy. With no exact Astra row it refuses identically, and a
+            // catalog; the preserved scope still takes the published policy. With no exact Astra row it refuses identically, and a
             // lookalike id or another Astra row never stands in.
             const devinPath = join(opcDir, 'devin-ready.json');
             writeOwner(devinPath, {{ ready: true, as_of: new Date(Date.now() - 5_000).toISOString(),
@@ -2150,8 +2374,13 @@ class OpcDeliveryTest(unittest.TestCase):
             }}
             const scoped = JSON.parse(runOn('darwin', ['--class', 'code', '--scope', 'ordinary', '--catalog', catalogPath]).stdout);
             assert.deepEqual(scoped.route, astra);
-            assert.equal(JSON.parse(runOn('darwin', ['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]).stdout).route.source, 'devin-first');
-            assert.equal(JSON.parse(runOn('linux', ['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]).stdout).route.source, 'task-default');
+            // The preserved scope and the other named selectors read the same published bundle on a Mac and on Linux.
+            for (const args of [['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath], ['--class', 'plan', '--catalog', catalogPath],
+              ['--class', 'ui-design', '--catalog', catalogPath], ['--class', 'main-pm']]) {{
+              const [mac, linux] = ['darwin', 'linux'].map(platform => JSON.parse(runOn(platform, args).stdout));
+              assert.deepEqual(linux, mac);
+              if (args[1] !== 'main-pm') assert.equal(mac.route.source, 'devin-first');
+            }}
             const refusals = ['darwin', 'linux', 'win32'].map(platform => runOn(platform, ['--class', 'code', '--catalog', lookalikePath]));
             for (const out of refusals) {{
               assert.notEqual(out.status, 0);
@@ -2174,6 +2403,7 @@ class OpcDeliveryTest(unittest.TestCase):
               reason: ordForced.reason, brief: 'x', task: readTask(taskPath), lane: 'ord-forced', taskClass: 'code', catalog }}),
               /model=fleet\\/gpt-6.2-astra; effort=medium; Fast=off; route: code default Astra medium/);
             unlinkSync(devinPath);
+            publishRouteInputs();
 
             // 2. main-pm resolver-only policy: default Claude Opus Medium even off pace (decision 445a), exact ladder, honors NH hold.
             const mainPm1 = runCli(['--class', 'main-pm']);
@@ -2530,6 +2760,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
             import {{ OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
@@ -2544,6 +2775,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
               chmodSync(path, 0o600);
+              publishRouteInputs();
             }};
             const now = Date.now(), nowIso = new Date(now).toISOString();
             writeOwner(join(opcDir, 'routing.json'), {{
@@ -2605,6 +2837,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(recNH.recorded, true);
             assert.equal(recNH.target, 'srv-armed-393a');
             assert.equal(recNH.model, REPLACEMENT_RUNTIME.model);
+            // Selection reads the hold once the publisher's next run carries it (decision 443a).
+            publishRouteInputs();
             const ohCtx = {{
               task: readTask(taskPath), lane: 'rem-oh', target: remoteTarget, remote: att1,
               proof: proofFor(OPUS_REPLACEMENT_RUNTIME.model),
@@ -2752,6 +2986,7 @@ class OpcDeliveryTest(unittest.TestCase):
         root = Path(self.task).parent.parent
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, mkdirSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
             import {{ buildDelegatedBrief, CURSOR_OVERFLOW_SOURCE }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
@@ -2766,6 +3001,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
               chmodSync(path, 0o600);
+              publishRouteInputs();
             }};
             const now = Date.now(), nowIso = new Date(now).toISOString();
             const setRouting = (excluded = ['synthetic-pay-proj']) => writeOwner(join(opcDir, 'routing.json'), {{
@@ -2974,6 +3210,7 @@ class OpcDeliveryTest(unittest.TestCase):
         opc_dir, env = self.fake_remote_sdk("repro", "allowed-pm-repro")
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ execFileSync, spawnSync }} from 'node:child_process';
             import {{ chmodSync, existsSync, readFileSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
@@ -2991,6 +3228,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const write = (name, obj, mode = 0o600) => {{
               writeFileSync(join(opcDir, name), JSON.stringify(obj, null, 2) + '\\n', {{ mode }});
               chmodSync(join(opcDir, name), mode);
+              publishRouteInputs();
             }};
             const now = Date.now(), nowIso = new Date(now).toISOString(), soon = new Date(now + 1_800_000).toISOString();
             write('routing.json', {{
@@ -3068,6 +3306,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(held.status, 0, held.stderr);
             assert.deepEqual(JSON.parse(held.stdout), {{ recorded: true, model: REPLACEMENT_RUNTIME.model, probeEligible: true, probeDirection: 'nh_to_oh' }});
             assert.equal(readFileSync(join(opcDir, 'agy-model-holds.json'), 'utf8').includes('acct-secret-label'), false);
+            publishRouteInputs();
             const afterHold = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'rem-after', target: remote, remote: att, proof: bothProofs(remote) }} }});
             assert.equal(afterHold.route.model, OPUS_REPLACEMENT_RUNTIME.model);
@@ -3079,7 +3318,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const piOnly = await readRemoteAgyTarget({{ serverId: 'srv-linux', allowBackup: true,
               workspace: {{ workspaceId: 'wks-x', worktreeSlug: names.worktreeSlug, branchName: names.branchName }} }});
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
-              replacement: {{ task: readTask(taskPath), lane: 'rem-sol', target: remote, remote: piOnly }} }}), /requires a verified local Mac or armed remote target/);
+              replacement: {{ task: readTask(taskPath), lane: 'rem-sol', target: remote, remote: piOnly }} }}), /requires a verified local or armed remote target/);
             // A partial hold is no unavailability either: with NH held and OH served, OH stays next; Sol needs both held or
             // the provider positively missing or disabled on a resolve read of this target.
             const ohOnly = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
@@ -3149,6 +3388,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(locHeld.status, 0, locHeld.stderr);
             assert.equal(JSON.parse(locHeld.stdout).recorded, true);
             assert.equal(JSON.parse(readFileSync(join(opcDir, 'agy-model-holds.json'), 'utf8')).holds['srv-mac-local'] != null, true);
+            publishRouteInputs();
 
             // Blocker 4d: the OPN in-place path requires the resolver handoff for its exact lane.
             const research = await resolveWorkerRoute({{ taskClass: 'research', catalog, lane: 'opn-research' }});

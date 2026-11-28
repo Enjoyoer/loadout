@@ -9,9 +9,10 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
   CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
-  CURSOR_HOST_PLATFORM, isTargetId, localServerId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
+  CURSOR_HOST_PLATFORM, isTargetId, localDaemonId, localServerId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
   readOwnerJson, REPLACEMENT_RUNTIME, replacementRuntimeForModel, replacementSettings,
 } from './agent-routing.mjs';
+import { publishedRemoteTargets } from './route-inputs.mjs';
 
 export const REMOTE_SDK_VERSION = '0.15.3';
 export const REMOTE_ATTESTATION_MAX_AGE_MS = 2 * 60 * 1000;
@@ -22,8 +23,11 @@ const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
 const SERVER_ID = /^[\x21-\x7e]{1,256}$/;
 const AGENT_ID = /^[A-Za-z0-9-]{8,128}$/;
 
+// The raw producer registry, ~/.config/opc/neon-remote-targets.json on the Mac, for Config's publisher and the hold writer.
 export function readRemoteTargets() {
-  const doc = readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json'));
+  return validRegistry(readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json')));
+}
+function validRegistry(doc) {
   const targets = doc?.targets;
   if (!doc || Object.keys(doc).length !== 1 || targets == null || typeof targets !== 'object' || Array.isArray(targets) ||
       Object.keys(targets).length > MAX_TARGETS) return null;
@@ -36,21 +40,21 @@ export function readRemoteTargets() {
   }
   return doc;
 }
-export const isMappedServer = serverId => {
-  const targets = readRemoteTargets()?.targets;
-  return typeof serverId === 'string' && targets != null && Object.hasOwn(targets, serverId);
-};
-const armedEntry = serverId => {
-  const targets = readRemoteTargets()?.targets;
-  return typeof serverId === 'string' && targets && Object.hasOwn(targets, serverId) && targets[serverId].state === 'armed'
-    ? targets[serverId] : null;
-};
+// Decision 443a: route policy, admission and launch read the registry published in route-inputs.json, the same on every
+// host; the raw registry above serves only the publisher and the hold writer (rawArmedEntry, isRawMappedServer).
+const policyTargets = () => validRegistry(publishedRemoteTargets())?.targets;
+const mappedIn = (targets, serverId) => typeof serverId === 'string' && targets != null && Object.hasOwn(targets, serverId);
+const armedIn = (targets, serverId) => mappedIn(targets, serverId) && targets[serverId].state === 'armed' ? targets[serverId] : null;
+export const isMappedServer = serverId => mappedIn(policyTargets(), serverId);
+const armedEntry = serverId => armedIn(policyTargets(), serverId);
 export const isArmedServer = serverId => armedEntry(serverId) != null;
+export const isRawMappedServer = serverId => mappedIn(readRemoteTargets()?.targets, serverId);
+const rawArmedEntry = serverId => armedIn(readRemoteTargets()?.targets, serverId);
 // Decision 398a: Cursor overflow is pinned to the existing bounded native Cursor host (319b/320a), named only in the private
 // mapping: the single entry with "cursorOverflow": true, which must also be armed and linux. Zero or several such entries,
 // or one that is not armed linux, mean no Cursor host (fails closed); every other remote, including win32, is refused.
 export function cursorHostServerId() {
-  const targets = readRemoteTargets()?.targets;
+  const targets = policyTargets();
   const flagged = targets ? Object.entries(targets).filter(([, entry]) => entry.cursorOverflow === true) : [];
   if (flagged.length !== 1) return null;
   const [id, entry] = flagged[0];
@@ -287,14 +291,14 @@ export async function readAuthenticatedAgentTerminal({ target, agentId } = {}) {
   }
   let connectTarget, expectedPlatform;
   if (target.local === false) {
-    const entry = armedEntry(target.daemon);
+    const entry = rawArmedEntry(target.daemon);
     if (!entry || entry.platform !== target.platform) {
       throw Error('target is not an armed remote entry; cannot read authenticated agent terminal error');
     }
     connectTarget = { kind: 'endpoint', host: entry.endpoint };
     expectedPlatform = entry.platform;
   } else {
-    if (target.platform !== 'darwin' || isMappedServer(target.daemon) || localServerId() !== target.daemon) {
+    if (target.platform !== 'darwin' || isRawMappedServer(target.daemon) || localServerId() !== target.daemon) {
       throw Error('target does not match the local Mac daemon; cannot read authenticated agent terminal error');
     }
     // The stock SDK's own local target: this Mac's Paseo home instance (PASEO_HOME, default ~/.paseo), never PASEO_HOST.
@@ -351,9 +355,9 @@ export function verifiedAgentTerminalError(handle, target, now = Date.now()) {
       !isDeepStrictEqual(Object.keys(target).sort(), ['daemon', 'local', 'platform'])) return null;
   if (handle.serverId !== target.daemon || handle.local !== target.local || handle.platform !== target.platform) return null;
   if (target.local === false) {
-    const entry = armedEntry(target.daemon);
+    const entry = rawArmedEntry(target.daemon);
     if (!entry || entry.platform !== target.platform) return null;
-  } else if (target.platform !== 'darwin' || isMappedServer(target.daemon) || localServerId() !== target.daemon) {
+  } else if (target.platform !== 'darwin' || isRawMappedServer(target.daemon) || localServerId() !== target.daemon) {
     return null;
   }
   return record;

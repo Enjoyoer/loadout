@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Single deterministic Worker/policy route resolver. A PM launch (managed or in-place) and `node scripts/route.mjs`
-// share resolveWorkerRoute, binding every fresh launch to the exact lane, target, and live Mac policy/projections.
+// share resolveWorkerRoute, binding every fresh launch to the exact lane, target, and the published route inputs
+// (route-inputs.json, decision 443a), read the same way on every host.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
-  closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync,
+  closeSync, constants, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,20 +15,21 @@ import {
   assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
   cursorEligibilityProblem, DEVIN_FIRST_CLASSES, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
-  isOpnBrowserRoute, localServerId, MAIN_PM_POLICY, ordinaryCodeRoute, OFF_PACE_CLASSES, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION,
+  isOpnBrowserRoute, localDaemonId, MAIN_PM_POLICY, ordinaryCodeRoute, OFF_PACE_CLASSES, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON,
-  parityReason, readLocalRouting, recordedLaneEntry, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
+  parityReason, recordedLaneEntry, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, stampLiveResolution, UI_CLASSES,
   uiTaskLaneClass, validateLaneClass, validateRoleRoute, WORKER_DEFAULT_ROUTES, workerRouteUnresolved,
 } from './agent-routing.mjs';
-import {
-  activeModelHold, isDevinReadyProjection, readAgyQuotaProjectionHolds, readDevinReady, readModelHolds,
-} from './agy-holds.mjs';
+import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
 import {
   isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
   remoteServesOpus, verifiedRemote,
 } from './remote-target.mjs';
+import {
+  publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
+} from './route-inputs.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
@@ -74,20 +76,19 @@ function switchMode(doc, now) {
   return fallback.enabled ? 'forced' : 'parity';
 }
 
-// Decision 399a / 397c: exported pure validator for Config-owned devin-ready.json; live resolution always reads the
-// Mac file directly (no caller override).
+// Decision 399a / 397c: exported pure validator for the raw Config-owned devin-ready.json; live resolution reads only the
+// published bundle's devin decision (decision 443a, no caller override).
 export const isDevinFirstReady = (signal, now = Date.now()) => isDevinReadyProjection(signal, now);
 
-// Live local policy snapshot used to verify at launch time that routing.json, devin-ready.json, agy-quota.json,
-// agy-model-holds.json, the launcher and Cursor exclusion lists, and the local daemon have not drifted since resolveWorkerRoute ran.
+// Live policy snapshot used to verify at launch time that the published switch, Devin decision, quota flags, holds, the
+// launcher and Cursor exclusion lists, and the local daemon have not drifted since resolveWorkerRoute ran (every host).
 function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
-  if (process.platform !== 'darwin') return 'non-darwin';
-  const localSrv = localServerId();
-  const doc = readLocalRouting();
+  const localSrv = localDaemonId();
+  const doc = publishedRouting(now);
   const mode = switchMode(doc, now);
-  const devin = readDevinReady(now);
-  const proj = readAgyQuotaProjectionHolds(now);
-  const holds = readModelHolds();
+  const devin = publishedDevinReady(now);
+  const proj = publishedQuotaHolds(now);
+  const holds = publishedHolds(now);
   const holdsOk = holds != null;
   const heldNH = holdsOk && localSrv ? activeModelHold(holds, localSrv, REPLACEMENT_RUNTIME.model, now) != null : false;
   const heldOH = holdsOk && localSrv ? activeModelHold(holds, localSrv, OPUS_REPLACEMENT_RUNTIME.model, now) != null : false;
@@ -98,18 +99,13 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
 const alternationPath = () => join(homedir(), '.config', 'opc', 'code-alternation.json');
 const MAX_LAUNCHERS = 256;
 const launcherId = id => typeof id === 'string' && /^[A-Za-z0-9-]{8,128}$/.test(id);
+// Decision 359 counters stay local on every host (never synced), keyed by the verified launcher id; the file passes the
+// same owner-only gate as the route inputs (POSIX 0600 owner, Windows reparse and ACL readback).
 function readAlternation(path = alternationPath()) {
-  let text;
-  try {
-    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-    try {
-      const stat = fstatSync(fd), link = lstatSync(path);
-      if (!stat.isFile() || stat.ino !== link.ino || stat.dev !== link.dev || stat.uid !== process.getuid() ||
-          (stat.mode & 0o077) !== 0 || stat.size > 1 << 20) return null;
-      text = readFileSync(fd, 'utf8');
-    } finally { closeSync(fd); }
-  } catch (error) { return error.code === 'ENOENT' ? { launchers: {} } : null; }
-  if (text === '') return { launchers: {} };
+  const read = readOwnerOnlyText(path);
+  if (read == null) return null;
+  if (read.missing || read.text === '') return { launchers: {} };
+  const { text } = read;
   try {
     const doc = JSON.parse(text), launchers = doc?.launchers;
     if (!exactKeys(doc, ['launchers']) || launchers == null || typeof launchers !== 'object' || Array.isArray(launchers) ||
@@ -127,6 +123,7 @@ function writeAlternation(path, doc) {
   try { writeFileSync(fd, JSON.stringify({ launchers: Object.fromEntries(entries) }, null, 2) + '\n'); fsyncSync(fd); }
   finally { closeSync(fd); }
   try { renameSync(temporary, path); } catch (error) { unlinkSync(temporary); throw error; }
+  if (process.platform === 'win32') return; // Windows has no directory handle to flush, as in task-state.mjs.
   const dir = openSync(resolve(path, '..'), 'r');
   try { fsyncSync(dir); } finally { closeSync(dir); }
 }
@@ -134,15 +131,17 @@ function writeAlternation(path, doc) {
 const REPLACEMENT_PROOF_MAX_AGE_MS = 60 * 60 * 1000;
 const recent = (value, now) => { const at = utcTime(value); return at != null && at <= now && now - at <= REPLACEMENT_PROOF_MAX_AGE_MS; };
 
+// A local target is this host as it is (decision 443a): its platform is this process's, and admission binds its daemon.
 const validTarget = target => exactKeys(target, ['daemon', 'local', 'platform']) && isTargetId(target.daemon) &&
-  target.local === true && target.platform === 'darwin';
+  target.local === true && target.platform === process.platform;
 
 // Resolve/record only accepts resolve-time remote attestations (workspace === null), never launch-only attestations.
 const admissibleTarget = context => context?.target?.local === false
   ? verifiedRemote(context.remote, context.target) && context.remote.workspace === null && context.unavailable === undefined &&
     (remoteServesNeon(context.remote) || remoteServesOpus(context.remote) ||
       (remoteAgyProviderUnavailable(context.remote) && remoteServesBackup(context.remote)))
-  : validTarget(context?.target) && context?.remote === undefined && !isMappedServer(context.target.daemon);
+  : validTarget(context?.target) && context?.remote === undefined && !isMappedServer(context.target.daemon) &&
+    localDaemonId() === context.target.daemon;
 
 const PROOF_KEYS = ['provider', 'extends', 'model', 'thinking', 'mode', 'sandboxed', 'write', 'target', 'verified_at'];
 function parseProofs(proof, target, now) {
@@ -229,7 +228,7 @@ const piServesRow = (catalog, expected) => {
 // configured Cursor host only: Cursor Neon) -> Sol Medium Fast off.
 // On remote targets, partial model capability subsets NEVER prove agy unavailable: the steps past agy require EITHER
 // provider-level positive unavailability on a resolve read of that target (agy-opc missing or disabled) OR both NH and OH
-// served by remote agy-opc and both covered by active authentic Mac error holds. cursorEligible is the caller's
+// served by remote agy-opc and both covered by active published error holds. cursorEligible is the caller's
 // cursorEligibilityProblem() === null for this task, lane, and target; Cursor that is unknown fails closed, and only
 // ineligible or positively unavailable Cursor passes to Sol.
 function evaluateAgyLadder({ targetId, isRemote, remote, proof, unavailable, target, catalog, holdsDoc, projectionHolds, now,
@@ -280,7 +279,7 @@ function evaluateAgyLadder({ targetId, isRemote, remote, proof, unavailable, tar
         ? { status: 'admitted', kind: 'replacement', runtime: OPUS_REPLACEMENT_RUNTIME, mode: proofOH.mode, nextFallback: nextAfterOH }
         : { status: 'proof-required', runtime: OPUS_REPLACEMENT_RUNTIME, nextFallback: nextAfterOH };
     }
-    // Only when BOTH NH and OH are genuinely served and BOTH have active authentic Mac holds may remote Cursor or Sol admit.
+    // Only when BOTH NH and OH are genuinely served and BOTH have active published holds may remote Cursor or Sol admit.
     if (servesNH && servesOH && heldNH && heldOH) return pastAgy();
     return { status: 'subset-unproven' };
   }
@@ -362,8 +361,8 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
 
   const { branchName } = managedWorkerNames({ taskId: task.id, lane });
 
-  // 1. Settled precedence (397c/399a): positive fresh Mac devin-ready.json FIRST (before Fable catalog lookup!).
-  if (DEVIN_FIRST_CLASSES.includes(kind) && readDevinReady(now) && piServesRow(catalog, DEVIN_FIRST_RUNTIME)) {
+  // 1. Settled precedence (397c/399a): the positive fresh published Devin decision FIRST (before Fable catalog lookup!).
+  if (DEVIN_FIRST_CLASSES.includes(kind) && publishedDevinReady(now) && piServesRow(catalog, DEVIN_FIRST_RUNTIME)) {
     const route = Object.freeze({
       role: 'worker', source: DEVIN_FIRST_SOURCE, kind, model: DEVIN_FIRST_RUNTIME.model,
       effort: DEVIN_FIRST_RUNTIME.effort, fastMode: DEVIN_FIRST_RUNTIME.fastMode,
@@ -373,17 +372,17 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
     return Object.freeze({ route, parity: null, host: target?.daemon ?? 'local', nextFallback: null });
   }
 
-  const doc = readLocalRouting(), mode = switchMode(doc, now);
+  const doc = publishedRouting(now), mode = switchMode(doc, now);
   const allowed = offPaceLaunchAllowed(doc, pre ? pre.chain : undefined);
-  const projectionHolds = readAgyQuotaProjectionHolds(now);
+  const projectionHolds = publishedQuotaHolds(now);
 
   // 2. Decision 390a: plan / ui-design / ui-check enter the agy ladder ONLY with positive fresh Fable cannot-serve
   // evidence (checked BEFORE falling back to Fable in the Pi catalog!).
   if (!OFF_PACE_CLASSES.includes(kind)) {
     if (!allowed || !admissibleTarget(context) || !fableCannotServe(fableUnavailable, target, now)) return null;
-    if (target.local !== false && (pre ? pre.localServer : localServerId()) !== target.daemon) return null;
-    const holdsDoc = readModelHolds();
-    if (holdsDoc == null) throw Error('agy model holds file is unsafe or malformed; refusing to route lane');
+    if (target.local !== false && (pre ? pre.localServer : localDaemonId()) !== target.daemon) return null;
+    const holdsDoc = publishedHolds(now);
+    if (holdsDoc == null) throw Error('published agy model holds are missing, malformed, or stale; refusing to route lane');
     const step = evaluateAgyLadder({
       targetId: target.daemon, isRemote: target.local === false, remote, proof, unavailable, target, catalog,
       holdsDoc, projectionHolds, now,
@@ -413,16 +412,16 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
   if (mode == null || !allowed) return null;
   if (!admissibleTarget(context)) {
     if (mode === 'forced') {
-      throw Error('forced code off-pace route requires a verified local Mac or armed remote target; refusing to silently substitute Opus or Sol');
+      throw Error('forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol');
     }
     return null;
   }
-  const localSrv = target.local === false ? null : (pre ? pre.localServer : localServerId());
+  const localSrv = target.local === false ? null : (pre ? pre.localServer : localDaemonId());
   if (mode === 'parity' && target.local !== false && localSrv !== target.daemon) return null;
 
-  const holdsDoc = readModelHolds();
+  const holdsDoc = publishedHolds(now);
   if (holdsDoc == null) {
-    if (mode === 'forced') throw Error('agy model holds file is unsafe or malformed; refusing to route off-pace code lane');
+    if (mode === 'forced') throw Error('published agy model holds are missing, malformed, or stale; refusing to route off-pace code lane');
     return null;
   }
 
@@ -446,7 +445,7 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
         : (forced ? paceBackupReason(kind) : PARITY_BACKUP_REASON),
       receipt: Object.freeze(isRep
         ? { provider: step.runtime.provider, mode: step.mode, target: target.daemon, task: task.id, lane, placement: branchName }
-        : { ...(target.local === false ? { target: target.daemon } : {}), task: task.id, lane, placement: branchName }),
+        : { target: target.daemon, task: task.id, lane, placement: branchName }),
     });
   };
 
@@ -502,20 +501,23 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
 }
 
 // Read-only live policy preview (for bare `route.mjs --class <class>` or `resolveWorkerRoute` without replacement
-// context): applies Config-owned devin-ready.json and agy-quota.json projections, fresh trusted forcing switch,
-// live Mac error holds, and read-only alternation peek without writing any file or consuming any turn.
+// context): applies the published Devin decision, quota flags, forcing switch and target-bound holds (decision 443a) and
+// a read-only alternation peek without writing any file or consuming any turn.
 function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, now = Date.now(), scope = null }) {
-  const localSrv = process.platform === 'darwin' ? localServerId() : null;
+  const localSrv = localDaemonId();
   const host = localSrv ?? 'local';
-  const holdsDoc = process.platform === 'darwin' ? readModelHolds() : { holds: {}, probes: {} };
-  const projectionHolds = readAgyQuotaProjectionHolds(now);
+  const holdsDoc = publishedHolds(now);
+  const projectionHolds = publishedQuotaHolds(now);
   const snapshot = liveLocalPolicySnapshot(taskClass, now);
   const verifyLive = () => liveLocalPolicySnapshot(taskClass, Date.now()) === snapshot;
 
   if (taskClass === 'main-pm') {
+    // Decision 443a: the shared 404b chain skips an agy step by the published hold target's holds and the published quota
+    // flags, the same on every host; never by the reader's own daemon.
+    const holdTarget = publishedMainPmHoldTarget(now);
     const chain = MAIN_PM_POLICY.fallbackChain.map(step => {
       const held = step.standIn && (
-        (localSrv && holdsDoc && activeModelHold(holdsDoc, localSrv, step.model, now) != null) ||
+        (holdTarget && holdsDoc && activeModelHold(holdsDoc, holdTarget, step.model, now) != null) ||
         projectionHolds[step.model] === true
       );
       return Object.freeze({ ...step, skipped: Boolean(held) });
@@ -543,7 +545,7 @@ function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, no
   const kind = canonicalWorkerClass(taskClass);
 
   // Devin-first Pi Opus High (397c/399a) checked BEFORE Fable catalog default!
-  if (DEVIN_FIRST_CLASSES.includes(kind) && readDevinReady(now) && piServesRow(catalog, DEVIN_FIRST_RUNTIME)) {
+  if (DEVIN_FIRST_CLASSES.includes(kind) && publishedDevinReady(now) && piServesRow(catalog, DEVIN_FIRST_RUNTIME)) {
     const preview = Object.freeze({
       role: 'worker', source: DEVIN_FIRST_SOURCE, kind, model: DEVIN_FIRST_RUNTIME.model,
       effort: DEVIN_FIRST_RUNTIME.effort, fastMode: DEVIN_FIRST_RUNTIME.fastMode, reason: devinFirstReason(kind),
@@ -572,10 +574,10 @@ function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, no
 
   if (kind !== 'code') return baseDecision(classDefault());
 
-  const doc = readLocalRouting(), mode = switchMode(doc, now);
+  const doc = publishedRouting(now), mode = switchMode(doc, now);
   if (mode == null || !offPaceLaunchAllowed(doc)) return baseDecision(classDefault());
   if (holdsDoc == null) {
-    throw Error('agy model holds file is unsafe or malformed; refusing live off-pace decision');
+    throw Error('published agy model holds are missing, malformed, or stale; refusing live off-pace decision');
   }
 
   const evalLadderPreview = (forced) => {
@@ -620,8 +622,8 @@ function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, no
   return baseDecision(parityOpusRoute(catalog), false);
 }
 
-// Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads Mac
-// devin-ready.json). Stamps every launchable route with exact task/lane/target/live-policy verification.
+// Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads the
+// published Devin decision). Stamps every launchable route with exact task/lane/target/live-policy verification.
 // scope (code only): ordinary (the default) or preserved, the caller's explicit choice for a UI build or OPN work.
 export async function resolveWorkerRoute({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
   scope = null } = {}) {
@@ -633,7 +635,7 @@ export async function resolveWorkerRoute({ taskClass = null, ownerRoute = null, 
   if (ownerRoute) {
     const kind = canonicalWorkerClass(taskClass);
     const route = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
-    const host = process.platform === 'darwin' ? (localServerId() ?? 'local') : 'local';
+    const host = localDaemonId() ?? 'local';
     const snapshot = liveLocalPolicySnapshot(kind ?? 'owner', now);
     return decisionEnvelope({
       route, reason: routeReason(route), provider: providerForRoute(route, kind), host, nextFallback: null,
@@ -725,12 +727,12 @@ export function recordWorkerRoute(taskPath, { lane, route, reason, taskClass = n
     updateTask(taskPath, task => { result = recordLane(task, options, state, pre, counting); });
     return result;
   };
-  const candidate = replacement != null && !ordinaryCodeRoute(route) && !readDevinReady(Date.now()) &&
+  const candidate = replacement != null && !ordinaryCodeRoute(route) && !publishedDevinReady(Date.now()) &&
     ALTERNATION_SOURCES.includes(route?.source) &&
     canonicalWorkerClass(taskClass ?? route.kind) === 'code' && admissibleTarget(replacement) &&
-    !Object.hasOwn(readTask(taskPath).routes ?? {}, lane ?? '') && switchMode(readLocalRouting(), Date.now()) === 'parity';
+    !Object.hasOwn(readTask(taskPath).routes ?? {}, lane ?? '') && switchMode(publishedRouting(), Date.now()) === 'parity';
   if (!candidate) return write(undefined, null, false).entry;
-  const pre = { chain: launcherChain(), localServer: localServerId() };
+  const pre = { chain: launcherChain(), localServer: localDaemonId() };
   const dry = offPaceAdmission({ ...replacement, task: readTask(taskPath), lane }, { taskClass, catalog }, undefined, pre);
   if (!dry?.parity?.consumes) return write(undefined, pre, false).entry;
   const path = alternationPath();

@@ -1,0 +1,234 @@
+// Decision 443a: the one route-policy input, ~/.config/opc/route-inputs.json (Windows %USERPROFILE%\.config\opc\...),
+// published atomically with identical bytes on every host by Config's existing publisher (schema 1). Route selection
+// reads only this bundle through the adapters below, the same way on every platform; the raw producer readers
+// (readOwnerJson, readModelHolds, readRemoteTargets, ...) keep their own source semantics for the publisher and the hold
+// writer and are never a selection fallback. Nothing here writes the bundle.
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+export const ROUTE_INPUTS_SCHEMA = 1;
+export const ROUTE_INPUTS_MAX_WINDOW_MS = 600 * 1000;
+export const ROUTE_INPUTS_MAX_BYTES = 1 << 20;
+const DEVIN_WINDOW_MS = 180 * 1000;
+const HOLD_MODELS = Object.freeze(['gemini-4-neon-high', 'claude-opus-5-5-high']);
+const MAX_HOLD_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_HOLD_TARGETS = 16;
+const MAX_REMOTE_TARGETS = 8;
+const MAX_LIST = 256;
+const REMOTE_PLATFORMS = Object.freeze(['linux', 'win32']);
+const TARGET_STATES = Object.freeze(['armed', 'held']);
+const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
+const TARGET_ID = /^[\x21-\x7e]{1,256}$/;
+const ROOT_KEYS = Object.freeze(['schema', 'published_at', 'expires_at', 'routing', 'devin', 'agy_quota', 'agy_holds',
+  'main_pm_hold_target', 'remote_targets']);
+
+export const routeInputsPath = () => join(homedir(), '.config', 'opc', 'route-inputs.json');
+
+const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
+export function utcTime(value) {
+  const m = typeof value === 'string' ? RFC3339_UTC.exec(value) : null;
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  const time = Date.UTC(year, month - 1, day, hour, minute, second, Number((m[7] ?? '0').padEnd(3, '0')));
+  const date = new Date(time);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day &&
+    date.getUTCHours() === hour && date.getUTCMinutes() === minute && date.getUTCSeconds() === second ? time : null;
+}
+const exactKeys = (value, keys) => value != null && typeof value === 'object' && !Array.isArray(value) &&
+  isDeepStrictEqual(Object.keys(value).sort(), [...keys].sort());
+const plainObject = value => value != null && typeof value === 'object' && !Array.isArray(value);
+
+// Whether already-parsed JSON text repeats a key in any object, with escaped spellings decoded.
+export function repeatsKey(text) {
+  const objects = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let end = i + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const keys = objects.at(-1);
+      if (keys && expectKey) {
+        const key = JSON.parse(text.slice(i, end + 1));
+        if (keys.has(key)) return true;
+        keys.add(key);
+        expectKey = false;
+      }
+      i = end;
+    } else if (c === '{') { objects.push(new Set()); expectKey = true; }
+    else if (c === '[') { objects.push(null); expectKey = false; }
+    else if (c === '}' || c === ']') { objects.pop(); expectKey = false; }
+    else if (c === ',') expectKey = objects.at(-1) != null;
+  }
+  return false;
+}
+
+const stringList = value => value === null || (Array.isArray(value) && value.length <= MAX_LIST &&
+  value.every(item => typeof item === 'string' && item.length > 0 && item.length <= 256));
+
+function validRouting(routing) {
+  if (routing === null) return true;
+  if (!exactKeys(routing, ['antigravityFallback', 'replacementExcludedLaunchers', 'cursorExcludedProjects'])) return false;
+  const fallback = routing.antigravityFallback;
+  if (fallback !== null) {
+    if (!exactKeys(fallback, ['enabled', 'state']) || typeof fallback.enabled !== 'boolean' ||
+        !exactKeys(fallback.state, ['off_pace', 'as_of', 'expires_at']) || fallback.state.off_pace !== fallback.enabled ||
+        utcTime(fallback.state.as_of) == null || utcTime(fallback.state.expires_at) == null) return false;
+  }
+  return stringList(routing.replacementExcludedLaunchers) && stringList(routing.cursorExcludedProjects);
+}
+const validDevin = devin => devin === null || (exactKeys(devin, ['ready', 'as_of', 'expires_at']) &&
+  typeof devin.ready === 'boolean' && utcTime(devin.as_of) != null &&
+  utcTime(devin.expires_at) - utcTime(devin.as_of) === DEVIN_WINDOW_MS);
+const validQuota = quota => quota === null || (exactKeys(quota, ['as_of', 'expires_at', 'held']) &&
+  utcTime(quota.as_of) != null && utcTime(quota.expires_at) != null && utcTime(quota.as_of) < utcTime(quota.expires_at) &&
+  exactKeys(quota.held, HOLD_MODELS) && HOLD_MODELS.every(model => typeof quota.held[model] === 'boolean'));
+function validHolds(doc) {
+  if (doc === null) return true;
+  if (!exactKeys(doc, ['schema', 'holds']) || doc.schema !== 1 || !plainObject(doc.holds) ||
+      Object.keys(doc.holds).length > MAX_HOLD_TARGETS) return false;
+  return Object.entries(doc.holds).every(([target, models]) => TARGET_ID.test(target) && plainObject(models) &&
+    Object.entries(models).every(([model, entry]) => {
+      if (!HOLD_MODELS.includes(model) || !exactKeys(entry, ['recorded_at', 'until'])) return false;
+      const recorded = utcTime(entry.recorded_at), until = utcTime(entry.until);
+      return recorded != null && until != null && recorded < until && until - recorded <= MAX_HOLD_DURATION_MS;
+    }));
+}
+function validRemoteTargets(doc) {
+  if (doc === null) return true;
+  if (!exactKeys(doc, ['targets']) || !plainObject(doc.targets) || Object.keys(doc.targets).length > MAX_REMOTE_TARGETS) return false;
+  return Object.entries(doc.targets).every(([id, entry]) => TARGET_ID.test(id) &&
+    (exactKeys(entry, ['endpoint', 'platform', 'state']) ||
+      (exactKeys(entry, ['cursorOverflow', 'endpoint', 'platform', 'state']) && entry.cursorOverflow === true)) &&
+    typeof entry.endpoint === 'string' && ENDPOINT.test(entry.endpoint) && REMOTE_PLATFORMS.includes(entry.platform) &&
+    TARGET_STATES.includes(entry.state));
+}
+
+const deepFreeze = value => {
+  if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
+  return value;
+};
+
+const SECTION_VALID = Object.freeze({
+  routing: validRouting, devin: validDevin, agy_quota: validQuota, agy_holds: validHolds,
+  main_pm_hold_target: id => id === null || (typeof id === 'string' && TARGET_ID.test(id)),
+  remote_targets: validRemoteTargets,
+});
+
+// The schema 1 bundle parsed from its bytes, deep frozen. A wholly malformed bundle (unparsable, a repeated key, an
+// unknown or missing top-level key, a bad schema or publication window) is null, the same as missing; a malformed
+// section is null only for that section, so its rule is unknown while the other sections apply. Freshness is separate.
+export function parseRouteInputs(text) {
+  if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
+  let doc;
+  try { doc = JSON.parse(text); if (repeatsKey(text)) return null; } catch { return null; } // probe-ok: fails closed, an unparsable bundle is missing; expires 2027-05-22
+  if (!exactKeys(doc, ROOT_KEYS) || doc.schema !== ROUTE_INPUTS_SCHEMA) return null;
+  const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
+  if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
+  for (const [section, valid] of Object.entries(SECTION_VALID)) if (!valid(doc[section])) doc[section] = null;
+  return deepFreeze(doc);
+}
+
+// A bundle is fresh only from its publication up to (not at) its expiry; republishing never extends a section's own window.
+export const routeInputsFresh = (doc, now = Date.now()) => doc != null &&
+  utcTime(doc.published_at) <= now && now < utcTime(doc.expires_at);
+
+// Windows: no reparse point (symlink, junction, mount point) on the file or any directory up to the user profile, and
+// owner and every access rule by SID only the current user, SYSTEM or Administrators, with the directory's rules protected
+// from inheritance (the file inherits the directory's entries). Read back on every check through PowerShell Get-Acl.
+const WINDOWS_ACL_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+$file = $env:OPC_ROUTE_INPUT_FILE; $dir = [IO.Path]::GetDirectoryName($file)
+$stop = [IO.Path]::GetDirectoryName([Environment]::GetFolderPath('UserProfile'))
+for ($q = $file; $q -and $q -ne $stop; $q = [IO.Path]::GetDirectoryName($q)) {
+  if ([IO.File]::GetAttributes($q).HasFlag([IO.FileAttributes]::ReparsePoint)) { 'reparse'; exit 0 }
+}
+if ([IO.File]::GetAttributes($file).HasFlag([IO.FileAttributes]::Directory)) { 'not-file'; exit 0 }
+$sid = [Security.Principal.SecurityIdentifier]
+$ok = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544')
+foreach ($p in @($dir, $file)) {
+  $acl = Get-Acl -LiteralPath $p
+  if ($ok -notcontains $acl.GetOwner($sid).Value) { 'owner'; exit 0 }
+  if ($p -eq $dir -and -not $acl.AreAccessRulesProtected) { 'inherited-dir'; exit 0 }
+  $rules = @($acl.GetAccessRules($true, $true, $sid))
+  if (-not $rules.Count) { 'no-rules'; exit 0 }
+  foreach ($r in $rules) {
+    if ($r.AccessControlType -eq 'Allow' -and $ok -notcontains $r.IdentityReference.Value) { 'broad-grant'; exit 0 }
+  }
+}
+'ok'
+`;
+// The last Windows readback, reused only within this short window and only for the same file identity and change time,
+// so an ACL change is seen at the next check after it (never authorized by file identity alone).
+const WINDOWS_ACL_REUSE_MS = 2000;
+let windowsAclMemo = null;
+function windowsAclOk(path, identity) {
+  const now = Date.now();
+  if (windowsAclMemo && windowsAclMemo.path === path && windowsAclMemo.identity === identity &&
+      windowsAclMemo.at <= now && now - windowsAclMemo.at < WINDOWS_ACL_REUSE_MS) return windowsAclMemo.ok;
+  let ok = false;
+  try {
+    ok = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
+      { env: { ...process.env, OPC_ROUTE_INPUT_FILE: path }, encoding: 'utf8', timeout: 20000, windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 16 }).trim() === 'ok';
+  } catch { ok = false; } // probe-ok: fails closed, an unreadable ACL makes the file unsafe; expires 2027-05-22
+  windowsAclMemo = { path, identity, at: Date.now(), ok };
+  return ok;
+}
+
+// An owner-only local OPC file's text: {text} when safe, {missing: true} when absent, or null when unsafe or unreadable.
+// POSIX: the file is a regular non-symlink file owned by this user with no group or other bits (0600), its directory a
+// non-symlink directory owned by this user with no group or other write, at most maxBytes. Windows: a regular file with
+// the reparse and ACL readback above. Opened without following links and checked to be the file that was inspected.
+export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
+  const windows = process.platform === 'win32';
+  if (!windows && typeof process.getuid !== 'function') return null;
+  let link;
+  try { link = lstatSync(path); } catch (error) { return error?.code === 'ENOENT' ? { missing: true } : null; }
+  try {
+    if (!link.isFile() || link.size > maxBytes) return null;
+    if (!windows) {
+      const dir = lstatSync(dirname(path));
+      if (!dir.isDirectory() || dir.uid !== process.getuid() || (dir.mode & 0o022) !== 0 ||
+          link.uid !== process.getuid() || (link.mode & 0o077) !== 0) return null;
+    }
+    const fd = openSync(path, constants.O_RDONLY | (windows ? 0 : constants.O_NOFOLLOW));
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || stat.ino !== link.ino || stat.dev !== link.dev || stat.size > maxBytes ||
+          (!windows && (stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0))) return null;
+      if (windows && !windowsAclOk(path, [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':'))) return null;
+      return { text: readFileSync(fd, 'utf8') };
+    } finally { closeSync(fd); }
+  } catch { return null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
+}
+
+// The fresh published bundle, or null when it is missing, unsafe, malformed, or stale (uniformly on every host).
+export function readRouteInputs(now = Date.now(), path = routeInputsPath()) {
+  const read = readOwnerOnlyText(path);
+  const doc = read?.text != null ? parseRouteInputs(read.text) : null;
+  return routeInputsFresh(doc, now) ? doc : null;
+}
+
+// Route-policy adapters over the fresh bundle. A null section is unknown for that rule; a missing bundle makes every one
+// unknown, so soft policy takes its class defaults and evidence-requiring launches refuse.
+export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
+export function publishedDevinReady(now = Date.now()) {
+  const devin = readRouteInputs(now)?.devin;
+  return devin != null && devin.ready === true && utcTime(devin.as_of) <= now && now < utcTime(devin.expires_at);
+}
+export function publishedQuotaHolds(now = Date.now()) {
+  const quota = readRouteInputs(now)?.agy_quota;
+  const fresh = quota != null && utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at);
+  return Object.freeze(Object.fromEntries(HOLD_MODELS.map(model => [model, fresh && quota.held[model] === true])));
+}
+// The published target-bound holds in the shape activeModelHold reads, or null when unknown.
+export function publishedHolds(now = Date.now()) {
+  const holds = readRouteInputs(now)?.agy_holds;
+  return holds == null ? null : Object.freeze({ schema: holds.schema, holds: holds.holds, probes: Object.freeze({}) });
+}
+export const publishedMainPmHoldTarget = (now = Date.now()) => readRouteInputs(now)?.main_pm_hold_target ?? null;
+export const publishedRemoteTargets = (now = Date.now()) => readRouteInputs(now)?.remote_targets ?? null;
