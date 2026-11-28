@@ -39,6 +39,18 @@ const parityOpusRoute = catalog => Object.freeze({
   ...selectWorkerRoute({ taskKind: 'code', catalog, scope: 'preserved' }), reason: PARITY_OPUS_REASON,
 });
 
+// Decision 443a: a fresh ordinary code lane (code or an alias, scope not preserved) is exact Pi Astra medium, Fast off on
+// every host. It reads no host-local policy (Devin signal, forcing switch, parity state, holds, daemon), so identical
+// inputs select it identically or refuse identically (no exact Astra row) on Mac, Linux and Windows.
+const isOrdinaryCode = (kind, scope) => kind === 'code' && scope !== 'preserved';
+const ordinaryCodeDecision = ({ catalog, task, lane }) => {
+  const route = selectWorkerRoute({ taskKind: 'code', catalog });
+  return decisionEnvelope({
+    route, reason: route.reason, provider: `pi/${route.model}`, host: 'local', nextFallback: null, proofRequired: false,
+    taskClass: 'code', taskId: task?.id ?? null, lane, launchable: true, inPlaceAllowed: true, verifyLive: null,
+  });
+};
+
 const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
 function utcTime(value) {
   const m = typeof value === 'string' ? RFC3339_UTC.exec(value) : null;
@@ -635,6 +647,9 @@ export async function resolveWorkerRoute({ taskClass = null, ownerRoute = null, 
     return liveReadOnlyDecision({ taskClass, catalog, task, lane, now });
   }
   const kind = canonicalWorkerClass(taskClass);
+  if (isOrdinaryCode(kind, scope)) {
+    return ordinaryCodeDecision({ catalog, task: task ?? replacement?.task ?? null, lane: lane ?? replacement?.lane ?? null });
+  }
   if (replacement != null) {
     if (!Object.hasOwn(OWNER_RULE_ROUTES, kind ?? '') && !Object.hasOwn(WORKER_DEFAULT_ROUTES, kind ?? '')) {
       throw workerRouteUnresolved();
@@ -677,15 +692,15 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
     return { entry: recorded, admission: null };
   }
   const specialSource = SPECIAL_SOURCES.includes(route?.source);
-  const needsAdmission = (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
+  // The ordinary Astra code default takes no admission and consumes no decision 359 turn (decision 443a).
+  const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
     (ALTERNATION_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE);
   const admission = needsAdmission
     ? offPaceAdmission({ ...(replacement ?? {}), task, lane }, { taskClass, catalog }, state, pre) : null;
   if (specialSource && (reason !== route.reason || !isDeepStrictEqual(admission?.route, route))) {
     throw Error(`a ${route.source} route records only through its admitted resolution for this task and lane`);
   }
-  // A decision 359 Opus turn records only the Opus row, never the ordinary Astra default (decision 411a).
-  if ((admission?.parity && route.source === 'task-default' && (admission.route != null || ordinaryCodeRoute(route))) ||
+  if ((admission?.parity && route.source === 'task-default' && admission.route != null) ||
       (admission?.parity?.consumes && !counting)) {
     throw Error(`lane ${lane}: the launcher's alternation turn changed since this route was resolved; resolve the lane again`);
   }
@@ -710,7 +725,7 @@ export function recordWorkerRoute(taskPath, { lane, route, reason, taskClass = n
     updateTask(taskPath, task => { result = recordLane(task, options, state, pre, counting); });
     return result;
   };
-  const candidate = replacement != null && !readDevinReady(Date.now()) &&
+  const candidate = replacement != null && !ordinaryCodeRoute(route) && !readDevinReady(Date.now()) &&
     ALTERNATION_SOURCES.includes(route?.source) &&
     canonicalWorkerClass(taskClass ?? route.kind) === 'code' && admissibleTarget(replacement) &&
     !Object.hasOwn(readTask(taskPath).routes ?? {}, lane ?? '') && switchMode(readLocalRouting(), Date.now()) === 'parity';

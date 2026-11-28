@@ -68,8 +68,9 @@ export const WORKER_DEFAULT_ROUTES = Object.freeze({
   sites: workerClass('Luna', 'xhigh', null, true),
 });
 // Decision 411a: a fresh ordinary OPC code lane (code and its aliases with no scope, or scope ordinary) runs Pi Astra
-// medium, Fast off, the one GPT task default of the code class. Scope preserved (UI builds and OPN work, named
-// explicitly by the caller, never inferred from an alias) keeps the shared Opus high code row.
+// medium, Fast off, the one GPT task default of the code class; decision 443a makes it the same on every host, never
+// moved by Devin-first, the off-pace ladder, or decision 359 parity (route.mjs). Scope preserved (UI builds and OPN
+// work, named explicitly by the caller, never inferred from an alias) keeps the shared Opus high code row.
 export const CODE_SCOPES = Object.freeze(['ordinary', 'preserved']);
 export const ORDINARY_CODE_ROUTE = workerClass('Astra', 'medium');
 // The exact model id of the ordinary code default; no other id, and no other model labelled Astra, takes the exception.
@@ -497,9 +498,10 @@ export function assertLiveResolution(route, { task = null, lane = null, taskClas
 // Resolver-only policies outside the 12-class worker table: main-pm (read-only policy ladder) and opn-browser (the named
 // OPN native Codex browser exception, keeping the browser class unchanged and never admitting a code GPT route).
 export const MAIN_PM_POLICY = Object.freeze({
+  // Owner decision 445a (2026-11-28): main PMs default to Pi Opus medium, Fast off, even off pace.
   defaultRoute: Object.freeze({
-    role: 'main-pm', source: 'policy-default', model: 'fleet/claude-opus-5-5', effort: 'high', fastMode: false,
-    reason: 'main-pm default Claude Opus high, Fast off (resolver-only policy)',
+    role: 'main-pm', source: 'policy-default', model: 'fleet/claude-opus-5-5', effort: 'medium', fastMode: false,
+    reason: 'main-pm default Claude Opus medium, Fast off (resolver-only policy, decision 445a)',
   }),
   fallbackChain: Object.freeze([
     // Owner 404b correction (2026-11-25): main PMs (Config, Work, Personal) fall back only to Neon High or Opus High, in
