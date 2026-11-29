@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "ff84b155680c058047f460106b0214d7fa41a1b0",
+  "source_commit": "e90a55b0ae4d8c7c1e089b88328d36d55517dec6",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -198,8 +198,8 @@
       "path": "skills/orchestration/opc/SKILL.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 4561,
-      "sha256": "c392f8ee7daab7e0df82e07b6ecdfb358c9ae7de8b37752e40dafc73d5b564e7"
+      "bytes": 4549,
+      "sha256": "f87c3944a7cd2afbd3c8bf13cd0bc90a801a25ca435823f8ce7cb487879fadaa"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -219,8 +219,8 @@
       "path": "skills/orchestration/opc/references/imp-execution.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5919,
-      "sha256": "0eed6c0495a24b8c083cb891e0a65c929b054593fad947b5f0f4dcccf2275f3b"
+      "bytes": 5964,
+      "sha256": "d28d8d0af47ac5f69a9204c4fd09e1ec181e497d24b87c39fb195cdbfbee85dc"
     },
     {
       "path": "skills/orchestration/opc/references/lane-operation.md",
@@ -240,8 +240,8 @@
       "path": "skills/orchestration/opc/references/recovery.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5004,
-      "sha256": "b0eed68c8448b0533b6ca0bfb0068dde974daa56da1d5ed3c42e0dc3dd0981c6"
+      "bytes": 5596,
+      "sha256": "1dfd683cd3cb93554d982347fa47bcea83a684b766d264c2de3d18fe458c4d51"
     },
     {
       "path": "skills/orchestration/opc/references/routing.md",
@@ -268,15 +268,15 @@
       "path": "skills/orchestration/opc/references/web-reviewer.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5977,
-      "sha256": "22522261cd88a98d37b2cf1c0bf5dd7c9e2102a9325badb0b9e713bf69f8713f"
+      "bytes": 6542,
+      "sha256": "0fb2a9a573e342179a2c320297f640a3db7dd77212143a09fa3e1c0fa3137175"
     },
     {
       "path": "skills/orchestration/opc/references/worktree-lifecycle.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 1046,
-      "sha256": "df78230a43e4002da3c833e2580f002e763b86bea55ad7297a10f974ba6f3e86"
+      "bytes": 1034,
+      "sha256": "4cbc3c64b95e10a4e862997f223c8462903a45ae16f0887eaa62a4b84994c864"
     },
     {
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
@@ -303,8 +303,8 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 23975,
-      "sha256": "84544a624f099d6b6b7caeed8480a613acd3382e7bbececb7813aa9b7347c283"
+      "bytes": 23258,
+      "sha256": "0ce357e753d861735699ed1dbf2e7eeaf7dfe1e971439ab4d7d6e7dd6970a1d1"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
@@ -345,8 +345,8 @@
       "path": "skills/orchestration/opc/scripts/validate-opc.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5597,
-      "sha256": "e9fc7819bc7124d766263d521f7a69139f9e440e3366b6ea2cb9e00f357456e6"
+      "bytes": 5564,
+      "sha256": "62ba37f78248b32f27136a35182fe7e295fc71c63adc1d3442892e6b23dd31c6"
     },
     {
       "path": "skills/orchestration/opc/scripts/web-reviewer.mjs",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8464,
-      "sha256": "b7011e52d735f07ed0a8ef15d0ea8c91c24e13a37bb4eba407ceb013096e7545"
+      "bytes": 8288,
+      "sha256": "212d88f8807f02da5dab0f3c3535e66c4a1eb0a6f066ca7d969e515654e65a36"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
@@ -373,8 +373,8 @@
       "path": "skills/orchestration/opn/evals.json",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 13154,
-      "sha256": "82a19e0e4dba59d80b39e76ca58ae45847a0067e9fa8a0e063caa73f3849c614"
+      "bytes": 13158,
+      "sha256": "390396a033769ea6fd2116115d7b5a6ffac4d7d5180b4fbd5b39e53dc77a89b6"
     },
     {
       "path": "skills/orchestration/opn/references/host-adapters.md",
