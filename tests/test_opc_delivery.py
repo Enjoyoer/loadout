@@ -2528,6 +2528,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # A checkout PATH entry and a relative one, each carrying a CLI package that reports another daemon.
         checkout = root / "checkout"
         checkout.mkdir()
+        subprocess.run(["git", "-C", str(checkout), "init", "-q"], check=True, capture_output=True)
         decoy = fake_paseo_cli(checkout / "tools", "srv-checkout-decoy")
         trusted = fake_paseo_cli(root / "installed", "srv-trusted-443a")
         plain = root / "plain-bin"
