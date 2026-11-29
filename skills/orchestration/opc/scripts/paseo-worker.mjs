@@ -1,6 +1,7 @@
 import {
   assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, isGptOrWebRoute, OFF_PACE_SOURCES, OPN_BROWSER_EXCEPTION,
-  isOpnBrowserRoute, ordinaryCodeRoute, replacementSettings, resolveOpnBrowserRow, resolveWorkerSurface, selectOpnBrowserMode,
+  isOpnBrowserRoute, launchFastMode, ordinaryCodeRoute, recordedRouteEntry, replacementSettings, resolveOpnBrowserRow,
+  resolveWorkerSurface, selectOpnBrowserMode,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -177,11 +178,12 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
       // MCP create_agent on exactly the verified remote server; a local launch names none.
       ...(remoteLaunch ? { serverId: remote.serverId } : {}),
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
-      // Fast is the Pi Fast toggle label. A GPT route with no label runs Standard (Fast is off by default), and Off
-      // on a GPT route is still an explicit Standard; other routes have no service tier and get no label.
+      // Fast is the Pi Fast toggle label, from the launch Fast (launchFastMode, decision 452). A GPT route with no label
+      // runs Standard (Fast is off by default), and Off on a GPT route is still an explicit Standard; other routes have no
+      // service tier and get no label.
       labels: { ...labels(workerLabels), ...(cursorOverflow ? { lane: CURSOR_OVERFLOW_LABEL } : {}), role: 'worker',
         'opc.worker-task': taskId, 'opc.worker-lane': lane,
-        ...(pi && route?.fastMode === true ? { 'opc.service-tier': 'fast' }
+        ...(pi && launchFastMode(route, effectiveCapabilities?.models, recordedRouteEntry(task, lane, route)) ? { 'opc.service-tier': 'fast' }
           : pi && isGptOrWebRoute(route, effectiveCapabilities?.models) ? { 'opc.service-tier': 'standard' } : {}),
         ...(role === 'worker' && typeof route?.source === 'string' ? { 'opc.route-source': route.source } : {}) },
     }),
@@ -219,14 +221,14 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   }
   assertLiveResolution(route, { lane: laneSlug, taskClass, target, inPlace: true });
   if (taskClass === 'opn-browser') {
-    // Owner decision 412a: native Codex gpt-6.2-sol, thinking low, Fast on, in the PM's own workspace (no workspaceId, so
+    // Owner decision 412a: native Codex gpt-6.2-sol, thinking low, Fast off (decision 452), in the PM's own workspace (no workspaceId, so
     // create_agent starts it beside the PM and its Paseo browser). capabilities is native Codex inspect_provider's result
     // with list_models rows as models. No caller provider, settings, or placement changes it.
     const unknown = Object.keys(extra);
     if (unknown.length) throw Error(`an opn-browser Worker takes no ${unknown.join(', ')}; it runs in the PM's own workspace`);
     const { provider: codex, model, effort, fastMode } = OPN_BROWSER_EXCEPTION;
     if (route.source !== 'owner-explicit' || route.model !== model || route.effort !== effort || route.fastMode !== fastMode) {
-      throw Error(`opn-browser route is not the validated native Codex ${model} ${effort}, Fast on route`);
+      throw Error(`opn-browser route is not the validated native Codex ${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} route`);
     }
     resolveOpnBrowserRow(capabilities?.models);
     const mapped = `${codex}/${model}`, requested = { thinkingOptionId: effort, features: { fast_mode: fastMode } };
@@ -234,7 +236,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
     }
     if (Object.keys(agentSettings ?? {}).length && !isDeepStrictEqual(agentSettings, requested)) {
-      throw Error(`opn-browser settings must be exactly ${effort} thinking with Fast on; no caller override changes them`);
+      throw Error(`opn-browser settings must be exactly ${effort} thinking with Fast ${fastMode ? 'on' : 'off'}; no caller override changes them`);
     }
     const modeId = selectOpnBrowserMode(capabilities);
     return Object.freeze({
@@ -264,7 +266,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       notifyOnFinish: true,
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
       labels: { ...labels(workerLabels), role: 'worker', 'opc.worker-lane': laneSlug,
-        ...(pi && route?.fastMode === true ? { 'opc.service-tier': 'fast' }
+        ...(pi && launchFastMode(route, capabilities?.models) ? { 'opc.service-tier': 'fast' }
           : pi && isGptOrWebRoute(route, capabilities?.models) ? { 'opc.service-tier': 'standard' } : {}),
         ...(typeof route?.source === 'string' ? { 'opc.route-source': route.source } : {}) },
     }),

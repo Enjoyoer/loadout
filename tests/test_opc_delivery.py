@@ -558,13 +558,15 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertIn("a watcher route on Luna runs Fast on", off["record"].get("error", ""))
 
     def test_recorded_sol_fast_on_plan_route_rebuilds(self):
+        # Decision 452: the record stays readable and rebuilds, but a non-Luna task default launches Fast off.
         sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
                "fastMode": True, "reason": "plan default Sol high, Fast on"}
         self.write_routes(self.task, {"plan-lane": sol})
         built = self.launch(self.task, "plan-lane", "recorded['plan-lane'].route", self.watcher_catalog(), task_class="plan")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.2-sol", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "high"})
-        self.assertIn("model=fleet/gpt-6.2-sol; effort=high; Fast=on", built["brief"])
+        self.assertEqual(built["request"]["labels"].get("opc.service-tier"), "standard")
+        self.assertIn("model=fleet/gpt-6.2-sol; effort=high; Fast=off", built["brief"])
 
     def test_fresh_sol_plan_default_is_refused(self):
         sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
@@ -2672,8 +2674,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(mainPm2.fallbackChain.map(s => [s.step, s.skipped]), [['agy-neon', true], ['cursor-neon', false], ['agy-opus', false]]);
             assert.equal(mainPm2.nextFallback, 'cursor/gemini-4-neon');
 
-            // 3. opn-browser resolves deterministically to native Codex gpt-6.2-sol low Fast on (owner 412a); browser stays
-            // native Codex Sol low Fast on. opn-browser reads the native Codex catalog (unprefixed ids), never the Pi one.
+            // 3. opn-browser resolves deterministically to native Codex gpt-6.2-sol low Fast off (owner 412a, decision 452); browser
+            // stays native Codex Sol low, now Fast off (decision 452). opn-browser reads the native Codex catalog (unprefixed ids), never the Pi one.
             const codexCatalog = [
               {{ id: 'gpt-6.2-sol', label: 'Sol', thinkingOptions: [{{ id: 'low' }}, {{ id: 'high' }}] }},
               {{ id: 'gpt-6.1-terra', label: 'Terra', thinkingOptions: [{{ id: 'low' }}] }},
@@ -2689,18 +2691,18 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(JSON.parse(opnDefault.stdout).provider, 'codex/gpt-6.2-sol');
             const opnBr = runCli(['--class', 'opn-browser', '--catalog', codexCatalogPath]);
             assert.equal(opnBr.status, 0, opnBr.stderr);
-            assert.match(opnBr.stderr, /route opn-browser: codex\\/gpt-6.2-sol effort=low fast=on host=srv-live-local next=none/);
+            assert.match(opnBr.stderr, /route opn-browser: codex\\/gpt-6.2-sol effort=low fast=off host=srv-live-local next=none/);
             const opnBrJson = JSON.parse(opnBr.stdout);
             assert.equal(opnBrJson.provider, 'codex/gpt-6.2-sol');
             assert.equal(opnBrJson.model, 'gpt-6.2-sol');
             assert.equal(opnBrJson.effort, 'low');
-            assert.equal(opnBrJson.fast, true);
-            assert.deepEqual(opnBrJson.route, {{ role: 'worker', source: 'owner-explicit', model: 'gpt-6.2-sol', effort: 'low', fastMode: true,
+            assert.equal(opnBrJson.fast, false);
+            assert.deepEqual(opnBrJson.route, {{ role: 'worker', source: 'owner-explicit', model: 'gpt-6.2-sol', effort: 'low', fastMode: false,
               policy: 'opn-browser' }});
             const codexBr = JSON.parse(runCli(['--class', 'browser', '--catalog', catalogPath]).stdout);
             assert.equal(codexBr.provider, 'codex/gpt-6.2-sol');
             assert.equal(codexBr.effort, 'low');
-            assert.equal(codexBr.fast, true);
+            assert.equal(codexBr.fast, false);
             // opn-browser cannot be recorded as a managed Worker lane.
             assert.notEqual(runCli(['--class', 'opn-browser', '--catalog', codexCatalogPath, '--task', taskPath, '--lane', 'bad-opn-br']).status, 0);
             assert.equal(readTask(taskPath).routes?.['bad-opn-br'], undefined);
@@ -2748,18 +2750,18 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(opnReq.modeId, 'full-access');
             assert.deepEqual(opnReq.request, {{
               title: 'Browse', provider: 'codex/gpt-6.2-sol', initialPrompt: 'Go', notifyOnFinish: true,
-              settings: {{ thinkingOptionId: 'low', features: {{ fast_mode: true }}, modeId: 'full-access' }},
+              settings: {{ thinkingOptionId: 'low', features: {{ fast_mode: false }}, modeId: 'full-access' }},
               labels: {{ role: 'worker', 'opc.worker-lane': 'opn-br', 'opc.route-source': 'opn-browser' }},
             }});
             assert.equal(Object.hasOwn(opnReq.request, 'workspaceId'), false);
             assert.equal(Object.hasOwn(opnReq.request, 'serverId'), false);
-            assert.equal(opnBuild({{ provider: 'codex/gpt-6.2-sol', agentSettings: {{ thinkingOptionId: 'low', features: {{ fast_mode: true }} }} }})
+            assert.equal(opnBuild({{ provider: 'codex/gpt-6.2-sol', agentSettings: {{ thinkingOptionId: 'low', features: {{ fast_mode: false }} }} }})
               .request.provider, 'codex/gpt-6.2-sol');
             for (const [extra, pattern] of [
               [{{ provider: 'pi/fleet/gpt-6.2-sol' }}, /not what this lane's validated route maps to \\(codex\\/gpt-6.2-sol\\)/],
               [{{ provider: 'codex/gpt-6.1-terra' }}, /not what this lane's validated route maps to/],
-              [{{ agentSettings: {{ thinkingOptionId: 'high', features: {{ fast_mode: true }} }} }}, /no caller override changes them/],
-              [{{ agentSettings: {{ thinkingOptionId: 'low', features: {{ fast_mode: false }} }} }}, /no caller override changes them/],
+              [{{ agentSettings: {{ thinkingOptionId: 'high', features: {{ fast_mode: false }} }} }}, /no caller override changes them/],
+              [{{ agentSettings: {{ thinkingOptionId: 'low', features: {{ fast_mode: true }} }} }}, /no caller override changes them/],
               [{{ agentSettings: {{ thinkingOptionId: 'low' }} }}, /no caller override changes them/],
               [{{ workspaceId: 'wks-other' }}, /opn-browser Worker takes no workspaceId/],
               [{{ workspace: {{ workspaceId: 'wks-other', cwd: '/tmp/x' }} }}, /opn-browser Worker takes no workspace/],

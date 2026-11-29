@@ -1588,9 +1588,9 @@ assert.throws(()=>build({task:null,route:r.selectWorkerRoute({taskKind:'code',ca
 const plain=value=>JSON.parse(JSON.stringify(value));
 // A fresh class default launches only from a live resolveWorkerRoute decision in this process, for this task and lane.
 const live=async (kind,cat=catalog)=>(await rt.resolveWorkerRoute({taskClass:kind,catalog:cat,task:boundTask,lane:'lane'})).route;
-// Owner-approved task routes: Fast off by default, on for the Luna classes (owner 2026-11-17) and for browser and browser-hard (decision 327); code, review and review-security per decision 411a.
+// Owner-approved task routes: Fast off by default (browser and browser-hard again by decision 452), on for the Luna classes (owner 2026-11-17); code, review and review-security per decision 411a.
 assert.deepEqual([...Object.keys(r.WORKER_DEFAULT_ROUTES),...Object.keys(r.OWNER_RULE_ROUTES)].sort(),['browser','browser-hard','code','plan','research','review','review-security','sites','smoke','ui-check','ui-design','watcher']);
-for(const [kind,label,effort,fastMode] of [['code','Astra','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','high',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['browser','Sol','low',true],['browser-hard','Sol','high',true],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Sol','low',false]]){
+for(const [kind,label,effort,fastMode] of [['code','Astra','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','high',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['browser','Sol','low',false],['browser-hard','Sol','high',false],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Sol','low',false]]){
  const route=r.selectWorkerRoute({taskKind:kind,catalog});
  assert.equal(route.model,['browser','browser-hard','sites'].includes(kind)?r.resolveCatalogLabel(catalog,label).id.slice(6):r.resolveCatalogLabel(catalog,label).id);assert.equal(route.effort,effort);assert.equal(route.fastMode,fastMode);
 }
@@ -1621,11 +1621,11 @@ const fableCode={role:'worker',source:'owner-explicit',model:'fleet/claude-fable
 assert(r.buildDelegatedBrief({role:'worker',route:fableCode,taskClass:'code',catalog,brief:'x'}).includes(ownerLine));
 assert(!r.buildDelegatedBrief({role:'worker',route:code,catalog,brief:'x'}).includes(ownerLine));
 assert(!r.buildDelegatedBrief({role:'worker',route:fableCode,taskClass:'ui-design',catalog,brief:'x'}).includes(ownerLine));
-// Browser default: Sol at low, Fast on (decision 327).
+// Browser default: Sol at low, Fast off (decision 452), sent as an explicit native fast_mode false.
 const browser=await live('browser',{pi:catalog});
-assert.deepEqual(plain(browser),{role:'worker',source:'task-default',kind:'browser',model:'gpt-6.1-sol',effort:'low',fastMode:true,reason:'browser default Sol low, Fast on, native Codex authorized by owner 2026-10-14'});
+assert.deepEqual(plain(browser),{role:'worker',source:'task-default',kind:'browser',model:'gpt-6.1-sol',effort:'low',fastMode:false,reason:'browser default Sol low, Fast off, native Codex authorized by owner 2026-10-14'});
 const browserReq=build({route:browser,capabilities:nativeCaps});
-assert.equal(browserReq.request.provider,'codex/gpt-6.1-sol');assert.deepEqual(browserReq.request.settings,{thinkingOptionId:'low',features:{fast_mode:true},modeId:'full-access'});
+assert.equal(browserReq.request.provider,'codex/gpt-6.1-sol');assert.deepEqual(browserReq.request.settings,{thinkingOptionId:'low',features:{fast_mode:false},modeId:'full-access'});
 assert.equal(r.resolveAgentSurface('worker',{taskKind:'browser'},catalog).effort,'low');
 // An owner-named route wins; its Fast is the Pi Fast toggle label, never native fast_mode.
 const owner={role:'worker',source:'owner-explicit',model:'gpt-6.1-sol',effort:'high',fastMode:true};

@@ -15,7 +15,8 @@ import {
   assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
   cursorEligibilityProblem, DEVIN_FIRST_CLASSES, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
-  isOpnBrowserRoute, localDaemonId, MAIN_PM_POLICY, ordinaryCodeRoute, OFF_PACE_CLASSES, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION,
+  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
+  ordinaryCodeRoute, OFF_PACE_CLASSES, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON, recordedRouteEntry,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON,
   parityReason, recordedLaneEntry, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, stampLiveResolution, trustedPaseo, UI_CLASSES,
@@ -107,6 +108,10 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
 // The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
 const liveCheck = (taskClass, snapshot) => () =>
   withRouteInputs(() => liveLocalPolicySnapshot(taskClass, Date.now())) === snapshot;
+
+// Decision 452: module-private proof that resolveWorkerRoute itself resolved this exact route object, Fast on, for one task
+// and lane, with its live policy check. Nothing outside this module can add to it.
+const ownerFastSeals = new WeakMap();
 
 const alternationPath = () => join(homedir(), '.config', 'opc', 'code-alternation.json');
 const MAX_LAUNCHERS = 256;
@@ -337,11 +342,11 @@ function providerForRoute(route, taskClass) {
 
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
   fallbackChain = null, taskClass = null, taskId = null, lane = null, launchable = true, inPlaceAllowed = false,
-  verifyLive = null }) {
+  verifyLive = null, fast = route.fastMode }) {
   if (route?.role === 'worker' && launchable) {
     const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
     stampLiveResolution(route, {
-      taskId, lane, taskClass: boundClass, targetDaemon: host, launchable: true, inPlaceAllowed, verifyLive,
+      taskId, lane, taskClass: boundClass, targetDaemon: host, launchable: true, inPlaceAllowed, verifyLive, launchFast: fast,
     });
   }
   return Object.freeze({
@@ -350,7 +355,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
     provider,
     model: route.model,
     effort: route.effort,
-    fast: route.fastMode,
+    fast,
     host,
     nextFallback,
     proofRequired,
@@ -555,7 +560,7 @@ function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, no
   }
 
   if (taskClass === 'opn-browser') {
-    // Owner decision 412a: native Codex gpt-6.2-sol low, Fast on, in the PM's own workspace; the native Codex catalog
+    // Owner decision 412a: native Codex gpt-6.2-sol low, Fast off (decision 452), in the PM's own workspace; the native Codex catalog
     // (`paseo provider models codex`) must serve it, and a Pi catalog never does.
     resolveOpnBrowserRow(Array.isArray(catalog) ? catalog : catalog?.codex);
     const { provider, model, effort, fastMode, reason } = OPN_BROWSER_EXCEPTION;
@@ -658,19 +663,27 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   const now = Date.now();
   requireCodeScope(scope, taskClass);
   if (taskClass === 'opn-browser' && ownerRoute != null) {
-    throw Error('opn-browser takes no owner-named route; owner decision 412a fixes its model, thinking, and Fast');
+    throw Error('opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast');
   }
   if (ownerRoute) {
     const kind = canonicalWorkerClass(taskClass);
     const route = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
     const host = localDaemonId() ?? 'local';
     const verifyLive = liveCheck(kind ?? 'owner', liveLocalPolicySnapshot(kind ?? 'owner', now));
-    return decisionEnvelope({
-      route, reason: routeReason(route), provider: providerForRoute(route, kind), host, nextFallback: null,
-      proofRequired: false, taskClass: kind, taskId: task?.id ?? replacement?.task?.id ?? null,
-      lane: lane ?? replacement?.lane ?? null, launchable: true, inPlaceAllowed: true,
-      verifyLive,
+    // The same route as a lane's recorded one keeps that lane's recorded reason and launch Fast (decision 452).
+    const taskId = task?.id ?? replacement?.task?.id ?? null, boundLane = lane ?? replacement?.lane ?? null;
+    const entry = recordedRouteEntry(task ?? replacement?.task, boundLane, route);
+    const fast = launchFastMode(route, catalog, entry);
+    const decision = decisionEnvelope({
+      route, reason: entry?.reason ?? routeReason(route), fast,
+      provider: providerForRoute(route, kind), host, nextFallback: null,
+      proofRequired: false, taskClass: kind, taskId, lane: boundLane, launchable: true, inPlaceAllowed: true, verifyLive,
     });
+    // Only this resolver seals a retired-Sol-shape Fast-on route for its exact task and lane (decision 452).
+    if (fast && legacySolReviewShape(route) && taskId != null && boundLane != null) {
+      ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane, sealedAt: Date.now(), verifyLive }));
+    }
+    return decision;
   }
   if (taskClass === 'main-pm' || taskClass === 'opn-browser') {
     if (replacement != null) throw Error(`${taskClass} is a resolver-only policy and takes no managed replacement context`);
@@ -743,6 +756,18 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
   if (route.source === 'task-default' || UI_CLASSES.includes(canonicalWorkerClass(laneClass))) {
     assertLiveResolution(route, { task, lane, taskClass: laneClass, target: replacement?.target ?? null });
+  }
+  // Decision 452: the Fast-on marker of the retired Sol review shape comes only from a fresh resolveWorkerRoute
+  // authorization sealed to this exact task and lane (ownerFastSeals, private to this module); a caller's reason text, a
+  // copied record, a public live stamp (stampLiveResolution) or another lane's route never carries it.
+  if (legacySolReviewShape(route)) {
+    const seal = ownerFastSeals.get(route), now = Date.now();
+    const sealed = seal != null && seal.taskId === task.id && seal.lane === lane && seal.sealedAt <= now &&
+      now - seal.sealedAt <= LIVE_RESOLUTION_MAX_AGE_MS && seal.verifyLive() === true;
+    if (sealed) reason = OWNER_FAST_REASON;
+    else if (reason === OWNER_FAST_REASON) {
+      throw Error(`lane ${lane}: ${OWNER_FAST_REASON} records only from a fresh resolveWorkerRoute for this task and lane; resolve again`);
+    }
   }
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString() } };
   return { entry: task.routes[lane], admission };
@@ -849,7 +874,7 @@ async function main(argv) {
   const ownerRoute = flags['owner-model'] ? { role: 'worker', source: 'owner-explicit', model: flags['owner-model'],
     effort: flags['owner-effort'], fastMode: flags['owner-fast'] === 'on' } : null;
   if (flags.class === 'opn-browser' && ['owner-model', 'owner-effort', 'owner-fast'].some(key => flags[key] != null)) {
-    throw Error('opn-browser takes no --owner-model, --owner-effort, or --owner-fast; owner decision 412a fixes its route');
+    throw Error('opn-browser takes no --owner-model, --owner-effort, or --owner-fast; owner decisions 412a and 452 fix its route');
   }
   requireCodeScope(flags.scope, flags.class);
   const task = flags.task && flags.lane ? readTask(resolve(flags.task)) : null;
@@ -861,12 +886,18 @@ async function main(argv) {
         'without route flags, or resolve a new lane');
     }
     const provider = providerForRoute(recorded.route, recorded.route.kind);
+    // The record replays unchanged; fast is the Fast it launches with (launchFastMode, decision 452), read against an
+    // explicitly supplied --catalog (never fetched here). A reason recorded with another Fast is labelled historical.
+    const fast = launchFastMode(recorded.route, flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null, recorded);
+    const historical = fast !== recorded.route.fastMode;
     const out = {
       route: recorded.route, reason: recorded.reason, provider, model: recorded.route.model,
-      effort: recorded.route.effort, fast: recorded.route.fastMode,
+      effort: recorded.route.effort, fast,
       host: recorded.route.receipt?.target ?? 'local', nextFallback: null, proofRequired: false,
+      ...(historical ? { reasonHistorical: true } : {}),
     };
-    return { out, summary: humanSummaryLine(flags.lane, out, true) };
+    const note = historical ? ' (recorded reason; launches Fast off, decision 452)' : '';
+    return { out, summary: humanSummaryLine(flags.lane, out, true) + note };
   }
   if (!ownerRoute && !flags.class) throw Error(usage);
   if (flags.task && (flags.class === 'main-pm' || flags.class === 'opn-browser')) {
