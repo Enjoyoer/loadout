@@ -1,0 +1,1314 @@
+[
+ {
+  "name": "replay a recorded lane",
+  "inputs": {"recorded": "yes"},
+  "expect": {"rowId": "REC", "refusal": null, "preview": false}
+ },
+ {
+  "name": "opn-browser owner-named refuses",
+  "inputs": {
+   "class": "opn-browser",
+   "owner": "named"
+  },
+  "expect": {
+   "rowId": "OPNB-OWNER",
+   "refusal": "opn-browser-owner",
+   "preview": false
+  }
+ },
+ {
+  "name": "pm owner-named is resolver-only",
+  "inputs": {
+   "class": "pm",
+   "owner": "named"
+  },
+  "expect": {
+   "rowId": "OWNER-PM",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "main-pm owner-named is resolver-only",
+  "inputs": {
+   "class": "main-pm",
+   "owner": "named"
+  },
+  "expect": {
+   "rowId": "OWNER-PM",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "owner-named code",
+  "inputs": {
+   "class": "code",
+   "owner": "named",
+   "pace": "forced",
+   "devin": "ready",
+   "opus": "served"
+  },
+  "expect": {
+   "rowId": "OWNER",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "owner-named classless",
+  "inputs": {
+   "owner": "named"
+  },
+  "expect": {
+   "rowId": "OWNER",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "main-pm forced pace stays Opus medium",
+  "inputs": {
+   "class": "main-pm",
+   "pace": "forced",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "PM-MAIN",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "unstuck PM Opus high",
+  "inputs": {
+   "class": "pm",
+   "named": "unstuck",
+   "opus": "served",
+   "pace": "forced",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "PM-UNSTUCK",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "unstuck PM Sol high fallback",
+  "inputs": {
+   "class": "pm",
+   "named": "unstuck",
+   "opus": "no"
+  },
+  "expect": {
+   "rowId": "PM-UNSTUCK-SOL",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "pm forced with exact Sol",
+  "inputs": {
+   "class": "pm",
+   "pace": "forced",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "PM-SOL",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "pm forced without exact Sol stays Opus medium",
+  "inputs": {
+   "class": "pm",
+   "pace": "forced",
+   "sol": "no"
+  },
+  "expect": {
+   "rowId": "PM",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "pm parity",
+  "inputs": {
+   "class": "pm",
+   "pace": "parity",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "PM",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "pm unknown pace",
+  "inputs": {
+   "class": "pm",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "PM",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "opn-browser",
+  "inputs": {
+   "class": "opn-browser"
+  },
+  "expect": {
+   "rowId": "OPNB",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ordinary code ignores forced, Devin and parity",
+  "inputs": {
+   "class": "code",
+   "scope": "ordinary",
+   "pace": "forced",
+   "devin": "ready",
+   "opus": "served",
+   "launcher": "allowed",
+   "turn": "agy"
+  },
+  "expect": {
+   "rowId": "CODE-ORD",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "preserved code Devin-first bound",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "devin": "ready",
+   "opus": "served",
+   "bound": "local"
+  },
+  "expect": {
+   "rowId": "DEVIN",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "preserved code Devin-first preview",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "devin": "ready",
+   "opus": "served"
+  },
+  "expect": {
+   "rowId": "DEVIN",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "Devin-first needs exact Opus high",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "devin": "ready",
+   "opus": "no"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "Devin-first ignores an inert context",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "devin": "ready",
+   "opus": "served",
+   "bound": "inert"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ui-design Devin-first bound",
+  "inputs": {
+   "class": "ui-design",
+   "devin": "ready",
+   "opus": "served",
+   "bound": "remote"
+  },
+  "expect": {
+   "rowId": "DEVIN",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down holds unknown",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "unknown"
+  },
+  "expect": {
+   "rowId": "FBL-HOLDS",
+   "refusal": "fable-holds",
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down invalid evidence",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "evidence": "invalid"
+  },
+  "expect": {
+   "rowId": "FBL-EVID",
+   "refusal": "fable-closed",
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down Neon High ready",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "nh": "ready"
+  },
+  "expect": {
+   "rowId": "FBL-NH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down Neon High unproven",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "nh": "unproven"
+  },
+  "expect": {
+   "rowId": "FBL-NH",
+   "refusal": "fable-proof",
+   "preview": false
+  }
+ },
+ {
+  "name": "ui-check Fable down agy Opus High ready",
+  "inputs": {
+   "class": "ui-check",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "oh": "ready"
+  },
+  "expect": {
+   "rowId": "FBL-OH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down agy Opus High unproven",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "oh": "unproven"
+  },
+  "expect": {
+   "rowId": "FBL-OH",
+   "refusal": "fable-proof",
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down agy exhausted Sol",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "agy": "exhausted",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "FBL-SOL",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down agy exhausted no Sol",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known",
+   "agy": "exhausted",
+   "sol": "no"
+  },
+  "expect": {
+   "rowId": "FBL-SOL",
+   "refusal": "fable-closed",
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down remote subset",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "remote",
+   "holds": "known",
+   "agy": "subset",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "FBL-SOL",
+   "refusal": "fable-subset",
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down never takes Cursor",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "remote",
+   "holds": "known",
+   "agy": "exhausted",
+   "cursor": "available",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "FBL-SOL",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable ok",
+  "inputs": {
+   "class": "plan",
+   "fable": "ok",
+   "launcher": "allowed",
+   "bound": "local",
+   "holds": "known"
+  },
+  "expect": {
+   "rowId": "PLAN",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan Fable down unverified target",
+  "inputs": {
+   "class": "plan",
+   "fable": "down",
+   "launcher": "allowed",
+   "bound": "bad",
+   "holds": "known"
+  },
+  "expect": {
+   "rowId": "PLAN",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "plan forced pace alone",
+  "inputs": {
+   "class": "plan",
+   "pace": "forced",
+   "launcher": "allowed"
+  },
+  "expect": {
+   "rowId": "PLAN",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ui-design default",
+  "inputs": {
+   "class": "ui-design"
+  },
+  "expect": {
+   "rowId": "UI",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ui-check default",
+  "inputs": {
+   "class": "ui-check"
+  },
+  "expect": {
+   "rowId": "UI",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "forced bad target",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "bad"
+  },
+  "expect": {
+   "rowId": "CP-F-BAD",
+   "refusal": "forced-target",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced holds unknown bound",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "unknown",
+   "bound": "local"
+  },
+  "expect": {
+   "rowId": "CP-F-HOLDS",
+   "refusal": "forced-holds",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced holds unknown preview",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "unknown"
+  },
+  "expect": {
+   "rowId": "CP-F-HOLDS",
+   "refusal": "forced-holds",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced invalid evidence",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "local",
+   "evidence": "invalid"
+  },
+  "expect": {
+   "rowId": "CP-F-EVID",
+   "refusal": "forced-closed",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Neon High ready",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "local",
+   "nh": "ready"
+  },
+  "expect": {
+   "rowId": "CP-F-NH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Neon High unproven bound",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "remote",
+   "nh": "unproven"
+  },
+  "expect": {
+   "rowId": "CP-F-NH",
+   "refusal": "forced-proof",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Neon High preview",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "nh": "unproven"
+  },
+  "expect": {
+   "rowId": "CP-F-NH",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "forced agy Opus High ready",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "local",
+   "oh": "ready"
+  },
+  "expect": {
+   "rowId": "CP-F-OH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "forced agy Opus High unproven bound",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "local",
+   "oh": "unproven"
+  },
+  "expect": {
+   "rowId": "CP-F-OH",
+   "refusal": "forced-proof",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Cursor available",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "remote",
+   "agy": "exhausted",
+   "cursor": "available",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "CP-F-CUR",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Cursor unknown",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "remote",
+   "agy": "exhausted",
+   "cursor": "unknown"
+  },
+  "expect": {
+   "rowId": "CP-F-CUR",
+   "refusal": "forced-proof",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Cursor on a subset",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "remote",
+   "agy": "subset",
+   "cursor": "available"
+  },
+  "expect": {
+   "rowId": "CP-F-CUR",
+   "refusal": "forced-subset",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Sol backup",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "local",
+   "agy": "exhausted",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "CP-F-SOL",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "forced Sol backup preview",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "agy": "exhausted",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "CP-F-SOL",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "forced no Sol",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "local",
+   "agy": "exhausted",
+   "sol": "no"
+  },
+  "expect": {
+   "rowId": "CP-F-SOL",
+   "refusal": "forced-closed",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced remote subset",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "remote",
+   "agy": "subset",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "CP-F-SOL",
+   "refusal": "forced-subset",
+   "preview": false
+  }
+ },
+ {
+  "name": "forced excluded launcher",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "no",
+   "holds": "known",
+   "bound": "local",
+   "nh": "ready"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "forced inert context",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "forced",
+   "launcher": "allowed",
+   "holds": "known",
+   "bound": "inert",
+   "nh": "ready"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn bad target",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "bad"
+  },
+  "expect": {
+   "rowId": "CP-P-BAD",
+   "refusal": "parity-unplaced",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity Opus turn bound",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "turn": "opus",
+   "holds": "known",
+   "bound": "local"
+  },
+  "expect": {
+   "rowId": "CP-P-OPUS",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity Opus turn preview",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "turn": "opus",
+   "holds": "known"
+  },
+  "expect": {
+   "rowId": "CP-P-OPUS",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity Opus turn unknown holds keeps CP",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "turn": "opus",
+   "holds": "unknown",
+   "bound": "local"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity Opus turn bad target keeps CP",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "turn": "opus",
+   "bound": "bad"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn unknown holds bound",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "unknown",
+   "turn": "agy",
+   "bound": "local"
+  },
+  "expect": {
+   "rowId": "CP-P-HOLDS",
+   "refusal": "parity-holds",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn unknown holds preview",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "unknown",
+   "turn": "agy"
+  },
+  "expect": {
+   "rowId": "CP-P-HOLDS",
+   "refusal": "parity-holds",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn invalid evidence",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "local",
+   "evidence": "invalid"
+  },
+  "expect": {
+   "rowId": "CP-P-EVID",
+   "refusal": "parity-closed",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn Neon High",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "local",
+   "nh": "ready"
+  },
+  "expect": {
+   "rowId": "CP-P-NH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn Neon High unproven",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "local",
+   "nh": "unproven"
+  },
+  "expect": {
+   "rowId": "CP-P-NH",
+   "refusal": "parity-proof",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn agy Opus High",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "remote",
+   "oh": "ready"
+  },
+  "expect": {
+   "rowId": "CP-P-OH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn Cursor",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "remote",
+   "agy": "exhausted",
+   "cursor": "available"
+  },
+  "expect": {
+   "rowId": "CP-P-CUR",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn Cursor subset",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "remote",
+   "agy": "subset",
+   "cursor": "available"
+  },
+  "expect": {
+   "rowId": "CP-P-CUR",
+   "refusal": "parity-subset",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn Sol",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "local",
+   "agy": "exhausted",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "CP-P-SOL",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn no Sol",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "local",
+   "agy": "exhausted",
+   "sol": "no"
+  },
+  "expect": {
+   "rowId": "CP-P-SOL",
+   "refusal": "parity-closed",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity agy turn remote subset",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "holds": "known",
+   "turn": "agy",
+   "bound": "remote",
+   "agy": "subset",
+   "sol": "served"
+  },
+  "expect": {
+   "rowId": "CP-P-SOL",
+   "refusal": "parity-subset",
+   "preview": false
+  }
+ },
+ {
+  "name": "parity unknown turn",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "parity",
+   "launcher": "allowed",
+   "turn": "unknown",
+   "holds": "known",
+   "bound": "local"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "OPN code named fallback without Opus high",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "named": "opn-code",
+   "opus": "no"
+  },
+  "expect": {
+   "rowId": "CP-OPN-SOL",
+   "refusal": null,
+   "preview": true
+  }
+ },
+ {
+  "name": "OPN code named start with Opus high",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "named": "opn-code",
+   "opus": "served"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "preserved code default",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "unknown"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "review of Anthropic code lanes",
+  "inputs": {
+   "class": "review",
+   "rev": "anthropic"
+  },
+  "expect": {
+   "rowId": "REV-SOL",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "review of other code lanes",
+  "inputs": {
+   "class": "review",
+   "rev": "other"
+  },
+  "expect": {
+   "rowId": "REV",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "review unknown authors",
+  "inputs": {
+   "class": "review"
+  },
+  "expect": {
+   "rowId": "REV",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "security escalation after Sol-first",
+  "inputs": {
+   "class": "review-security",
+   "esc": "yes",
+   "sec": "sol",
+   "rev": "anthropic"
+  },
+  "expect": {
+   "rowId": "RSEC-ESC",
+   "refusal": "escalation-outcome-unverified",
+   "preview": false
+  }
+ },
+ {
+  "name": "security escalation without Sol-first",
+  "inputs": {
+   "class": "review-security",
+   "esc": "yes",
+   "sec": "none",
+   "rev": "anthropic"
+  },
+  "expect": {
+   "rowId": "RSEC-ESC",
+   "refusal": "escalation-sol-first",
+   "preview": false
+  }
+ },
+ {
+  "name": "security review with existing Sol selection and unknown status",
+  "inputs": {
+   "class": "review-security",
+   "rev": "anthropic",
+   "sec": "sol"
+  },
+  "expect": {
+   "rowId": "RSEC-SOL",
+   "refusal": "security-review-status-unverified",
+   "preview": false
+  }
+ },
+ {
+  "name": "security review default",
+  "inputs": {
+   "class": "review-security",
+   "rev": "other"
+  },
+  "expect": {
+   "rowId": "RSEC",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "research",
+  "inputs": {
+   "class": "research"
+  },
+  "expect": {
+   "rowId": "RESEARCH",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "browser",
+  "inputs": {
+   "class": "browser"
+  },
+  "expect": {
+   "rowId": "BROWSER",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "browser-hard",
+  "inputs": {
+   "class": "browser-hard"
+  },
+  "expect": {
+   "rowId": "BROWSER-HARD",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "sites",
+  "inputs": {
+   "class": "sites"
+  },
+  "expect": {
+   "rowId": "SITES",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "smoke",
+  "inputs": {
+   "class": "smoke"
+  },
+  "expect": {
+   "rowId": "SMOKE",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "watcher",
+  "inputs": {
+   "class": "watcher",
+   "pace": "forced"
+  },
+  "expect": {
+   "rowId": "WATCHER",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "unknown class",
+  "inputs": {
+   "class": "other"
+  },
+  "expect": {
+   "rowId": "NONE",
+   "refusal": "unresolved",
+   "preview": false
+  }
+ },
+ {
+  "name": "no class and no owner",
+  "inputs": {},
+  "expect": {
+   "rowId": "NONE",
+   "refusal": "unresolved",
+   "preview": false
+  }
+ }
+]

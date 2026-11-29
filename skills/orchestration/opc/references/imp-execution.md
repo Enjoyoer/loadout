@@ -10,6 +10,8 @@ Use Paseo children that survive PM steering. Inspect providers: Pi must be avail
 On Pi, call `tools.mcp__paseo__create_agent` / `tools.mcp__paseo__send_agent_prompt` via codemode (`exposure: codemode`) with `notifyOnFinish: true`. On finish, call `get_agent_status` and `get_agent_activity` once each.
 `paseo send` never notifies on finish; without `PASEO_AGENT_ID`, default steer becomes interrupt. Every CLI worker send requires a same-step one-shot check-back.
 
+At most 5 Fable agents run at once across the fleet, PMs and `plan` lanes included; count the running ones on every host before starting one.
+
 Only explicitly read-only scouts, `plan` and `research` Workers, reviewers, and advisors may share the PM workspace with `workspaceId` omitted. Any possible editing requires the Worker placement below.
 
 ## Worker placement

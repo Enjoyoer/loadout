@@ -5,7 +5,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { validateRecordedWorkerRoute } from './agent-routing.mjs';
+import { validateRecordedRowId, validateRecordedWorkerRoute } from './agent-routing.mjs';
 
 // Recorded routes are checked for shape only; the routing tables apply once, when they are recorded.
 const efforts = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
@@ -141,13 +141,16 @@ function validateRoutes(routes) {
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!object(routes)) throw Error('invalid Worker route records');
   for (const [lane, entry] of Object.entries(routes)) {
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lane) || !object(entry) || Object.keys(entry).length !== 3 ||
+    // A record made after decision 451a also stores its table row (rowId); an older one derives it.
+    const keys = Object.hasOwn(entry ?? {}, 'rowId') ? 4 : 3;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lane) || !object(entry) || Object.keys(entry).length !== keys ||
         !['route', 'reason', 'recorded_at'].every(key => Object.hasOwn(entry, key)) ||
         typeof entry.reason !== 'string' || !entry.reason.trim() || /[\r\n]/.test(entry.reason) ||
         typeof entry.recorded_at !== 'string' || Number.isNaN(Date.parse(entry.recorded_at))) {
       throw Error(`invalid Worker route record for lane ${lane}`);
     }
     validateRecordedWorkerRoute(entry.route);
+    if (keys === 4) validateRecordedRowId(entry.route, entry.rowId);
   }
 }
 

@@ -13,14 +13,15 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
   assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
-  cursorEligibilityProblem, DEVIN_FIRST_CLASSES, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
+  cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  ordinaryCodeRoute, OFF_PACE_CLASSES, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON, recordedRouteEntry,
-  OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON,
-  parityReason, recordedLaneEntry, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
-  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, stampLiveResolution, trustedPaseo, UI_CLASSES,
-  uiTaskLaneClass, validateLaneClass, validateRoleRoute, WORKER_DEFAULT_ROUTES, workerRouteUnresolved,
+  ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON, recordedRouteEntry,
+  OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
+  parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
+  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
+  staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
+  liveResolutionMeta, deriveRowId,
 } from './agent-routing.mjs';
 import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
@@ -32,29 +33,20 @@ import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
   withRouteInputs,
 } from './route-inputs.mjs';
+import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
-  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG]';
+const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
+  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--named unstuck|opn-code] [--escalation] ' +
+  '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
+const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
 
-// Decision 359's subscription Opus turn keeps the shared Opus high code row whatever the code scope (decision 411a).
-export const PARITY_OPUS_REASON = 'code default Opus high, Fast off (Opus turn of the per-launcher alternation, decision 359)';
-const parityOpusRoute = catalog => Object.freeze({
-  ...selectWorkerRoute({ taskKind: 'code', catalog, scope: 'preserved' }), reason: PARITY_OPUS_REASON,
-});
+export { PARITY_OPUS_REASON };
 
-// Decision 443a: a fresh ordinary code lane (code or an alias, scope not preserved) is exact Pi Astra medium, Fast off on
-// every host. It reads no host-local policy (Devin signal, forcing switch, parity state, holds, daemon), so identical
-// inputs select it identically or refuse identically (no exact Astra row) on Mac, Linux and Windows. It launches only in
-// its managed worktree on the authenticated local daemon (readLocalManagedWorkspace), never in place.
-const isOrdinaryCode = (kind, scope) => kind === 'code' && scope !== 'preserved';
-const ordinaryCodeDecision = ({ catalog, task, lane }) => {
-  const route = selectWorkerRoute({ taskKind: 'code', catalog });
-  return decisionEnvelope({
-    route, reason: route.reason, provider: `pi/${route.model}`, host: 'local', nextFallback: null, proofRequired: false,
-    taskClass: 'code', taskId: task?.id ?? null, lane, launchable: true, inPlaceAllowed: false, verifyLive: null,
-  });
-};
+// Decision 443a: a fresh ordinary code lane (code or an alias, scope not preserved) is row CODE-ORD, exact Pi Astra
+// medium, Fast off on every host. It reads no host-local policy (Devin signal, forcing switch, parity state, holds,
+// daemon), so identical inputs select it identically or refuse identically (no exact Astra row) on Mac, Linux and
+// Windows. It launches only in its managed worktree on the authenticated local daemon (readLocalManagedWorkspace).
 
 const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
 function utcTime(value) {
@@ -249,14 +241,13 @@ const piServesRow = (catalog, expected) => {
     row.thinkingOptions?.some(option => option?.id === expected.effort)).length === 1;
 };
 
-// Decision 393a / 398a / 399a ladder evaluation: agy Neon High -> agy Opus High -> (eligible bounded code lane on the
-// configured Cursor host only: Cursor Neon) -> Sol Medium Fast off.
-// On remote targets, partial model capability subsets NEVER prove agy unavailable: the steps past agy require EITHER
-// provider-level positive unavailability on a resolve read of that target (agy-opc missing or disabled) OR both NH and OH
-// served by remote agy-opc and both covered by active published error holds. cursorEligible is the caller's
-// cursorEligibilityProblem() === null for this task, lane, and target; Cursor that is unknown fails closed, and only
-// ineligible or positively unavailable Cursor passes to Sol.
-function evaluateAgyLadder({ targetId, isRemote, remote, proof, unavailable, target, catalog, holdsDoc, projectionHolds, now,
+// Evidence for the decision 393a / 398a / 399a ladder (agy Neon High -> agy Opus High -> Cursor Neon on the configured
+// Cursor host for an eligible bounded code lane -> Sol Medium Fast off), normalized to the table's step inputs: nh and oh
+// (ready with fresh proof, unproven, or blocked by a hold, a quota flag, a fresh positive finding or, remotely, not
+// served), agy (exhausted only when both are positively out; on a remote target a partial capability subset is `subset`,
+// which never unlocks Cursor or Sol), cursor and sol. It names no route: the table's ladder rows pick the step. next and
+// modes are the shown fallback and the proof's mode for each step.
+function ladderEvidence({ targetId, isRemote, remote, proof, unavailable, target, catalog, holdsDoc, projectionHolds, now,
   cursorEligible = false }) {
   const nhModel = REPLACEMENT_RUNTIME.model, ohModel = OPUS_REPLACEMENT_RUNTIME.model;
   const heldNH = (targetId != null && activeModelHold(holdsDoc, targetId, nhModel, now) != null) ||
@@ -265,81 +256,47 @@ function evaluateAgyLadder({ targetId, isRemote, remote, proof, unavailable, tar
     (!isRemote && projectionHolds?.[ohModel] === true);
   const proofs = target ? parseProofs(proof, target, now) : { valid: true, byModel: new Map() };
   const unavails = target && !isRemote ? parseUnavailable(unavailable, target, now) : { valid: true, byModel: new Map() };
-  if (!proofs.valid || !unavails.valid) return { status: 'invalid-evidence' };
+  if (!proofs.valid || !unavails.valid) return { inputs: { evidence: 'invalid' }, next: {}, modes: {} };
   const proofNH = proofs.byModel.get(nhModel) ?? null, proofOH = proofs.byModel.get(ohModel) ?? null;
   const solServed = isRemote ? remoteServesBackup(remote) : piServesRow(catalog, PACE_BACKUP_RUNTIME);
-
+  const solProvider = solServed ? `pi/${PACE_BACKUP_RUNTIME.model}` : null;
+  const ohProvider = `${OPUS_REPLACEMENT_RUNTIME.provider}/${OPUS_REPLACEMENT_RUNTIME.model}`;
+  const sol = solServed ? 'served' : 'no';
+  const modes = { nh: proofNH?.mode, oh: proofOH?.mode };
   if (isRemote) {
     const providerDown = remoteAgyProviderUnavailable(remote);
-    const servesNH = remoteServesModel(remote, nhModel);
-    const servesOH = remoteServesModel(remote, ohModel);
-    const cursor = cursorEligible ? remoteCursorStep(remote) : { status: 'unavailable' };
-    const solProvider = solServed ? `pi/${PACE_BACKUP_RUNTIME.model}` : null;
-    const pastAgy = () => {
-      if (cursor.status === 'available') {
-        return { status: 'admitted', kind: 'cursor', runtime: CURSOR_OVERFLOW_RUNTIME, mode: cursor.mode, nextFallback: solProvider };
-      }
-      if (cursor.status !== 'unavailable') return { status: 'proof-required', runtime: CURSOR_OVERFLOW_RUNTIME, nextFallback: solProvider };
-      return solServed
-        ? { status: 'admitted', kind: 'backup', runtime: PACE_BACKUP_RUNTIME, nextFallback: null }
-        : { status: 'unavailable' };
+    const servesNH = remoteServesModel(remote, nhModel), servesOH = remoteServesModel(remote, ohModel);
+    const cursorStep = cursorEligible ? remoteCursorStep(remote) : { status: 'unavailable' };
+    const cursor = cursorStep.status === 'available' ? 'available' : cursorStep.status === 'unavailable' ? 'no' : 'unknown';
+    modes.cursor = cursorStep.mode;
+    const step = (serves, held, found) => providerDown || !serves || held ? 'blocked' : found ? 'ready' : 'unproven';
+    const nh = step(servesNH, heldNH, proofNH), oh = step(servesOH, heldOH, proofOH);
+    // Only provider-level positive unavailability or both models served and both held count as agy exhausted.
+    const agy = providerDown ? 'exhausted' : nh !== 'blocked' || oh !== 'blocked' ? 'open'
+      : servesNH && servesOH && heldNH && heldOH ? 'exhausted' : 'subset';
+    const cursorProvider = `${CURSOR_OVERFLOW_RUNTIME.provider}/${CURSOR_OVERFLOW_RUNTIME.model}`;
+    return {
+      inputs: { evidence: 'valid', nh, oh, agy, cursor, sol }, modes,
+      // agy Opus High served without Neon High never unlocks a later step if it fails.
+      next: { nh: servesOH ? ohProvider : null, oh: !servesNH && !heldNH ? null : cursor === 'available' ? cursorProvider : solProvider,
+        cursor: solProvider, sol: null },
     };
-    if (providerDown) return pastAgy();
-    const nextAfterOH = cursor.status === 'available' ? `${CURSOR_OVERFLOW_RUNTIME.provider}/${CURSOR_OVERFLOW_RUNTIME.model}` : solProvider;
-    const nextAfterNH = servesOH ? `${OPUS_REPLACEMENT_RUNTIME.provider}/${OPUS_REPLACEMENT_RUNTIME.model}` : null;
-    if (servesNH && !heldNH) {
-      return proofNH
-        ? { status: 'admitted', kind: 'replacement', runtime: REPLACEMENT_RUNTIME, mode: proofNH.mode, nextFallback: nextAfterNH }
-        : { status: 'proof-required', runtime: REPLACEMENT_RUNTIME, nextFallback: nextAfterNH };
-    }
-    // Capability subset (e.g. NH missing while agy-opc is ready, or OH missing while NH is held) never unlocks remote Sol!
-    if (servesOH && !heldOH) {
-      if (!servesNH && !heldNH) {
-        // Remote agy-opc serves OH only without NH: allow OH only with OH proof (never unlocks Sol if OH later fails).
-        return proofOH
-          ? { status: 'admitted', kind: 'replacement', runtime: OPUS_REPLACEMENT_RUNTIME, mode: proofOH.mode, nextFallback: null }
-          : { status: 'proof-required', runtime: OPUS_REPLACEMENT_RUNTIME, nextFallback: null };
-      }
-      return proofOH
-        ? { status: 'admitted', kind: 'replacement', runtime: OPUS_REPLACEMENT_RUNTIME, mode: proofOH.mode, nextFallback: nextAfterOH }
-        : { status: 'proof-required', runtime: OPUS_REPLACEMENT_RUNTIME, nextFallback: nextAfterOH };
-    }
-    // Only when BOTH NH and OH are genuinely served and BOTH have active published holds may remote Cursor or Sol admit.
-    if (servesNH && servesOH && heldNH && heldOH) return pastAgy();
-    return { status: 'subset-unproven' };
   }
-
   const unavailNH = unavails.byModel.has(nhModel) && (!proofNH || unavails.byModel.get(nhModel) > proofNH.verifiedAt);
   const unavailOH = unavails.byModel.has(ohModel) && (!proofOH || unavails.byModel.get(ohModel) > proofOH.verifiedAt);
   const blockedNH = heldNH || unavailNH, blockedOH = heldOH || unavailOH;
-  const readyNH = !blockedNH && proofNH != null, readyOH = !blockedOH && proofOH != null;
-  const nextAfterOH = solServed ? `pi/${PACE_BACKUP_RUNTIME.model}` : null;
-  const nextAfterNH = blockedOH ? nextAfterOH : `${OPUS_REPLACEMENT_RUNTIME.provider}/${OPUS_REPLACEMENT_RUNTIME.model}`;
-
-  if (readyNH) {
-    return { status: 'admitted', kind: 'replacement', runtime: REPLACEMENT_RUNTIME, mode: proofNH.mode, nextFallback: nextAfterNH };
-  }
-  if (!blockedNH) {
-    return { status: 'proof-required', runtime: REPLACEMENT_RUNTIME, nextFallback: nextAfterNH };
-  }
-  if (readyOH) {
-    return { status: 'admitted', kind: 'replacement', runtime: OPUS_REPLACEMENT_RUNTIME, mode: proofOH.mode, nextFallback: nextAfterOH };
-  }
-  if (!blockedOH) {
-    return { status: 'proof-required', runtime: OPUS_REPLACEMENT_RUNTIME, nextFallback: nextAfterOH };
-  }
-  if (solServed) {
-    return { status: 'admitted', kind: 'backup', runtime: PACE_BACKUP_RUNTIME, nextFallback: null };
-  }
-  return { status: 'unavailable' };
+  const nh = blockedNH ? 'blocked' : proofNH ? 'ready' : 'unproven';
+  const oh = blockedOH ? 'blocked' : proofOH ? 'ready' : 'unproven';
+  return {
+    inputs: { evidence: 'valid', nh, oh, agy: blockedNH && blockedOH ? 'exhausted' : 'open', cursor: 'no', sol }, modes,
+    next: { nh: blockedOH ? solProvider : ohProvider, oh: solProvider, sol: null },
+  };
 }
 
 const REPLACEMENT_CONTEXT_KEYS = ['task', 'lane', 'proof', 'target', 'unavailable', 'remote', 'fableUnavailable'];
 const SPECIAL_SOURCES = Object.freeze([...OFF_PACE_SOURCES, DEVIN_FIRST_SOURCE]);  // OFF_PACE_SOURCES includes cursor-overflow
 const ALTERNATION_SOURCES = Object.freeze(['task-default', ...OFF_PACE_SOURCES]);
-const offPaceRule = kind => kind === 'code' ? WORKER_DEFAULT_ROUTES.code
-  : kind === 'plan' ? WORKER_DEFAULT_ROUTES.plan
-    : Object.hasOwn(OWNER_RULE_ROUTES, kind ?? '') ? OWNER_RULE_ROUTES[kind] : null;
+const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') return `${route.receipt?.provider ?? REPLACEMENT_RUNTIME.provider}/${route.model}`;
@@ -348,13 +305,16 @@ function providerForRoute(route, taskClass) {
   return `pi/${route.model}`;
 }
 
+// Every decision carries its table row (rowId), the table hash and the normalized inputs' hash, never the inputs.
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
   fallbackChain = null, taskClass = null, taskId = null, lane = null, launchable = true, inPlaceAllowed = false,
-  verifyLive = null, fast = route.fastMode }) {
+  verifyLive = null, fast = route.fastMode, selection }) {
+  const stamp = selectionStamp(selection);
   if (route?.role === 'worker' && launchable) {
     const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
     stampLiveResolution(route, {
       taskId, lane, taskClass: boundClass, targetDaemon: host, launchable: true, inPlaceAllowed, verifyLive, launchFast: fast,
+      rowId: stamp.rowId,
     });
   }
   return Object.freeze({
@@ -368,364 +328,303 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
     nextFallback,
     proofRequired,
     ...(fallbackChain ? { fallbackChain } : {}),
+    ...stamp,
   });
 }
 
-// Bound admission for fresh eligible lanes (397c/399a Devin-first Pi Opus High; forced 393a code NH -> OH -> Sol;
-// 390a plan/ui Fable High with agy ladder ONLY on positive fresh Fable cannot-serve evidence; 359 code parity).
-// Evaluates Devin-first and positive Fable unavailability BEFORE requiring Fable in the Pi catalog.
-function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
-  const { task, lane, proof, target, unavailable, remote, fableUnavailable } = context ?? {};
-  const kind = canonicalWorkerClass(taskClass), rule = offPaceRule(kind), now = Date.now();
-  const expectedLabel = kind === 'code' ? 'Opus' : 'Fable';
-  if (context == null || typeof context !== 'object' || Object.keys(context).some(key => !REPLACEMENT_CONTEXT_KEYS.includes(key)) ||
-      !LEGACY_OFF_PACE_CLASSES.includes(kind) || !rule ||
-      rule.label !== expectedLabel || rule.effort !== 'high' || rule.fastMode !== false) return null;
-  if (!task || typeof task !== 'object' || (!UI_CLASSES.includes(kind) && task.ui === true) ||
-      typeof task.id !== 'string' || typeof lane !== 'string' || (task.routes && Object.hasOwn(task.routes, lane))) return null;
+// A replacement context admits an off-pace row only when it is well formed for a fresh lane of an off-pace class; any
+// other key, a UI mismatch or a recorded lane makes it inert (the class row applies).
+const activeContext = (context, kind) => context != null && typeof context === 'object' &&
+  !Object.keys(context).some(key => !REPLACEMENT_CONTEXT_KEYS.includes(key)) && LEGACY_OFF_PACE_CLASSES.includes(kind) &&
+  context.task != null && typeof context.task === 'object' && (UI_CLASSES.includes(kind) || context.task.ui !== true) &&
+  typeof context.task.id === 'string' && typeof context.lane === 'string' &&
+  !(context.task.routes && Object.hasOwn(context.task.routes, context.lane));
 
-  const { branchName } = managedWorkerNames({ taskId: task.id, lane });
-
-  // 1. Settled precedence (397c/399a): the positive fresh published Devin decision FIRST (before Fable catalog lookup!).
-  if (DEVIN_FIRST_CLASSES.includes(kind) && publishedDevinReady(now) && piServesRow(catalog, DEVIN_FIRST_RUNTIME)) {
-    const route = Object.freeze({
-      role: 'worker', source: DEVIN_FIRST_SOURCE, kind, model: DEVIN_FIRST_RUNTIME.model,
-      effort: DEVIN_FIRST_RUNTIME.effort, fastMode: DEVIN_FIRST_RUNTIME.fastMode,
-      reason: devinFirstReason(kind),
-      receipt: Object.freeze({ task: task.id, lane, placement: branchName }),
-    });
-    return Object.freeze({ route, parity: null, host: target?.daemon ?? 'local', nextFallback: null });
+// Live inputs of a preserved code or Fable-class lane (Devin-first, decision 390a Fable ladder, 393a forced ladder,
+// 359 parity), from the published bundle, the launcher chain, the local daemon and this launcher's own counter. context
+// undefined is the bare preview (bound none). An input past the first one that settles every remaining row is left at
+// its default, so nothing is read that cannot change the row.
+function offPaceInputs({ kind, catalog, context, state, pre, now }) {
+  const bare = context === undefined;
+  if (!bare && !activeContext(context, kind)) return { inputs: { bound: 'inert' }, ev: {} };
+  const { task, lane, target, remote, proof, unavailable, fableUnavailable } = context ?? {};
+  const ev = bare ? { host: localDaemonId() ?? 'local' }
+    : { task, lane, target, host: target?.daemon ?? 'local', branchName: managedWorkerNames({ taskId: task.id, lane }).branchName };
+  const inputs = { devin: publishedDevinReady(now) ? 'ready' : 'no', opus: piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no' };
+  if (bare) inputs.bound = 'none';
+  else {
+    const admissible = admissibleTarget(context);
+    const localSrv = admissible && target.local !== false ? (pre ? pre.localServer : localDaemonId()) : null;
+    inputs.bound = !admissible ? 'bad' : target.local === false ? 'remote' : localSrv === target.daemon ? 'local' : 'bad';
   }
-
+  if (inputs.devin === 'ready' && inputs.opus === 'served') return { inputs, ev };
   const doc = publishedRouting(now), mode = switchMode(doc, now);
-  const allowed = offPaceLaunchAllowed(doc, pre ? pre.chain : undefined);
-  const projectionHolds = publishedQuotaHolds(now);
-
-  // 2. Decision 390a: plan / ui-design / ui-check enter the agy ladder ONLY with positive fresh Fable cannot-serve
-  // evidence (checked BEFORE falling back to Fable in the Pi catalog!).
-  if (!OFF_PACE_CLASSES.includes(kind)) {
-    if (!allowed || !admissibleTarget(context) || !fableCannotServe(fableUnavailable, target, now)) return null;
-    if (target.local !== false && (pre ? pre.localServer : localDaemonId()) !== target.daemon) return null;
-    const holdsDoc = publishedHolds(now);
-    if (holdsDoc == null) throw Error('published agy model holds are missing, malformed, or stale; refusing to route lane');
-    const step = evaluateAgyLadder({
-      targetId: target.daemon, isRemote: target.local === false, remote, proof, unavailable, target, catalog,
-      holdsDoc, projectionHolds, now,
-    });
-    if (step.status === 'proof-required') {
-      throw Error(`live policy selected ${step.runtime.provider}/${step.runtime.model}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`);
-    }
-    if (step.status === 'subset-unproven') {
-      throw Error('remote agy capability subset does not prove agy unavailable for Sol backup; failing closed');
-    }
-    if (step.status !== 'admitted') {
-      throw Error('fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable');
-    }
-    const isRep = step.kind === 'replacement';
-    const route = Object.freeze({
-      role: 'worker', source: isRep ? 'replacement' : 'pace-backup', kind, model: step.runtime.model,
-      effort: step.runtime.effort, fastMode: step.runtime.fastMode,
-      reason: isRep ? replacementReason(kind, step.runtime.model) : paceBackupReason(kind),
-      receipt: Object.freeze(isRep
-        ? { provider: step.runtime.provider, mode: step.mode, target: target.daemon, task: task.id, lane, placement: branchName }
-        : { target: target.daemon, task: task.id, lane, placement: branchName }),
-    });
-    return Object.freeze({ route, parity: null, host: target.daemon, nextFallback: step.nextFallback });
+  inputs.pace = mode ?? 'unknown';
+  const isFable = FABLE_CLASSES.includes(kind);
+  // Decision 390a: a Fable class enters the ladder only on a bound lane with positive fresh Fable cannot-serve evidence.
+  if (isFable ? bare : mode == null) return { inputs, ev };
+  inputs.launcher = offPaceLaunchAllowed(doc, pre ? pre.chain : undefined) ? 'allowed' : 'no';
+  if (inputs.launcher === 'no') return { inputs, ev };
+  if (isFable) {
+    if (inputs.bound !== 'local' && inputs.bound !== 'remote') return { inputs, ev };
+    inputs.fable = fableCannotServe(fableUnavailable, target, now) ? 'down' : 'ok';
+    if (inputs.fable === 'ok') return { inputs, ev };
   }
-
-  // 3. Code class: requires valid fresh switch (forced or parity) and allowed launcher.
-  if (mode == null || !allowed) return null;
-  // Decision 359: the launcher's turn comes first. An agy turn whose placement cannot be verified (no admissible target, a
-  // local target that is not the authenticated local daemon, or unknown holds) refuses: it never becomes the Opus turn and
-  // writes no counter. An Opus turn without a verified placement keeps the class default and consumes nothing.
-  let turn = null;
-  if (mode === 'parity') {
+  if (mode === 'parity' && !isFable) {
     const launcher = process.env.PASEO_AGENT_ID, alternation = state === undefined ? readAlternation() : state;
-    if (!launcherId(launcher) || alternation == null) return null;
+    if (!launcherId(launcher) || alternation == null) return { inputs, ev };
     const admitted = Object.hasOwn(alternation.launchers, launcher) ? alternation.launchers[launcher].admitted : 0;
-    turn = Object.freeze({ launcher, admitted, agy: admitted % 2 === 1 });
+    ev.turn = Object.freeze({ launcher, admitted });
+    inputs.turn = admitted % 2 === 1 ? 'agy' : 'opus';
   }
-  const unplaced = () => {
-    if (turn?.agy) {
-      throw Error('parity agy turn cannot verify its target placement (authenticated local daemon, armed remote attestation, or published holds); no Opus substitution, turn not consumed');
-    }
-    return null;
-  };
-  if (!admissibleTarget(context)) {
-    if (mode === 'forced') {
-      throw Error('forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol');
-    }
-    return unplaced();
-  }
-  const localSrv = target.local === false ? null : (pre ? pre.localServer : localDaemonId());
-  if (mode === 'parity' && target.local !== false && localSrv !== target.daemon) return unplaced();
-
+  if (inputs.bound === 'bad') return { inputs, ev };
   const holdsDoc = publishedHolds(now);
-  if (holdsDoc == null) {
-    if (mode === 'forced') throw Error('published agy model holds are missing, malformed, or stale; refusing to route off-pace code lane');
-    return unplaced();
-  }
-
+  inputs.holds = holdsDoc ? 'known' : 'unknown';
+  if (!holdsDoc || inputs.turn === 'opus') return { inputs, ev };
   // Decision 398a: Cursor is considered only for an eligible bounded code lane on the configured Cursor host.
-  const cursorEligible = target.local === false &&
+  const cursorEligible = !isFable && inputs.bound === 'remote' &&
     cursorEligibilityProblem({ task, lane, kind, targetDaemon: target.daemon, doc }) === null;
-  const buildCodeRoute = (step, forced) => {
-    if (step.kind === 'cursor') {
-      return Object.freeze({
-        role: 'worker', source: CURSOR_OVERFLOW_SOURCE, kind: 'code', model: step.runtime.model, effort: null, fastMode: false,
-        reason: CURSOR_OVERFLOW_REASON,
-        receipt: Object.freeze({ provider: step.runtime.provider, mode: step.mode, target: target.daemon, task: task.id, lane, placement: branchName }),
-      });
-    }
-    const isRep = step.kind === 'replacement';
-    return Object.freeze({
-      role: 'worker', source: isRep ? 'replacement' : 'pace-backup', kind, model: step.runtime.model,
-      effort: step.runtime.effort, fastMode: step.runtime.fastMode,
-      reason: isRep
-        ? (forced ? replacementReason(kind, step.runtime.model) : parityReason(step.runtime.model))
-        : (forced ? paceBackupReason(kind) : PARITY_BACKUP_REASON),
-      receipt: Object.freeze(isRep
-        ? { provider: step.runtime.provider, mode: step.mode, target: target.daemon, task: task.id, lane, placement: branchName }
-        : { target: target.daemon, task: task.id, lane, placement: branchName }),
-    });
-  };
-
-  if (mode === 'forced') {
-    const step = evaluateAgyLadder({
-      targetId: target.daemon, isRemote: target.local === false, remote, proof, unavailable, target, catalog,
-      holdsDoc, projectionHolds, now, cursorEligible,
-    });
-    if (step.status === 'proof-required') {
-      throw Error(`live policy selected ${step.runtime.provider}/${step.runtime.model}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`);
-    }
-    if (step.status === 'subset-unproven') {
-      throw Error('remote agy capability subset does not prove agy unavailable for Sol backup; failing closed');
-    }
-    if (step.status !== 'admitted') {
-      throw Error('forced off-pace code route failed closed: invalid evidence or Sol backup unavailable');
-    }
-    if (step.kind === 'replacement' && step.runtime.model === OPUS_REPLACEMENT_RUNTIME.model &&
-        target.local !== false && localSrv !== target.daemon) {
-      throw Error('forced agy Opus high route requires the local daemon serverId; refusing to route');
-    }
-    return Object.freeze({ route: buildCodeRoute(step, true), parity: null, host: target.daemon, nextFallback: step.nextFallback });
-  }
-
-  // 4. Decision 359 code parity (not forced: false/false): alternates subscription Opus vs agy side per launcher.
-  const { launcher, admitted } = turn;
-  if (!turn.agy) {
-    return Object.freeze({
-      route: null, host: target.daemon, nextFallback: null,
-      parity: Object.freeze({ launcher, admitted, consumes: true }),
-    });
-  }
-  const step = evaluateAgyLadder({
-    targetId: target.daemon, isRemote: target.local === false, remote, proof, unavailable, target, catalog,
-    holdsDoc, projectionHolds, now, cursorEligible,
+  ev.ladder = ladderEvidence({
+    targetId: bare ? (ev.host === 'local' ? null : ev.host) : target.daemon, isRemote: inputs.bound === 'remote',
+    remote: bare ? null : remote, proof: bare ? undefined : proof, unavailable: bare ? undefined : unavailable,
+    target: bare ? null : target, catalog, holdsDoc, projectionHolds: publishedQuotaHolds(now), now, cursorEligible,
   });
-  if (step.status === 'proof-required') {
-    throw Error(`parity agy turn selected ${step.runtime.provider}/${step.runtime.model}, but fresh verified proof is missing or stale; turn not consumed`);
-  }
-  if (step.status === 'subset-unproven') {
-    throw Error('parity agy turn failed closed: remote agy capability subset does not prove agy unavailable; turn not consumed');
-  }
-  if (step.status !== 'admitted') {
-    throw Error('parity agy turn failed closed: invalid evidence or Sol backup unavailable; turn not consumed');
-  }
-  return Object.freeze({
-    route: buildCodeRoute(step, false), host: target.daemon, nextFallback: step.nextFallback,
-    parity: Object.freeze({ launcher, admitted, consumes: true }),
-  });
+  Object.assign(inputs, ev.ladder.inputs);
+  return { inputs, ev };
 }
 
-// Read-only live policy preview (for bare `route.mjs --class <class>` or `resolveWorkerRoute` without replacement
-// context): applies the published Devin decision, quota flags, forcing switch and target-bound holds (decision 443a) and
-// a read-only alternation peek without writing any file or consuming any turn.
-function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, now = Date.now(), scope = null }) {
-  const localSrv = localDaemonId();
-  const host = localSrv ?? 'local';
-  const holdsDoc = publishedHolds(now);
-  const projectionHolds = publishedQuotaHolds(now);
-  const verifyLive = liveCheck(taskClass, liveLocalPolicySnapshot(taskClass, now));
+// Decision 448: whether the task's recorded code lanes ran an Anthropic model, from the records alone (stored or derived
+// rowId), with no author attestation. No task, no recorded code lane, or only owner-named lanes (which carry no class)
+// is unknown, and unknown takes the class default.
+function reviewInput(task) {
+  const code = Object.values(task?.routes ?? {}).filter(entry => canonicalWorkerClass(entry?.route?.kind) === 'code');
+  if (!code.length) return 'unknown';
+  return code.some(entry => isClaudeModel(entry.route.model)) ? 'anthropic' : 'other';
+}
+// A route record identifies a selection, not a launch, candidate, brief, terminal failure or blocker verdict.
+const securityInput = task => Object.values(task?.routes ?? {}).some(entry => entry?.route?.kind === 'review-security' &&
+  entry.rowId === 'RSEC-SOL' && solReviewRoute(entry.route)) ? 'sol' : 'none';
+const ESCALATION_LANE = /^security-escalation(?:-(?:[2-9]|[1-9][0-9]))?$/;
 
-  if (taskClass === 'main-pm') {
+// Messages of the table's refusal codes; provider is the refusing row's runtime.
+const PARITY_UNPLACED = 'parity agy turn cannot verify its target placement (authenticated local daemon, armed remote attestation, or published holds); no Opus substitution, turn not consumed';
+const PREVIEW_CLOSED = 'live off-pace code decision failed closed: both agy models held and Sol medium backup unavailable';
+const SUBSET = 'remote agy capability subset does not prove agy unavailable for Sol backup; failing closed';
+const missingProof = provider => `live policy selected ${provider}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`;
+const REFUSALS = Object.freeze({
+  'opn-browser-owner': () => 'opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast',
+  unresolved: () => workerRouteUnresolved().message,
+  'forced-target': () => 'forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol',
+  'forced-holds': inputs => `published agy model holds are missing, malformed, or stale; ${inputs.bound === 'none' ? 'refusing live off-pace decision' : 'refusing to route off-pace code lane'}`,
+  'fable-holds': () => 'published agy model holds are missing, malformed, or stale; refusing to route lane',
+  'parity-holds': () => PARITY_UNPLACED,
+  'parity-unplaced': () => PARITY_UNPLACED,
+  'forced-proof': (inputs, provider) => missingProof(provider),
+  'fable-proof': (inputs, provider) => missingProof(provider),
+  'parity-proof': (inputs, provider) => `parity agy turn selected ${provider}, but fresh verified proof is missing or stale; turn not consumed`,
+  'forced-subset': () => SUBSET,
+  'fable-subset': () => SUBSET,
+  'parity-subset': () => 'parity agy turn failed closed: remote agy capability subset does not prove agy unavailable; turn not consumed',
+  'forced-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'forced off-pace code route failed closed: invalid evidence or Sol backup unavailable',
+  'parity-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'parity agy turn failed closed: invalid evidence or Sol backup unavailable; turn not consumed',
+  'fable-closed': () => 'fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable',
+  'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
+  'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
+  'escalation-outcome-unverified': () => 'recorded Sol-first route has no verified terminal failure or blocker verdict for this head and brief; escalation refused',
+});
+const rowProvider = row => row.output?.provider ? `${row.output.provider}/${row.output.model}` : null;
+function refuse(selection) {
+  const { inputsHash, rowId } = selectionStamp(selection);
+  throw Error(REFUSALS[selection.refusal](selection.inputs, rowProvider(selection.row)) + ' inputsHash=' + inputsHash + ' row=' + rowId);
+}
+
+// The off-pace route a ladder or Devin row selects for a bound lane (with its receipt) or, bare, as a preview (none).
+function offPaceRoute(selection, ev, kind) {
+  const { rowId, row, inputs } = selection, family = rowId.split('-').slice(0, -1).join('-');
+  const parity = family === 'CP-P', bound = inputs.bound !== 'none';
+  const step = { NH: 'nh', OH: 'oh', CUR: 'cursor', SOL: 'sol' }[rowId.split('-').at(-1)], runtime = row.output;
+  let reason;
+  if (rowId === 'DEVIN') reason = devinFirstReason(kind);
+  else if (row.source === CURSOR_OVERFLOW_SOURCE) reason = CURSOR_OVERFLOW_REASON;
+  else if (row.source === 'replacement') reason = parity ? parityReason(runtime.model) : replacementReason(kind, runtime.model);
+  else reason = parity ? PARITY_BACKUP_REASON : paceBackupReason(kind);
+  const receipt = !bound ? null : rowId === 'DEVIN' ? { task: ev.task.id, lane: ev.lane, placement: ev.branchName }
+    : row.source === 'pace-backup' ? { target: ev.target.daemon, task: ev.task.id, lane: ev.lane, placement: ev.branchName }
+      : { provider: runtime.provider, mode: ev.ladder.modes[step], target: ev.target.daemon, task: ev.task.id, lane: ev.lane, placement: ev.branchName };
+  const route = Object.freeze({
+    role: 'worker', source: row.source, kind: row.source === CURSOR_OVERFLOW_SOURCE ? 'code' : kind, model: runtime.model,
+    effort: runtime.effort, fastMode: runtime.fastMode, reason, ...(receipt ? { receipt: Object.freeze(receipt) } : {}),
+  });
+  return { route, nextFallback: rowId === 'DEVIN' ? null : ev.ladder.next[step] ?? null,
+    parity: parity && bound ? Object.freeze({ ...ev.turn, consumes: true }) : null };
+}
+
+// The route, provider and placement flags of a selected row. Selection is the table's; this only materializes it.
+function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
+  const { rowId, row } = selection;
+  if (rowId === 'OWNER' || rowId === 'OWNER-PM') {
+    const owner = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
+    return { route: rowId === 'OWNER-PM' ? Object.freeze({ ...owner, role: 'pm' }) : owner, inPlaceAllowed: rowId === 'OWNER' };
+  }
+  if (rowId === 'PM-MAIN') {
     // Decision 443a: the shared 404b chain skips an agy step by the published hold target's holds and the published quota
     // flags, the same on every host; never by the reader's own daemon.
+    const now = ev.now, holdsDoc = publishedHolds(now), projectionHolds = publishedQuotaHolds(now);
     const holdTarget = publishedMainPmHoldTarget(now);
     const chain = MAIN_PM_POLICY.fallbackChain.map(step => {
-      const held = step.standIn && (
-        (holdTarget && holdsDoc && activeModelHold(holdsDoc, holdTarget, step.model, now) != null) ||
-        projectionHolds[step.model] === true
-      );
+      const held = step.standIn && ((holdTarget && holdsDoc && activeModelHold(holdsDoc, holdTarget, step.model, now) != null) ||
+        projectionHolds[step.model] === true);
       return Object.freeze({ ...step, skipped: Boolean(held) });
     });
-    const next = chain.find(step => !step.skipped)?.provider ?? null;
     const def = MAIN_PM_POLICY.defaultRoute;
-    return decisionEnvelope({
-      route: def, reason: def.reason, provider: `pi/${def.model}`, host, nextFallback: next,
-      proofRequired: false, fallbackChain: Object.freeze(chain), launchable: false,
-    });
+    return { route: def, reason: def.reason, provider: `pi/${def.model}`, nextFallback: chain.find(step => !step.skipped)?.provider ?? null,
+      fallbackChain: Object.freeze(chain) };
   }
-
-  if (taskClass === 'opn-browser') {
-    // Owner decision 412a: native Codex gpt-6.2-sol low, Fast off (decision 452), in the PM's own workspace; the native Codex catalog
-    // (`paseo provider models codex`) must serve it, and a Pi catalog never does.
+  if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
+    // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
+    const reason = { 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
+      PM: 'pm default Claude Opus medium, Fast off (resolver-only policy, decision 447a)',
+      'PM-UNSTUCK': 'unstuck PM Claude Opus high, Fast off (named start, owner 2026-11-18)',
+      'PM-UNSTUCK-SOL': 'unstuck PM fallback Sol high, Fast off (named start; Opus high is not served)' }[rowId];
+    const route = Object.freeze({ role: 'pm', source: 'policy-default', model: row.output.model, effort: row.output.effort,
+      fastMode: row.output.fastMode, reason });
+    return { route, reason, provider: `pi/${route.model}` };
+  }
+  if (rowId === 'OPNB') {
+    // Owner decision 412a: the native Codex catalog (`paseo provider models codex`) must serve it; a Pi row never does.
     resolveOpnBrowserRow(Array.isArray(catalog) ? catalog : catalog?.codex);
     const { provider, model, effort, fastMode, reason } = OPN_BROWSER_EXCEPTION;
     const route = Object.freeze({ role: 'worker', source: 'owner-explicit', model, effort, fastMode, policy: 'opn-browser' });
-    return decisionEnvelope({
-      route, reason, provider: `${provider}/${model}`, host, nextFallback: null,
-      proofRequired: false, taskClass: 'opn-browser', taskId: null, lane, launchable: true, inPlaceAllowed: true, verifyLive,
-    });
+    return { route, reason, provider: `${provider}/${model}`, inPlaceAllowed: true };
   }
-
-  const kind = canonicalWorkerClass(taskClass);
-
-  // Devin-first Pi Opus High (397c/399a) checked BEFORE Fable catalog default!
-  if (DEVIN_FIRST_CLASSES.includes(kind) && publishedDevinReady(now) && piServesRow(catalog, DEVIN_FIRST_RUNTIME)) {
-    const preview = Object.freeze({
-      role: 'worker', source: DEVIN_FIRST_SOURCE, kind, model: DEVIN_FIRST_RUNTIME.model,
-      effort: DEVIN_FIRST_RUNTIME.effort, fastMode: DEVIN_FIRST_RUNTIME.fastMode, reason: devinFirstReason(kind),
-    });
-    return decisionEnvelope({
-      route: preview, reason: preview.reason, provider: `pi/${preview.model}`, host, nextFallback: null,
-      proofRequired: false, taskClass: kind, taskId: task?.id ?? null, lane, launchable: false, inPlaceAllowed: false,
-    });
+  if (rowId === 'CP-OPN-SOL') {
+    const route = Object.freeze({ role: 'worker', source: row.source, model: row.output.model, effort: row.output.effort,
+      fastMode: row.output.fastMode });
+    return { route, reason: 'OPN code named fallback Sol high, Fast off (Opus high is not served; resolver-only)', provider: `pi/${route.model}` };
   }
-
-  if (Object.hasOwn(OWNER_RULE_ROUTES, kind ?? '')) {
-    const route = selectWorkerRoute({ taskKind: kind, catalog });
-    return decisionEnvelope({
-      route, reason: OWNER_RULE_ROUTES[kind].reason, provider: `pi/${route.model}`, host, nextFallback: null,
-      proofRequired: false, taskClass: kind, taskId: task?.id ?? null, lane, launchable: true, inPlaceAllowed: true, verifyLive,
-    });
+  if (rowId === 'DEVIN' || ['replacement', 'pace-backup', CURSOR_OVERFLOW_SOURCE].includes(row.source)) {
+    const built = offPaceRoute(selection, ev, kind);
+    return { ...built, reason: built.route.reason, provider: providerForRoute(built.route, kind) };
   }
-  if (!Object.hasOwn(WORKER_DEFAULT_ROUTES, kind ?? '')) throw workerRouteUnresolved();
+  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId });
+  return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
+    parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
+}
 
-  // The class default (for code, the scope's default), or for code the decision 359 Opus turn; selected only when used.
-  const baseDecision = (route, inPlaceAllowed = true) => decisionEnvelope({
-    route, reason: routeReason(route), provider: providerForRoute(route, kind), host, nextFallback: null,
-    proofRequired: false, taskClass: kind, taskId: task?.id ?? null, lane, launchable: true, inPlaceAllowed, verifyLive,
-  });
-  const classDefault = () => selectWorkerRoute({ taskKind: kind, catalog, scope });
-
-  if (kind !== 'code') return baseDecision(classDefault());
-
-  const doc = publishedRouting(now), mode = switchMode(doc, now);
-  if (mode == null || !offPaceLaunchAllowed(doc)) return baseDecision(classDefault());
-  if (holdsDoc == null) {
-    throw Error('published agy model holds are missing, malformed, or stale; refusing live off-pace decision');
-  }
-
-  const evalLadderPreview = (forced) => {
-    const step = evaluateAgyLadder({
-      targetId: localSrv, isRemote: false, remote: null, proof: undefined, unavailable: undefined,
-      target: null, catalog, holdsDoc, projectionHolds, now,
-    });
-    if (step.status === 'proof-required') {
-      const reason = forced ? replacementReason('code', step.runtime.model) : parityReason(step.runtime.model);
-      const preview = Object.freeze({
-        role: 'worker', source: 'replacement', kind: 'code', model: step.runtime.model,
-        effort: step.runtime.effort, fastMode: step.runtime.fastMode, reason,
-      });
-      return decisionEnvelope({
-        route: preview, reason, provider: `${step.runtime.provider}/${step.runtime.model}`, host,
-        nextFallback: step.nextFallback, proofRequired: true, taskClass: 'code', taskId: task?.id ?? null, lane,
-        launchable: false, inPlaceAllowed: false,
-      });
+// One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
+function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, now, named = null,
+  escalation = false }) {
+  const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
+    esc: escalation ? 'yes' : 'no' };
+  let ev = { now };
+  if (!ownerRoute) {
+    if (kind === 'pm') {
+      inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
+      inputs.sol = piServesRow(catalog, PACE_BACKUP_RUNTIME) ? 'served' : 'no';
+      inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
+    } else if (kind === 'review' || kind === 'review-security') {
+      inputs.rev = reviewInput(task);
+      if (kind === 'review-security') inputs.sec = securityInput(task);
+    } else if (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved')) {
+      const gathered = offPaceInputs({ kind, catalog, context, state, pre, now });
+      Object.assign(inputs, gathered.inputs);
+      ev = { ...ev, ...gathered.ev };
+      // The OPN code named fallback reads whether Opus high is served even when the context is inert.
+      if (named === 'opn-code' && inputs.opus == null) inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     }
-    if (step.status === 'admitted' && step.kind === 'backup') {
-      const reason = forced ? paceBackupReason('code') : PARITY_BACKUP_REASON;
-      const preview = Object.freeze({
-        role: 'worker', source: 'pace-backup', kind: 'code', model: step.runtime.model,
-        effort: step.runtime.effort, fastMode: step.runtime.fastMode, reason,
-      });
-      return decisionEnvelope({
-        route: preview, reason, provider: `pi/${step.runtime.model}`, host,
-        nextFallback: null, proofRequired: false, taskClass: 'code', taskId: task?.id ?? null, lane,
-        launchable: false, inPlaceAllowed: false,
-      });
-    }
-    throw Error('live off-pace code decision failed closed: both agy models held and Sol medium backup unavailable');
-  };
+  }
+  return { selection: selectRow(inputs), ev };
+}
 
-  if (mode === 'forced') return evalLadderPreview(true);
-
-  // An unreadable launcher or alternation state admits no parity turn and stays on the scope default.
-  const launcher = process.env.PASEO_AGENT_ID, alternation = readAlternation();
-  if (!launcherId(launcher) || alternation == null) return baseDecision(classDefault());
-  const admitted = Object.hasOwn(alternation.launchers, launcher) ? alternation.launchers[launcher].admitted : 0;
-  if (admitted % 2 === 1) return evalLadderPreview(false);
-  return baseDecision(parityOpusRoute(catalog), false);
+// The off-pace admission of a fresh bound lane, as recording checks it again under the lock: the admitted route, the
+// decision 359 turn it consumes, its host and shown fallback; null when the table selects a class row for it.
+function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
+  const kind = canonicalWorkerClass(taskClass), now = Date.now();
+  if (!LEGACY_OFF_PACE_CLASSES.includes(kind)) return null;
+  const { selection, ev } = decide({ kind, scope: kind === 'code' ? 'preserved' : null, catalog, task: context?.task,
+    lane: context?.lane, context: context ?? {}, state, pre, now });
+  if (selection.refusal) refuse(selection);
+  if (selection.rowId === 'CP-P-OPUS' && selection.consumes) {
+    return Object.freeze({ route: null, host: ev.host, nextFallback: null, parity: Object.freeze({ ...ev.turn, consumes: true }),
+      rowId: selection.rowId });
+  }
+  if (selection.rowId !== 'DEVIN' && !['replacement', 'pace-backup', CURSOR_OVERFLOW_SOURCE].includes(selection.row.source)) return null;
+  const built = offPaceRoute(selection, ev, kind);
+  return Object.freeze({ route: built.route, parity: built.parity, host: ev.host, nextFallback: built.nextFallback, rowId: selection.rowId });
 }
 
 // Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads the
 // published Devin decision). Stamps every launchable route with exact task/lane/target/live-policy verification.
 // scope (code only): ordinary (the default) or preserved, the caller's explicit choice for a UI build or OPN work.
+// named: a named start (unstuck for class pm, opn-code for preserved code). escalation: the explicit decision 332 intent.
 // Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
 export async function resolveWorkerRoute(options = {}) {
   return withRouteInputs(() => resolveInScope(options));
 }
+export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' });
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
-  scope = null } = {}) {
+  scope = null, named = null, escalation = false } = {}) {
   const now = Date.now();
   requireCodeScope(scope, taskClass);
-  if (taskClass === 'opn-browser' && ownerRoute != null) {
-    throw Error('opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast');
+  const kind = canonicalWorkerClass(taskClass);
+  if (named != null && (!Object.hasOwn(NAMED_STARTS, named) || NAMED_STARTS[named] !== kind ||
+      (named === 'opn-code' && scope !== 'preserved'))) {
+    throw Error('named start must be unstuck (class pm) or opn-code (class code, scope preserved)');
   }
-  if (ownerRoute) {
-    const kind = canonicalWorkerClass(taskClass);
-    const route = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
-    const host = localDaemonId() ?? 'local';
-    const verifyLive = liveCheck(kind ?? 'owner', liveLocalPolicySnapshot(kind ?? 'owner', now));
+  if (escalation !== false && (escalation !== true || kind !== 'review-security' || ownerRoute)) {
+    throw Error('escalation is the explicit decision 332 intent of a review-security lane (true) and nothing else');
+  }
+  if (replacement != null && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
+    throw Error(`${taskClass} is a resolver-only policy and takes no managed replacement context`);
+  }
+  // An owner-named route binds the caller's task and lane first, a resolution with a replacement context its context's.
+  const taskId = ownerRoute || replacement == null ? task?.id ?? replacement?.task?.id ?? null : replacement.task?.id ?? task?.id ?? null;
+  const boundLane = ownerRoute || replacement == null ? lane ?? replacement?.lane ?? null : replacement.lane ?? lane ?? null;
+  const boundTask = task ?? replacement?.task ?? null;
+  const snapshotClass = kind ?? 'owner';
+  const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
+    : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now));
+  const { selection, ev } = decide({ kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
+    context: replacement ?? undefined, now, named, escalation });
+  if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
+    throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
+  }
+  if (selection.refusal) refuse(selection);
+  if (['PM-UNSTUCK-SOL', 'CP-OPN-SOL'].includes(selection.rowId)) {
+    const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
+    if (!Array.isArray(rows) || rows.some(r => !r?.id || !r.label) ||
+        rows.filter(r => r.id === DEVIN_FIRST_RUNTIME.model).length > 1 ||
+        rows.some(r => r.id === DEVIN_FIRST_RUNTIME.model && (r.label !== DEVIN_FIRST_RUNTIME.label || !Array.isArray(r.thinkingOptions))) ||
+        !piServesRow(catalog, selection.row.output)) throw Error('named fallback requires an unambiguous catalog and exact served Sol high');
+  }
+  const built = materialize(selection, ev, { kind, catalog, ownerRoute, scope });
+  const { route } = built;
+  // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
+  const host = selection.rowId === 'CODE-ORD' ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
+    : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localDaemonId() ?? 'local');
+  if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
     // The same route as a lane's recorded one keeps that lane's recorded reason and launch Fast (decision 452).
-    const taskId = task?.id ?? replacement?.task?.id ?? null, boundLane = lane ?? replacement?.lane ?? null;
-    const entry = recordedRouteEntry(task ?? replacement?.task, boundLane, route);
+    const entry = recordedRouteEntry(boundTask, boundLane, route);
     const fast = launchFastMode(route, catalog, entry);
     const decision = decisionEnvelope({
-      route, reason: entry?.reason ?? routeReason(route), fast,
-      provider: providerForRoute(route, kind), host, nextFallback: null,
-      proofRequired: false, taskClass: kind, taskId, lane: boundLane, launchable: true, inPlaceAllowed: true, verifyLive,
+      route, reason: entry?.reason ?? routeReason(route), fast, provider: providerForRoute(route, kind), host,
+      taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, inPlaceAllowed: true, verifyLive, selection,
     });
     // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
-    if (fast && legacySolReviewShape(route) && boundLane != null) {
+    if (selection.launchable && fast && legacySolReviewShape(route) && boundLane != null) {
       ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane, sealedAt: Date.now(), verifyLive }));
     }
     return decision;
   }
-  if (taskClass === 'main-pm' || taskClass === 'opn-browser') {
-    if (replacement != null) throw Error(`${taskClass} is a resolver-only policy and takes no managed replacement context`);
-    return liveReadOnlyDecision({ taskClass, catalog, task, lane, now });
-  }
-  const kind = canonicalWorkerClass(taskClass);
-  if (isOrdinaryCode(kind, scope)) {
-    return ordinaryCodeDecision({ catalog, task: task ?? replacement?.task ?? null, lane: lane ?? replacement?.lane ?? null });
-  }
-  if (replacement != null) {
-    if (!Object.hasOwn(OWNER_RULE_ROUTES, kind ?? '') && !Object.hasOwn(WORKER_DEFAULT_ROUTES, kind ?? '')) {
-      throw workerRouteUnresolved();
-    }
-    const admitted = offPaceAdmission(replacement, { taskClass: kind, catalog });
-    const boundTaskId = replacement.task?.id ?? task?.id ?? null;
-    const boundLane = replacement.lane ?? lane ?? null;
-    const verifyLive = liveCheck(kind, liveLocalPolicySnapshot(kind, now));
-    if (admitted?.route) {
-      return decisionEnvelope({
-        route: admitted.route, reason: admitted.route.reason, provider: providerForRoute(admitted.route, kind),
-        host: admitted.host ?? 'local', nextFallback: admitted.nextFallback ?? null, proofRequired: false,
-        taskClass: kind, taskId: boundTaskId, lane: boundLane, launchable: true, inPlaceAllowed: false, verifyLive,
-      });
-    }
-    // A consumed decision 359 turn that admitted no agy route is the Opus turn; otherwise the class or scope default.
-    const baseRoute = admitted?.parity ? parityOpusRoute(catalog) : selectWorkerRoute({ taskKind: kind, catalog, scope });
-    const reason = Object.hasOwn(OWNER_RULE_ROUTES, kind ?? '') ? OWNER_RULE_ROUTES[kind].reason : routeReason(baseRoute);
-    return decisionEnvelope({
-      route: baseRoute, reason, provider: providerForRoute(baseRoute, kind),
-      host: admitted?.host ?? (replacement.target?.daemon ?? 'local'), nextFallback: null, proofRequired: false,
-      taskClass: kind, taskId: boundTaskId, lane: boundLane, launchable: true, inPlaceAllowed: !admitted?.parity, verifyLive,
-    });
-  }
-  return liveReadOnlyDecision({ taskClass: kind, catalog, task, lane, now, scope });
+  const opnBrowser = selection.rowId === 'OPNB';
+  return decisionEnvelope({
+    route, reason: built.reason, provider: built.provider ?? providerForRoute(route, kind), host,
+    nextFallback: built.nextFallback ?? null, proofRequired: selection.proofRequired && !selection.launchable,
+    fallbackChain: built.fallbackChain ?? null, taskClass: opnBrowser ? 'opn-browser' : kind,
+    taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
+    inPlaceAllowed: built.inPlaceAllowed === true && selection.row.inPlace !== false && !built.parity,
+    verifyLive: selection.rowId === 'CODE-ORD' ? null : verifyLive, selection,
+  });
 }
 
 function recordLane(task, { lane, route, reason, taskClass = null, catalog = null, replacement = null },
@@ -762,6 +661,11 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
+  if (route.source === 'task-default' && ['review', 'review-security'].includes(route.kind)) {
+    const { selection } = decide({ kind: route.kind, catalog, task, lane, now: Date.now(), escalation: liveResolutionMeta(route)?.rowId === 'RSEC-ESC' });
+    if (selection.refusal) refuse(selection);
+    if (selection.rowId !== liveResolutionMeta(route)?.rowId) throw Error('recorded review inputs changed; resolve this lane again');
+  }
   if (route.source === 'task-default' || UI_CLASSES.includes(canonicalWorkerClass(laneClass))) {
     assertLiveResolution(route, { task, lane, taskClass: laneClass, target: replacement?.target ?? null });
   }
@@ -774,7 +678,11 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
       throw Error(`lane ${lane}: ${OWNER_FAST_REASON} records only from a fresh resolveWorkerRoute for this task and lane; resolve again`);
     }
   }
-  task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString() } };
+  // Decision 451a: the record stores the table row that selected it: the admission's, the live resolution's, or for an
+  // owner-named route with no live stamp the row its shape derives to; never a caller's value.
+  const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
+  task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
+    ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
 }
 
@@ -786,6 +694,9 @@ export function recordWorkerRoute(taskPath, options) {
 function recordInScope(taskPath, { lane, route, reason, taskClass = null, catalog = null, replacement = null }) {
   if (taskClass === 'opn-browser' || isOpnBrowserRoute(route)) {
     throw Error('opn-browser is a resolver-only policy and cannot be recorded as a managed Worker lane');
+  }
+  if (taskClass === 'main-pm' || taskClass === 'pm') {
+    throw Error(`${taskClass} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
   const options = { lane, route, reason, taskClass, catalog, replacement };
   const write = (state, pre, counting) => {
@@ -862,18 +773,32 @@ async function readCatalog(path, provider = 'pi') {
 function humanSummaryLine(label, resolved, recorded = false) {
   const suffix = resolved.proofRequired ? ' (proof required)' : '';
   const tag = recorded ? ' (recorded)' : '';
-  return `route ${label}${tag}: ${resolved.provider} effort=${resolved.effort ?? 'model-fixed'} fast=${resolved.fast ? 'on' : 'off'} host=${resolved.host} next=${resolved.nextFallback ?? 'none'}${suffix}`;
+  return `route ${label}${tag}: ${resolved.provider} effort=${resolved.effort ?? 'model-fixed'} fast=${resolved.fast ? 'on' : 'off'} host=${resolved.host} next=${resolved.nextFallback ?? 'none'}${suffix} inputsHash=${resolved.inputsHash} row=${resolved.rowId}`;
 }
 
 async function main(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--') && BOOLEAN_FLAGS.includes(argv[i].slice(2))) { flags[argv[i].slice(2)] = true; continue; }
     if (!argv[i].startsWith('--') || argv[i + 1] == null || argv[i + 1].startsWith('--')) throw Error(usage);
     flags[argv[i].slice(2)] = argv[++i];
   }
-  const known = ['class', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane'];
+  const known = ['class', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
+    'rows', 'inputs'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
+  // The table itself, and stated normalized inputs, read nothing from the host and never mint a launchable route.
+  if (flags.rows || flags.inputs) {
+    if (Object.keys(flags).length !== 1) throw Error(`--rows and --inputs take no other option; ${usage}`);
+    if (flags.rows) {
+      const listing = tableListing();
+      return { out: listing, summary: `route table: ${listing.rows.length} rows, ${listing.roles.length} roles, ${listing.retired.length} retired; tableHash=${TABLE_HASH}` };
+    }
+    const out = evaluateStatedInputs(readJson(resolve(flags.inputs), 'inputs'));
+    const summary = Array.isArray(out.results) ? `route inputs: ${out.results.length} vectors; tableHash=${TABLE_HASH} resultsHash=${out.resultsHash}`
+      : `route inputs: row=${out.rowId}${out.refusal ? ` refusal=${out.refusal}` : ''} (preview only, never launchable)`;
+    return { out, summary };
+  }
   if (!!flags['owner-model'] !== !!flags['owner-effort'] || !!flags.task !== !!flags.lane ||
       (flags['owner-fast'] && !['on', 'off'].includes(flags['owner-fast']))) throw Error(usage);
   const ownerRoute = flags['owner-model'] ? { role: 'worker', source: 'owner-explicit', model: flags['owner-model'],
@@ -886,6 +811,8 @@ async function main(argv) {
   const recorded = task?.routes?.[flags.lane] ?? null;
   if (recorded) {
     const differ = differingLaneFlags(recorded.route, flags, ownerRoute);
+    if (flags.escalation && recordedRowId(recorded) !== 'RSEC-ESC') differ.push('escalation');
+    if (flags.named) differ.push('named');
     if (differ.length) {
       throw Error(`lane ${flags.lane} already has a recorded route that --${differ.join(', --')} would not select; resume it ` +
         'without route flags, or resolve a new lane');
@@ -900,20 +827,21 @@ async function main(argv) {
       effort: recorded.route.effort, fast,
       host: recorded.route.receipt?.target ?? 'local', nextFallback: null, proofRequired: false,
       ...(historical ? { reasonHistorical: true } : {}),
+      ...selectionStamp(selectRow({ recorded: 'yes' })), recordedRowId: recordedRowId(recorded),
     };
     const note = historical ? ' (recorded reason; launches Fast off, decision 452)' : '';
     return { out, summary: humanSummaryLine(flags.lane, out, true) + note };
   }
   if (!ownerRoute && !flags.class) throw Error(usage);
-  if (flags.task && (flags.class === 'main-pm' || flags.class === 'opn-browser')) {
+  if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(flags.class)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  const catalog = ownerRoute || flags.class === 'main-pm' ? null
+  const catalog = (ownerRoute && !flags.catalog) || flags.class === 'main-pm' ? null
     : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
-    scope: flags.scope ?? null });
+    scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
   if (flags.task) {
-    if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source)) {
+    if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source) || liveResolutionMeta(resolved.route) == null) {
       throw Error(`live policy selected ${resolved.provider}, which requires exact bound target/workspace admission via resolveWorkerRoute before recording`);
     }
     recordWorkerRoute(resolve(flags.task), { lane: flags.lane, ...resolved, taskClass: flags.class ?? null, catalog });
