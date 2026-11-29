@@ -2321,6 +2321,24 @@ class OpcDeliveryTest(unittest.TestCase):
         node_only.mkdir()
         (node_only / "node").symlink_to(os.path.realpath(shutil.which("node")))
         env = {**os.environ, "HOME": str(scratch_home), "PASEO_AGENT_ID": "pm-443a-sol-01"}
+        # Section 6's reader: the platform reported as win32 and the PowerShell ACL readback faked (it records the shell
+        # path and, when CHANGE_DIR is set, changes that directory's change time with its mode unchanged, as an ACL edit does).
+        win_child = root / "win-read-443a.mjs"
+        win_child.write_text(
+            "Object.defineProperty(process, 'platform', { value: 'win32' });\n"
+            "const cp = await import('node:child_process');\n"
+            "const { chmodSync, statSync } = await import('node:fs');\n"
+            "const { syncBuiltinESMExports } = await import('node:module');\n"
+            "const calls = [];\n"
+            "cp.default.execFileSync = shell => {\n"
+            "  calls.push(shell);\n"
+            "  const dir = process.env.CHANGE_DIR;\n"
+            "  if (dir) chmodSync(dir, statSync(dir).mode & 0o7777);\n"
+            "  return 'ok\\n';\n"
+            "};\n"
+            "syncBuiltinESMExports();\n"
+            f"const {{ readRouteInputs }} = await import({json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())});\n"
+            "console.log(JSON.stringify({ read: readRouteInputs() != null, calls }));\n")
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
             import fs from 'node:fs';
@@ -2452,6 +2470,20 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.match(read.sdk, /is not @getpaseo\\/cli 0\\.18\\.1/);
             }}
             assert.equal(child(['tools/bin', {json.dumps(str(decoy))}, sys], probe).status, 1);
+
+            // 6. Decision 443a (Sol finding 2), Windows read path: the ACL readback runs system PowerShell by absolute path,
+            // and a checked directory whose security descriptor changes after the identity read before the readback (here its
+            // change time, with the mode unchanged as an ACL edit leaves it) refuses the read. Platform and readback are faked.
+            const winRead = (change, systemRoot = 'C:\\\\Windows') => spawnSync(process.execPath, [{json.dumps(str(win_child))}],
+              {{ encoding: 'utf8', env: {{ ...process.env, CHANGE_DIR: change ?? '', ...(systemRoot ? {{ SystemRoot: systemRoot }} : {{}}) }} }});
+            const shell = 'C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe';
+            const winOut = (...args) => {{ const out = winRead(...args); assert.equal(out.status, 0, out.stderr); return JSON.parse(out.stdout); }};
+            assert.deepEqual(winOut(null), {{ read: true, calls: [shell] }});
+            for (const dir of [opcDir, {json.dumps(str(scratch_home / ".config"))}, {json.dumps(str(scratch_home))}]) {{
+              assert.deepEqual(winOut(dir), {{ read: false, calls: [shell] }}, dir);
+            }}
+            assert.deepEqual(winOut(null, null), {{ read: false, calls: [] }});
+            assert.deepEqual(winOut(null, 'Windows'), {{ read: false, calls: [] }});
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
@@ -2937,6 +2969,17 @@ class OpcDeliveryTest(unittest.TestCase):
             process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
             assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }}),
               /not running with an authenticated reachable status; the ordinary code lane is not recorded/);
+            // Decision 443a (Sol finding 1): the ordinary Astra lane is managed-only: never an in-place request, whether the
+            // daemon is auth_failed or authenticated, for a replacement-context or a plain live resolution.
+            const ordInPlace = await resolveWorkerRoute({{ taskClass: 'code', catalog, lane: 'ord-in-place' }});
+            assert.deepEqual(JSON.parse(JSON.stringify(ordInPlace.route)), astra);
+            for (const connected of ['auth_failed', 'reachable']) {{
+              process.env.FAKE_CONNECTED_DAEMON = connected;
+              for (const [route, lane] of [[ordParity.route, 'ord-parity'], [ordInPlace.route, 'ord-in-place']]) {{
+                assert.throws(() => buildInPlaceWorkerRequest({{ title: 'W', initialPrompt: 'Go', route, taskClass: 'code',
+                  capabilities: piCaps, lane }}), /ordinary code route requires managed worktree placement.*never in place/, connected);
+              }}
+            }}
             delete process.env.FAKE_CONNECTED_DAEMON;
             recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }});
             assert.equal(turns(), turnsBefore);
@@ -3122,6 +3165,24 @@ class OpcDeliveryTest(unittest.TestCase):
               id: 'wks-rem-oh', workspaceKind: 'worktree', worktreeSlug: ohNames.worktreeSlug,
               workspaceDirectory: '/tmp/rem-oh', gitRuntime: {{ currentBranch: ohNames.branchName }}, archivingAt: null,
             }}]);
+            // Decision 443a (Sol finding 1): a remote launch binds the exact generated worktree slug too. An attestation of a
+            // worktree on this lane's branch, id and path under another slug never launches the recorded lane.
+            process.env.FAKE_REMOTE_WORKSPACES = JSON.stringify([{{
+              id: 'wks-rem-oh', workspaceKind: 'worktree', worktreeSlug: 'opc-other-slug',
+              workspaceDirectory: '/tmp/rem-oh', gitRuntime: {{ currentBranch: ohNames.branchName }}, archivingAt: null,
+            }}]);
+            const slugAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a',
+              workspace: {{ workspaceId: 'wks-rem-oh', worktreeSlug: 'opc-other-slug', branchName: ohNames.branchName }},
+              model: OPUS_REPLACEMENT_RUNTIME.model }});
+            assert.throws(() => buildManagedWorkerRequest({{
+              taskId: readTask(taskPath).id, lane: 'rem-oh', title: 'Remote OH', initialPrompt: 'Build',
+              workspace: {{ workspaceId: 'wks-rem-oh', cwd: '/tmp/rem-oh', serverId: 'srv-armed-393a' }},
+              route: r2.route, task: readTask(taskPath), taskClass: 'code', target: remoteTarget, remote: slugAtt,
+            }}), /no fresh verified attestation of the recorded remote target and its managed workspace/);
+            process.env.FAKE_REMOTE_WORKSPACES = JSON.stringify([{{
+              id: 'wks-rem-oh', workspaceKind: 'worktree', worktreeSlug: ohNames.worktreeSlug,
+              workspaceDirectory: '/tmp/rem-oh', gitRuntime: {{ currentBranch: ohNames.branchName }}, archivingAt: null,
+            }}]);
             const ohLaunchAtt = await readRemoteAgyTarget({{
               serverId: 'srv-armed-393a',
               workspace: {{ workspaceId: 'wks-rem-oh', worktreeSlug: ohNames.worktreeSlug, branchName: ohNames.branchName }},
@@ -3258,7 +3319,7 @@ class OpcDeliveryTest(unittest.TestCase):
         root = Path(self.task).parent.parent
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
-            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
+            import {{ buildRouteInputs, publishRouteInputs, writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, mkdirSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
             import {{ buildDelegatedBrief, CURSOR_OVERFLOW_SOURCE }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
@@ -3293,6 +3354,25 @@ class OpcDeliveryTest(unittest.TestCase):
               ...(Object.hasOwn(flags, id) ? {{ cursorOverflow: flags[id] }} : {{}}) }}])) }});
             setTargets();
             assert.equal(cursorHostServerId(), 'srv-cursor-linux');
+            // Decision 443a (Sol finding 3): a raw-registry read, the Mac writer's, takes its Cursor host from the raw registry
+            // only. With agy not ready, only a Cursor host read succeeds (as 'missing' with a Cursor status); a raw registry
+            // that does not flag the host refuses the raw read although the published bundle flags it, and the reverse.
+            const rawTargets = join(opcDir, 'neon-remote-targets.json');
+            const flagged = buildRouteInputs();
+            const unflagged = JSON.parse(JSON.stringify(flagged));
+            delete unflagged.remote_targets.targets['srv-cursor-linux'].cursorOverflow;
+            writeFileSync(rawTargets, JSON.stringify(unflagged.remote_targets));
+            assert.equal((await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }})).cursorStatus, 'ready');
+            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw' }}),
+              /does not report agy-opc enabled and ready/);
+            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw', cursorLaunch: true,
+              workspace: {{ workspaceId: 'w', worktreeSlug: 's', branchName: 'b' }} }}), /only on the configured Cursor host/);
+            writeFileSync(rawTargets, JSON.stringify(flagged.remote_targets));
+            writeRouteInputs(unflagged);
+            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}), /does not report agy-opc enabled and ready/);
+            const rawCursor = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw' }});
+            assert.deepEqual([rawCursor.agyStatus, rawCursor.cursorStatus], ['missing', 'ready']);
+            setTargets();
             const catalog = [
               {{ id: 'fleet/claude-opus-5-5', label: 'Opus', thinkingOptions: [{{ id: 'high' }}] }},
               {{ id: 'fleet/claude-fable-5-1', label: 'Fable', thinkingOptions: [{{ id: 'high' }}] }},

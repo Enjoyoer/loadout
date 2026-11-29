@@ -44,13 +44,14 @@ const parityOpusRoute = catalog => Object.freeze({
 
 // Decision 443a: a fresh ordinary code lane (code or an alias, scope not preserved) is exact Pi Astra medium, Fast off on
 // every host. It reads no host-local policy (Devin signal, forcing switch, parity state, holds, daemon), so identical
-// inputs select it identically or refuse identically (no exact Astra row) on Mac, Linux and Windows.
+// inputs select it identically or refuse identically (no exact Astra row) on Mac, Linux and Windows. It launches only in
+// its managed worktree on the authenticated local daemon (readLocalManagedWorkspace), never in place.
 const isOrdinaryCode = (kind, scope) => kind === 'code' && scope !== 'preserved';
 const ordinaryCodeDecision = ({ catalog, task, lane }) => {
   const route = selectWorkerRoute({ taskKind: 'code', catalog });
   return decisionEnvelope({
     route, reason: route.reason, provider: `pi/${route.model}`, host: 'local', nextFallback: null, proofRequired: false,
-    taskClass: 'code', taskId: task?.id ?? null, lane, launchable: true, inPlaceAllowed: true, verifyLive: null,
+    taskClass: 'code', taskId: task?.id ?? null, lane, launchable: true, inPlaceAllowed: false, verifyLive: null,
   });
 };
 

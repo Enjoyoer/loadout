@@ -7,7 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 export const ROUTE_INPUTS_SCHEMA = 1;
@@ -162,17 +162,27 @@ foreach ($p in @($dir, $file)) {
 }
 'ok'
 `;
+// System Windows PowerShell by absolute path under the Windows directory (never a bare name a working directory or PATH
+// entry could shadow); null when SystemRoot is not an absolute drive directory.
+export function systemPowerShell(systemRoot = process.env.SystemRoot) {
+  if (typeof systemRoot !== 'string' || !/^[A-Za-z]:\\[^\\/:*?"<>|]+$/.test(systemRoot)) return null;
+  return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
 // The Windows readback, run on every read (never reused: a later ACL change on the file or a parent is seen at once).
 function windowsAclOk(path) {
+  const shell = systemPowerShell();
+  if (!shell) return false;
   try {
-    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
+    return execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
       { env: { ...process.env, OPC_ROUTE_INPUT_FILE: path }, encoding: 'utf8', timeout: 20000, windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 16 }).trim() === 'ok';
   } catch { return false; } // probe-ok: fails closed, an unreadable ACL makes the file unsafe; expires 2027-05-22
 }
 
 // The directories a read's safety rests on: POSIX the file's own directory; Windows every directory the readback checks,
-// from the file's directory up to the user profile.
+// from the file's directory up to the user profile. On Windows a directory's identity includes its change time (NTFS
+// ChangeTime, which a security descriptor change updates), so an ACL change on a checked directory between the identity
+// read before the ACL readback and the one after the file read refuses that read.
 function guardedDirs(path, windows) {
   if (!windows) return [dirname(path)];
   const dirs = [], stop = dirname(homedir());
@@ -180,7 +190,7 @@ function guardedDirs(path, windows) {
   return dirs;
 }
 const fileIdentity = stat => [stat.dev, stat.ino, stat.mode, stat.uid, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
-const dirIdentity = stat => [stat.dev, stat.ino, stat.mode, stat.uid].join(':');
+const dirIdentity = (stat, windows) => [stat.dev, stat.ino, stat.mode, stat.uid, ...(windows ? [stat.ctimeMs] : [])].join(':');
 
 // An owner-only local OPC file's text: {text} when safe, {missing: true} when absent, or null when unsafe or unreadable.
 // POSIX: the file is a regular non-symlink file owned by this user with no group or other bits (0600), its directory a
@@ -211,7 +221,7 @@ export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
       if (fileIdentity(fstatSync(fd)) !== fileIdentity(stat)) return null;
     } finally { closeSync(fd); }
     if (fileIdentity(lstatSync(path)) !== fileIdentity(link) ||
-        dirs.some((dir, i) => dirIdentity(lstatSync(dir)) !== dirIdentity(before[i]))) return null;
+        dirs.some((dir, i) => dirIdentity(lstatSync(dir), windows) !== dirIdentity(before[i], windows))) return null;
     return { text };
   } catch { return null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
 }

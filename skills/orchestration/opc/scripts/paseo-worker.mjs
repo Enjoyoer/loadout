@@ -1,6 +1,6 @@
 import {
   assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, isGptOrWebRoute, OFF_PACE_SOURCES, OPN_BROWSER_EXCEPTION,
-  isOpnBrowserRoute, replacementSettings, resolveOpnBrowserRow, resolveWorkerSurface, selectOpnBrowserMode,
+  isOpnBrowserRoute, ordinaryCodeRoute, replacementSettings, resolveOpnBrowserRow, resolveWorkerSurface, selectOpnBrowserMode,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -207,6 +207,11 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   }
   if (OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) {
     throw Error(`a ${route.source} route requires managed worktree placement (buildManagedWorkerRequest)`);
+  }
+  // Decision 443a: the ordinary Astra code lane is managed-only, placed in its own worktree on the authenticated local
+  // daemon; it never launches in place, whatever the daemon's status.
+  if (ordinaryCodeRoute(route)) {
+    throw Error('the ordinary code route requires managed worktree placement (buildManagedWorkerRequest with readLocalManagedWorkspace); never in place');
   }
   // An opn-browser route keeps its own class: an omitted or other taskClass never maps it to Pi or to browser.
   if (isOpnBrowserRoute(route) && taskClass !== 'opn-browser') {

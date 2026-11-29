@@ -763,6 +763,12 @@ function validateRecordedOffPace(route) {
 // launch target is the recorded local target (this host's platform and daemon) and is the server the managed workspace was created on (its serverId),
 // capabilities are MCP inspect_provider's for exactly the replacement provider with MCP list_models rows as models, and
 // they serve exactly the recorded model at its thinking and advertise the pinned mode. Otherwise the lane stops.
+// A remote launch attestation bound to exactly this managed workspace (id and path) and to the recorded placement: the
+// branch and the worktree slug buildManagedWorkspaceRequest generated with it (opc/<stem> and opc-<stem>), decision 443a.
+const generatedSlug = placement => /^opc\/[a-z0-9-]+-[0-9a-f]{16}$/.test(placement ?? '') ? `opc-${placement.slice(4)}` : null;
+const remoteWorkspaceBound = (remote, workspace, placement) => remote?.workspace != null && generatedSlug(placement) != null &&
+  remote.workspace.workspaceId === workspace?.workspaceId && remote.workspace.cwd === workspace?.cwd &&
+  remote.workspace.branchName === placement && remote.workspace.worktreeSlug === generatedSlug(placement);
 function replacementMode(route, capabilities, target, serverId, remote = null, workspace = null) {
   const { receipt } = route;
   if (!isTargetId(serverId) || serverId !== receipt.target) {
@@ -772,9 +778,7 @@ function replacementMode(route, capabilities, target, serverId, remote = null, w
     // A remote target (decision 359): only a fresh attestation read just now on that target's authenticated connection,
     // for this managed workspace, stands in for capabilities; a caller's plain capabilities are refused.
     if (capabilities != null) throw Error('a remote replacement launch takes no caller capabilities; read the target with readRemoteNeonTarget');
-    if (!verifiedRemote(remote, target) || target.daemon !== receipt.target || remote.workspace == null ||
-        remote.workspace.workspaceId !== workspace?.workspaceId || remote.workspace.cwd !== workspace?.cwd ||
-        remote.workspace.branchName !== receipt.placement) {
+    if (!verifiedRemote(remote, target) || target.daemon !== receipt.target || !remoteWorkspaceBound(remote, workspace, receipt.placement)) {
       throw Error('no fresh verified attestation of the recorded remote target and its managed workspace; the replacement lane stops');
     }
     capabilities = remote.capabilities;
@@ -1275,9 +1279,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     if (target?.local !== false || !isTargetId(serverId) || serverId !== receipt.target || target.daemon !== receipt.target) {
       throw Error('the managed workspace is not on the recorded remote Cursor target; the Cursor lane stops');
     }
-    if (!verifiedRemote(remote, target) || remote.agyStatus !== 'cursor-launch' || remote.workspace == null ||
-        remote.workspace.workspaceId !== workspace?.workspaceId || remote.workspace.cwd !== workspace?.cwd ||
-        remote.workspace.branchName !== receipt.placement) {
+    if (!verifiedRemote(remote, target) || remote.agyStatus !== 'cursor-launch' || !remoteWorkspaceBound(remote, workspace, receipt.placement)) {
       throw Error('no fresh verified Cursor launch attestation of the recorded remote target and managed workspace; the Cursor lane stops');
     }
     if (cursorRemoteWorkspaceProblem(task, remote.workspace)) {
@@ -1304,9 +1306,8 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
       if (!selected.receipt.target || !isTargetId(serverId) || serverId !== selected.receipt.target) {
         throw Error('the managed workspace is not on the recorded target server; the backup lane stops');
       }
-      if (!verifiedRemote(remote, target) || target.daemon !== selected.receipt.target || remote.workspace == null ||
-          remote.workspace.workspaceId !== workspace?.workspaceId || remote.workspace.cwd !== workspace?.cwd ||
-          remote.workspace.branchName !== selected.receipt.placement || remote.piCapabilities?.enabled !== true ||
+      if (!verifiedRemote(remote, target) || target.daemon !== selected.receipt.target ||
+          !remoteWorkspaceBound(remote, workspace, selected.receipt.placement) || remote.piCapabilities?.enabled !== true ||
           remote.piCapabilities.status !== 'available' || !Array.isArray(remote.piCapabilities.modes) ||
           remote.piCapabilities.modes.length !== 0 || !Array.isArray(remote.piCapabilities.models)) {
         throw Error('no fresh verified attestation of the recorded remote target, Pi catalog, and managed workspace; the backup lane stops');

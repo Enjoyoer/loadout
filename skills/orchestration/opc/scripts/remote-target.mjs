@@ -53,13 +53,15 @@ const rawArmedEntry = serverId => armedIn(readRemoteTargets()?.targets, serverId
 // Decision 398a: Cursor overflow is pinned to the existing bounded native Cursor host (319b/320a), named only in the private
 // mapping: the single entry with "cursorOverflow": true, which must also be armed and linux. Zero or several such entries,
 // or one that is not armed linux, mean no Cursor host (fails closed); every other remote, including win32, is refused.
-export function cursorHostServerId() {
-  const targets = policyTargets();
+const cursorHostIn = targets => {
   const flagged = targets ? Object.entries(targets).filter(([, entry]) => entry.cursorOverflow === true) : [];
   if (flagged.length !== 1) return null;
   const [id, entry] = flagged[0];
   return entry.state === 'armed' && entry.platform === CURSOR_HOST_PLATFORM ? id : null;
-}
+};
+export const cursorHostServerId = () => cursorHostIn(policyTargets());
+// The raw registry's Cursor host, for raw-registry reads only (the Mac writer never consults the published flag).
+const rawCursorHostServerId = () => cursorHostIn(readRemoteTargets()?.targets);
 export const isCursorHostServer = serverId => typeof serverId === 'string' && serverId === cursorHostServerId();
 
 // The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, by absolute path).
@@ -144,13 +146,15 @@ async function remoteWorkspace(client, workspaceId) {
 export async function readRemoteAgyTarget({ serverId, workspace = null, model = null, allowBackup = false, cursorLaunch = false,
   registry = 'published' } = {}) {
   if (registry !== 'published' && registry !== 'raw') throw Error('registry must be published or raw');
+  // Every registry decision of this read (armed entry, Cursor host) comes from the one registry it names (decision 443a).
   const entry = registry === 'raw' ? rawArmedEntry(serverId) : armedEntry(serverId);
   if (!entry) throw Error('the serverId is not an armed entry of the private remote target mapping; no remote Neon target');
+  const isCursorHost = typeof serverId === 'string' && serverId === (registry === 'raw' ? rawCursorHostServerId() : cursorHostServerId());
   if (typeof cursorLaunch !== 'boolean') throw Error('cursorLaunch must be boolean');
   if (cursorLaunch && (!workspace || allowBackup || model != null)) {
     throw Error('a Cursor launch attestation reads one managed workspace and takes no agy model or backup');
   }
-  if (cursorLaunch && !isCursorHostServer(serverId)) {
+  if (cursorLaunch && !isCursorHost) {
     throw Error('Cursor overflow runs only on the configured Cursor host entry (armed linux); the Cursor lane stops');
   }
   if (workspace != null && (typeof workspace !== 'object' || !isDeepStrictEqual(Object.keys(workspace).sort(), ['branchName', 'workspaceId', 'worktreeSlug']) ||
@@ -254,13 +258,13 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
         provider, enabled: true, status: 'available', models: structuredClone(models), modes: structuredClone(modes),
         ...(bound ? { selectedModel, features: structuredClone(features) } : {}),
       };
-    } else if (!bound && (allowBackup || isCursorHostServer(serverId))) {
+    } else if (!bound && (allowBackup || isCursorHost)) {
       agyStatus = rows.length === 0 ? 'missing' : rows[0].enabled !== true ? 'disabled' : 'not-available';
     } else {
       throw Error(`the remote daemon does not report ${provider} enabled and ready; no remote Neon target`);
     }
     const piCapabilities = !bound ? await readPi() : null;
-    const onCursorHost = !bound && isCursorHostServer(serverId);
+    const onCursorHost = !bound && isCursorHost;
     const cursorCapabilities = onCursorHost ? await readCursor() : null;
     const attestation = deepFreeze({
       serverId, platform: entry.platform, version: info.version, readAt: Date.now(),
