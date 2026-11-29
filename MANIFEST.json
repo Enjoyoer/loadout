@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "cc7ba074a12e041f972991ed298f4792799c189e",
+  "source_commit": "bbfdb8f1cba9c47884dcb12254ba531a0c7ad385",
   "skill_count": 25,
   "file_count": 154,
   "files": [
@@ -296,8 +296,8 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 22458,
-      "sha256": "5b75bacc84d130b7f7af7a35be532379be163f575f80c9941907975aba863038"
+      "bytes": 23823,
+      "sha256": "ef543daaf769f426276bcfa336e71f1f251480c64ba443708e68ca824ca18758"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
@@ -317,8 +317,8 @@
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 56418,
-      "sha256": "1cc216c6d3471cf9f934952bc1113aef48a789cef46a9e6c07a1ea9e50894028"
+      "bytes": 56821,
+      "sha256": "06ec82b589a9567100fb9f0988c20ecf56ca9234fe4e13b763e18bc2768f8991"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
