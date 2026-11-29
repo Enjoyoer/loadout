@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import os
 import re
 import subprocess
@@ -53,7 +54,7 @@ READ_SIDE = {
     "Dirent", "Stats",
 }
 FS_IMPORT = re.compile(
-    r"""import\s+(?P<what>[^;'"]*?)\s+from\s*['"](?:node:)?fs(?:/promises)?['"]"""
+    r"""import\s+(?P<what>[^;'"]*?)\s+from\s*['"](?P<module>(?:node:)?fs(?:/promises)?)['"]"""
     r"""|require\(\s*['"](?:node:)?fs(?:/promises)?['"]\s*\)""",
     re.S,
 )
@@ -70,6 +71,30 @@ PLUGIN_FIX = ("Plugin state is written only through writeJsonAtomically in ./ven
               "(copy of plugins/_shared/atomic-json.ts); add the plugin to CONSUMERS in scripts/check_vendored.py.")
 REMOTE_FIX = ("Write with replaceFile() and delete with removeFile() from remote_common.js; they re-check "
               "ancestors and recorded hashes at the point of use.")
+
+
+# GenUI 0.3.3 is vendored at npm bytes. Acknowledge only these findings for the exact upstream
+# source blobs; the pin itself is checked even when the normal ratchet would accept a change.
+GENUI_IO_ACK = {
+    "plugins/genui/server/data-source.ts": (
+        "a37ea04bd2962b488f0ae81f5a6c6a4dd9c2555816a6c3ee628ef6073dd2a652",
+        {(2, "open", "node:fs/promises")},
+        {"catch-returns-default": {(98, 100), (304, 306)}, "existsSync": {(303, 303), (355, 355)}},
+    ),
+    "plugins/genui/server/web/commons.ts": (
+        "45efefd054b45b522efc0c9a2363cc33ac1cb377d6f6e046a2766d6db65da281",
+        set(), {"catch-returns-default": {(77, 79)}},
+    ),
+    "plugins/genui/server/web/lookups.ts": (
+        "921e03864e513e54cf7a047b23a76f33b63bd2070b5f877749b552c4983cb3c3",
+        set(), {"catch-returns-default": {(51, 53), (90, 92)}},
+    ),
+}
+
+
+def genui_io_ack(rel: str, blob: bytes) -> tuple[set, dict]:
+    pin = GENUI_IO_ACK.get(rel)
+    return (pin[1], pin[2]) if pin and hashlib.sha256(blob).hexdigest() == pin[0] else (set(), {})
 
 
 def excepted(line: str, rel: str, n: int, found: list[str]) -> bool:
@@ -102,7 +127,9 @@ def plugin_problems() -> list[str]:
     found: list[str] = []
     for path in plugin_files():
         rel = path.relative_to(ROOT).as_posix()
-        text = path.read_text(encoding="utf-8")
+        blob = path.read_bytes()
+        imports, _ = genui_io_ack(rel, blob)
+        text = blob.decode("utf-8")
         lines = text.splitlines()
         for m in FS_IMPORT.finditer(text):
             n = text.count("\n", 0, m.start()) + 1
@@ -118,7 +145,7 @@ def plugin_problems() -> list[str]:
                 if not item or item.startswith("type "):
                     continue
                 name = item.split(" as ")[0].strip()
-                if name not in READ_SIDE:
+                if name not in READ_SIDE and (n, name, m["module"]) not in imports:
                     found.append(f"{rel}:{n}: imports {name} from node:fs. {PLUGIN_FIX}")
     return found
 
@@ -346,7 +373,10 @@ def probe_problems(base: str) -> tuple[list[str], str]:
     renamed = git("diff", "-M", "--name-status", "-z", "--diff-filter=R", base).stdout.split("\0")
     old_path = {renamed[i + 2]: renamed[i + 1] for i in range(0, len(renamed) - 2, 3) if renamed[i].startswith("R")}
     for rel in probe_files():
-        now = probes(rel, (ROOT / rel).read_text(encoding="utf-8"), found)
+        blob = (ROOT / rel).read_bytes()
+        _, ack = genui_io_ack(rel, blob)
+        now = probes(rel, blob.decode("utf-8"), found)
+        now = {kind: [span for span in spans if span not in ack.get(kind, ())] for kind, spans in now.items()}
         before = git("show", f"{base}:{old_path.get(rel, rel)}") if now else None
         # Waivers count the same way on both sides: a waived probe is left out of the base count too.
         then = probes(rel, before.stdout) if before and before.returncode == 0 else {}
@@ -390,6 +420,10 @@ def main(argv: list[str] | None = None) -> int:
     if unknown := sorted(set(rules) - {"raw-write", "fail-open-probe"}):
         parser.error(f"unknown rule {', '.join(unknown)}")
     found, passed = [], []
+    for rel, (digest, _, _) in GENUI_IO_ACK.items():
+        path = ROOT / rel
+        if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            found.append(f"{rel}: GenUI 0.3.3 I/O acknowledgment digest changed; re-audit this file.")
     if "raw-write" in rules:
         raw = plugin_problems() + remote_problems()
         found += raw

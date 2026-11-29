@@ -16,10 +16,13 @@ An expired exception fails the check.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import os
 import re
 import sys
 from pathlib import Path
+
+from check_io import GENUI_IO_ACK
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGINS = ROOT / "plugins"
@@ -28,6 +31,13 @@ PATTERN = re.compile(r"env\.PASEO_HOME|env\.PASEO_HOST|['\"`]\.paseo['\"`]|127\.
 ALLOW = re.compile(r"daemon-env-ok:(?:\s*(?P<reason>[^;]*\S)\s*;\s*expires\s+(?P<date>\d{4}-\d{2}-\d{2}))?")
 MESSAGE = ("resolves the Paseo home or daemon address itself. Import paseoHome() or resolveDaemonTarget() "
            "from ./vendor/daemon-target.ts so state and calls follow the daemon this plugin runs in.")
+
+
+# GenUI 0.3.3 looks up gallery files here; this is not a daemon connection or write.
+GENUI_GALLERY_HOME = (
+    "plugins/genui/server/data-source.ts", 330,
+    '  const paseoHome = process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");',
+)
 
 
 def plugin_sources() -> list[Path]:
@@ -40,11 +50,20 @@ def plugin_sources() -> list[Path]:
 
 def problems(today: datetime.date) -> list[str]:
     found = []
+    pin_path = ROOT / GENUI_GALLERY_HOME[0]
     for path in plugin_sources():
         rel = path.relative_to(ROOT).as_posix()
         if EXEMPT.search(rel):
             continue
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        blob = path.read_bytes()
+        pinned = path == pin_path and not path.is_symlink() and (
+            hashlib.sha256(blob).hexdigest() == GENUI_IO_ACK[rel][0]
+        )
+        if path == pin_path and not pinned:
+            found.append(f"{rel}: GenUI 0.3.3 gallery-home acknowledgment digest changed; re-audit this file.")
+        for number, line in enumerate(blob.decode("utf-8").splitlines(), 1):
+            if pinned and (rel, number, line) == GENUI_GALLERY_HOME:
+                continue
             if line.lstrip().startswith(("//", "*", "/*")) or not PATTERN.search(line):
                 continue
             allow = ALLOW.search(line)
