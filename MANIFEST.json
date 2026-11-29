@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "02de3ae3fc7b1977fd67902041551a979ae924e1",
+  "source_commit": "d886829a040ae637b462e33e143d702f5fb6a166",
   "skill_count": 25,
   "file_count": 154,
   "files": [
@@ -1084,12 +1084,16 @@
       "sha256": "051e9402e8231699615681dd8d5d465da63235e2fc568dc63ab676285371702a"
     }
   ],
-  "plugin_count": 7,
-  "plugin_file_count": 140,
+  "plugin_count": 8,
+  "plugin_file_count": 538,
   "plugins": [
     {
       "id": "cache-aware-autocompact",
       "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.19.0"
+    },
+    {
+      "id": "genui",
+      "paseo": ">=0.14.0"
     },
     {
       "id": "history-cwd-fallback",
@@ -1278,6 +1282,2394 @@
       "plugin": "cache-aware-autocompact",
       "bytes": 465,
       "sha256": "b1d7ee66aa92807b0ae9b6fdb74ec20d99d5453c3b39d14dd69a0d7a5610cea5"
+    },
+    {
+      "path": "plugins/genui/LICENSE",
+      "plugin": "genui",
+      "bytes": 11358,
+      "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+    },
+    {
+      "path": "plugins/genui/OVERVIEW.md",
+      "plugin": "genui",
+      "bytes": 5216,
+      "sha256": "90d6f458c44a4bd9200dd6efa36ec2496743c8a40a4dc37024515be76303701b"
+    },
+    {
+      "path": "plugins/genui/README.md",
+      "plugin": "genui",
+      "bytes": 4527,
+      "sha256": "4250520dc504b683d8a5e07b5061856c5bd0e11ab94baaac9f194ce0a08e50a9"
+    },
+    {
+      "path": "plugins/genui/VENDORING.md",
+      "plugin": "genui",
+      "bytes": 1592,
+      "sha256": "cbe213838255ebcfbadc04c0591a9ca52aee0e6f4c51289965d2fccf12db82e9"
+    },
+    {
+      "path": "plugins/genui/assets/fonts/Excalifont-OFL.txt",
+      "plugin": "genui",
+      "bytes": 5150,
+      "sha256": "ae13b99dc30fc10ac42cc57bab02ba4005de3239a25d23d44d32deaf3b165fcf"
+    },
+    {
+      "path": "plugins/genui/assets/fonts/Excalifont-Regular-latin.woff2",
+      "plugin": "genui",
+      "bytes": 24956,
+      "sha256": "e4423b318e11432aff2e6e865e300b7ca270f92321a3f56632268fede01c1b48"
+    },
+    {
+      "path": "plugins/genui/assets/icon.png",
+      "plugin": "genui",
+      "bytes": 2044,
+      "sha256": "5343fdfef2f7336930b367d99ab886bc818d13e7961d3d0df5bab12cff0ccaf4"
+    },
+    {
+      "path": "plugins/genui/assets/icon.svg",
+      "plugin": "genui",
+      "bytes": 322,
+      "sha256": "37854277b5d8aef208b95cd326ae8b52dfe820f3b15d5f54db5a10249d86da6c"
+    },
+    {
+      "path": "plugins/genui/assets/screenshot-chat.png",
+      "plugin": "genui",
+      "bytes": 134003,
+      "sha256": "ee51bf79842a9807e3ca8b0b1a3ab8a55a88cda7e72a58beac9b38c985bf2eb9"
+    },
+    {
+      "path": "plugins/genui/assets/screenshot-gallery.png",
+      "plugin": "genui",
+      "bytes": 163625,
+      "sha256": "8cb180e16cefe61a4a74524eff00b0db3b9d1104d1738c3a8459a441caa8b76f"
+    },
+    {
+      "path": "plugins/genui/assets/screenshot-map.png",
+      "plugin": "genui",
+      "bytes": 409501,
+      "sha256": "89ead91dda742eec4f378896aa8e3fed82ce0f3fc7109d994f13290cb0b9ff6b"
+    },
+    {
+      "path": "plugins/genui/assets/screenshot-playground.png",
+      "plugin": "genui",
+      "bytes": 111423,
+      "sha256": "ddf35abc54d029bbf2bdcd642bb8033d2170e102dea8cfe9819a825ae61e859d"
+    },
+    {
+      "path": "plugins/genui/client/components/content.tsx",
+      "plugin": "genui",
+      "bytes": 19278,
+      "sha256": "1354ed46d40cdc6f79cfc8d59522b330e9ccd0be29bdad637c88158eab185935"
+    },
+    {
+      "path": "plugins/genui/client/components/data.tsx",
+      "plugin": "genui",
+      "bytes": 34182,
+      "sha256": "10e7d799f7c93ad8e9f6d5db47716c9b24845afe6ba481c48cba97b3623d5bf5"
+    },
+    {
+      "path": "plugins/genui/client/components/dev.tsx",
+      "plugin": "genui",
+      "bytes": 36513,
+      "sha256": "563d8a2cd3609204fa9adc11e3c516b32d05face80eac1493f89162339c0cbc7"
+    },
+    {
+      "path": "plugins/genui/client/components/diagram.tsx",
+      "plugin": "genui",
+      "bytes": 15979,
+      "sha256": "e47cbcaf311e992bfa5150b0930c0457faa27d6da010a9e64e5b4f0642bb9efa"
+    },
+    {
+      "path": "plugins/genui/client/components/feedback.tsx",
+      "plugin": "genui",
+      "bytes": 11172,
+      "sha256": "04a0baacb45a52b13edefb18e391f7cde6df35336c02a52d6516d1400ccb4e8e"
+    },
+    {
+      "path": "plugins/genui/client/components/image-lightbox.tsx",
+      "plugin": "genui",
+      "bytes": 9198,
+      "sha256": "f25fccfb41f79c5c43808f83a262cf32a32ef0c2ce81aa6f135ee05704a6a9f1"
+    },
+    {
+      "path": "plugins/genui/client/components/inputs.tsx",
+      "plugin": "genui",
+      "bytes": 34938,
+      "sha256": "13d938a32cdcf9d841b6605721f5c940a6fb23fb2b4393ab2da60f69c2db6e96"
+    },
+    {
+      "path": "plugins/genui/client/components/layout.tsx",
+      "plugin": "genui",
+      "bytes": 7480,
+      "sha256": "ba01b4ca5c06204bb167a7b8d8326f8848a569e070d0fe3ac32620dc1b1d8d06"
+    },
+    {
+      "path": "plugins/genui/client/components/media.tsx",
+      "plugin": "genui",
+      "bytes": 15415,
+      "sha256": "33698c743ddd9a206b9bd1b037320ffa17736439eeeec9fbcbccdb0bc994959d"
+    },
+    {
+      "path": "plugins/genui/client/components/project.tsx",
+      "plugin": "genui",
+      "bytes": 23036,
+      "sha256": "4506f2e49e66a16e459ea5b00fa9151e989bc622c6b7f1ea6e903eafb9c9c287"
+    },
+    {
+      "path": "plugins/genui/client/components/widgets.tsx",
+      "plugin": "genui",
+      "bytes": 31559,
+      "sha256": "d87c93c0a975e0765f5bde2d8ba144262694cff7cda60e2f06feb49e891b20d9"
+    },
+    {
+      "path": "plugins/genui/client/gallery.tsx",
+      "plugin": "genui",
+      "bytes": 14492,
+      "sha256": "10cf9ceb05f137fc30fd1223a7a38ca24e677fed951e9fcb2104bed7085a7324"
+    },
+    {
+      "path": "plugins/genui/client/live-ui.tsx",
+      "plugin": "genui",
+      "bytes": 15957,
+      "sha256": "b553bda7114a14320e547d222c164a03f6cb8533a6cbbf8884ce0a1118eddcb1"
+    },
+    {
+      "path": "plugins/genui/client/loaders.ts",
+      "plugin": "genui",
+      "bytes": 11791,
+      "sha256": "11dd1b533b55d6061bf435d48ecadb9a38daa55439b4e391b2469d4516b1fc5b"
+    },
+    {
+      "path": "plugins/genui/client/markdown.tsx",
+      "plugin": "genui",
+      "bytes": 4669,
+      "sha256": "745f0a057fb2693a21e0defecc1914a09a738ba86f392c17e487c50e1b9248f1"
+    },
+    {
+      "path": "plugins/genui/client/node-renderer.tsx",
+      "plugin": "genui",
+      "bytes": 5121,
+      "sha256": "8b06c015f62a856b38f354d300f245055e25c2094b465a7dd8aa590a06ac5845"
+    },
+    {
+      "path": "plugins/genui/client/queue-pill.tsx",
+      "plugin": "genui",
+      "bytes": 4427,
+      "sha256": "662f200aace78e86a14d3a076e972215d5df3795e06dbffe8cc3f1f975afddc3"
+    },
+    {
+      "path": "plugins/genui/client/render.tsx",
+      "plugin": "genui",
+      "bytes": 2821,
+      "sha256": "5ced5e2cabd48237094747957f73a6ce1889eb534045477e074c13fecf2cdf73"
+    },
+    {
+      "path": "plugins/genui/client/reply-queue.ts",
+      "plugin": "genui",
+      "bytes": 2736,
+      "sha256": "eba220db461e2b4572ad40bb0ec5cb09fcc0757116b7d25b95bc40873b5f9b42"
+    },
+    {
+      "path": "plugins/genui/client/runtime.ts",
+      "plugin": "genui",
+      "bytes": 3647,
+      "sha256": "53f20f5c70bcfce2203d8d912210fd6a2fa775b43113ebc272703e80d225ea60"
+    },
+    {
+      "path": "plugins/genui/client/settings.tsx",
+      "plugin": "genui",
+      "bytes": 2889,
+      "sha256": "e2dd8d22471d4ae30059908ec45d0fc82c66f18bbd884e28eba88e8227e3e1df"
+    },
+    {
+      "path": "plugins/genui/client/web.ts",
+      "plugin": "genui",
+      "bytes": 7472,
+      "sha256": "bd73d09764624dd13c7895c410f6a1152908a343349a0fe270a1c3034906070a"
+    },
+    {
+      "path": "plugins/genui/gallery/Acceptance-baseline.ui",
+      "plugin": "genui",
+      "bytes": 56,
+      "sha256": "188bc1ea4a78b96ef9135ecbb5c40698233e5e325c7275ef5af8a729845d6edb"
+    },
+    {
+      "path": "plugins/genui/gallery/Acceptance-checklist.ui",
+      "plugin": "genui",
+      "bytes": 2904,
+      "sha256": "9501b6fb920c6a337c683512c20a02c4fe43f927fdc9b0c4e0b559f01451c84b"
+    },
+    {
+      "path": "plugins/genui/gallery/Acceptance-evidence.ui",
+      "plugin": "genui",
+      "bytes": 1846,
+      "sha256": "ade8c5422de0856c1443ff840bed42fb046042ad5f44a6668cd4a0f16599617e"
+    },
+    {
+      "path": "plugins/genui/gallery/Acceptance.ui",
+      "plugin": "genui",
+      "bytes": 51,
+      "sha256": "0b9f17a5e5e9abe5d96705c3c765639109d5ba0083a411a5939935c9888888aa"
+    },
+    {
+      "path": "plugins/genui/gallery/Badge.ui",
+      "plugin": "genui",
+      "bytes": 221,
+      "sha256": "6bcd171d5d447978fa33a944717c2a295efd255ff195df337b8b5e2b1acd6de3"
+    },
+    {
+      "path": "plugins/genui/gallery/Benchmark-context.ui",
+      "plugin": "genui",
+      "bytes": 1659,
+      "sha256": "790b8c6fb99de9a9430cacda2830f703ea01ddb2f03bbd77e59d567130780485"
+    },
+    {
+      "path": "plugins/genui/gallery/Benchmark-hyperfine.ui",
+      "plugin": "genui",
+      "bytes": 47,
+      "sha256": "a6ddc283d5465ccbde203371d6baefeac3d812c75ad1b313360d6089d662cb82"
+    },
+    {
+      "path": "plugins/genui/gallery/Benchmark-runs-list.ui",
+      "plugin": "genui",
+      "bytes": 1011,
+      "sha256": "15415bd15d5d4146a9500eb5afc1f3469fecdfee1c9dd85fddc63ed71d6d4add"
+    },
+    {
+      "path": "plugins/genui/gallery/Benchmark-runs.ui",
+      "plugin": "genui",
+      "bytes": 41,
+      "sha256": "663dd0e64f86bcffdc11faaf213483a2cc5202e7ed0eb48d170c68937277b7ad"
+    },
+    {
+      "path": "plugins/genui/gallery/Benchmark-vitest.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "875339402e24d8f9c11d8963b9701f33540dfa5e79aca099d00e2b6d3fccddec"
+    },
+    {
+      "path": "plugins/genui/gallery/Benchmark.ui",
+      "plugin": "genui",
+      "bytes": 551,
+      "sha256": "60cf53e7fc4d9cee69deaf6d5954969272057f91b0ee44f0ade68855d18c276d"
+    },
+    {
+      "path": "plugins/genui/gallery/Board-bb-tasks.ui",
+      "plugin": "genui",
+      "bytes": 38,
+      "sha256": "4569514da27cb2705646ca70e764b8b807ee94286f73e44008fd87fe45fa9161"
+    },
+    {
+      "path": "plugins/genui/gallery/Board-gh-issues.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "ae85c69beefc5056b140920d029788c0b963643bf953fe9aef4ed92cfbd14358"
+    },
+    {
+      "path": "plugins/genui/gallery/Board-gh-prs.ui",
+      "plugin": "genui",
+      "bytes": 78,
+      "sha256": "1ae5b059a7d8a527bfffe74341b7eee14b35fbb27153bc1a0deb218f6286d2d2"
+    },
+    {
+      "path": "plugins/genui/gallery/Board.ui",
+      "plugin": "genui",
+      "bytes": 1850,
+      "sha256": "d75bfccc6472f220af4eb59c9dd90f0511c900a5591016d9f21fc59965a07efb"
+    },
+    {
+      "path": "plugins/genui/gallery/Button-destructive.ui",
+      "plugin": "genui",
+      "bytes": 195,
+      "sha256": "023a6882ed84e8ae00d227f8f54a0db66b88fe30170a96986c68a4ef12f110fa"
+    },
+    {
+      "path": "plugins/genui/gallery/Button.ui",
+      "plugin": "genui",
+      "bytes": 296,
+      "sha256": "b83581c627b119a66badb8de331f68252134cc1748f5235a1682659b377773c8"
+    },
+    {
+      "path": "plugins/genui/gallery/Calendar.ui",
+      "plugin": "genui",
+      "bytes": 619,
+      "sha256": "6d3b62ffa319c92dc8b0e54e1221e81aa4fb86a6a979c9ca108ed83bfe9f7912"
+    },
+    {
+      "path": "plugins/genui/gallery/CalendarHeatmap-short.ui",
+      "plugin": "genui",
+      "bytes": 766,
+      "sha256": "da03e1995fd2b7fc8cd855b2042307cdad33eacb7c22b065f58d7862d357bd6c"
+    },
+    {
+      "path": "plugins/genui/gallery/CalendarHeatmap.ui",
+      "plugin": "genui",
+      "bytes": 120,
+      "sha256": "5c580eecd93d11601b7cc2ff9b2a5b2b7dcd3a0cd2b03a47c83548ce92f8c942"
+    },
+    {
+      "path": "plugins/genui/gallery/Callout.ui",
+      "plugin": "genui",
+      "bytes": 243,
+      "sha256": "7897599e9c7daa008dba5fe7106a55504c35ee399f6538b8286ed3370916caf4"
+    },
+    {
+      "path": "plugins/genui/gallery/Card.ui",
+      "plugin": "genui",
+      "bytes": 163,
+      "sha256": "d7641ce27e1958225a09bd114d95d4c5b51ad90991b600977a5fc7d6eb212e6d"
+    },
+    {
+      "path": "plugins/genui/gallery/Carousel.ui",
+      "plugin": "genui",
+      "bytes": 628,
+      "sha256": "123943a920fca08195bdf166a87150e4e2313126430e9b5f6fbf88ae4e36be37"
+    },
+    {
+      "path": "plugins/genui/gallery/Changes-paths.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "f71f7233dd72a49d3ce2c6b62a6807abd402501edc4ae0dca4e58ba21d048145"
+    },
+    {
+      "path": "plugins/genui/gallery/Changes-uncommitted.ui",
+      "plugin": "genui",
+      "bytes": 23,
+      "sha256": "abaa1241d8e6e7d29a0c80ae0400b5db04cf98db2e8485070ec756367b9b0a66"
+    },
+    {
+      "path": "plugins/genui/gallery/Changes.ui",
+      "plugin": "genui",
+      "bytes": 10,
+      "sha256": "2a9f0834dc078e013afec14716da5d4badf17fb2a8c3d438635b467bf0bdb129"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-area.ui",
+      "plugin": "genui",
+      "bytes": 175,
+      "sha256": "e08bf635c60b8dcbf624d7469ce26556e434342cce977f419354bf8a860531ad"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-funnel.ui",
+      "plugin": "genui",
+      "bytes": 141,
+      "sha256": "4f9cc4e37f27ad3e1e7f9303ad4958384722b75add77664ea08b76d2046d81b7"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-heatmap.ui",
+      "plugin": "genui",
+      "bytes": 377,
+      "sha256": "448c293ad2d9aba5efb7cd020d562639e6c6872bb00d16d6b7e8b65b9c20eafd"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-pie.ui",
+      "plugin": "genui",
+      "bytes": 118,
+      "sha256": "abc793bbece1b8481e26b2c9bc6e64457353bbf8f318f4c0624bdd0956030a61"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-radar.ui",
+      "plugin": "genui",
+      "bytes": 177,
+      "sha256": "5825b03845462111642ff64e73c35396445d91b88821e0ea626ff41a2548e696"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-scatter.ui",
+      "plugin": "genui",
+      "bytes": 346,
+      "sha256": "56663a8669c56b3acefc3b91193514e183d8eb7313cb2817a739ae2c752f819a"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart-stacked.ui",
+      "plugin": "genui",
+      "bytes": 244,
+      "sha256": "1c6e16be4696801eff7023c43103f02cf4a3bc99ec6601dabf624eb1fa2df74d"
+    },
+    {
+      "path": "plugins/genui/gallery/Chart.ui",
+      "plugin": "genui",
+      "bytes": 166,
+      "sha256": "09edb3b5cf8024ab9cb67ea197a2ed4d23ea0b8847dc12e313390014603d68d0"
+    },
+    {
+      "path": "plugins/genui/gallery/Checklist.ui",
+      "plugin": "genui",
+      "bytes": 260,
+      "sha256": "ad85f4848ce9436252444d7df3de3e2e68b730d4259f351feb788eb3c194e036"
+    },
+    {
+      "path": "plugins/genui/gallery/Choice.ui",
+      "plugin": "genui",
+      "bytes": 277,
+      "sha256": "09954d10212ae8ef7268279207f438490dc33c16e0c180b18c0f4ada513ce895"
+    },
+    {
+      "path": "plugins/genui/gallery/Code.ui",
+      "plugin": "genui",
+      "bytes": 195,
+      "sha256": "ba978ad323f5ee2ebe694677f02c58b1e4c79d8dd9b4e326cce61a2b9453c062"
+    },
+    {
+      "path": "plugins/genui/gallery/Commits-limit.ui",
+      "plugin": "genui",
+      "bytes": 11,
+      "sha256": "c304370f0e85fa5997e7a1fbfbdf78aded063c0b91ce8f1f782222fd06895471"
+    },
+    {
+      "path": "plugins/genui/gallery/Commits.ui",
+      "plugin": "genui",
+      "bytes": 10,
+      "sha256": "9630119f137392c0ca35a3e9823a37b18d21a034b7b94f68a326f3b79920058f"
+    },
+    {
+      "path": "plugins/genui/gallery/Compare-conditions.ui",
+      "plugin": "genui",
+      "bytes": 277,
+      "sha256": "000e376dae996fdacca8fb8b076b24a26307fdb8114277673ec86e9629cfe0c5"
+    },
+    {
+      "path": "plugins/genui/gallery/Compare-three.ui",
+      "plugin": "genui",
+      "bytes": 462,
+      "sha256": "5c5d2a000dd0fc162e68977c582bb6b99bc3502d2f80f7df3c6a7fe8de7db952"
+    },
+    {
+      "path": "plugins/genui/gallery/Compare.ui",
+      "plugin": "genui",
+      "bytes": 394,
+      "sha256": "feda0aad29e0dced99becae0ff13d22afd51100692aa9ca34102f5a41c736eb9"
+    },
+    {
+      "path": "plugins/genui/gallery/Coverage-go.ui",
+      "plugin": "genui",
+      "bytes": 36,
+      "sha256": "963c8d7aaad746551f83e343b799952aeeff902389e6140025d401cc3d1022b7"
+    },
+    {
+      "path": "plugins/genui/gallery/Coverage-lcov.ui",
+      "plugin": "genui",
+      "bytes": 33,
+      "sha256": "6d476e993c5603cd8a2d947de8e508b95bcc354fb4923b70fd8f461e4aad5d24"
+    },
+    {
+      "path": "plugins/genui/gallery/Coverage-python.ui",
+      "plugin": "genui",
+      "bytes": 40,
+      "sha256": "945255cadae7aac5f85ca165606157f955d2293b5c99e5bc8f7dd74d948dc616"
+    },
+    {
+      "path": "plugins/genui/gallery/Coverage.ui",
+      "plugin": "genui",
+      "bytes": 45,
+      "sha256": "d5efc0900d2f0e2db3c2f9d2722a69aa4c062d394df78ffe5982841d84dadc61"
+    },
+    {
+      "path": "plugins/genui/gallery/DateInput.ui",
+      "plugin": "genui",
+      "bytes": 194,
+      "sha256": "37c458cd98abc636193812d25342647ed0d848cf63990c66562e7f50ff01dba5"
+    },
+    {
+      "path": "plugins/genui/gallery/Decision-percent.ui",
+      "plugin": "genui",
+      "bytes": 472,
+      "sha256": "a0dad7cc5bf89f53e0c5e329608e27b110ddd9acb5edeb6437d6879b7c7ddb96"
+    },
+    {
+      "path": "plugins/genui/gallery/Decision.ui",
+      "plugin": "genui",
+      "bytes": 962,
+      "sha256": "1e73be794f180f797b915169a113e9326ee5dc4ed3075270e5ab049170f8f700"
+    },
+    {
+      "path": "plugins/genui/gallery/Dependencies-audit.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "5bfe1a7151f956123fa9e9e6993351ba1ddf3dd2215e9d665b235535050d104c"
+    },
+    {
+      "path": "plugins/genui/gallery/Dependencies-both.ui",
+      "plugin": "genui",
+      "bytes": 93,
+      "sha256": "0af323eb1827bb50765d7d37a79cda777d14f5e0f771075ce999b865a14631d7"
+    },
+    {
+      "path": "plugins/genui/gallery/Dependencies-list.ui",
+      "plugin": "genui",
+      "bytes": 414,
+      "sha256": "f907e4c605a619571a9f74efbb463675dd19832d5d0b3d957447219cb09b888b"
+    },
+    {
+      "path": "plugins/genui/gallery/Dependencies-pip.ui",
+      "plugin": "genui",
+      "bytes": 45,
+      "sha256": "0414aa6d595294af4d3837beb0fea56b1e669e5cf77e65fdb51bc700dd2bea3e"
+    },
+    {
+      "path": "plugins/genui/gallery/Dependencies-pnpm.ui",
+      "plugin": "genui",
+      "bytes": 46,
+      "sha256": "7531b4249b67082c0ccd9ffe0804bcc2a51e2dff8ebc1b3ab74f7fba78a44843"
+    },
+    {
+      "path": "plugins/genui/gallery/Dependencies.ui",
+      "plugin": "genui",
+      "bytes": 45,
+      "sha256": "eaa29a50c1efebaab3b7e8f8a3ae189a69adc3013dae4325ec92200c615706e7"
+    },
+    {
+      "path": "plugins/genui/gallery/Details.ui",
+      "plugin": "genui",
+      "bytes": 272,
+      "sha256": "7888797f0fff473c6e6b18bd15ddac14940a1f2b27fc918bff7e5e1a2504b095"
+    },
+    {
+      "path": "plugins/genui/gallery/Diagram-flow.ui",
+      "plugin": "genui",
+      "bytes": 659,
+      "sha256": "87bebf844d4b45279f23af16fde7b2522f800edbe30c4205b980c400b00dad7f"
+    },
+    {
+      "path": "plugins/genui/gallery/Diagram-sequence.ui",
+      "plugin": "genui",
+      "bytes": 696,
+      "sha256": "3b2478fc4303fa008eac8ded836f482d3d7749e1d89c113d15e4e298ebc2d657"
+    },
+    {
+      "path": "plugins/genui/gallery/Diagram.ui",
+      "plugin": "genui",
+      "bytes": 960,
+      "sha256": "af2ecf6625af66d3d906618479df0a594610c7eca29b6239532b8eaf81c29b53"
+    },
+    {
+      "path": "plugins/genui/gallery/Diff.ui",
+      "plugin": "genui",
+      "bytes": 225,
+      "sha256": "9f53f39edae04abbe2e855e75e84546430c4406b59406fa8675c8cd4ae1440d4"
+    },
+    {
+      "path": "plugins/genui/gallery/Divider.ui",
+      "plugin": "genui",
+      "bytes": 174,
+      "sha256": "80cf067851ce6d7ef1c7dee2c965a2a9353a7899ace57c278a4ad0d950dc190c"
+    },
+    {
+      "path": "plugins/genui/gallery/Draft-long.ui",
+      "plugin": "genui",
+      "bytes": 307,
+      "sha256": "fe47b38fa9031adc2ac9599538d88d59b7f73be2c6baca00fcbb0a06aabf6eb4"
+    },
+    {
+      "path": "plugins/genui/gallery/Draft.ui",
+      "plugin": "genui",
+      "bytes": 184,
+      "sha256": "b0c751a2320c279cc11b3b60ad846355ce0a69abcbe9565bf7a1db26ed11333a"
+    },
+    {
+      "path": "plugins/genui/gallery/EditableTable.ui",
+      "plugin": "genui",
+      "bytes": 645,
+      "sha256": "81f7c3f190ad7d39a1ade34e0d3f3b8536f51b399bd2e6ea638766b8026dd9bb"
+    },
+    {
+      "path": "plugins/genui/gallery/Entity-list.ui",
+      "plugin": "genui",
+      "bytes": 734,
+      "sha256": "71f901306fde5e84a1a3a33afdd4b75d91cf1ce5634ee10d83fbe43a59e0cb14"
+    },
+    {
+      "path": "plugins/genui/gallery/Entity.ui",
+      "plugin": "genui",
+      "bytes": 911,
+      "sha256": "7bd83e9af2c14d682ad37b2b068adca79395a31c3bc5750444cfd2c6b38a5113"
+    },
+    {
+      "path": "plugins/genui/gallery/Environments.ui",
+      "plugin": "genui",
+      "bytes": 15,
+      "sha256": "2e4335be3eae250c4e0869aaa89998e6b865f5e016cb7d27bdd48c706a4ee671"
+    },
+    {
+      "path": "plugins/genui/gallery/Estimate-points.ui",
+      "plugin": "genui",
+      "bytes": 281,
+      "sha256": "4809d46f5d252045a3027908eb0538a6be9a8074a2f55ab7b5c35a855560f068"
+    },
+    {
+      "path": "plugins/genui/gallery/Estimate.ui",
+      "plugin": "genui",
+      "bytes": 528,
+      "sha256": "d9e7a51c84470e07c66fac7de8575a738d4250e9edda46b18b82d062986655c4"
+    },
+    {
+      "path": "plugins/genui/gallery/File.ui",
+      "plugin": "genui",
+      "bytes": 112,
+      "sha256": "6572e5597ab80221da37763cae77ca2b97fe0e1ed4e14606733c4852bce1a560"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-biome.ui",
+      "plugin": "genui",
+      "bytes": 34,
+      "sha256": "4ff9742f481d6f49e5aa7b12330262b37ed66b9f3153821c80a5c8f7ec208f9a"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-eslint.ui",
+      "plugin": "genui",
+      "bytes": 45,
+      "sha256": "4d535a122ca0b8a5cba2e4b09e0342e7e100f9ee6308c2c0ac29ca18a9e963c5"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-oxlint.ui",
+      "plugin": "genui",
+      "bytes": 35,
+      "sha256": "4fa5d39ebe34b60f15bf7fb04b01868442dc9083bc83918eecb02a83efa96db1"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-review.ui",
+      "plugin": "genui",
+      "bytes": 44,
+      "sha256": "b6d687149ac957ccb64a7a89cba38e9041ded4feb36ba0f9383508f7f17e4b0f"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-ruff.ui",
+      "plugin": "genui",
+      "bytes": 41,
+      "sha256": "d8067bb6899676e47327843ebafae7ab910e912bfcbc69342b426ce247840f6e"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-sarif.ui",
+      "plugin": "genui",
+      "bytes": 36,
+      "sha256": "ec20e84c1d5fbf7d0bf059ece998c1a93542e6004bacbd3f477ced3659b9bfb4"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-ship.ui",
+      "plugin": "genui",
+      "bytes": 1265,
+      "sha256": "e263d1696b9b1aa4b1c6482f51989c370c1a405a5c44ffce1c6aa77291ca1338"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings-tsc.ui",
+      "plugin": "genui",
+      "bytes": 47,
+      "sha256": "6103401d6af22c2c5d58cc9a577d9b845d722145785371c5acf7aad43b4544fb"
+    },
+    {
+      "path": "plugins/genui/gallery/Findings.ui",
+      "plugin": "genui",
+      "bytes": 1595,
+      "sha256": "5acbcf256dd4462c0512685d166367a27b20cb791731d9c628603fb438fb663d"
+    },
+    {
+      "path": "plugins/genui/gallery/Flashcards.ui",
+      "plugin": "genui",
+      "bytes": 216,
+      "sha256": "a6fb0c052ea8416a7d20ea467af2c8f979f4930a9c33d3008d6754a4316a92ef"
+    },
+    {
+      "path": "plugins/genui/gallery/FollowUps.ui",
+      "plugin": "genui",
+      "bytes": 290,
+      "sha256": "375c1e72a4a03c6502cde0bee21bb6d0e9627f08f4ac27dccc8a24e48b1cb284"
+    },
+    {
+      "path": "plugins/genui/gallery/Form.ui",
+      "plugin": "genui",
+      "bytes": 332,
+      "sha256": "662123ec398d57335fa9deb89a1925aff5800fdc77dc6f5088d1e0b4b72fac58"
+    },
+    {
+      "path": "plugins/genui/gallery/Gallery-links.ui",
+      "plugin": "genui",
+      "bytes": 513,
+      "sha256": "d4b0044b6fdb8178a39ac06c2e1e45eb04326184992a1be3436b25f93ab71f3e"
+    },
+    {
+      "path": "plugins/genui/gallery/Gallery-strip.ui",
+      "plugin": "genui",
+      "bytes": 621,
+      "sha256": "37300506deefa6c2923affaeb3f859a18fc209415883254f17a3e227e58d0a65"
+    },
+    {
+      "path": "plugins/genui/gallery/Gallery.ui",
+      "plugin": "genui",
+      "bytes": 419,
+      "sha256": "f9ceda3c98cd20648431f84736bb93c00fa22c99fbc64b1e65813f9df6a561eb"
+    },
+    {
+      "path": "plugins/genui/gallery/Gauge.ui",
+      "plugin": "genui",
+      "bytes": 200,
+      "sha256": "61853030f5c6c389972ec421012f9b636aa3002759d97e97e0acad787b89ddbc"
+    },
+    {
+      "path": "plugins/genui/gallery/Grid.ui",
+      "plugin": "genui",
+      "bytes": 338,
+      "sha256": "20c4f22ce33cc922f51cdf13f02182a60ed7805b801d76d60ca23686d3e50bd4"
+    },
+    {
+      "path": "plugins/genui/gallery/Hotspots-photo.ui",
+      "plugin": "genui",
+      "bytes": 452,
+      "sha256": "e3f295a1d30ac6cdaa3f185ecdd45435fdb9385dbe71db05a3a8b68ae6234aab"
+    },
+    {
+      "path": "plugins/genui/gallery/Hotspots.ui",
+      "plugin": "genui",
+      "bytes": 899,
+      "sha256": "824fcf98fb52bf63c8729ad6d594454059fa474056851fc4257d84c16525a449"
+    },
+    {
+      "path": "plugins/genui/gallery/Icon.ui",
+      "plugin": "genui",
+      "bytes": 212,
+      "sha256": "481bdd30eea653c22822012c74d2e8dc06418220e55498ce8b14c38f72d0296f"
+    },
+    {
+      "path": "plugins/genui/gallery/Image.ui",
+      "plugin": "genui",
+      "bytes": 185,
+      "sha256": "5830e092bfeedf990537d2bef6a1da02a15e5172584414d7e395c1f11d7a83b6"
+    },
+    {
+      "path": "plugins/genui/gallery/ImageSearch-aspects.ui",
+      "plugin": "genui",
+      "bytes": 154,
+      "sha256": "6a094f70dc1952e69f9d48d3154313fb102d115679ea7e402ad18b929edf7a0c"
+    },
+    {
+      "path": "plugins/genui/gallery/ImageSearch.ui",
+      "plugin": "genui",
+      "bytes": 259,
+      "sha256": "f1ab53d75ac7778bee681bfc1823d7a11d5f9ccb20c424065762495db646b289"
+    },
+    {
+      "path": "plugins/genui/gallery/Input.ui",
+      "plugin": "genui",
+      "bytes": 166,
+      "sha256": "5c67dd1a3bc8e0e05a2cf890c3bf4b442a11d3134a26fb576df64eb2748007e6"
+    },
+    {
+      "path": "plugins/genui/gallery/Json-api.ui",
+      "plugin": "genui",
+      "bytes": 87,
+      "sha256": "e2c3daed3cb2c6882f7f4dba39fc0aeafeac043d5ecaeb8f0b393b55641d1f27"
+    },
+    {
+      "path": "plugins/genui/gallery/Json.ui",
+      "plugin": "genui",
+      "bytes": 279,
+      "sha256": "ecae8ca02752896787f4d2a4a875eef4dfbcb3ce5e8ad61b1561b73b1327b3dc"
+    },
+    {
+      "path": "plugins/genui/gallery/KeyValue.ui",
+      "plugin": "genui",
+      "bytes": 151,
+      "sha256": "c35b95425dd9f8568fe8cc31f835b8dd768bda64b54f3dd7e0d85630a2693e45"
+    },
+    {
+      "path": "plugins/genui/gallery/List-dots.ui",
+      "plugin": "genui",
+      "bytes": 336,
+      "sha256": "7971657520cbc345281dac1897f152620a78430941205c42aeb203e9fdb525f0"
+    },
+    {
+      "path": "plugins/genui/gallery/List.ui",
+      "plugin": "genui",
+      "bytes": 757,
+      "sha256": "b1f9feecfd96022aab4eb02edaca12ee046bf95fcf4f438b810a940f6350075d"
+    },
+    {
+      "path": "plugins/genui/gallery/ListEditor.ui",
+      "plugin": "genui",
+      "bytes": 198,
+      "sha256": "639d9465efffd559077830c014b3a7679eb2b5c0e875bc0a7f3f5b6707c7b08c"
+    },
+    {
+      "path": "plugins/genui/gallery/Logs-jsonl.ui",
+      "plugin": "genui",
+      "bytes": 61,
+      "sha256": "7d734ed9853cea083fce5de4265587b26c8db5a5ecc79fa95bb06570180af3df"
+    },
+    {
+      "path": "plugins/genui/gallery/Logs-lines.ui",
+      "plugin": "genui",
+      "bytes": 461,
+      "sha256": "5f669b0510ecf32c535380644c1b7c272ca7a4560441cb788013c5a2ac1e552d"
+    },
+    {
+      "path": "plugins/genui/gallery/Logs-python.ui",
+      "plugin": "genui",
+      "bytes": 61,
+      "sha256": "84e5abedaf1b4c14c8b4f17a2bca78081e5c1fb6937f910600c6dad953689c75"
+    },
+    {
+      "path": "plugins/genui/gallery/Logs.ui",
+      "plugin": "genui",
+      "bytes": 60,
+      "sha256": "6c34ca36df0cd5b731b913d518befeafcb98a8a76cb36545a6b1caf83a9a3656"
+    },
+    {
+      "path": "plugins/genui/gallery/Map-city.ui",
+      "plugin": "genui",
+      "bytes": 378,
+      "sha256": "42fa14d75e0f98e64c266c61cd4a8dbd2e78596a2e968d9a9110b42aa12fc874"
+    },
+    {
+      "path": "plugins/genui/gallery/Map.ui",
+      "plugin": "genui",
+      "bytes": 430,
+      "sha256": "90a5d68a66e3b3b90daa9341ab13011a87b5e124c23f58e7c3facceda9a1ca33"
+    },
+    {
+      "path": "plugins/genui/gallery/Metric.ui",
+      "plugin": "genui",
+      "bytes": 187,
+      "sha256": "1eb9a8d0fc76f8ad3a3d00d41cb47d5e529d5c2dd7cdfaeaf946ba410e2c7c65"
+    },
+    {
+      "path": "plugins/genui/gallery/OptionCards-multi.ui",
+      "plugin": "genui",
+      "bytes": 614,
+      "sha256": "9e808b0153b79bcb0b9a3d7ac37a1a1fc0fc87f88745ba54d8a4e1589a6c782d"
+    },
+    {
+      "path": "plugins/genui/gallery/OptionCards.ui",
+      "plugin": "genui",
+      "bytes": 635,
+      "sha256": "ae82c2af7ce53321592e336aed3de0579e02344b2d7784a2eb9c83df688379b1"
+    },
+    {
+      "path": "plugins/genui/gallery/Other.ui",
+      "plugin": "genui",
+      "bytes": 684,
+      "sha256": "f9388d2a18efb3eba52e5ba09a3ac426ede5f3416cec3003d26b52eb78689bd5"
+    },
+    {
+      "path": "plugins/genui/gallery/Pipeline-checks.ui",
+      "plugin": "genui",
+      "bytes": 41,
+      "sha256": "760ec5b21929731ebe22a518fd4e194b619ce55a7e734383f6770204cfa4e7c2"
+    },
+    {
+      "path": "plugins/genui/gallery/Pipeline-passed.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "5bd58bc588dfbddee86649d25530912de62160b353d4ac5e82ceec49b2da29b7"
+    },
+    {
+      "path": "plugins/genui/gallery/Pipeline-running.ui",
+      "plugin": "genui",
+      "bytes": 43,
+      "sha256": "d0db39db128e97809c466c44b9cb6ed75d01a409bc2f0878787bc3bd56bd1933"
+    },
+    {
+      "path": "plugins/genui/gallery/Pipeline-stages.ui",
+      "plugin": "genui",
+      "bytes": 692,
+      "sha256": "525ca939bc075b7f719fd5786ae251d22e598b2b67542ab05599ab30936079c4"
+    },
+    {
+      "path": "plugins/genui/gallery/Pipeline.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "5f358dc338344991000aab68d47a09171639c448d8b664694546f5c427e90784"
+    },
+    {
+      "path": "plugins/genui/gallery/Plan.ui",
+      "plugin": "genui",
+      "bytes": 1252,
+      "sha256": "c41ad05756f445c0c83225ba986cccb122d4f7fe6b5c562c45b228553221673b"
+    },
+    {
+      "path": "plugins/genui/gallery/Progress.ui",
+      "plugin": "genui",
+      "bytes": 124,
+      "sha256": "3fb5ee7be7dbf34bbb8da477cf1d23136cba41414428e8a803eec47f0e2dac35"
+    },
+    {
+      "path": "plugins/genui/gallery/Provenance-deploy.ui",
+      "plugin": "genui",
+      "bytes": 891,
+      "sha256": "b45f81a108b0b5c6e7d41b17e4016ef35f6584a114b3095f736e225cfbdfac34"
+    },
+    {
+      "path": "plugins/genui/gallery/Provenance-no-receipt.ui",
+      "plugin": "genui",
+      "bytes": 112,
+      "sha256": "d329bc97a91960e05e80b3c8a7e92e95f5330b9e681b141745e14b3491fd4692"
+    },
+    {
+      "path": "plugins/genui/gallery/Provenance.ui",
+      "plugin": "genui",
+      "bytes": 109,
+      "sha256": "f007eca8be26fac0bbefbaf0b3b384fba5292a95a8506b64d09d7834bd64ad8d"
+    },
+    {
+      "path": "plugins/genui/gallery/PullRequest.ui",
+      "plugin": "genui",
+      "bytes": 14,
+      "sha256": "c92991c7775c236bdad28f8ec5f2c85e09dfda1dc42f71a38bcdcd343c2f38be"
+    },
+    {
+      "path": "plugins/genui/gallery/Quiz.ui",
+      "plugin": "genui",
+      "bytes": 396,
+      "sha256": "db05acb0a95d2f7fe393b83e610b6fed058d5f6465e8641664dcf9882a9d5904"
+    },
+    {
+      "path": "plugins/genui/gallery/Radio.ui",
+      "plugin": "genui",
+      "bytes": 297,
+      "sha256": "a6d29027e3aa8c699e324ccfe06fd2282bfde5d60542d18a3adf04aeecc9e2f3"
+    },
+    {
+      "path": "plugins/genui/gallery/Rating.ui",
+      "plugin": "genui",
+      "bytes": 167,
+      "sha256": "898b2393f05bb8f03392b0dab5bc38292195ea540314bddf98cf6319955be736"
+    },
+    {
+      "path": "plugins/genui/gallery/Roadmap-sprint.ui",
+      "plugin": "genui",
+      "bytes": 743,
+      "sha256": "41456b8c0c277976419d93f8e68a5a4122171099be97f196a66bbae76e2575f7"
+    },
+    {
+      "path": "plugins/genui/gallery/Roadmap-year.ui",
+      "plugin": "genui",
+      "bytes": 883,
+      "sha256": "34e687fe1e0f288aa3d71337ef1f620a9871e569a43afcbc9864b71101a7b52f"
+    },
+    {
+      "path": "plugins/genui/gallery/Roadmap.ui",
+      "plugin": "genui",
+      "bytes": 1487,
+      "sha256": "903d9bca8e4c937bc9dec3cb875d8224ad11d05dcf613344f4479576f65d7acd"
+    },
+    {
+      "path": "plugins/genui/gallery/Row.ui",
+      "plugin": "genui",
+      "bytes": 147,
+      "sha256": "8a230d2a42e53c20ff29a82b623f8e1c6d95b1e4fa7999f37c46d7eac9c21b91"
+    },
+    {
+      "path": "plugins/genui/gallery/SegmentedBar-status.ui",
+      "plugin": "genui",
+      "bytes": 243,
+      "sha256": "a9fecc242799ded2fd1a920bc6ada800753bc3f0f2b75719ebaf61ddf7c5d215"
+    },
+    {
+      "path": "plugins/genui/gallery/SegmentedBar.ui",
+      "plugin": "genui",
+      "bytes": 226,
+      "sha256": "8740a289a67fce9f8c9ea51f7add3a692b7fe80980c5f73391fc970747701aef"
+    },
+    {
+      "path": "plugins/genui/gallery/Select.ui",
+      "plugin": "genui",
+      "bytes": 224,
+      "sha256": "bd74120f40d00a25c87f8d281955d0490c03df1767e0157e215db0bef4737771"
+    },
+    {
+      "path": "plugins/genui/gallery/Slider.ui",
+      "plugin": "genui",
+      "bytes": 228,
+      "sha256": "2f853673ed20a921ecb2982f2e46391131a32df28ba705792b52f3d060538c8f"
+    },
+    {
+      "path": "plugins/genui/gallery/Snippet.ui",
+      "plugin": "genui",
+      "bytes": 71,
+      "sha256": "7a89179564efb3b06aca2fda734d2415e0f8753d982f0db25852c3008e095a0d"
+    },
+    {
+      "path": "plugins/genui/gallery/Sources-chips.ui",
+      "plugin": "genui",
+      "bytes": 281,
+      "sha256": "4b6e93d25c113d31e572fbe8332828caa1231c342c94d3e5dc11a4b03b7ddb85"
+    },
+    {
+      "path": "plugins/genui/gallery/Sources.ui",
+      "plugin": "genui",
+      "bytes": 594,
+      "sha256": "6e2d2f3eedb7e27405c70e4190a02560ef79b9cb3eebd7de4629310bd95503b5"
+    },
+    {
+      "path": "plugins/genui/gallery/Sparkline.ui",
+      "plugin": "genui",
+      "bytes": 266,
+      "sha256": "97607344bb33c18ebc4a688235f1c68ffd315698e4f84ef3075c777675ee77ac"
+    },
+    {
+      "path": "plugins/genui/gallery/Stack.ui",
+      "plugin": "genui",
+      "bytes": 218,
+      "sha256": "7e11af9d969eb8ea3145365c45b0749efce53ee40c0957ecc000ddd9d7f37456"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace-aggregate.ui",
+      "plugin": "genui",
+      "bytes": 51,
+      "sha256": "07b50516508de358618175c27b958adaf44ec9237182cc4c928d683a70ebbac8"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace-browser.ui",
+      "plugin": "genui",
+      "bytes": 73,
+      "sha256": "b65468ebe7dfa76d9e8f9165c77edb160c7db12200cdc272af689f03a5f3552a"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace-go.ui",
+      "plugin": "genui",
+      "bytes": 45,
+      "sha256": "7c08724f520e58d57706334fb6a1e3c73d828769699e9a0eaadf9ef68821e03b"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace-java.ui",
+      "plugin": "genui",
+      "bytes": 51,
+      "sha256": "adc80b522fe1cfd9e5534ee043d9b2ee9c68d0e3a2b46d6449a361335ba58f1b"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace-python.ui",
+      "plugin": "genui",
+      "bytes": 82,
+      "sha256": "175dfb64d476e4c8eeacf3e0d7649be3b05ff1853cef20ee88dd0ba74c24bb15"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace-rust.ui",
+      "plugin": "genui",
+      "bytes": 47,
+      "sha256": "5de6782a0d59bf61e52588ed1567bd238e9e4521853ffe8e991a21828fed856e"
+    },
+    {
+      "path": "plugins/genui/gallery/StackTrace.ui",
+      "plugin": "genui",
+      "bytes": 47,
+      "sha256": "00c1e4fc288acea18193e9fe9c363679f6716412b56bdafb7e149a2201fe1f21"
+    },
+    {
+      "path": "plugins/genui/gallery/Status.ui",
+      "plugin": "genui",
+      "bytes": 1028,
+      "sha256": "2bbd8042b2346dcd69454c0f4f5321b04cb24497f1fd9c99b28ef88609b26f30"
+    },
+    {
+      "path": "plugins/genui/gallery/Stepper.ui",
+      "plugin": "genui",
+      "bytes": 259,
+      "sha256": "63a5faf4a99058a8400fdfd3e6cc3c27929e98381a1bb9787f71a38f254c5b2a"
+    },
+    {
+      "path": "plugins/genui/gallery/Steps.ui",
+      "plugin": "genui",
+      "bytes": 283,
+      "sha256": "70e9cb07cb04a653bba89d8ab975ed94db8e365dda1e5480a1b8114423ad2c22"
+    },
+    {
+      "path": "plugins/genui/gallery/Swatches-long-names.ui",
+      "plugin": "genui",
+      "bytes": 352,
+      "sha256": "cd969b2b32e739c1a4bba118f64b2dba3b95b5201e8420a324c609bd301883b7"
+    },
+    {
+      "path": "plugins/genui/gallery/Swatches-picker.ui",
+      "plugin": "genui",
+      "bytes": 320,
+      "sha256": "7f0177357d65158a0b926a0eb2d77e82a2aea0f8f96ce96a6931ad2a14a9090d"
+    },
+    {
+      "path": "plugins/genui/gallery/Swatches.ui",
+      "plugin": "genui",
+      "bytes": 319,
+      "sha256": "864cc4bd782b59f5235f9a4ea7c708d881f259bf2e0f31a392016e6879540397"
+    },
+    {
+      "path": "plugins/genui/gallery/Table.ui",
+      "plugin": "genui",
+      "bytes": 315,
+      "sha256": "17f5f0eec43f099eed033bd08c62ad4c7c3ae586c296daa72e32d7845c95a5d0"
+    },
+    {
+      "path": "plugins/genui/gallery/Tabs.ui",
+      "plugin": "genui",
+      "bytes": 537,
+      "sha256": "29f09f61832cd8578fa579bff908eb6599053c6b8dd69f4d95915d2d9b3c2050"
+    },
+    {
+      "path": "plugins/genui/gallery/Tests-junit.ui",
+      "plugin": "genui",
+      "bytes": 54,
+      "sha256": "c70193d18ffc512e01f494cbdcdc02cc8d06dd62ea7a18dc82a59a730dab0c8b"
+    },
+    {
+      "path": "plugins/genui/gallery/Tests-vitest-junit.ui",
+      "plugin": "genui",
+      "bytes": 65,
+      "sha256": "29e523c8f2eeca99475fe378cb126c975d22eb71ac6b7e8e012967fbd88f47be"
+    },
+    {
+      "path": "plugins/genui/gallery/Tests-vitest.ui",
+      "plugin": "genui",
+      "bytes": 49,
+      "sha256": "aa6d3d1e96921c22b9f56a1c6a0597325dffefbbeab434b68a54505e38850b77"
+    },
+    {
+      "path": "plugins/genui/gallery/Tests.ui",
+      "plugin": "genui",
+      "bytes": 993,
+      "sha256": "84462567d43a85ab339226f74c61557ca036eebceaf2d1c51a2c6fe9148474bf"
+    },
+    {
+      "path": "plugins/genui/gallery/Text.ui",
+      "plugin": "genui",
+      "bytes": 221,
+      "sha256": "804b2ba8c63ec9b72c35d03055210654509357be23935547e11c740f998ff4e9"
+    },
+    {
+      "path": "plugins/genui/gallery/TextArea.ui",
+      "plugin": "genui",
+      "bytes": 221,
+      "sha256": "37edf424e8aedcd04a58f418d51446d35394e2787bba569f16510ee2801ab8e5"
+    },
+    {
+      "path": "plugins/genui/gallery/Threads-ids.ui",
+      "plugin": "genui",
+      "bytes": 46,
+      "sha256": "c66750cc2b167d04fb3695931806291b83109e469f299214340503c39f4170cd"
+    },
+    {
+      "path": "plugins/genui/gallery/Threads.ui",
+      "plugin": "genui",
+      "bytes": 10,
+      "sha256": "70c60e192c03a2144bf8c496cb0f60166f285171bf55c1e141633c7f45c16d11"
+    },
+    {
+      "path": "plugins/genui/gallery/Timeline.ui",
+      "plugin": "genui",
+      "bytes": 321,
+      "sha256": "235f749b87c18a92bbe25dc23c768f89bfb88120f08ab32088e24a94390c9a7e"
+    },
+    {
+      "path": "plugins/genui/gallery/Timer.ui",
+      "plugin": "genui",
+      "bytes": 110,
+      "sha256": "b06ac6fccc8da613453dbf47b497a90576c52fc4eaab5a03beaf7673316c4d3e"
+    },
+    {
+      "path": "plugins/genui/gallery/Toggle.ui",
+      "plugin": "genui",
+      "bytes": 152,
+      "sha256": "e35b834620eb6971604ad6c15fa32d9fee4c33450f373180752650c4b7067ce0"
+    },
+    {
+      "path": "plugins/genui/gallery/Transcript-text.ui",
+      "plugin": "genui",
+      "bytes": 144,
+      "sha256": "1bb8d525024e753cec2e7f729e0f382602bc72fa4d66953f5870986a40c1caaa"
+    },
+    {
+      "path": "plugins/genui/gallery/Transcript-untimed.ui",
+      "plugin": "genui",
+      "bytes": 312,
+      "sha256": "700ea487521a69f26eb7018466f496b431f0d0cb82a5265025fd072fa411e0c7"
+    },
+    {
+      "path": "plugins/genui/gallery/Transcript-whisper.ui",
+      "plugin": "genui",
+      "bytes": 298,
+      "sha256": "80498ad7b0778667eaab62e2bb18527230a600a5d5337a8a640c6dd46df2a0c6"
+    },
+    {
+      "path": "plugins/genui/gallery/Transcript.ui",
+      "plugin": "genui",
+      "bytes": 74,
+      "sha256": "56e0581ca4fb75c7b783e68fbefaacd2acf8b8af7c67b786dcc7acfdd55fbf19"
+    },
+    {
+      "path": "plugins/genui/gallery/Tree.ui",
+      "plugin": "genui",
+      "bytes": 212,
+      "sha256": "2ca9cb53805df74e6a9ef345aa8b91276552f4903fc198474129b7e1ca844037"
+    },
+    {
+      "path": "plugins/genui/gallery/Treemap-du.ui",
+      "plugin": "genui",
+      "bytes": 42,
+      "sha256": "36db111c1635995bb1cddf2164fb3a5f94e0691ecb7b377a6ecdebc1a1b6e7dc"
+    },
+    {
+      "path": "plugins/genui/gallery/Treemap-esbuild.ui",
+      "plugin": "genui",
+      "bytes": 40,
+      "sha256": "130d16c10ab3ea4c21f1c9df592c0819433b7aab6bdcc05d811fe8b671703522"
+    },
+    {
+      "path": "plugins/genui/gallery/Treemap-tree.ui",
+      "plugin": "genui",
+      "bytes": 590,
+      "sha256": "6d82d794acc807df683cd108da5ce0093898e11ebbf45d4ed3b35f851ecb6d60"
+    },
+    {
+      "path": "plugins/genui/gallery/Treemap.ui",
+      "plugin": "genui",
+      "bytes": 759,
+      "sha256": "6c1429a6ac0f9296e65a79c2547940a1f64fbe257ecd492d200477e6317ebaf1"
+    },
+    {
+      "path": "plugins/genui/gallery/Walkthrough.ui",
+      "plugin": "genui",
+      "bytes": 939,
+      "sha256": "3037f8b5ba1b49ed017d0e848ffadfecfe7ae6ebfe432314042f8c2ea2377d88"
+    },
+    {
+      "path": "plugins/genui/gallery/Waterfall-har.ui",
+      "plugin": "genui",
+      "bytes": 39,
+      "sha256": "f33c91654f4f9e689cb69b8b9a44c30f66ddd8c2fbfea5eddb3a0a3f06ff66ec"
+    },
+    {
+      "path": "plugins/genui/gallery/Waterfall-trace.ui",
+      "plugin": "genui",
+      "bytes": 46,
+      "sha256": "8d97e5cb91187a62831d01f5d894aa4f90ac26a13e5f878d05c8efc1c7cc4920"
+    },
+    {
+      "path": "plugins/genui/gallery/Waterfall.ui",
+      "plugin": "genui",
+      "bytes": 671,
+      "sha256": "596c0163b5cebe7cb7ff0dc6fc9e0e430dc49a7ed32a9b5d39619b6c0a7200ed"
+    },
+    {
+      "path": "plugins/genui/gallery/data/acceptance/coil-gate.json",
+      "plugin": "genui",
+      "bytes": 4621,
+      "sha256": "fa2cdc0918e5a6b01a4f515a88aeabf7c7e8418d922489075583fb5826f82051"
+    },
+    {
+      "path": "plugins/genui/gallery/data/acceptance/coil/viewport-lifecycle.json",
+      "plugin": "genui",
+      "bytes": 650,
+      "sha256": "718c52aa6eecd6ce61d9df6952e2896028331364e4fc305d7c1fbc1412b7d738"
+    },
+    {
+      "path": "plugins/genui/gallery/data/acceptance/orbit-baseline.json",
+      "plugin": "genui",
+      "bytes": 5639,
+      "sha256": "e863f4cd681703b631600873adcb179872818725d33bee23d689460a034833a8"
+    },
+    {
+      "path": "plugins/genui/gallery/data/acceptance/shots/gate-cell-opened.png",
+      "plugin": "genui",
+      "bytes": 105057,
+      "sha256": "9de8453764e8659c7a3acd5381b77ab68e0023b5e508cc94a810a5da65a89514"
+    },
+    {
+      "path": "plugins/genui/gallery/data/acceptance/shots/gate-light.png",
+      "plugin": "genui",
+      "bytes": 146896,
+      "sha256": "044e244acce1b4c1e346fcccd420f23e55bef4edca36e3c1f6ad508f1729118f"
+    },
+    {
+      "path": "plugins/genui/gallery/data/acceptance/shots/gate-phone-dark.png",
+      "plugin": "genui",
+      "bytes": 157277,
+      "sha256": "98487ba758f26507c6759d361405a5242a48205412e6040beb4285d901a3c18c"
+    },
+    {
+      "path": "plugins/genui/gallery/data/activity.json",
+      "plugin": "genui",
+      "bytes": 5511,
+      "sha256": "8a843d6a21388e7cfe8bffef0095a045b54905d832439a2114581dbad88a6f2d"
+    },
+    {
+      "path": "plugins/genui/gallery/data/bb-tasks-orb.json",
+      "plugin": "genui",
+      "bytes": 14340,
+      "sha256": "ac41453d74f7c21a07b697a920e42ff88c8effbdf2942451acbedfdde6fe3e3c"
+    },
+    {
+      "path": "plugins/genui/gallery/data/biome.json",
+      "plugin": "genui",
+      "bytes": 4288,
+      "sha256": "842440c7db0f49130eaa2c0f2836913ac691660a15966c68a3a7746b2c1bfd01"
+    },
+    {
+      "path": "plugins/genui/gallery/data/compare/status-after.png",
+      "plugin": "genui",
+      "bytes": 76051,
+      "sha256": "86ef232dbf82d431a171ff358483603d2f3679dceef223e81f9cbbe61e3fd1ad"
+    },
+    {
+      "path": "plugins/genui/gallery/data/compare/status-before.png",
+      "plugin": "genui",
+      "bytes": 75997,
+      "sha256": "530a0b79c8d213641dedd698e59e293611910cbb26242911765430a6673db7e4"
+    },
+    {
+      "path": "plugins/genui/gallery/data/compare/status-dark-2x.png",
+      "plugin": "genui",
+      "bytes": 176922,
+      "sha256": "e0990751b38babd530a358cacbe32306d622eb1ff5966f1554b097593556d272"
+    },
+    {
+      "path": "plugins/genui/gallery/data/compare/status-rerender.png",
+      "plugin": "genui",
+      "bytes": 75991,
+      "sha256": "32199fcfe3f3e75d2c29f8eb5114a92eb3831da79559f23ce7aee10ce28e8894"
+    },
+    {
+      "path": "plugins/genui/gallery/data/coverage-py.json",
+      "plugin": "genui",
+      "bytes": 4802,
+      "sha256": "f3483d347a7bf3ab601dbafe59a12891e9e3854e4782747d30f0160a21d298b1"
+    },
+    {
+      "path": "plugins/genui/gallery/data/coverage-summary.json",
+      "plugin": "genui",
+      "bytes": 7396,
+      "sha256": "5df0574074e138dd8ac777d3d4eaf68ec75a91562303d46971eb69d9a7b75761"
+    },
+    {
+      "path": "plugins/genui/gallery/data/coverage.out",
+      "plugin": "genui",
+      "bytes": 868,
+      "sha256": "0ff3827689d37c5dbaae19776367cd260bfd29e7ccb822ca881e6e71a2426401"
+    },
+    {
+      "path": "plugins/genui/gallery/data/deploys.json",
+      "plugin": "genui",
+      "bytes": 196,
+      "sha256": "26c2a550fb734e18500453a7e948deee435087d4b8b023e4e9e0f1cb0dad4e54"
+    },
+    {
+      "path": "plugins/genui/gallery/data/device-runs.json",
+      "plugin": "genui",
+      "bytes": 6452,
+      "sha256": "3c01ac389262e99f733ecb6644db781dbf436992eaae3b1a0ea075acbacf1651"
+    },
+    {
+      "path": "plugins/genui/gallery/data/du-node-modules.txt",
+      "plugin": "genui",
+      "bytes": 11716,
+      "sha256": "ac8cd1fa2d98fc16458da34954fa80b9bb09b9336b2106729e6dddb35ad5a1d9"
+    },
+    {
+      "path": "plugins/genui/gallery/data/esbuild-meta.json",
+      "plugin": "genui",
+      "bytes": 18648,
+      "sha256": "638296ebdf7316e59967c2418638bddc6a20f2185d879b0c9692a7dd173f4d35"
+    },
+    {
+      "path": "plugins/genui/gallery/data/eslint.json",
+      "plugin": "genui",
+      "bytes": 12924,
+      "sha256": "a40ffd3f38fe473ba360cee80ff05131491d444ca42f99033a5382b5009cf7bd"
+    },
+    {
+      "path": "plugins/genui/gallery/data/eslint.sarif",
+      "plugin": "genui",
+      "bytes": 9849,
+      "sha256": "7a513b84772c8e92949f2b4d1616b54e4b0f8fca1414dab3d1d14bb0516c8187"
+    },
+    {
+      "path": "plugins/genui/gallery/data/findings-review.json",
+      "plugin": "genui",
+      "bytes": 3255,
+      "sha256": "cdb1b0fd4feca0f2860fee4020f9ef608c73ad4c90040e815389e729857b4a6a"
+    },
+    {
+      "path": "plugins/genui/gallery/data/gh-issues-nextjs.json",
+      "plugin": "genui",
+      "bytes": 8090,
+      "sha256": "d555c7e47b9ca658a68f754e62a3dfbbe225f9e6641b0f36ab8c52a5733b0756"
+    },
+    {
+      "path": "plugins/genui/gallery/data/gh-pr-checks.json",
+      "plugin": "genui",
+      "bytes": 8269,
+      "sha256": "18d949fbd14b5fa8cfce0d4e8826ed31fc68976a17be495709e3022f59e9f525"
+    },
+    {
+      "path": "plugins/genui/gallery/data/gh-prs-nextjs.json",
+      "plugin": "genui",
+      "bytes": 9740,
+      "sha256": "acaa17ffbbb714f4f32198de29c69ca4c87383f22af874aa274fd7473bcff9da"
+    },
+    {
+      "path": "plugins/genui/gallery/data/gh-run-failed.json",
+      "plugin": "genui",
+      "bytes": 12004,
+      "sha256": "09373f08d49ce823bb83a603d071bc09bfae823c649f98dfe8195f38960a0e7e"
+    },
+    {
+      "path": "plugins/genui/gallery/data/gh-run-passed.json",
+      "plugin": "genui",
+      "bytes": 7329,
+      "sha256": "9388ac200191bb63a3de2c74a24c1e276e155dc414dcf389432d69baec168404"
+    },
+    {
+      "path": "plugins/genui/gallery/data/gh-run-running.json",
+      "plugin": "genui",
+      "bytes": 7321,
+      "sha256": "467f424030d75539f138e278e4635df1d59fab103f6c24574b85ce654aecad9e"
+    },
+    {
+      "path": "plugins/genui/gallery/data/github-release.json",
+      "plugin": "genui",
+      "bytes": 6835,
+      "sha256": "7b40d91749c3fc2daf0da2999ef18f6fe56126217e705bc4a97c1a8b639d653f"
+    },
+    {
+      "path": "plugins/genui/gallery/data/hyperfine-startup.json",
+      "plugin": "genui",
+      "bytes": 3746,
+      "sha256": "65609ee6f471d72a3862762ed0b250e3d0f977cef8df44e210380b0eb52e518f"
+    },
+    {
+      "path": "plugins/genui/gallery/data/lcov.info",
+      "plugin": "genui",
+      "bytes": 2779,
+      "sha256": "87d8bc82df21efcfdf7c02f5480f2e114b50cc36fbf8eb9e9c89250142b5c774"
+    },
+    {
+      "path": "plugins/genui/gallery/data/logs/media-sync.log",
+      "plugin": "genui",
+      "bytes": 10934,
+      "sha256": "cf5cfd187c6b5822eb6c418582c98e186aa4d49e41fced6e9904e6dd424988d9"
+    },
+    {
+      "path": "plugins/genui/gallery/data/logs/thumbnailer.jsonl",
+      "plugin": "genui",
+      "bytes": 3112,
+      "sha256": "e9c5157089ade6b6424360dfac2f3aef256e82e3ca57797aee9da14c22f246fe"
+    },
+    {
+      "path": "plugins/genui/gallery/data/logs/vitest-run.log",
+      "plugin": "genui",
+      "bytes": 5947,
+      "sha256": "4aef7328784cfdb254e51b27c7af85d8af5c776d70124db61a4ed59fb52f3748"
+    },
+    {
+      "path": "plugins/genui/gallery/data/npm-audit.json",
+      "plugin": "genui",
+      "bytes": 15284,
+      "sha256": "53f20faa2aac831cf0b3b8a4c426033dfc6e2f45b726ef91348477ab143ef1dd"
+    },
+    {
+      "path": "plugins/genui/gallery/data/npm-outdated.json",
+      "plugin": "genui",
+      "bytes": 5143,
+      "sha256": "48b99825365c5ac142adf31d97239f881368ee10046fece93023933360d8cf31"
+    },
+    {
+      "path": "plugins/genui/gallery/data/oxlint.json",
+      "plugin": "genui",
+      "bytes": 3985,
+      "sha256": "3fc43a4b0c33b638a121aeda86dbaa39e81bc80f9d4990079a4b7650a40b4ff6"
+    },
+    {
+      "path": "plugins/genui/gallery/data/pip-outdated.json",
+      "plugin": "genui",
+      "bytes": 1190,
+      "sha256": "00768ca1a20906802cd3702bc31396d7b73e1de29a8de1176f48fa109e050bbc"
+    },
+    {
+      "path": "plugins/genui/gallery/data/pnpm-outdated.json",
+      "plugin": "genui",
+      "bytes": 1256,
+      "sha256": "367affbccbd09b55fe6ee2583d88f26dd5c4340c8b11602c2ced1c67644288c9"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/devicectl-install.json",
+      "plugin": "genui",
+      "bytes": 919,
+      "sha256": "e36fe844c43ec649033c3d7e003b8d5928e86b1069e3ffd8c753be86929d4e70"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/install-timeout.log",
+      "plugin": "genui",
+      "bytes": 390,
+      "sha256": "2410554096572a501aef3421eb5a4f53a93f50f087d0e39a7d10468d15bf67ac"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/iphone-install.json",
+      "plugin": "genui",
+      "bytes": 2068,
+      "sha256": "6f7d127c1229444e90c8dcf65cc2af12667f782cbb45d9cbace07ffde58276fd"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/iphone-no-receipt.json",
+      "plugin": "genui",
+      "bytes": 1555,
+      "sha256": "e3ed9fb8ccb268bdc53813591b9d647f6874e488ceeaaa4d390109170854a23c"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/live-home.jpg",
+      "plugin": "genui",
+      "bytes": 80574,
+      "sha256": "cb3cebe46585a3f47a28910e6b80de429860305bf8981d6196fe9f0e1aacb808"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/live-probe.txt",
+      "plugin": "genui",
+      "bytes": 334,
+      "sha256": "771f1e2c19cc9c12fc1bad79b3f25bc1f44770add7a4aaf501832a56ba527c8f"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/xcodebuild-2811.log",
+      "plugin": "genui",
+      "bytes": 897,
+      "sha256": "399dfd708017e0c16ddacda2d4d7a0f69af61da6c9e378c653cdada6fbfa2962"
+    },
+    {
+      "path": "plugins/genui/gallery/data/provenance/xcodebuild-4712.log",
+      "plugin": "genui",
+      "bytes": 897,
+      "sha256": "0841be55a8190cd6c261f8107df3cb3631139fcf76bba1e9d54373b7ae0c117c"
+    },
+    {
+      "path": "plugins/genui/gallery/data/pytest-junit.xml",
+      "plugin": "genui",
+      "bytes": 4324,
+      "sha256": "405e871fb4b2bb48e9b6600626e011d806f5a212cfadae54eccf5e3eb982d38b"
+    },
+    {
+      "path": "plugins/genui/gallery/data/python-org-trace.json",
+      "plugin": "genui",
+      "bytes": 5364,
+      "sha256": "60a13855c7c57dc25291f9b985895da927c7384a0293a141e59d54acfe9cefc6"
+    },
+    {
+      "path": "plugins/genui/gallery/data/python-org.har",
+      "plugin": "genui",
+      "bytes": 18656,
+      "sha256": "b1bd19918e9238a108feded481438837a27a7953496de57c1f0cae03e78ed144"
+    },
+    {
+      "path": "plugins/genui/gallery/data/retry.ts",
+      "plugin": "genui",
+      "bytes": 392,
+      "sha256": "dc60e596d250388ac00a9b8040c0a2ba7a589296ad530602ef86b6d130b23be7"
+    },
+    {
+      "path": "plugins/genui/gallery/data/ruff.json",
+      "plugin": "genui",
+      "bytes": 5743,
+      "sha256": "a2f374ebac9f5e09ce023b7d2aa25a9c57473cb18ae5efebb12ed97eb941c9f1"
+    },
+    {
+      "path": "plugins/genui/gallery/data/src/durations.py",
+      "plugin": "genui",
+      "bytes": 1840,
+      "sha256": "c3589bb9da9dd5840ba60aa559d4ec2d0a38f63dd6bdc4151aa2ad0e527bcbae"
+    },
+    {
+      "path": "plugins/genui/gallery/data/src/json-logic.ts",
+      "plugin": "genui",
+      "bytes": 6159,
+      "sha256": "bd7fabe616169a5322778971bba039a137b332ae637f24b51b13b9d6005a3f09"
+    },
+    {
+      "path": "plugins/genui/gallery/data/src/mapMath.ts",
+      "plugin": "genui",
+      "bytes": 5515,
+      "sha256": "7f301f79ddaa7a53a65413b3e6a31b63e1f19e48ef5d3e36a78c515b4feda75c"
+    },
+    {
+      "path": "plugins/genui/gallery/data/src/semver/bump.go",
+      "plugin": "genui",
+      "bytes": 1867,
+      "sha256": "161f3a15a125bae252094f76cbeafcd1452c2605d46c99779efdae13c249e0e2"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/browser-error.json",
+      "plugin": "genui",
+      "bytes": 322,
+      "sha256": "3293fca0175421bbc0b6b2ebe43bafec2ef5cbf46bb84774c25bf0f748ff4883"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/go-panic.txt",
+      "plugin": "genui",
+      "bytes": 723,
+      "sha256": "2e5e5abc9c467020fdfa62135c98ba113e4c604a1d12af8d3424d1ad2cc6266f"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/go/main.go",
+      "plugin": "genui",
+      "bytes": 426,
+      "sha256": "63858dfeee497fde8dc2af5a2ffcc2cbcb181072ccf74f1493895124dc49558f"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/java-caused-by.txt",
+      "plugin": "genui",
+      "bytes": 1142,
+      "sha256": "10daf67966ceb837bb07c94900d07c46481ea70ed29c83f29e2aed160e3c3b14"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/node-aggregate.txt",
+      "plugin": "genui",
+      "bytes": 775,
+      "sha256": "d68886ca08a002ab5bcdea90d0771029d949b530229e4c93d2b646b640440e8e"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/node-cause.txt",
+      "plugin": "genui",
+      "bytes": 899,
+      "sha256": "59ca0e05a80249a0a2d0d2f4dc5a6f46ef5d2da70d4879b8eea9eb36de7e9a21"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/py/deploy.json",
+      "plugin": "genui",
+      "bytes": 49,
+      "sha256": "64a5e8f9a99773ab8d3dda7e227fc6c48b65a9743bacf580b856636d934ebe03"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/py/deploy.py",
+      "plugin": "genui",
+      "bytes": 377,
+      "sha256": "99e6bf97bdf55d8a1c7ff424967d7450d873e211484f3d2dd4593a937715f4b4"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/py/settings.py",
+      "plugin": "genui",
+      "bytes": 434,
+      "sha256": "d278bcc4c4224dd17ab00faebffd0b3ca2989e4a8806c6c75e449a89e48efd0e"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/python-chain.txt",
+      "plugin": "genui",
+      "bytes": 1702,
+      "sha256": "563fbe75799382259a5963547f107c7c6f80adacc1c5961401a9c60d00c7c1d0"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/rust-panic.txt",
+      "plugin": "genui",
+      "bytes": 827,
+      "sha256": "ac722bb139495f1b5d14da85e10b4dba0f690992f0808dc0c04310e6990cb359"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/rust/main.rs",
+      "plugin": "genui",
+      "bytes": 283,
+      "sha256": "905846cc59bd593367ebe8708b1fd5a1b0da820434ab7b9152efdf72c62ca896"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/shop/cart.mjs",
+      "plugin": "genui",
+      "bytes": 480,
+      "sha256": "ef91292248c4555a1caa3760b661ed3cfb2cc1681c4a859775b41307261163f6"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/shop/pricing.mjs",
+      "plugin": "genui",
+      "bytes": 330,
+      "sha256": "67aa16640360ee37a3af18d2f18b205cf8ab2a3aae2fb86c5f75bedaf971deed"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/shop/status.mjs",
+      "plugin": "genui",
+      "bytes": 325,
+      "sha256": "c24982f83e8382738e9713853ce76d0805be4f49caa12bec78f4cc5410de95a4"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/web/app.js",
+      "plugin": "genui",
+      "bytes": 312,
+      "sha256": "e89e9f664a83c7ed5725811a10e13ed5a331103fdd880368d370aec62a616acb"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/web/index.html",
+      "plugin": "genui",
+      "bytes": 82,
+      "sha256": "4c789561f4e1ed26af7a2d955140c659dbd7f27c0083e1de68fe46f0e3bbff22"
+    },
+    {
+      "path": "plugins/genui/gallery/data/traces/web/search.js",
+      "plugin": "genui",
+      "bytes": 306,
+      "sha256": "300876d40fe250d028063f0c96fee7945619619e44ac413a64cb8732e6eeeb34"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/call-noisy.wav",
+      "plugin": "genui",
+      "bytes": 524040,
+      "sha256": "df06fbb5299c93a65de335a0a24ad68bcb3b401955803864e91432c66118949d"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/call.json",
+      "plugin": "genui",
+      "bytes": 5955,
+      "sha256": "c20c08cfd68e40b7bcf13a42854de89133dd513e539ff29729c49abc5c841e90"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/call.wav",
+      "plugin": "genui",
+      "bytes": 524006,
+      "sha256": "8fdb378911c511e86d57ad4279cada2c4372d30bed1e718dd5457a5c05e1684b"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/mlx-whisper-tiny.en-noisy.json",
+      "plugin": "genui",
+      "bytes": 3552,
+      "sha256": "7ed49c2d2b55afb33f84863d59430447a017bff422bbb5e0268e3f704d412f46"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/whisper-cpp-base.en-noisy.json",
+      "plugin": "genui",
+      "bytes": 11162,
+      "sha256": "521900ad503c2970a5e25f23fc6f67c837fdcc586996b0f552a5272f66020c9b"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/whisper-cpp-base.en.json",
+      "plugin": "genui",
+      "bytes": 11167,
+      "sha256": "82bef0ba24f43d14052bad56f870101a7eda130ba3c0b613e860705677cad8f2"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/whisper-cpp-base.en.srt",
+      "plugin": "genui",
+      "bytes": 274,
+      "sha256": "d368686e0ca1f4dd116a23d690af97bbfdba35a25fb684ee5fdd6d36f9f4737e"
+    },
+    {
+      "path": "plugins/genui/gallery/data/transcript/whisper-cpp-tiny.en-noisy.json",
+      "plugin": "genui",
+      "bytes": 10514,
+      "sha256": "06d15568999f9e680eddf5c8ece7454d44d00fb3730fdcc77cc45d4e28c297ad"
+    },
+    {
+      "path": "plugins/genui/gallery/data/tsc.txt",
+      "plugin": "genui",
+      "bytes": 441,
+      "sha256": "faf7415d15fa026a19f34b13e313de1f7ba5fe1b12b4c72d3226f47a40c22757"
+    },
+    {
+      "path": "plugins/genui/gallery/data/vitest-bench.json",
+      "plugin": "genui",
+      "bytes": 4130,
+      "sha256": "b43988a4fa1579acaf79967f92a99c9ac99e585b290a114de64ecca7b6621519"
+    },
+    {
+      "path": "plugins/genui/gallery/data/vitest-junit.xml",
+      "plugin": "genui",
+      "bytes": 9240,
+      "sha256": "d6f0a31add7bab808c725e771e29730c987ac6be9a2a9cb03168711e988feeb8"
+    },
+    {
+      "path": "plugins/genui/gallery/data/vitest-report.json",
+      "plugin": "genui",
+      "bytes": 17876,
+      "sha256": "cc78c619c04c54041f95db6f798fe69a00632dd0c315dc7aa0187a65e92be4a2"
+    },
+    {
+      "path": "plugins/genui/gallery/images/bell.svg",
+      "plugin": "genui",
+      "bytes": 680,
+      "sha256": "3b092b0c94305b9f3d6e2bf8a49b63db59558da1890bfe03d0ff1816fa05367f"
+    },
+    {
+      "path": "plugins/genui/gallery/images/bike.svg",
+      "plugin": "genui",
+      "bytes": 4277,
+      "sha256": "7d55d24fbd63027630f47c8837674114cb2cd68a508260f0634d66bfe19e3f98"
+    },
+    {
+      "path": "plugins/genui/gallery/images/footer-planet.webp",
+      "plugin": "genui",
+      "bytes": 20014,
+      "sha256": "ceb5addcf142f872f7c85e9c17e3bb9b7bb6f5931fda35aab1dcf801feb8f60c"
+    },
+    {
+      "path": "plugins/genui/gallery/images/front-light.svg",
+      "plugin": "genui",
+      "bytes": 803,
+      "sha256": "b36fb1746c98086c6ecf06b59864dd783c42f357cd733f234b587eb7a0d2c848"
+    },
+    {
+      "path": "plugins/genui/gallery/images/golden-hour.webp",
+      "plugin": "genui",
+      "bytes": 148196,
+      "sha256": "2c7ed36e38286fc31f65e150556f0c1a385cb888cb92726835c6fac6b2a03ae5"
+    },
+    {
+      "path": "plugins/genui/gallery/images/option-flowers.webp",
+      "plugin": "genui",
+      "bytes": 34694,
+      "sha256": "e2fc9aed2dca2c28e553b6db664b46ed44e4b0d5215864209908dee6a788ff27"
+    },
+    {
+      "path": "plugins/genui/gallery/images/option-hilltop.webp",
+      "plugin": "genui",
+      "bytes": 16930,
+      "sha256": "770c6a0b82da0d908e9ba56ebcd6dc2241147bbafbed978d29b33758df77e8dd"
+    },
+    {
+      "path": "plugins/genui/gallery/images/option-meadow.webp",
+      "plugin": "genui",
+      "bytes": 34982,
+      "sha256": "529d4f0b20b183f4e612474fd1495c4a221ae55c201f70b1d0ae7eeeb139d9dc"
+    },
+    {
+      "path": "plugins/genui/gallery/images/option-sky.webp",
+      "plugin": "genui",
+      "bytes": 5772,
+      "sha256": "ff6a90ba4ed7bd3b2f553bb5fa51fa6930bd8107216699ff50550740994f3b37"
+    },
+    {
+      "path": "plugins/genui/gallery/images/u-lock.svg",
+      "plugin": "genui",
+      "bytes": 689,
+      "sha256": "dfac0a780528ab899ede7119dd50196d0d3da7be54a6af6b8d94154fca68016e"
+    },
+    {
+      "path": "plugins/genui/index.client.tsx",
+      "plugin": "genui",
+      "bytes": 4733,
+      "sha256": "94d870870fea206b5ff269347a7562ec0eb92c180d7c5ec313e2fd987c70fc55"
+    },
+    {
+      "path": "plugins/genui/index.server.ts",
+      "plugin": "genui",
+      "bytes": 9063,
+      "sha256": "114e473e0a0b913fd881a6106fa1bc6c8935339377b6f319c6a642c02bf6c2de"
+    },
+    {
+      "path": "plugins/genui/package-lock.json",
+      "plugin": "genui",
+      "bytes": 188644,
+      "sha256": "7644f5572bdf7d034ae4719dcbde4af57f50a55fb0cfcb8fcc50917a75e8a0ce"
+    },
+    {
+      "path": "plugins/genui/package.json",
+      "plugin": "genui",
+      "bytes": 1240,
+      "sha256": "d7f8238884d8950ed4cd1c0412d5a82c92fb7b3069dd4099b73d7cdd2cc5092d"
+    },
+    {
+      "path": "plugins/genui/paseo-plugin.json",
+      "plugin": "genui",
+      "bytes": 394,
+      "sha256": "66d1812f202f53654d41b21ccf6eab536bb8636759ee4a663a5a6c027285cda6"
+    },
+    {
+      "path": "plugins/genui/server/data-source.ts",
+      "plugin": "genui",
+      "bytes": 16640,
+      "sha256": "a37ea04bd2962b488f0ae81f5a6c6a4dd9c2555816a6c3ee628ef6073dd2a652"
+    },
+    {
+      "path": "plugins/genui/server/project.test.ts",
+      "plugin": "genui",
+      "bytes": 2909,
+      "sha256": "6e60bbf5726181ec1d50ad163a4a8647aaa695df5d7106d03b5b8b8ad745b2f3"
+    },
+    {
+      "path": "plugins/genui/server/project.ts",
+      "plugin": "genui",
+      "bytes": 33950,
+      "sha256": "926214e0de96a8cd3eed2f6746e1dbc951a8a17eb26d3ffb86b0c338541b80c0"
+    },
+    {
+      "path": "plugins/genui/server/render-tool.ts",
+      "plugin": "genui",
+      "bytes": 2723,
+      "sha256": "7d92b37917d35dec5d567247af2a7e18fffc65b32750dc884dddee23f4b46f3e"
+    },
+    {
+      "path": "plugins/genui/server/web/address.ts",
+      "plugin": "genui",
+      "bytes": 2352,
+      "sha256": "0cd57dac8ee0d05609c9ec37e0919748273c7d26ae3372d6da204d29992e601f"
+    },
+    {
+      "path": "plugins/genui/server/web/cache.ts",
+      "plugin": "genui",
+      "bytes": 2070,
+      "sha256": "abf1f44612a8328fc2920d8f21a24f08e61cd69baf85ea09ba1ad7135791d9e5"
+    },
+    {
+      "path": "plugins/genui/server/web/commons.ts",
+      "plugin": "genui",
+      "bytes": 5343,
+      "sha256": "45efefd054b45b522efc0c9a2363cc33ac1cb377d6f6e046a2766d6db65da281"
+    },
+    {
+      "path": "plugins/genui/server/web/geocode.ts",
+      "plugin": "genui",
+      "bytes": 1754,
+      "sha256": "ca110a98eeccae1aec8c42898d080fcae36bbfd786c32f05373943b54cb34575"
+    },
+    {
+      "path": "plugins/genui/server/web/image.ts",
+      "plugin": "genui",
+      "bytes": 1902,
+      "sha256": "59ec93bf1da9dee9d07c96c6dd1fb3c896648d14e6fb7c8d6d67fbf64d25874e"
+    },
+    {
+      "path": "plugins/genui/server/web/lookups.ts",
+      "plugin": "genui",
+      "bytes": 9610,
+      "sha256": "921e03864e513e54cf7a047b23a76f33b63bd2070b5f877749b552c4983cb3c3"
+    },
+    {
+      "path": "plugins/genui/server/web/net.ts",
+      "plugin": "genui",
+      "bytes": 8513,
+      "sha256": "65f58f7474ee5da7fa5e8379a5aff5c572ab70e4537b66fc1e6ea4da81b4a392"
+    },
+    {
+      "path": "plugins/genui/shared/actions-only.test.ts",
+      "plugin": "genui",
+      "bytes": 1311,
+      "sha256": "c4bf3543d799d6150013609a5d403e8d815ceb55af21fdc65caba852c85a6965"
+    },
+    {
+      "path": "plugins/genui/shared/core/acceptance.ts",
+      "plugin": "genui",
+      "bytes": 34880,
+      "sha256": "ab4b3e9927ed0d50c16304a560de549cb6da1007807083dabbf6b8c097fd964e"
+    },
+    {
+      "path": "plugins/genui/shared/core/ast.ts",
+      "plugin": "genui",
+      "bytes": 3587,
+      "sha256": "469865b334f5703f196134caff84137a6dbe87fcac8c5f2c61a251b58f0a5c5e"
+    },
+    {
+      "path": "plugins/genui/shared/core/benchmark.ts",
+      "plugin": "genui",
+      "bytes": 34528,
+      "sha256": "79c21440ecb74860996d3700ac4632645af9eeceab8dd1a63453ac3ee4e8127c"
+    },
+    {
+      "path": "plugins/genui/shared/core/catalog.ts",
+      "plugin": "genui",
+      "bytes": 25977,
+      "sha256": "a11deebfc454f02e6cd46c22035a65df6e2cd7441ea6f2824fb79d19fbabcf39"
+    },
+    {
+      "path": "plugins/genui/shared/core/compare.ts",
+      "plugin": "genui",
+      "bytes": 9634,
+      "sha256": "d8fe3b2a4c94393828f64bd2872cc04e899b9569e2599b87cde2f3f25363927f"
+    },
+    {
+      "path": "plugins/genui/shared/core/coverage.ts",
+      "plugin": "genui",
+      "bytes": 18172,
+      "sha256": "b6649b324424d401835ddf05a091aabc4f07d2db1bf3606843cd9948c5f82f12"
+    },
+    {
+      "path": "plugins/genui/shared/core/data.ts",
+      "plugin": "genui",
+      "bytes": 13864,
+      "sha256": "67d25f8def4626bb852678cae8c168028a3c2165395f8f48c43611d3a2eeca04"
+    },
+    {
+      "path": "plugins/genui/shared/core/decisions.ts",
+      "plugin": "genui",
+      "bytes": 23222,
+      "sha256": "5c4e3d2c7cf0e5378e227a7f0fd7a1dc29a3a6e33275db4b41f2cf01dea534a1"
+    },
+    {
+      "path": "plugins/genui/shared/core/define-class.ts",
+      "plugin": "genui",
+      "bytes": 1696,
+      "sha256": "93c89ad82f53eac92cf921d5101dc8c894603825c4b86f50e8db5513f4a456c4"
+    },
+    {
+      "path": "plugins/genui/shared/core/dependencies.ts",
+      "plugin": "genui",
+      "bytes": 26864,
+      "sha256": "af381e81cc9e90bafcd268ed8a8d2746f59baaf744f627ff5345ba896523db78"
+    },
+    {
+      "path": "plugins/genui/shared/core/diagnostics.ts",
+      "plugin": "genui",
+      "bytes": 1081,
+      "sha256": "d069a4425b69b46530150a599489d69f52e357badd06c3e6e976ddc62619f98b"
+    },
+    {
+      "path": "plugins/genui/shared/core/environments.ts",
+      "plugin": "genui",
+      "bytes": 9866,
+      "sha256": "65e0144dd937b0a5f69d732fe3d41da01167a20ae218e617a76eb9ae33231dbe"
+    },
+    {
+      "path": "plugins/genui/shared/core/evaluate.ts",
+      "plugin": "genui",
+      "bytes": 42998,
+      "sha256": "6a3b34a3be66b10d53304bd7ed81285c1872e4f730dd841cedf0c4173bccf5d8"
+    },
+    {
+      "path": "plugins/genui/shared/core/fields.ts",
+      "plugin": "genui",
+      "bytes": 2696,
+      "sha256": "b407cf38a88aff30415cb79eadd2c29436287a9afd4d0203deb72cb345896c5a"
+    },
+    {
+      "path": "plugins/genui/shared/core/findings.ts",
+      "plugin": "genui",
+      "bytes": 50589,
+      "sha256": "fd29c66a67b9869a7eb1bfefc1500149e45dd7b2f8c559ae2c18d95a5dba3bf4"
+    },
+    {
+      "path": "plugins/genui/shared/core/form.ts",
+      "plugin": "genui",
+      "bytes": 2701,
+      "sha256": "85441a0947b2347a88c759c9201f57fe743d0b78814c6627412f9c673b100929"
+    },
+    {
+      "path": "plugins/genui/shared/core/index.ts",
+      "plugin": "genui",
+      "bytes": 1965,
+      "sha256": "cd2a65b67988572cda75a47273f5456a7fa25dca247a8e1e80cb75d67d886320"
+    },
+    {
+      "path": "plugins/genui/shared/core/junit.ts",
+      "plugin": "genui",
+      "bytes": 11992,
+      "sha256": "f15fe98a1728c2015d2a152f53ed3d9f539c324e0fb06594a629e4836caae486"
+    },
+    {
+      "path": "plugins/genui/shared/core/lexer.ts",
+      "plugin": "genui",
+      "bytes": 9497,
+      "sha256": "9106e5d7e6cea33b8b1400d8c1b7d822bb67196648f53722d986c87de4ed59cf"
+    },
+    {
+      "path": "plugins/genui/shared/core/logs.ts",
+      "plugin": "genui",
+      "bytes": 23031,
+      "sha256": "b3c9097447bb5eb2dcedc7cac3f23e374007ed7eb6f7fde7985feff4eb7b84c3"
+    },
+    {
+      "path": "plugins/genui/shared/core/markdown.ts",
+      "plugin": "genui",
+      "bytes": 118695,
+      "sha256": "af2d60d5cd188d2893d92f85e332478ba16ee182849c153e49001919c8cf3a55"
+    },
+    {
+      "path": "plugins/genui/shared/core/parser.ts",
+      "plugin": "genui",
+      "bytes": 21288,
+      "sha256": "3cc7ec45d9eddde1ded3c3e85448675406a2172fd5dabf76902f8e8a1b815391"
+    },
+    {
+      "path": "plugins/genui/shared/core/perf-units.ts",
+      "plugin": "genui",
+      "bytes": 8889,
+      "sha256": "6edef9b5852b5b22f40b16b47b9edf4a14ca2e13739b1a1bef69463743a7ffb4"
+    },
+    {
+      "path": "plugins/genui/shared/core/pipeline.ts",
+      "plugin": "genui",
+      "bytes": 31792,
+      "sha256": "ca1a0db56092dbd79934f50c31e5a1cc105db9938c9b9e35d1f2b0f6f8748e1a"
+    },
+    {
+      "path": "plugins/genui/shared/core/project.ts",
+      "plugin": "genui",
+      "bytes": 18286,
+      "sha256": "17d931b35a6bde25f44deb928870c6782a340dc91d9e02ed8738da250028bb67"
+    },
+    {
+      "path": "plugins/genui/shared/core/provenance.ts",
+      "plugin": "genui",
+      "bytes": 32148,
+      "sha256": "316d87ad0bc12092fed3d56b00722e7f52dea20b91bb805b117f89235d6aa73e"
+    },
+    {
+      "path": "plugins/genui/shared/core/stack-trace.ts",
+      "plugin": "genui",
+      "bytes": 30584,
+      "sha256": "f9b6780d8412051bc0b22a2fe903fdd46d2878e698d95a541dcbc626f530d4a3"
+    },
+    {
+      "path": "plugins/genui/shared/core/streaming.ts",
+      "plugin": "genui",
+      "bytes": 4722,
+      "sha256": "e525fb66c50df5e84cac923058a9825eb8ad9f8bd069a3914465853d8e1ea77c"
+    },
+    {
+      "path": "plugins/genui/shared/core/test-results.ts",
+      "plugin": "genui",
+      "bytes": 25289,
+      "sha256": "53902cad13c2298e158bd6c857d63fe714bc9a54c73af61a6ea3e9e3da56b0dc"
+    },
+    {
+      "path": "plugins/genui/shared/core/thread-activity.ts",
+      "plugin": "genui",
+      "bytes": 10001,
+      "sha256": "a41a705b8da8a39791757bc731b034f161175b8f3e033f0195866895471af937"
+    },
+    {
+      "path": "plugins/genui/shared/core/tracking.ts",
+      "plugin": "genui",
+      "bytes": 33383,
+      "sha256": "c5b8d1973cc654643a8d508f6df9e5aed320bbda03af9f6d3cfa4f71d6232535"
+    },
+    {
+      "path": "plugins/genui/shared/core/transcript.ts",
+      "plugin": "genui",
+      "bytes": 59402,
+      "sha256": "3aa51c78bd75ecc9f267d0b315651c70ffd8a8a6df23865db2d1763e0998032c"
+    },
+    {
+      "path": "plugins/genui/shared/core/treemap.ts",
+      "plugin": "genui",
+      "bytes": 17573,
+      "sha256": "0f72d85b165a8dfc533d415b1d2b57cbe928ec32b3fcc17521ca576328f9104b"
+    },
+    {
+      "path": "plugins/genui/shared/core/types.ts",
+      "plugin": "genui",
+      "bytes": 2633,
+      "sha256": "75ad6c26d7ba8386788346c0a7c03b27e8e5d6988b8796ac603a43ba6297e017"
+    },
+    {
+      "path": "plugins/genui/shared/core/validate.ts",
+      "plugin": "genui",
+      "bytes": 32013,
+      "sha256": "d96eb42dda4d562ecc8ccd7531a4bd6c75add3d31ed0d9ebf1311f310062837e"
+    },
+    {
+      "path": "plugins/genui/shared/core/waterfall.ts",
+      "plugin": "genui",
+      "bytes": 22850,
+      "sha256": "b8df9d1520b22dce132f46cb11834b8cb79f36ab3379244d0748b11f1eff3ad0"
+    },
+    {
+      "path": "plugins/genui/shared/diagram/flowchart.ts",
+      "plugin": "genui",
+      "bytes": 6744,
+      "sha256": "d2624c176a07b1aa60dfb014b63f8329d957fb7aa5d657453ee612c43b177b9d"
+    },
+    {
+      "path": "plugins/genui/shared/diagram/layout.ts",
+      "plugin": "genui",
+      "bytes": 15313,
+      "sha256": "de6788fa2b3da83ec05f649375c2ac19a81fe98175cf3932d54c0c2cc6aabc0b"
+    },
+    {
+      "path": "plugins/genui/shared/diagram/markdown.test.ts",
+      "plugin": "genui",
+      "bytes": 1734,
+      "sha256": "4aa04287a43941a67bf5603c174e1f5d27a8992136e6f4e2d769caf3192d288c"
+    },
+    {
+      "path": "plugins/genui/shared/diagram/markdown.ts",
+      "plugin": "genui",
+      "bytes": 5316,
+      "sha256": "98177b6eccc0453be567fb65c879e7def5ad0bbd524073984ed32581b86de5fe"
+    },
+    {
+      "path": "plugins/genui/shared/diagram/sequence.ts",
+      "plugin": "genui",
+      "bytes": 3829,
+      "sha256": "c477820447b53542729a321f1061511efe5632c29fba2ba966b447d5bfff63bf"
+    },
+    {
+      "path": "plugins/genui/shared/diagram/zoom.ts",
+      "plugin": "genui",
+      "bytes": 3564,
+      "sha256": "c73b390eec3a6f1a3673d08308a5b5d3200259c30a99cf2b71f394e1db63a0c4"
+    },
+    {
+      "path": "plugins/genui/shared/fallback.ts",
+      "plugin": "genui",
+      "bytes": 7234,
+      "sha256": "6af08a1c71de9df83e582ccac102b74b265c48fbe28dcf7e7915ff7685068d54"
+    },
+    {
+      "path": "plugins/genui/shared/genui.test.ts",
+      "plugin": "genui",
+      "bytes": 13117,
+      "sha256": "149bdb00f0620e33bd2181b9458be9f9e9f7f42c16bbf247cd7a1afa7e41a314"
+    },
+    {
+      "path": "plugins/genui/shared/hermes-syntax.test.ts",
+      "plugin": "genui",
+      "bytes": 1642,
+      "sha256": "0d5944d7323214f5f602b274926f6d1f7b7938293e0141cf4d8174ca3a5ae444"
+    },
+    {
+      "path": "plugins/genui/shared/instructions.ts",
+      "plugin": "genui",
+      "bytes": 12169,
+      "sha256": "d78ab2ef062cfa7b058a02d1691c2f1ead16ba158a4defaf10f11471fe5b8534"
+    },
+    {
+      "path": "plugins/genui/shared/js-idioms.test.ts",
+      "plugin": "genui",
+      "bytes": 5883,
+      "sha256": "14d675fa9118fa6da24dfab905aeff2734fb46bd11de63f85f4068f6ab702957"
+    },
+    {
+      "path": "plugins/genui/shared/logic/calendarMath.ts",
+      "plugin": "genui",
+      "bytes": 4895,
+      "sha256": "f28189e3a736e7cf540bb6a2f21effb2cacb98efd908e025771b1eb1d85b0760"
+    },
+    {
+      "path": "plugins/genui/shared/logic/chartMath.ts",
+      "plugin": "genui",
+      "bytes": 11384,
+      "sha256": "0e6855ff19a17aeb4f6f5d0e8d5bacfde7b91224404eaf8b75aa0cd474f8dde0"
+    },
+    {
+      "path": "plugins/genui/shared/logic/choose-logic.ts",
+      "plugin": "genui",
+      "bytes": 8748,
+      "sha256": "f197db7af7c8ed0e74d1fe93f587311eba9e4a4cc1a7215effaa97204e5c9db7"
+    },
+    {
+      "path": "plugins/genui/shared/logic/compare-logic.ts",
+      "plugin": "genui",
+      "bytes": 10945,
+      "sha256": "2188cb093289ab8ae46a0b19241afff0094c2ae70951e2138c2c0d2b58ddb395"
+    },
+    {
+      "path": "plugins/genui/shared/logic/content-model.ts",
+      "plugin": "genui",
+      "bytes": 8270,
+      "sha256": "a1e589012439dfdcb9d082f106210b15e8ab388b1dce9d832f0e735c4105f916"
+    },
+    {
+      "path": "plugins/genui/shared/logic/environments-logic.ts",
+      "plugin": "genui",
+      "bytes": 2098,
+      "sha256": "c63ed33219dbce3882d4a1f9598c01fa7b63d1e4fbc349b2d4e095083a7b600c"
+    },
+    {
+      "path": "plugins/genui/shared/logic/explain-logic.ts",
+      "plugin": "genui",
+      "bytes": 12789,
+      "sha256": "1825b8750fed99061a948b5e2fa13d6ab8e13c23197ba4c82d871f0f1c063349"
+    },
+    {
+      "path": "plugins/genui/shared/logic/fieldLogic.ts",
+      "plugin": "genui",
+      "bytes": 5890,
+      "sha256": "489c75929e91ea9b8bfe56dd9647c49afc202421810665c58e5311eabcae7dce"
+    },
+    {
+      "path": "plugins/genui/shared/logic/gallery-search.ts",
+      "plugin": "genui",
+      "bytes": 2758,
+      "sha256": "5f3a47768dc415d5df12714e289b778b94b82d49b71738e93eb7b9e661d5ef03"
+    },
+    {
+      "path": "plugins/genui/shared/logic/icons.ts",
+      "plugin": "genui",
+      "bytes": 6988,
+      "sha256": "57ff5daf3efff1fd2da4e4931b131867c47762c50f7b0b84107d3d6645250219"
+    },
+    {
+      "path": "plugins/genui/shared/logic/json-logic.ts",
+      "plugin": "genui",
+      "bytes": 6057,
+      "sha256": "3bba7a2236ba59589d79095762fd2d616433d85ccd79702fbad76ba347f04d67"
+    },
+    {
+      "path": "plugins/genui/shared/logic/lightbox.test.ts",
+      "plugin": "genui",
+      "bytes": 1390,
+      "sha256": "ac1023af8f08fcf3f6c9690e236d320ec7c5d300978e21f4ec39c3b9285b2f5d"
+    },
+    {
+      "path": "plugins/genui/shared/logic/lightbox.ts",
+      "plugin": "genui",
+      "bytes": 1167,
+      "sha256": "adb2339f196905c26e4681329c1c6d9a6d4925967b247cb7a73b44c686cd9588"
+    },
+    {
+      "path": "plugins/genui/shared/logic/mapMath.ts",
+      "plugin": "genui",
+      "bytes": 5449,
+      "sha256": "3d3e7bac8fdf13e8852294c77ea39c2fb105ec06c0b5bf12a655834a88bbc8f5"
+    },
+    {
+      "path": "plugins/genui/shared/logic/project-logic.ts",
+      "plugin": "genui",
+      "bytes": 1732,
+      "sha256": "5aec3594ce4509624d259d2abd4c6bf7f59430b7e9d253be2f1fabd208536275"
+    },
+    {
+      "path": "plugins/genui/shared/logic/references-model.ts",
+      "plugin": "genui",
+      "bytes": 7621,
+      "sha256": "7dd2a301c52b323e495229b7939a93f050d7f3f2a8822b8a84cdae4681639ac7"
+    },
+    {
+      "path": "plugins/genui/shared/logic/reply.test.ts",
+      "plugin": "genui",
+      "bytes": 1370,
+      "sha256": "f403305b4784fa6148cc99106b20168cc850665959996553229f0cd456318a53"
+    },
+    {
+      "path": "plugins/genui/shared/logic/reply.ts",
+      "plugin": "genui",
+      "bytes": 1292,
+      "sha256": "904faf366bf658f47b5837586388fa50ec8a9604e364b459967c79a9574010b8"
+    },
+    {
+      "path": "plugins/genui/shared/logic/sketch.ts",
+      "plugin": "genui",
+      "bytes": 6915,
+      "sha256": "792353439bc71080ab6ac2399878a2179d3447d83e06d2ea23332a19a1f8db3c"
+    },
+    {
+      "path": "plugins/genui/shared/logic/supersession.ts",
+      "plugin": "genui",
+      "bytes": 3047,
+      "sha256": "1c5a944d8b3a673760ab1e75d1dffdadc1b98f6aff9c325dacfa24eb962c2b66"
+    },
+    {
+      "path": "plugins/genui/shared/logic/values.ts",
+      "plugin": "genui",
+      "bytes": 4378,
+      "sha256": "70361d05ad2d6a7f79d937b23a88927f9c69f427b3164cf9a8770b3dc6910463"
+    },
+    {
+      "path": "plugins/genui/shared/logic/widget-logic.ts",
+      "plugin": "genui",
+      "bytes": 6651,
+      "sha256": "39ab29c686aa3ef1fc7d041b9f31cd03aae798b82977f0dafdafe22081402e48"
+    },
+    {
+      "path": "plugins/genui/shared/repair.test.ts",
+      "plugin": "genui",
+      "bytes": 1869,
+      "sha256": "5087a45f882e065e99bcae8f3b224bb4f92cf03ac9ca043e261c43b519677754"
+    },
+    {
+      "path": "plugins/genui/shared/rpc.ts",
+      "plugin": "genui",
+      "bytes": 7083,
+      "sha256": "432c2258b2bf00c2a3ac7f618e1769b5e9834d3d657c4861a563016d8108ab1b"
+    },
+    {
+      "path": "plugins/genui/shared/segment.ts",
+      "plugin": "genui",
+      "bytes": 2435,
+      "sha256": "90b97707bd1843db94a81e54fd3362d13132fb9d03d64ead004ad4f2324ce51b"
+    },
+    {
+      "path": "plugins/genui/shared/settings.ts",
+      "plugin": "genui",
+      "bytes": 510,
+      "sha256": "87b6b82469ff6b3543e1e62924086f5b88e8d90ccae85e45ef09e7d129ad5d30"
+    },
+    {
+      "path": "plugins/genui/tsconfig.json",
+      "plugin": "genui",
+      "bytes": 504,
+      "sha256": "bb4e45817d7533dbd7516a68ed1ec367f6d869b69a126fb223e25ca25e28de21"
     },
     {
       "path": "plugins/history-cwd-fallback/README.md",
