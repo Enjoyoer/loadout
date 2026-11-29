@@ -1,12 +1,15 @@
 import {
   assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, isGptOrWebRoute, OFF_PACE_SOURCES, OPN_BROWSER_EXCEPTION,
-  isOpnBrowserRoute, ordinaryCodeRoute, replacementSettings, resolveOpnBrowserRow, resolveWorkerSurface, selectOpnBrowserMode,
+  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, ordinaryCodeRoute, recordedRouteEntry, replacementSettings, resolveOpnBrowserRow,
+  resolveWorkerSurface, selectOpnBrowserMode,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { verifiedLocalWorkspace } from './remote-target.mjs';
 import { withRouteInputs } from './route-inputs.mjs';
 import { readTask, recordWorkerLaunch } from './task-state.mjs';
+// route.mjs imports this module too; ownerFastSealed is only called at launch time, after both have loaded.
+import { ownerFastSealed } from './route.mjs';
 
 const lanePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const idPattern = /^[A-Za-z0-9-]{8,128}$/;
@@ -46,6 +49,19 @@ function settings(value) {
     throw Error('Worker settings may contain only thinkingOptionId and boolean fast_mode');
   }
   return structuredClone(value);
+}
+// The Fast a Worker launches with (decision 452). For the retired Sol review shape it is the lane's verified recorded
+// decision, or with no record the resolver's private seal for this lane and task (route.mjs ownerFastSealed); public
+// live-stamp metadata never raises it. models: the catalog rows the builder maps with.
+function workerLaunchFast(route, models, { task = null, lane }) {
+  const entry = recordedRouteEntry(task, lane, route);
+  if (!legacySolReviewShape(route) || entry) return launchFastMode(route, models, entry);
+  return ownerFastSealed(route, { lane, ...(task ? { taskId: task.id } : {}) });
+}
+// A native request's fast_mode is the same launch Fast as the Pi label.
+function withLaunchFast(requested, route, fast) {
+  if (legacySolReviewShape(route) && requested.features) requested.features.fast_mode = fast;
+  return requested;
 }
 // A replacement launch's settings are exactly its fixed ones (agent-routing.mjs replacementSettings), nothing added.
 function replacementRequestSettings(value) {
@@ -146,7 +162,10 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
     throw Error(`${route.source} receipt placement is not this lane's branch`);
   }
   const agentProvider = mappedRoute.provider;
-  const requestedSettings = replacement ? replacementRequestSettings(mappedRoute.agentSettings) : settings(mappedRoute.agentSettings);
+  const effectiveModels = (mappedRoute.capabilities ?? capabilities)?.models;
+  const launchFast = workerLaunchFast(route, effectiveModels, { task, lane });
+  const requestedSettings = replacement ? replacementRequestSettings(mappedRoute.agentSettings)
+    : withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
   if (!workspace?.workspaceId || typeof workspace.workspaceId !== 'string' ||
       !workspace.cwd || typeof workspace.cwd !== 'string') {
     throw Error('Paseo create_workspace returned no managed workspace identity');
@@ -177,11 +196,12 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
       // MCP create_agent on exactly the verified remote server; a local launch names none.
       ...(remoteLaunch ? { serverId: remote.serverId } : {}),
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
-      // Fast is the Pi Fast toggle label. A GPT route with no label runs Standard (Fast is off by default), and Off
-      // on a GPT route is still an explicit Standard; other routes have no service tier and get no label.
+      // Fast is the Pi Fast toggle label, from the launch Fast (launchFastMode, decision 452). A GPT route with no label
+      // runs Standard (Fast is off by default), and Off on a GPT route is still an explicit Standard; other routes have no
+      // service tier and get no label.
       labels: { ...labels(workerLabels), ...(cursorOverflow ? { lane: CURSOR_OVERFLOW_LABEL } : {}), role: 'worker',
         'opc.worker-task': taskId, 'opc.worker-lane': lane,
-        ...(pi && route?.fastMode === true ? { 'opc.service-tier': 'fast' }
+        ...(pi && launchFast ? { 'opc.service-tier': 'fast' }
           : pi && isGptOrWebRoute(route, effectiveCapabilities?.models) ? { 'opc.service-tier': 'standard' } : {}),
         ...(role === 'worker' && typeof route?.source === 'string' ? { 'opc.route-source': route.source } : {}) },
     }),
@@ -219,14 +239,14 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   }
   assertLiveResolution(route, { lane: laneSlug, taskClass, target, inPlace: true });
   if (taskClass === 'opn-browser') {
-    // Owner decision 412a: native Codex gpt-6.2-sol, thinking low, Fast on, in the PM's own workspace (no workspaceId, so
+    // Owner decision 412a: native Codex gpt-6.2-sol, thinking low, Fast off (decision 452), in the PM's own workspace (no workspaceId, so
     // create_agent starts it beside the PM and its Paseo browser). capabilities is native Codex inspect_provider's result
     // with list_models rows as models. No caller provider, settings, or placement changes it.
     const unknown = Object.keys(extra);
     if (unknown.length) throw Error(`an opn-browser Worker takes no ${unknown.join(', ')}; it runs in the PM's own workspace`);
     const { provider: codex, model, effort, fastMode } = OPN_BROWSER_EXCEPTION;
     if (route.source !== 'owner-explicit' || route.model !== model || route.effort !== effort || route.fastMode !== fastMode) {
-      throw Error(`opn-browser route is not the validated native Codex ${model} ${effort}, Fast on route`);
+      throw Error(`opn-browser route is not the validated native Codex ${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} route`);
     }
     resolveOpnBrowserRow(capabilities?.models);
     const mapped = `${codex}/${model}`, requested = { thinkingOptionId: effort, features: { fast_mode: fastMode } };
@@ -234,7 +254,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
     }
     if (Object.keys(agentSettings ?? {}).length && !isDeepStrictEqual(agentSettings, requested)) {
-      throw Error(`opn-browser settings must be exactly ${effort} thinking with Fast on; no caller override changes them`);
+      throw Error(`opn-browser settings must be exactly ${effort} thinking with Fast ${fastMode ? 'on' : 'off'}; no caller override changes them`);
     }
     const modeId = selectOpnBrowserMode(capabilities);
     return Object.freeze({
@@ -252,7 +272,9 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   const mappedRoute = resolveWorkerSurface({ provider, agentSettings, role: 'worker', route, surface, nativeAuthorization,
     catalog: capabilities?.models, lane: laneSlug, taskClass, capabilities, target, inPlace: true });
   const agentProvider = mappedRoute.provider;
-  const requestedSettings = settings(mappedRoute.agentSettings);
+  // Decision 452: an in-place launch has no task record; its retired-Sol Fast comes only from the resolver's private seal.
+  const launchFast = workerLaunchFast(route, capabilities?.models, { lane: laneSlug });
+  const requestedSettings = withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
   const pi = agentProvider.split('/')[0] === 'pi';
   const modeId = pi ? selectPiMode(capabilities) : selectUnattendedMode(capabilities);
   return Object.freeze({
@@ -264,7 +286,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       notifyOnFinish: true,
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
       labels: { ...labels(workerLabels), role: 'worker', 'opc.worker-lane': laneSlug,
-        ...(pi && route?.fastMode === true ? { 'opc.service-tier': 'fast' }
+        ...(pi && launchFast ? { 'opc.service-tier': 'fast' }
           : pi && isGptOrWebRoute(route, capabilities?.models) ? { 'opc.service-tier': 'standard' } : {}),
         ...(typeof route?.source === 'string' ? { 'opc.route-source': route.source } : {}) },
     }),

@@ -36,9 +36,9 @@ const workerClass = (label, effort, ceiling = null, fastMode = false) => Object.
 // Fresh ordinary OPC code lanes run Astra medium (ORDINARY_CODE_ROUTE, decision 411a); the code row is the shared Opus
 // high row (owner 2026-11-18); plan, ui-design and ui-check run Fable high; research runs Terra high (owner item 111).
 // Routes are the minimum
-// (owner rule): nothing lowers a route. Every class runs Fast off (owner 2026-11-07) except the Luna classes, which run
-// Fast on (owner 2026-11-17), and browser and browser-hard, which run Fast on by default (owner decision 327,
-// 2026-11-22); otherwise Fast is an owner-named exception per task.
+// (owner rule): nothing lowers a route. Every class runs Fast off (owner 2026-11-07; browser and browser-hard again by
+// decision 452, 2026-11-28) except the Luna classes, which run Fast on (owner 2026-11-17); otherwise Fast is an
+// owner-named exception per task.
 export const WORKER_DEFAULT_ROUTES = Object.freeze({
   // The shared Opus high row: the preserved code scope (UI builds, OPN work), the Opus half of decision 359 parity, the
   // route the off-pace ladder replaces, and code lanes recorded before 411a; ceiling xhigh keeps earlier xhigh lanes
@@ -58,9 +58,9 @@ export const WORKER_DEFAULT_ROUTES = Object.freeze({
   research: workerClass('Terra', 'high'),
   // Owner 2026-11-17: browser, including computer use and desktop application workflows (owner 2026-11-18), runs at Sol
   // low; ceiling high keeps earlier medium lanes rebuildable.
-  browser: workerClass('Sol', 'low', 'high', true),
+  browser: workerClass('Sol', 'low', 'high'),
   // Owner 2026-11-18: browser-hard runs at Sol high, not Astra, for fragile, ambiguous or repeatedly failing browser work.
-  'browser-hard': workerClass('Sol', 'high', null, true),
+  'browser-hard': workerClass('Sol', 'high'),
   smoke: workerClass('Luna', 'low', null, true),
   // Owner 2026-11-18: watchers, heartbeats and scheduled jobs run at Sol low, Fast off; FORMER_CLASS_ROUTES keeps
   // earlier Luna xhigh lanes rebuildable.
@@ -176,8 +176,33 @@ function requireFableRule(route, rows = null) {
   if (problem) throw Error(`${problem} (owner rule)`);
 }
 // A Luna class (Fast on, owner 2026-11-17) takes no route with Fast off, owner-named or not, and neither does a route
-// on a former Fast-on Luna label of its class (a watcher on Luna). The Sol Fast-on defaults (decision 327) refuse nothing.
+// on a former Fast-on Luna label of its class (a watcher on Luna).
 const FAST_REQUIRED_LABEL = 'Luna';
+// Decision 452 compatibility: before 452 the PM-named Sol review commands recorded exactly this owner-named shape (no
+// kind, so no class) with Fast on. A recorded lane of this shape launches Fast off unless its recorded reason is
+// OWNER_FAST_REASON, which recording (route.mjs recordLane) writes only for a fresh resolveWorkerRoute authorization
+// sealed to that exact task and lane, never from a caller's reason text; old records are immutable, so none has it.
+const LEGACY_SOL_REVIEW = Object.freeze({ model: 'fleet/gpt-6.2-sol', efforts: Object.freeze(['high', 'xhigh']) });
+export const OWNER_FAST_REASON = 'owner-named, never adjusted; Fast on named after decision 452';
+export const legacySolReviewShape = route => route?.source === 'owner-explicit' && route.model === LEGACY_SOL_REVIEW.model &&
+  LEGACY_SOL_REVIEW.efforts.includes(route.effort) && route.fastMode === true;
+// A lane's recorded entry when it holds exactly this route, else null.
+export const recordedRouteEntry = (task, lane, route) => {
+  const entry = task?.routes && Object.hasOwn(task.routes, lane ?? '') ? task.routes[lane] : null;
+  return entry && isDeepStrictEqual(entry.route, route) ? entry : null;
+};
+// The Fast a Worker launches with (decision 452): a Luna model runs Fast on; an owner-named route keeps its Fast, except a
+// recorded legacy Sol review shape (above); any other source (a task default recorded Fast on by an earlier class table,
+// such as decision 327 browser or Sol review) launches Fast off. entry is the lane's recorded entry (recordedRouteEntry)
+// for a recorded lane, null for a fresh route. A route resolveWorkerRoute resolved for a recorded lane carries the lane's
+// launch Fast in its live stamp. Records are read and replayed unchanged.
+export function launchFastMode(route, catalog = null, entry = null) {
+  if (route?.fastMode !== true || liveResolutions.get(route)?.launchFast === false) return false;
+  // The exact retired Sol shape is decided before any catalog label, so a row relabelling its id as Luna never revives it.
+  if (legacySolReviewShape(route)) return !(entry != null && isDeepStrictEqual(entry.route, route) && entry.reason !== OWNER_FAST_REASON);
+  if (labelModel(route.model, FAST_REQUIRED_LABEL, Array.isArray(catalog) ? catalog : catalog?.pi)) return true;
+  return route.source === 'owner-explicit';
+}
 const formerClassRoutes = (route, taskClass, rows) => {
   const kind = canonicalWorkerClass(taskClass);
   return (Object.hasOwn(FORMER_CLASS_ROUTES, kind ?? '') ? FORMER_CLASS_ROUTES[kind] : [])
@@ -262,7 +287,7 @@ export function recordedLaneEntry(task, lane, route) {
 const classReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast ${rule.fastMode ? 'on' : 'off'}`;
 
 // The one-line reason recorded with a Worker route and shown in its brief.
-export const routeReason = route => route.reason ?? 'owner-named, never adjusted';
+export const routeReason = route => route.reason ?? (legacySolReviewShape(route) ? OWNER_FAST_REASON : 'owner-named, never adjusted');
 
 // Browser and Sites classes have standing native Codex authorization; other native Workers need a task owner decision.
 export const BROWSER_NATIVE_AUTHORIZATION = 'owner 2026-10-14';
@@ -516,11 +541,11 @@ export const MAIN_PM_POLICY = Object.freeze({
   ]),
 });
 // Owner decision 412a (2026-11-27): a fresh PM-started OPN browser worker runs native Codex gpt-6.2-sol, thinking low,
-// Fast on, in the PM's own workspace so it shares the Paseo browser (native Codex gets the Paseo MCP browser tools from
+// Fast off (decision 452), in the PM's own workspace so it shares the Paseo browser (native Codex gets the Paseo MCP browser tools from
 // its runtime Paseo MCP server). No caller override changes the model, thinking, Fast, or workspace.
 export const OPN_BROWSER_EXCEPTION = Object.freeze({
-  provider: 'codex', model: 'gpt-6.2-sol', effort: 'low', fastMode: true,
-  reason: 'opn-browser named exception: native Codex gpt-6.2-sol low, Fast on (PM workspace, owner 412a)',
+  provider: 'codex', model: 'gpt-6.2-sol', effort: 'low', fastMode: false,
+  reason: 'opn-browser named exception: native Codex gpt-6.2-sol low, Fast off (PM workspace, owner 412a, decision 452)',
   modeId: 'full-access',
 });
 // The one native Codex catalog row (`paseo provider models codex`, unprefixed ids) serving the opn-browser model at its
@@ -869,8 +894,8 @@ function validateWorkerRoute(route) {
 // A recorded route rebuilds (repair, restart) only inside the owner's hard rules for the lane's class, whatever its source.
 // A task default must also still be today's class: the class's catalog label (never a GPT or web model for a Claude
 // class), the class's Fast, and, as the allowances for what a class-table change left behind, either Fast for a GPT
-// class (Fast on recorded before GPT defaults went Fast off, Fast off recorded before decision 327 turned review and
-// browser Fast on; the ordinary code Astra default, which only ever ran Fast off, keeps no other) and any effort from
+// class (Fast on recorded before GPT defaults went Fast off or under decision 327, Fast off recorded otherwise; the
+// ordinary code Astra default, which only ever ran Fast off, keeps no other; launchFastMode decides the launch) and any effort from
 // the class minimum up to its ceiling, which the Pi catalog must still serve, or
 // exactly a former default of the class (FORMER_CLASS_ROUTES). A Luna class lane recorded with Fast off is refused
 // (owner 2026-11-17).
@@ -907,7 +932,7 @@ function validateRebuild(route, taskClass, rows) {
 
 // A recorded task default of the lane's class that is exactly a former default of that class (FORMER_CLASS_ROUTES),
 // still served at its effort when a catalog is given. Only a lane with a recorded route may pass it. Like any recorded
-// GPT default, a former GPT default recorded with Fast on keeps it.
+// GPT default, a former GPT default recorded with Fast on still rebuilds, Fast off unless Luna (launchFastMode).
 function recordedFormerDefault(route, taskClass, rows) {
   const kind = canonicalWorkerClass(taskClass);
   return route?.source === 'task-default' && canonicalWorkerClass(route.kind) === kind &&
@@ -1127,7 +1152,13 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
     // Anthropic's Fable 5.2 prompting guidance: an ownership sentence makes Fable merge duplicated code.
     brief = `You are the owner and long-term maintainer of this codebase, and its design is up to you, within the permitted changes of this brief.\n\n${brief}`;
   }
-  const line = role === 'worker' ? `${routeText(resolved)}; route: ${reason ?? routeReason(resolved)}` : routeText(resolved);
+  const launched = role === 'worker' ? { ...resolved, fastMode: launchFastMode(route, catalog, recordedRouteEntry(task, lane, route)) }
+    : resolved;
+  // A reason recorded with another Fast than the lane launches with is labelled historical (decision 452).
+  const historical = launched.fastMode !== resolved.fastMode ? ' (recorded reason; launches Fast off, decision 452)' : '';
+  const recordedReason = role === 'worker' ? recordedRouteEntry(task, lane, route)?.reason : null;
+  const line = role === 'worker' ? `${routeText(launched)}; route: ${reason ?? recordedReason ?? routeReason(resolved)}${historical}`
+    : routeText(resolved);
   return `Fixed route for this ${role} lane: ${line}. This route is not a suggestion. You cannot delegate, launch another agent, choose another route, or substitute a model or effort. If this route fails, stop this lane and report the failure to the PM.\n\n${role === 'worker' ? `${WORKER_TESTING_RULE}\n\n` : ''}${brief}`;
 }
 
@@ -1346,9 +1377,11 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     throw Error(`${mapped.model} is a Claude model and never runs as a native Codex Worker; an authorized native Claude ` +
       'Code Worker takes the claude surface');
   }
+  // A Worker launches with launchFastMode (decision 452), never a recorded default's earlier Fast on.
+  const fastMode = role === 'worker' ? launchFastMode(route, rows, recordedRouteEntry(task, lane, route)) : mapped.fastMode;
   const settings = {
     ...(mapped.effort ? { thinkingOptionId: mapped.effort } : {}),
-    ...(mapped.provider.startsWith('codex/') ? { features: { fast_mode: mapped.fastMode } } : {}),
+    ...(mapped.provider.startsWith('codex/') ? { features: { fast_mode: fastMode } } : {}),
   };
   if (provider) {
     if (provider !== mapped.provider || (Object.keys(agentSettings).length && !isDeepStrictEqual(agentSettings, settings))) {

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "902e5073e5d7dba3c7e439067fc9dc04504b7726",
+  "source_commit": "bbfdb8f1cba9c47884dcb12254ba531a0c7ad385",
   "skill_count": 25,
   "file_count": 154,
   "files": [
@@ -240,8 +240,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 37140,
-      "sha256": "5c521d61ca3c114dbc71c46154581337aee3405d056d95e9adf89fda83154a5b"
+      "bytes": 38108,
+      "sha256": "82ff4b5fa133898decf5f654514d40a45a63aaf67bf3a3e43f32d1e4cd8ea072"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -275,8 +275,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 98001,
-      "sha256": "6b3000d306f63c0c5f26b0f3c46289414e5cbb6a610fed5ef13e30e7899ec2f2"
+      "bytes": 101122,
+      "sha256": "80520a2ed62bc4095314ad8f60d5f36d440ba6785edcc73e2680923d9dfb60c8"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -296,8 +296,8 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 22208,
-      "sha256": "b912c84cace69efe21ddfe2137c4f4c4bb24d37e81b6044d3f6198a3b812002c"
+      "bytes": 23823,
+      "sha256": "ef543daaf769f426276bcfa336e71f1f251480c64ba443708e68ca824ca18758"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
@@ -317,8 +317,8 @@
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 53926,
-      "sha256": "f66e1ca905f356e2d863fd9d88f0172eabd42ee9b3e3e17c41f665aebd9ab40a"
+      "bytes": 56821,
+      "sha256": "06ec82b589a9567100fb9f0988c20ecf56ca9234fe4e13b763e18bc2768f8991"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
