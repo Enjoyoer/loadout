@@ -1114,8 +1114,11 @@ export function resolveAgentRoute(role, { explicitRoute = null, taskKind = null,
 const WORKER_TESTING_RULE = 'Testing rule: do not write new unit, integration, or end-to-end tests, and do not use test-driven development, unless the PM specifies the test cases. ' +
   'Verify against the acceptance checks, run the existing suites and keep them green, and keep existing tests unless the PM asks to remove them.';
 
+const WORKER_REUSE_RULE = 'Before building a new tool, plugin, skill, script, or service, check installed tools and skills, the Paseo plugin directory and npm, GitHub, and package registries. Use or adapt a maintained fit; report what you checked and why you built instead.';
+
 const READ_ONLY_CLASSES = Object.freeze(['plan', 'research', 'review', 'review-security', ...UI_CLASSES]);
 const READ_ONLY_BRIEFS = Object.freeze({
+  plan: 'Before proposing a new build, check those existing options; name what you checked and why reuse or adaptation would not fit. ',
   // Owner item 111: research runs on Terra and asks Fable for judgment, never runs on Fable by default.
   research: 'Return findings with their sources. For a judgment call (which option to take, whether evidence settles a question), ask Fable through $ask-fable: write the question and every fact it needs to a file in your scratch folder and run python3 ~/.local/bin/fable-ask <question-file>. ',
   review: 'Review the exact PR head using references/simplifier-review.md as the brief. ',
@@ -1159,7 +1162,7 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
   const recordedReason = role === 'worker' ? recordedRouteEntry(task, lane, route)?.reason : null;
   const line = role === 'worker' ? `${routeText(launched)}; route: ${reason ?? recordedReason ?? routeReason(resolved)}${historical}`
     : routeText(resolved);
-  return `Fixed route for this ${role} lane: ${line}. This route is not a suggestion. You cannot delegate, launch another agent, choose another route, or substitute a model or effort. If this route fails, stop this lane and report the failure to the PM.\n\n${role === 'worker' ? `${WORKER_TESTING_RULE}\n\n` : ''}${brief}`;
+  return `Fixed route for this ${role} lane: ${line}. This route is not a suggestion. You cannot delegate, launch another agent, choose another route, or substitute a model or effort. If this route fails, stop this lane and report the failure to the PM.\n\n${role === 'worker' ? `${WORKER_TESTING_RULE}\n${WORKER_REUSE_RULE}\n\n` : ''}${brief}`;
 }
 
 export function selectTopology({ scale, independentQuestions = 0, browserReview = false, ui = false } = {}) {
