@@ -14,7 +14,7 @@ import {
   isTargetId, localServerId, OPUS_REPLACEMENT_RUNTIME, readOwnerJson, repeatsKey, REPLACEMENT_RUNTIME,
 } from './agent-routing.mjs';
 import {
-  isMappedServer, readAuthenticatedAgentTerminal, readRemoteTargets, verifiedAgentTerminalError, verifiedRemote,
+  isRawMappedServer, readAuthenticatedAgentTerminal, readRemoteTargets, verifiedAgentTerminalError, verifiedRawRemote,
 } from './remote-target.mjs';
 import { readTask, withFileLock } from './task-state.mjs';
 
@@ -277,10 +277,12 @@ function verifyProbeTarget(target, remote, localServer = undefined) {
     throw Error('unsafe or invalid probe target');
   }
   if (target.local === false) {
-    if (!verifiedRemote(remote, target)) throw Error('unverified remote target for probe');
+    // The writer keeps its raw registry end to end (decision 443a): a remote probe takes only an attestation read with
+    // readRemoteAgyTarget({registry: 'raw'}) from the endpoint the raw registry arms, never the published registry.
+    if (!verifiedRawRemote(remote, target)) throw Error('unverified remote target for probe');
     return target.daemon;
   }
-  if (target.platform !== 'darwin' || remote != null || isMappedServer(target.daemon)) {
+  if (target.platform !== 'darwin' || remote != null || isRawMappedServer(target.daemon)) {
     throw Error('unsafe or invalid local Mac target for probe');
   }
   const actual = localServer === undefined ? localServerId() : localServer;
@@ -504,7 +506,7 @@ export async function recordLaunchedWorkerQuotaHold({ taskPath, lane, agentId } 
   }
   const daemon = recorded.receipt.target;
   let target;
-  if (isMappedServer(daemon)) {
+  if (isRawMappedServer(daemon)) {
     const entry = readRemoteTargets()?.targets?.[daemon];
     if (!entry || entry.state !== 'armed') throw Error('the recorded remote target is not armed; no hold recorded');
     target = { daemon, local: false, platform: entry.platform };

@@ -1,19 +1,20 @@
-// Authenticated stock Paseo 0.15.3 SDK reader for remote targets (resolve, launch, and remote Sol backup) and
-// authenticated terminal agent error snapshots (both local Mac and armed remote hosts).
+// Authenticated stock Paseo 0.18.1 SDK reader for remote targets (resolve, launch, and remote Sol backup), the local
+// managed workspace a local launch runs in, and authenticated terminal agent error snapshots (local Mac and armed remote).
 // Every attestation is frozen and verified via module-private WeakSets/WeakMaps so callers cannot forge remote state,
 // capability subsets, or self-labelled provider terminal events.
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
   CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
-  CURSOR_HOST_PLATFORM, isTargetId, localServerId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
-  readOwnerJson, REPLACEMENT_RUNTIME, replacementRuntimeForModel, replacementSettings,
+  CURSOR_HOST_PLATFORM, isTargetId, localDaemonId, localServerId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
+  readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, replacementSettings,
 } from './agent-routing.mjs';
+import { publishedRemoteTargets } from './route-inputs.mjs';
 
-export const REMOTE_SDK_VERSION = '0.15.3';
+// The same exact version as agent-routing's PASEO_CLI_VERSION (a literal: the two modules import each other).
+export const REMOTE_SDK_VERSION = '0.18.1';
 export const REMOTE_ATTESTATION_MAX_AGE_MS = 2 * 60 * 1000;
 const REMOTE_PLATFORMS = Object.freeze(['linux', 'win32']);
 const ENTRY_STATES = Object.freeze(['armed', 'held']);
@@ -22,8 +23,11 @@ const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
 const SERVER_ID = /^[\x21-\x7e]{1,256}$/;
 const AGENT_ID = /^[A-Za-z0-9-]{8,128}$/;
 
+// The raw producer registry, ~/.config/opc/neon-remote-targets.json on the Mac, for Config's publisher and the hold writer.
 export function readRemoteTargets() {
-  const doc = readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json'));
+  return validRegistry(readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json')));
+}
+function validRegistry(doc) {
   const targets = doc?.targets;
   if (!doc || Object.keys(doc).length !== 1 || targets == null || typeof targets !== 'object' || Array.isArray(targets) ||
       Object.keys(targets).length > MAX_TARGETS) return null;
@@ -36,45 +40,37 @@ export function readRemoteTargets() {
   }
   return doc;
 }
-export const isMappedServer = serverId => {
-  const targets = readRemoteTargets()?.targets;
-  return typeof serverId === 'string' && targets != null && Object.hasOwn(targets, serverId);
-};
-const armedEntry = serverId => {
-  const targets = readRemoteTargets()?.targets;
-  return typeof serverId === 'string' && targets && Object.hasOwn(targets, serverId) && targets[serverId].state === 'armed'
-    ? targets[serverId] : null;
-};
+// Decision 443a: route policy, admission and launch read the registry published in route-inputs.json, the same on every
+// host; the raw registry above serves only the publisher and the hold writer (rawArmedEntry, isRawMappedServer).
+const policyTargets = () => validRegistry(publishedRemoteTargets())?.targets;
+const mappedIn = (targets, serverId) => typeof serverId === 'string' && targets != null && Object.hasOwn(targets, serverId);
+const armedIn = (targets, serverId) => mappedIn(targets, serverId) && targets[serverId].state === 'armed' ? targets[serverId] : null;
+export const isMappedServer = serverId => mappedIn(policyTargets(), serverId);
+const armedEntry = serverId => armedIn(policyTargets(), serverId);
 export const isArmedServer = serverId => armedEntry(serverId) != null;
+export const isRawMappedServer = serverId => mappedIn(readRemoteTargets()?.targets, serverId);
+const rawArmedEntry = serverId => armedIn(readRemoteTargets()?.targets, serverId);
 // Decision 398a: Cursor overflow is pinned to the existing bounded native Cursor host (319b/320a), named only in the private
 // mapping: the single entry with "cursorOverflow": true, which must also be armed and linux. Zero or several such entries,
 // or one that is not armed linux, mean no Cursor host (fails closed); every other remote, including win32, is refused.
-export function cursorHostServerId() {
-  const targets = readRemoteTargets()?.targets;
+const cursorHostIn = targets => {
   const flagged = targets ? Object.entries(targets).filter(([, entry]) => entry.cursorOverflow === true) : [];
   if (flagged.length !== 1) return null;
   const [id, entry] = flagged[0];
   return entry.state === 'armed' && entry.platform === CURSOR_HOST_PLATFORM ? id : null;
-}
+};
+export const cursorHostServerId = () => cursorHostIn(policyTargets());
+// The raw registry's Cursor host, for raw-registry reads only (the Mac writer never consults the published flag).
+const rawCursorHostServerId = () => cursorHostIn(readRemoteTargets()?.targets);
 export const isCursorHostServer = serverId => typeof serverId === 'string' && serverId === cursorHostServerId();
 
+// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, by absolute path).
 async function loadSdk() {
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir) continue;
-    const bin = join(dir, 'paseo');
-    let real;
-    try { if (!lstatSync(bin).isFile() && !lstatSync(bin).isSymbolicLink()) continue; real = realpathSync(bin); }
-    catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue; throw error; }
-    const root = dirname(dirname(real));
-    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    if (pkg?.name !== '@getpaseo/cli' || pkg.version !== REMOTE_SDK_VERSION) {
-      throw Error(`the installed paseo CLI is not @getpaseo/cli ${REMOTE_SDK_VERSION}; no remote Neon target`);
-    }
-    const sdk = await import(pathToFileURL(join(root, 'dist', 'utils', 'client.js')).href);
-    if (typeof sdk.connectToDaemon !== 'function') throw Error('the installed paseo CLI has no connectToDaemon; no remote Neon target');
-    return sdk;
-  }
-  throw Error('no installed paseo CLI on PATH; no remote Neon target');
+  const { root } = trustedPaseo();
+  if (!root) throw Error(`the installed paseo CLI is not @getpaseo/cli ${REMOTE_SDK_VERSION}; no remote Neon target`);
+  const sdk = await import(pathToFileURL(join(root, 'dist', 'utils', 'client.js')).href);
+  if (typeof sdk.connectToDaemon !== 'function') throw Error('the installed paseo CLI has no connectToDaemon; no remote Neon target');
+  return sdk;
 }
 
 const deepFreeze = value => {
@@ -82,6 +78,14 @@ const deepFreeze = value => {
   return value;
 };
 const attestations = new WeakSet();
+// Which registry admitted each remote attestation and the endpoint it was read from: 'published' for route policy and
+// launch, 'raw' for the Mac hold and probe writer (decision 443a: the writer never consults published state).
+const attestationSources = new WeakMap();
+const attest = (attestation, registry, endpoint) => {
+  attestations.add(attestation);
+  attestationSources.set(attestation, Object.freeze({ registry, endpoint }));
+  return attestation;
+};
 // Private WeakMap holding raw lastError only in memory for verified terminal agent attestations (never serialized/logged).
 const terminalAttestations = new WeakMap();
 
@@ -131,20 +135,26 @@ async function remoteWorkspace(client, workspaceId) {
   return null;
 }
 
-// Reads one armed remote target now over the authenticated stock Paseo 0.15.3 SDK.
+// Reads one armed remote target now over the authenticated stock Paseo 0.18.1 SDK. registry 'published' (the default)
+// takes the target from the published route inputs, for route policy and launch; 'raw' from the raw registry, only for the
+// Mac hold and probe writer (verifiedRawRemote).
 // Without workspace (resolve/record): reads identity, agy-opc status/models/modes, and Pi status/models/modes when ready.
 // With workspace (launch/rebuild): reads that managed worktree plus either agy-opc draft features for model or (with
 // allowBackup: true) remote Pi capabilities for a recorded remote Sol backup, or (with cursorLaunch: true, the configured Cursor host
 // only) remote Cursor capabilities and the fresh quota preflight for a recorded Cursor overflow lane.
 // On the configured Cursor host a resolve read also carries its Cursor capabilities and a boolean quota preflight.
-export async function readRemoteAgyTarget({ serverId, workspace = null, model = null, allowBackup = false, cursorLaunch = false } = {}) {
-  const entry = armedEntry(serverId);
+export async function readRemoteAgyTarget({ serverId, workspace = null, model = null, allowBackup = false, cursorLaunch = false,
+  registry = 'published' } = {}) {
+  if (registry !== 'published' && registry !== 'raw') throw Error('registry must be published or raw');
+  // Every registry decision of this read (armed entry, Cursor host) comes from the one registry it names (decision 443a).
+  const entry = registry === 'raw' ? rawArmedEntry(serverId) : armedEntry(serverId);
   if (!entry) throw Error('the serverId is not an armed entry of the private remote target mapping; no remote Neon target');
+  const isCursorHost = typeof serverId === 'string' && serverId === (registry === 'raw' ? rawCursorHostServerId() : cursorHostServerId());
   if (typeof cursorLaunch !== 'boolean') throw Error('cursorLaunch must be boolean');
   if (cursorLaunch && (!workspace || allowBackup || model != null)) {
     throw Error('a Cursor launch attestation reads one managed workspace and takes no agy model or backup');
   }
-  if (cursorLaunch && !isCursorHostServer(serverId)) {
+  if (cursorLaunch && !isCursorHost) {
     throw Error('Cursor overflow runs only on the configured Cursor host entry (armed linux); the Cursor lane stops');
   }
   if (workspace != null && (typeof workspace !== 'object' || !isDeepStrictEqual(Object.keys(workspace).sort(), ['branchName', 'workspaceId', 'worktreeSlug']) ||
@@ -217,8 +227,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
         agyStatus: 'cursor-launch', capabilities: null, piCapabilities: null, cursorCapabilities, cursorStatus: 'ready',
         ...usageFields(await cursorUsageState(client)),
       });
-      attestations.add(attestation);
-      return attestation;
+      return attest(attestation, registry, entry.endpoint);
     }
     if (bound && allowBackup) {
       const piCapabilities = await readPi();
@@ -228,8 +237,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
         workspace: bound, agyStatus: 'backup-launch', capabilities: null, piCapabilities, cursorCapabilities: null,
         cursorStatus: null, ...usageFields(UNKNOWN_USAGE),
       });
-      attestations.add(attestation);
-      return attestation;
+      return attest(attestation, registry, entry.endpoint);
     }
     const rows = entries.filter(row => row?.provider === provider);
     const agyReady = rows.length === 1 && rows[0].enabled === true && rows[0].status === 'ready';
@@ -250,13 +258,13 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
         provider, enabled: true, status: 'available', models: structuredClone(models), modes: structuredClone(modes),
         ...(bound ? { selectedModel, features: structuredClone(features) } : {}),
       };
-    } else if (!bound && (allowBackup || isCursorHostServer(serverId))) {
+    } else if (!bound && (allowBackup || isCursorHost)) {
       agyStatus = rows.length === 0 ? 'missing' : rows[0].enabled !== true ? 'disabled' : 'not-available';
     } else {
       throw Error(`the remote daemon does not report ${provider} enabled and ready; no remote Neon target`);
     }
     const piCapabilities = !bound ? await readPi() : null;
-    const onCursorHost = !bound && isCursorHostServer(serverId);
+    const onCursorHost = !bound && isCursorHost;
     const cursorCapabilities = onCursorHost ? await readCursor() : null;
     const attestation = deepFreeze({
       serverId, platform: entry.platform, version: info.version, readAt: Date.now(),
@@ -264,17 +272,58 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       cursorStatus: onCursorHost ? (cursorStatus === 'ready' && !cursorCapabilities ? 'unknown' : cursorStatus) : null,
       ...usageFields(cursorCapabilities ? await cursorUsageState(client) : UNKNOWN_USAGE),
     });
-    attestations.add(attestation);
-    return attestation;
+    return attest(attestation, registry, entry.endpoint);
   } finally { await client.close?.(); }
 }
 
 const usageFields = usage => ({ cursorUsage: usage.state, cursorUsageAt: usage.at });
 
+// Decision 443a: the managed workspace a local launch runs in, read now over the authenticated stock 0.18.1 SDK from this
+// host's own Paseo home instance (PASEO_HOME, default ~/.paseo; never PASEO_HOST). The daemon's server_info serverId must
+// be the authenticated local daemon (localDaemonId), and the workspace with exactly this id a live managed worktree with
+// exactly this slug and branch (buildManagedWorkspaceRequest's names for the lane). Returns the workspace to pass to
+// buildManagedWorkerRequest; only an object read here, at most 2 minutes old, places a local Worker.
+const localWorkspaces = new WeakSet();
+const paseoHome = () => resolve(homedir(), (process.env.PASEO_HOME ?? '~/.paseo').replace(/^~(?=$|[\\/])/, homedir()));
+export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, branchName } = {}) {
+  if (![workspaceId, worktreeSlug, branchName].every(value => typeof value === 'string' && value.length > 0 && value.length <= 256)) {
+    throw Error('workspaceId, worktreeSlug and branchName of the managed workspace required');
+  }
+  const daemon = localDaemonId();
+  if (!daemon) throw Error('the local daemon is not running with an authenticated reachable status; no local placement');
+  const sdk = await loadSdk();
+  const client = await sdk.connectToDaemon({ target: { kind: 'instance', home: paseoHome() }, timeout: 20000 });
+  try {
+    const info = client.getLastServerInfoMessage?.();
+    if (info?.serverId !== daemon) throw Error('the local daemon\'s authenticated server_info is not its status serverId; no local placement');
+    if (info.version !== REMOTE_SDK_VERSION) throw Error(`the local daemon is not Paseo ${REMOTE_SDK_VERSION}; no local placement`);
+    const found = await remoteWorkspace(client, workspaceId);
+    if (!found || found.workspaceKind !== 'worktree' || found.worktreeSlug !== worktreeSlug ||
+        found.gitRuntime?.currentBranch !== branchName || typeof found.workspaceDirectory !== 'string' ||
+        !found.workspaceDirectory || found.archivingAt != null) {
+      throw Error('the local daemon has no managed worktree with this id, slug and branch; the lane stops');
+    }
+    const workspace = deepFreeze({
+      workspaceId: found.id, cwd: found.workspaceDirectory, serverId: daemon, worktreeSlug, branchName,
+      platform: process.platform, readAt: Date.now(),
+    });
+    localWorkspaces.add(workspace);
+    return workspace;
+  } finally { await client.close?.(); }
+}
+// A fresh local workspace read of exactly this lane's managed branch and slug, on the daemon that is still the
+// authenticated local daemon now.
+export function verifiedLocalWorkspace(value, { worktreeSlug, branchName }) {
+  const now = Date.now();
+  return localWorkspaces.has(value) && value.readAt <= now && now - value.readAt <= REMOTE_ATTESTATION_MAX_AGE_MS &&
+    value.platform === process.platform && value.worktreeSlug === worktreeSlug && value.branchName === branchName &&
+    localDaemonId() === value.serverId;
+}
+
 export const readRemoteNeonTarget = readRemoteAgyTarget;
 
 // Reads an authenticated terminal provider error snapshot for an exact launched agy-opc agent directly from the local
-// Mac daemon or an armed remote daemon via the stock Paseo 0.15.3 SDK (never trusts caller-supplied error text,
+// Mac daemon or an armed remote daemon via the stock Paseo 0.18.1 SDK (never trusts caller-supplied error text,
 // provider, or model). Raw lastError is stored only in module-private memory and never exposed on the returned object.
 export async function readAuthenticatedAgentTerminal({ target, agentId } = {}) {
   if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
@@ -287,14 +336,14 @@ export async function readAuthenticatedAgentTerminal({ target, agentId } = {}) {
   }
   let connectTarget, expectedPlatform;
   if (target.local === false) {
-    const entry = armedEntry(target.daemon);
+    const entry = rawArmedEntry(target.daemon);
     if (!entry || entry.platform !== target.platform) {
       throw Error('target is not an armed remote entry; cannot read authenticated agent terminal error');
     }
     connectTarget = { kind: 'endpoint', host: entry.endpoint };
     expectedPlatform = entry.platform;
   } else {
-    if (target.platform !== 'darwin' || isMappedServer(target.daemon) || localServerId() !== target.daemon) {
+    if (target.platform !== 'darwin' || isRawMappedServer(target.daemon) || localServerId() !== target.daemon) {
       throw Error('target does not match the local Mac daemon; cannot read authenticated agent terminal error');
     }
     // The stock SDK's own local target: this Mac's Paseo home instance (PASEO_HOME, default ~/.paseo), never PASEO_HOST.
@@ -351,20 +400,25 @@ export function verifiedAgentTerminalError(handle, target, now = Date.now()) {
       !isDeepStrictEqual(Object.keys(target).sort(), ['daemon', 'local', 'platform'])) return null;
   if (handle.serverId !== target.daemon || handle.local !== target.local || handle.platform !== target.platform) return null;
   if (target.local === false) {
-    const entry = armedEntry(target.daemon);
+    const entry = rawArmedEntry(target.daemon);
     if (!entry || entry.platform !== target.platform) return null;
-  } else if (target.platform !== 'darwin' || isMappedServer(target.daemon) || localServerId() !== target.daemon) {
+  } else if (target.platform !== 'darwin' || isRawMappedServer(target.daemon) || localServerId() !== target.daemon) {
     return null;
   }
   return record;
 }
 
-export function verifiedRemote(value, target) {
-  const now = Date.now(), entry = armedEntry(target?.daemon);
-  return attestations.has(value) && value.readAt <= now && now - value.readAt <= REMOTE_ATTESTATION_MAX_AGE_MS &&
-    entry != null && target.local === false && value.serverId === target.daemon && value.platform === target.platform &&
+// A fresh remote attestation of exactly this target, read from the endpoint its registry names: the published registry for
+// route policy and launch (verifiedRemote), the raw registry for the Mac hold and probe writer (verifiedRawRemote).
+function verifiedFrom(registry, entry, value, target) {
+  const now = Date.now(), source = value && typeof value === 'object' ? attestationSources.get(value) : null;
+  return attestations.has(value) && source?.registry === registry && value.readAt <= now &&
+    now - value.readAt <= REMOTE_ATTESTATION_MAX_AGE_MS && entry != null && source.endpoint === entry.endpoint &&
+    target.local === false && value.serverId === target.daemon && value.platform === target.platform &&
     entry.platform === target.platform && isDeepStrictEqual(Object.keys(target).sort(), ['daemon', 'local', 'platform']);
 }
+export const verifiedRemote = (value, target) => verifiedFrom('published', armedEntry(target?.daemon), value, target);
+export const verifiedRawRemote = (value, target) => verifiedFrom('raw', rawArmedEntry(target?.daemon), value, target);
 
 export function remoteServesModel(value, modelId) {
   const runtime = replacementRuntimeForModel(modelId);

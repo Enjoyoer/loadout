@@ -1,9 +1,11 @@
 import {
   assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, isGptOrWebRoute, OFF_PACE_SOURCES, OPN_BROWSER_EXCEPTION,
-  isOpnBrowserRoute, replacementSettings, resolveOpnBrowserRow, resolveWorkerSurface, selectOpnBrowserMode,
+  isOpnBrowserRoute, ordinaryCodeRoute, replacementSettings, resolveOpnBrowserRow, resolveWorkerSurface, selectOpnBrowserMode,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { verifiedLocalWorkspace } from './remote-target.mjs';
+import { withRouteInputs } from './route-inputs.mjs';
 import { readTask, recordWorkerLaunch } from './task-state.mjs';
 
 const lanePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -113,7 +115,11 @@ export function buildManagedWorkspaceRequest({ taskId, lane, sourcePath, baseBra
 // lane (route source replacement, recorded by route.mjs) also takes target, the launch target {daemon, local, platform},
 // whose daemon is the create_workspace result's serverId, and capabilities, MCP inspect_provider's result for the
 // replacement provider on it with MCP list_models rows as models. An off-pace lane runs only on its recorded branch.
-export function buildManagedWorkerRequest({ taskId, lane, title, provider, initialPrompt,
+// A launch build decides on one validated route-inputs snapshot (withRouteInputs).
+export function buildManagedWorkerRequest(options) {
+  return withRouteInputs(() => buildManagedIn(options));
+}
+function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   agentSettings = {}, workerLabels = {}, workspace, capabilities, role = 'worker', route, surface = 'pi',
   nativeAuthorization = null, task = null, taskClass = null, target = null, remote = null }) {
   if (role !== 'worker') throw Error(`buildManagedWorkerRequest builds only Workers (role worker), not ${String(role)}`);
@@ -144,6 +150,11 @@ export function buildManagedWorkerRequest({ taskId, lane, title, provider, initi
   if (!workspace?.workspaceId || typeof workspace.workspaceId !== 'string' ||
       !workspace.cwd || typeof workspace.cwd !== 'string') {
     throw Error('Paseo create_workspace returned no managed workspace identity');
+  }
+  // Decision 443a: a local Worker is placed only in its lane's exact managed worktree on the authenticated local daemon,
+  // read just now (readLocalManagedWorkspace); a caller's create_workspace result or any unbound workspace grants nothing.
+  if (!remoteLaunch && !verifiedLocalWorkspace(workspace, names)) {
+    throw Error('a local Worker launch takes the workspace from readLocalManagedWorkspace for this lane\'s managed worktree, read within 2 minutes on the authenticated local daemon; the lane stops');
   }
   // Pi exposes no modes and executes its tools without a permission-mode selector.
   // This exception applies only to advertised, available Pi, never other providers.
@@ -180,7 +191,10 @@ export function buildManagedWorkerRequest({ taskId, lane, title, provider, initi
 // Launch-boundary builder for in-place PM-workspace Workers (OPN non-managed workers and read-only lanes, including
 // opn-browser): enforces a fresh live route from resolveWorkerRoute bound to exact lane, class, target, and current
 // live policy/daemon state. Rejects pasted/remembered routes, stale local runtime, and routes requiring managed placement.
-export function buildInPlaceWorkerRequest({ title, initialPrompt, route, taskClass, capabilities, lane,
+export function buildInPlaceWorkerRequest(options) {
+  return withRouteInputs(() => buildInPlaceIn(options));
+}
+function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, lane,
   workerLabels = {}, target = null, provider, agentSettings = {}, surface = 'pi', nativeAuthorization = null, ...extra }) {
   const agentTitle = required(title, 'Worker title');
   const prompt = required(initialPrompt, 'initial prompt');
@@ -193,6 +207,11 @@ export function buildInPlaceWorkerRequest({ title, initialPrompt, route, taskCla
   }
   if (OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) {
     throw Error(`a ${route.source} route requires managed worktree placement (buildManagedWorkerRequest)`);
+  }
+  // Decision 443a: the ordinary Astra code lane is managed-only, placed in its own worktree on the authenticated local
+  // daemon; it never launches in place, whatever the daemon's status.
+  if (ordinaryCodeRoute(route)) {
+    throw Error('the ordinary code route requires managed worktree placement (buildManagedWorkerRequest with readLocalManagedWorkspace); never in place');
   }
   // An opn-browser route keeps its own class: an omitted or other taskClass never maps it to Pi or to browser.
   if (isOpnBrowserRoute(route) && taskClass !== 'opn-browser') {
