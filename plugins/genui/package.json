@@ -1,0 +1,52 @@
+{
+  "name": "paseo-plugin-genui",
+  "version": "0.3.3",
+  "description": "Paseo plugin: agents answer with charts, diagrams, maps, plans and forms rendered inline in the chat.",
+  "keywords": [
+    "paseo",
+    "paseo-plugin",
+    "generative-ui",
+    "inline-ui",
+    "charts",
+    "diagrams",
+    "maps"
+  ],
+  "author": "anh-chu",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/anh-chu/paseo-plugin-genui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anh-chu/paseo-plugin-genui.git"
+  },
+  "bugs": "https://github.com/anh-chu/paseo-plugin-genui/issues",
+  "files": [
+    "paseo-plugin.json",
+    "OVERVIEW.md",
+    "README.md",
+    "LICENSE",
+    "index.client.ts",
+    "index.client.tsx",
+    "index.server.ts",
+    "index.server.tsx",
+    "client/",
+    "server/",
+    "shared/",
+    "gallery/",
+    "assets/"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "^0.14.0",
+    "@tanstack/react-query": "^5.90.11",
+    "@types/node": "^24.19.2",
+    "@types/react": "~19.2.0",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.11",
+    "zod": "^4.4.3"
+  }
+}
