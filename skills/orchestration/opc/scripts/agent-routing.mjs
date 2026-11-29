@@ -597,7 +597,25 @@ const MAX_LAUNCHER_CHAIN = 16;
 // entry or a checkout-local command is never run. Returns {bin, root} (root: the @getpaseo/cli package, or null when the
 // POSIX command is not a package bin) or throws.
 export const PASEO_CLI_VERSION = '0.18.1';
-const insideCheckout = dir => { const rel = relative(process.cwd(), dir); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
+function posixCheckoutRoot() {
+  // Discover the checkout containing cwd, not an ambient GIT_DIR or a Git executable chosen by PATH.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  try {
+    const root = execFileSync('/usr/bin/git', ['rev-parse', '--show-toplevel'], {
+      env: { ...env, LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 2000,
+    }).replace(/\n$/, '');
+    if (!isAbsolute(root)) throw Error('Git returned no absolute checkout root');
+    return realpathSync(root);
+  } catch (error) {
+    if (error.status === 128 && /^fatal: not a git repository\b/.test(error.stderr ?? '')) return null;
+    throw error;
+  }
+}
+function insideCheckout(root, path) {
+  if (root == null) return false;
+  const rel = relative(root, path);
+  return rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel);
+}
 function cliPackage(root) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   return pkg?.name === '@getpaseo/cli' && pkg.version === PASEO_CLI_VERSION;
@@ -608,12 +626,14 @@ export function trustedPaseo() {
     if (!cliPackage(root)) throw Error(`the deployed Paseo CLI is not @getpaseo/cli ${PASEO_CLI_VERSION}`);
     return Object.freeze({ bin: join(root, 'bin', 'paseo'), root, node: true });
   }
+  const checkout = posixCheckoutRoot();
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir || !isAbsolute(dir) || insideCheckout(dir)) continue;
+    if (!dir || !isAbsolute(dir) || insideCheckout(checkout, dir)) continue;
     const bin = join(dir, 'paseo');
     let real;
     try { if (!lstatSync(bin).isFile() && !lstatSync(bin).isSymbolicLink()) continue; real = realpathSync(bin); }
     catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue; throw error; }
+    if (insideCheckout(checkout, real)) continue;
     const root = dirname(dirname(real));
     let isPackage = false;
     try { isPackage = real === join(root, 'bin', 'paseo') && cliPackage(root); } catch { isPackage = false; } // probe-ok: a plain command is no SDK package, so the SDK refuses it; expires 2027-05-22
