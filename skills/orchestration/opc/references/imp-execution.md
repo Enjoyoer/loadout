@@ -40,7 +40,7 @@ Use `scripts/delivery.mjs` on final content, including publication manifests:
 
 - `runTests(taskPath, {argv})` binds independent checks to head and bytes; source-mutating tests cannot produce passing receipts.
 - `verifyDelivery(taskPath, {pr})` checks tests, clean publication checkout, repository/base/head, and the selected review gate. Worker compliance is reported separately.
-- `mergeDelivery(taskPath, {pr})` uses `gh pr merge --merge --match-head-commit` and checks merged state/ancestry. GitHub integrates the current base; repository rules own base/check requirements.
-- `reconcileMerge(taskPath)` observes an uncertain merge without resubmitting.
+- `mergeDelivery(taskPath, {pr})` uses `gh pr merge --merge --match-head-commit` and requires two parents, reviewed head second. GitHub integrates the current base.
+- `reconcileMerge(taskPath)` never resubmits or accepts external squashes. See [external merge disposition](recovery.md#external-squash "branch:recovery").
 
 Retain review receipts or unavailable evidence. Delete an authorized disposable remote branch only after confirmed merge.

@@ -2,7 +2,7 @@
 name: opn
 description: Run durable non-code work as its PM, with one outcome-scoped worker per outcome and fresh-readback proof. Use for explicit OPN workflows or when a PM owns a non-code workstream or folder.
 metadata:
-  version: "2.8.0"
+  version: "2.8.1"
 ---
 
 # OPN Non-Code PM
@@ -30,7 +30,7 @@ OPN is how a PM runs durable non-code work (operations, configuration, research,
 - The worker reports to the PM in at most 5 lines, plus a `report.md` in its scratch folder.
 - When a worker's result changes a live system or goes to an outside party, the PM starts one separate reviewer agent on it, on the `review` class, under OPC's [review rules](../opc/references/web-reviewer.md#review-rules): one review round, then one fix check. The PM sends the findings to the same worker, has the fixes checked once, then archives the reviewer. Read-only research gets no reviewer.
 - The PM verifies with its own fresh readback (a worker claim, an artifact that exists or a task status is not proof), then relays the result to the user in plain words. Send repairs to the same worker; do not redo its work or start a replacement.
-- Once verified, close the worker in one pass: delete or transfer its heartbeats and check-backs, archive the agent, and reconcile both its Paseo workspace IDs and any raw Git worktrees from its report and `paseo.parent-agent-id` labels. Follow OPC's [workspace cleanup](../opc/references/worktree-lifecycle.md): a clean worktree whose matching PR is merged counts as integrated, including squash merges. Archive verified Paseo workspaces, remove verified raw worker worktrees without force, and report any retained work at close. Keep the worker open only while something that cannot move still reports to it.
+- Once verified, close the worker in one pass: delete or transfer its heartbeats and check-backs, archive the agent, and reconcile both its Paseo workspace IDs and any raw Git worktrees from its report and `paseo.parent-agent-id` labels. Follow OPC's [workspace cleanup](../opc/references/worktree-lifecycle.md); report retained work and its disposition. Keep the worker open only while something that cannot move still reports to it.
 - Mark an agent that must persist (never auto-archived when idle) with `paseo agent update <id> --label keep=1`; for an agent on another host, add `--host ssh://<alias>`.
 - Where the host or owner does not allow delegation, do the work directly, only within your own scope. Host mechanics: [references/host-adapters.md](references/host-adapters.md).
 

@@ -19,11 +19,6 @@ function required(value, name) {
   return value.trim();
 }
 
-function adapter(value, name) {
-  if (typeof value !== 'function') throw Error(`${name} adapter required`);
-  return value;
-}
-
 // Labels the builder derives from the validated route: the Pi Fast toggle tier, its legacy form, and the route source.
 // Caller labels are descriptive only, so a reused label set can never turn Fast on for a Fast-off route.
 const ROUTE_LABELS = Object.freeze(['opc.service-tier', 'opc.fast-requested', 'opc.route-source']);
@@ -381,15 +376,4 @@ export function validateManagedWorkerFollowup(prepared, sent) {
     messageId: typeof result.messageId === 'string' ? result.messageId : null,
     notifyOnFinish: prepared.notifyOnFinish,
   });
-}
-
-export async function archiveManagedWorkerWorkspace({ workspaceId, disposition, evidence, archiveWorkspace }) {
-  const id = required(workspaceId, 'Worker workspace id');
-  const reason = required(evidence, 'integration or abandonment evidence');
-  adapter(archiveWorkspace, 'Paseo archive_workspace');
-  if (!['integrated', 'abandoned'].includes(disposition)) {
-    throw Error('workspace disposition must be integrated or abandoned');
-  }
-  const result = await archiveWorkspace({ workspaceId: id });
-  return Object.freeze({ workspaceId: id, disposition, evidence: reason, result });
 }
