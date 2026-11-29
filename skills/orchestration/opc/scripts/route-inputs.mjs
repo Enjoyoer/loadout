@@ -3,6 +3,7 @@
 // reads only this bundle through the adapters below, the same way on every platform; the raw producer readers
 // (readOwnerJson, readModelHolds, readRemoteTargets, ...) keep their own source semantics for the publisher and the hold
 // writer and are never a selection fallback. Nothing here writes the bundle.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -161,28 +162,32 @@ foreach ($p in @($dir, $file)) {
 }
 'ok'
 `;
-// The last Windows readback, reused only within this short window and only for the same file identity and change time,
-// so an ACL change is seen at the next check after it (never authorized by file identity alone).
-const WINDOWS_ACL_REUSE_MS = 2000;
-let windowsAclMemo = null;
-function windowsAclOk(path, identity) {
-  const now = Date.now();
-  if (windowsAclMemo && windowsAclMemo.path === path && windowsAclMemo.identity === identity &&
-      windowsAclMemo.at <= now && now - windowsAclMemo.at < WINDOWS_ACL_REUSE_MS) return windowsAclMemo.ok;
-  let ok = false;
+// The Windows readback, run on every read (never reused: a later ACL change on the file or a parent is seen at once).
+function windowsAclOk(path) {
   try {
-    ok = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
+    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
       { env: { ...process.env, OPC_ROUTE_INPUT_FILE: path }, encoding: 'utf8', timeout: 20000, windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 16 }).trim() === 'ok';
-  } catch { ok = false; } // probe-ok: fails closed, an unreadable ACL makes the file unsafe; expires 2027-05-22
-  windowsAclMemo = { path, identity, at: Date.now(), ok };
-  return ok;
+  } catch { return false; } // probe-ok: fails closed, an unreadable ACL makes the file unsafe; expires 2027-05-22
 }
+
+// The directories a read's safety rests on: POSIX the file's own directory; Windows every directory the readback checks,
+// from the file's directory up to the user profile.
+function guardedDirs(path, windows) {
+  if (!windows) return [dirname(path)];
+  const dirs = [], stop = dirname(homedir());
+  for (let dir = dirname(path); dir !== stop && dirname(dir) !== dir; dir = dirname(dir)) dirs.push(dir);
+  return dirs;
+}
+const fileIdentity = stat => [stat.dev, stat.ino, stat.mode, stat.uid, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+const dirIdentity = stat => [stat.dev, stat.ino, stat.mode, stat.uid].join(':');
 
 // An owner-only local OPC file's text: {text} when safe, {missing: true} when absent, or null when unsafe or unreadable.
 // POSIX: the file is a regular non-symlink file owned by this user with no group or other bits (0600), its directory a
 // non-symlink directory owned by this user with no group or other write, at most maxBytes. Windows: a regular file with
-// the reparse and ACL readback above. Opened without following links and checked to be the file that was inspected.
+// the reparse and ACL readback above. Opened without following links, and bound to what was read: the file and every
+// guarded directory must still be the same objects (identity, and for the file its change time) after the checks and the
+// read, so a file or parent swapped or re-permissioned in between is refused.
 export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
   const windows = process.platform === 'win32';
   if (!windows && typeof process.getuid !== 'function') return null;
@@ -190,26 +195,42 @@ export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
   try { link = lstatSync(path); } catch (error) { return error?.code === 'ENOENT' ? { missing: true } : null; }
   try {
     if (!link.isFile() || link.size > maxBytes) return null;
-    if (!windows) {
-      const dir = lstatSync(dirname(path));
-      if (!dir.isDirectory() || dir.uid !== process.getuid() || (dir.mode & 0o022) !== 0 ||
-          link.uid !== process.getuid() || (link.mode & 0o077) !== 0) return null;
-    }
+    const dirs = guardedDirs(path, windows);
+    const before = dirs.map(dir => lstatSync(dir));
+    if (before.some(dir => !dir.isDirectory())) return null;
+    if (!windows && (before[0].uid !== process.getuid() || (before[0].mode & 0o022) !== 0 ||
+        link.uid !== process.getuid() || (link.mode & 0o077) !== 0)) return null;
     const fd = openSync(path, constants.O_RDONLY | (windows ? 0 : constants.O_NOFOLLOW));
+    let text;
     try {
       const stat = fstatSync(fd);
       if (!stat.isFile() || stat.ino !== link.ino || stat.dev !== link.dev || stat.size > maxBytes ||
           (!windows && (stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0))) return null;
-      if (windows && !windowsAclOk(path, [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':'))) return null;
-      return { text: readFileSync(fd, 'utf8') };
+      if (windows && !windowsAclOk(path)) return null;
+      text = readFileSync(fd, 'utf8');
+      if (fileIdentity(fstatSync(fd)) !== fileIdentity(stat)) return null;
     } finally { closeSync(fd); }
+    if (fileIdentity(lstatSync(path)) !== fileIdentity(link) ||
+        dirs.some((dir, i) => dirIdentity(lstatSync(dir)) !== dirIdentity(before[i]))) return null;
+    return { text };
   } catch { return null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
 }
 
+const readBundle = path => {
+  const read = readOwnerOnlyText(path);
+  return read?.text != null ? parseRouteInputs(read.text) : null;
+};
+// One validated snapshot per route decision and per launch recheck (decision 443a): inside withRouteInputs(fn) every
+// adapter below reads the one bundle read when the scope opened, so a republish between two reads can never mix two
+// bundles into one decision; a nested call joins the open scope. Freshness is still judged at each use.
+const scope = new AsyncLocalStorage();
+export function withRouteInputs(fn) {
+  return scope.getStore() ? fn() : scope.run(Object.freeze({ doc: readBundle(routeInputsPath()) }), fn);
+}
 // The fresh published bundle, or null when it is missing, unsafe, malformed, or stale (uniformly on every host).
 export function readRouteInputs(now = Date.now(), path = routeInputsPath()) {
-  const read = readOwnerOnlyText(path);
-  const doc = read?.text != null ? parseRouteInputs(read.text) : null;
+  const store = scope.getStore();
+  const doc = store && path === routeInputsPath() ? store.doc : readBundle(path);
   return routeInputsFresh(doc, now) ? doc : null;
 }
 

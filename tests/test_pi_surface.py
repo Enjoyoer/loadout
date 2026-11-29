@@ -10,6 +10,35 @@ from unittest.mock import patch
 from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def fake_paseo_cli(home, server_id="srv-surface-local"):
+    """A stand-in for the deployed Paseo CLI (decision 443a), an exact @getpaseo/cli 0.18.1 package with a Node bin
+    answering `daemon status --json` in the 0.18.1 shape and an SDK serving the local home instance (FAKE_LOCAL_WORKSPACES):
+    at the Windows release layout under `home` (USERPROFILE), and on PATH elsewhere. Returns the env entries to add."""
+    pkg = Path(home, "AppData", "Local", "paseo-0.18.1", "release", "node_modules", "@getpaseo", "cli")
+    (pkg / "bin").mkdir(parents=True)
+    (pkg / "dist" / "utils").mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.18.1", "type": "module"}))
+    status = json.dumps({"localDaemon": "running", "connectedDaemon": "reachable", "serverId": server_id})
+    (pkg / "bin" / "paseo").write_text("#!/usr/bin/env node\n"
+        "const [a, b] = process.argv.slice(2);\n"
+        f"if (a === 'daemon' && b === 'status') {{ console.log({json.dumps(status)}); process.exit(0); }}\n"
+        "process.exit(1);\n")
+    (pkg / "bin" / "paseo").chmod(0o755)
+    (pkg / "dist" / "utils" / "client.js").write_text(
+        "export async function connectToDaemon({ target }) {\n"
+        "  if (target?.kind !== 'instance') throw Error('the fake local daemon has no remote endpoint');\n"
+        f"  return {{ getLastServerInfoMessage: () => ({{ serverId: {json.dumps(server_id)}, version: '0.18.1' }}),\n"
+        "    fetchWorkspaces: async () => ({ entries: JSON.parse(process.env.FAKE_LOCAL_WORKSPACES || '[]'), pageInfo: { hasMore: false } }),\n"
+        "    close: async () => {} };\n"
+        "}\n")
+    if os.name == "nt":
+        return {}
+    bin_dir = Path(home, "fake-bin")
+    bin_dir.mkdir()
+    (bin_dir / "paseo").symlink_to(pkg / "bin" / "paseo")
+    return {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
 PI = ROOT / 'skills/orchestration/personal-skills/scripts/pi'
 
 
@@ -1550,7 +1579,8 @@ const catalog=[['claude-opus-5-5','Opus'],['claude-fable-5-1','Fable'],['gpt-6.1
  .map(([id,label])=>({id:'fleet/'+id,label,thinkingOptions:levels(['low','medium','high','xhigh','max'])}));
 const piCaps={enabled:true,status:'available',modes:[],models:catalog};
 const nativeCaps={enabled:true,status:'available',modes:[{id:'full-access',isUnattended:true}],models:catalog};
-const workspace={workspaceId:'wks-example',cwd:'/tmp/example-worktree'};
+// Decision 443a: a local Worker's workspace is read from the authenticated local daemon (here the fake 0.18.1 CLI).
+const workspace=await (await import(process.argv[4])).localWorkspace({taskId:'task-0001-example',lane:'lane',workspaceId:'wks-example',cwd:'/tmp/example-worktree'});
 // Every managed Worker is bound to its task record.
 const boundTask={id:'task-0001-example',routes:{}};
 const build=extra=>w.buildManagedWorkerRequest({taskId:'task-0001-example',task:boundTask,lane:'lane',title:'Worker',initialPrompt:'Do it',workspace,capabilities:piCaps,taskClass:extra.route?.kind??(/gpt/.test(extra.route?.model??'')?'watcher':'code'),...extra});
@@ -1647,8 +1677,10 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
 """
         opc=ROOT/'skills/orchestration/opc/scripts'
         with tempfile.TemporaryDirectory() as home:
+            env={**os.environ,'HOME':home,'USERPROFILE':home,**fake_paseo_cli(home)}
             done=subprocess.run(['node','--input-type=module','-e',script,(opc/'agent-routing.mjs').as_uri(),(opc/'paseo-worker.mjs').as_uri(),
-                                 (opc/'route.mjs').as_uri()],capture_output=True,text=True,env={**os.environ,'HOME':home})
+                                 (opc/'route.mjs').as_uri(),(ROOT/'tests'/'local_workspace_fake.mjs').as_uri()],
+                                capture_output=True,text=True,env=env)
         self.assertEqual(done.returncode,0,done.stderr)
 
     @unittest.skipIf(os.name == "nt", "fake paseo is a POSIX shell script")

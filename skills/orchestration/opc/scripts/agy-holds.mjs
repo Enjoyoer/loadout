@@ -14,7 +14,7 @@ import {
   isTargetId, localServerId, OPUS_REPLACEMENT_RUNTIME, readOwnerJson, repeatsKey, REPLACEMENT_RUNTIME,
 } from './agent-routing.mjs';
 import {
-  isRawArmedServer, isRawMappedServer, readAuthenticatedAgentTerminal, readRemoteTargets, verifiedAgentTerminalError, verifiedRemote,
+  isRawMappedServer, readAuthenticatedAgentTerminal, readRemoteTargets, verifiedAgentTerminalError, verifiedRawRemote,
 } from './remote-target.mjs';
 import { readTask, withFileLock } from './task-state.mjs';
 
@@ -277,8 +277,9 @@ function verifyProbeTarget(target, remote, localServer = undefined) {
     throw Error('unsafe or invalid probe target');
   }
   if (target.local === false) {
-    // The writer keeps its raw registry: the target must be armed there as well as in the attestation's published one.
-    if (!verifiedRemote(remote, target) || !isRawArmedServer(target.daemon)) throw Error('unverified remote target for probe');
+    // The writer keeps its raw registry end to end (decision 443a): a remote probe takes only an attestation read with
+    // readRemoteAgyTarget({registry: 'raw'}) from the endpoint the raw registry arms, never the published registry.
+    if (!verifiedRawRemote(remote, target)) throw Error('unverified remote target for probe');
     return target.daemon;
   }
   if (target.platform !== 'darwin' || remote != null || isRawMappedServer(target.daemon)) {

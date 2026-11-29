@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, delimiter } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteCursorUnattendedMode, verifiedRemote,
 } from './remote-target.mjs';
-import { publishedRouting } from './route-inputs.mjs';
+import { publishedHolds, publishedRouting, withRouteInputs } from './route-inputs.mjs';
 
 const effortOrder = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const efforts = new Set(effortOrder);
@@ -419,9 +419,12 @@ function cursorExclusions(doc) {
   return Array.isArray(excluded) && excluded.length > 0 && excluded.length <= CURSOR_EXCLUSIONS_MAX &&
     excluded.every(entry => typeof entry === 'string' && entry.trim() && entry.length <= 256) ? excluded : null;
 }
+// Exclusion tokens and checked values compare case-insensitively with Windows and POSIX separators made equal, so the same
+// published list excludes the same checkout on every host (decision 443a).
+const exclusionForm = value => value.trim().toLowerCase().replaceAll('\\', '/');
 const cursorExcludedHit = (excluded, values) => {
-  const haystack = values.map(value => value.toLowerCase());
-  return excluded.some(entry => { const token = entry.trim().toLowerCase(); return haystack.some(value => value.includes(token)); });
+  const haystack = values.map(exclusionForm);
+  return excluded.some(entry => { const token = exclusionForm(entry); return haystack.some(value => value.includes(token)); });
 };
 // Decision 398a at launch: the Cursor host worktree Cursor runs in, read on the authenticated launch connection, must have the task's
 // recorded origin, and neither its origin, owner/repo, worktree path, nor project root may carry an exclusion token.
@@ -603,16 +606,45 @@ export function readOwnerJson(path) {
 // the local daemon, at most 16 agents, must all be readable and none may match. A missing or malformed list, or a chain
 // that cannot be read in full, allows no off-pace route.
 const MAX_LAUNCHER_CHAIN = 16;
-// The local Paseo CLI's JSON output for fixed, validated arguments (never PASEO_HOST); on Windows through cmd.exe, as the
-// installed CLI there is a command shim. Throws when it cannot be run or read.
+// The deployed Paseo CLI (owner rollout 436a): exactly @getpaseo/cli 0.18.1. On Windows it is the release package under
+// %USERPROFILE%\AppData\Local\paseo-0.18.1, run with this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it
+// is the first `paseo` in an absolute PATH directory outside the working checkout, run by absolute path; a relative PATH
+// entry or a checkout-local command is never run. Returns {bin, root} (root: the @getpaseo/cli package, or null when the
+// POSIX command is not a package bin) or throws.
+export const PASEO_CLI_VERSION = '0.18.1';
+const insideCheckout = dir => { const rel = relative(process.cwd(), dir); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
+function cliPackage(root) {
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  return pkg?.name === '@getpaseo/cli' && pkg.version === PASEO_CLI_VERSION;
+}
+export function trustedPaseo() {
+  if (process.platform === 'win32') {
+    const root = join(homedir(), 'AppData', 'Local', `paseo-${PASEO_CLI_VERSION}`, 'release', 'node_modules', '@getpaseo', 'cli');
+    if (!cliPackage(root)) throw Error(`the deployed Paseo CLI is not @getpaseo/cli ${PASEO_CLI_VERSION}`);
+    return Object.freeze({ bin: join(root, 'bin', 'paseo'), root, node: true });
+  }
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!dir || !isAbsolute(dir) || insideCheckout(dir)) continue;
+    const bin = join(dir, 'paseo');
+    let real;
+    try { if (!lstatSync(bin).isFile() && !lstatSync(bin).isSymbolicLink()) continue; real = realpathSync(bin); }
+    catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue; throw error; }
+    const root = dirname(dirname(real));
+    let isPackage = false;
+    try { isPackage = real === join(root, 'bin', 'paseo') && cliPackage(root); } catch { isPackage = false; } // probe-ok: a plain command is no SDK package, so the SDK refuses it; expires 2027-05-22
+    return Object.freeze({ bin, root: isPackage ? root : null, node: false });
+  }
+  throw Error('no installed paseo CLI in an absolute PATH directory');
+}
+// The local Paseo CLI's JSON output for fixed, validated arguments (never PASEO_HOST), from the trusted installed CLI.
+// Throws when it cannot be run or read.
 function localPaseoJson(args, maxBuffer) {
   if (!args.every(arg => /^[A-Za-z0-9-]{1,128}$/.test(arg))) throw Error('unsafe paseo argument');
   const env = { ...process.env };
   delete env.PASEO_HOST;
   const options = { env, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer, windowsHide: true };
-  return JSON.parse(process.platform === 'win32'
-    ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"paseo ${args.join(' ')}"`], { ...options, windowsVerbatimArguments: true })
-    : execFileSync('paseo', args, options));
+  const cli = trustedPaseo();
+  return JSON.parse(cli.node ? execFileSync(process.execPath, [cli.bin, ...args], options) : execFileSync(cli.bin, args, options));
 }
 // The launcher chain as the local daemon reports it: [{id, cwd}] from PASEO_AGENT_ID up its ParentAgentId chain, or null.
 export function launcherAncestry() {
@@ -644,21 +676,22 @@ export function offPaceLaunchAllowed(doc = publishedRouting(), chain = undefined
 }
 // The local daemon's own serverId, from its read-only `paseo daemon status --json` (local home, never PASEO_HOST), or null
 // when the daemon is not running or the status cannot be read. Decision 359 binds a parity lane's local target to it.
+// Its output is unchanged for Config's publisher; it now runs the trusted installed CLI by absolute path.
 export function localServerId() {
-  const env = { ...process.env };
-  delete env.PASEO_HOST;
-  try {
-    const status = JSON.parse(execFileSync('paseo', ['daemon', 'status', '--json'],
-      { env, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', maxBuffer: 1 << 20 }));
-    return status?.localDaemon === 'running' && isTargetId(status.serverId) ? status.serverId : null;
-  } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no parity lane; expires 2027-05-22
-}
-// The same read for route policy and launch checks on every host (decision 443a): localServerId stays the raw producer
-// and hold-writer reader; this one also runs the Windows CLI shim.
-export function localDaemonId() {
   try {
     const status = localPaseoJson(['daemon', 'status', '--json'], 1 << 20);
     return status?.localDaemon === 'running' && isTargetId(status.serverId) ? status.serverId : null;
+  } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no parity lane; expires 2027-05-22
+}
+// The authenticated local daemon id for route policy, admission and launch on every host (decision 443a): the trusted
+// installed CLI's Paseo 0.18.1 status of the local home, only when that daemon is running and its live authenticated
+// connection is reachable (its serverId is then the daemon's own server_info); auth_failed, auth_required, unreachable or
+// not probed reads as unknown. localServerId stays the raw producer and hold-writer reader.
+export function localDaemonId() {
+  try {
+    const status = localPaseoJson(['daemon', 'status', '--json'], 1 << 20);
+    return status?.localDaemon === 'running' && status.connectedDaemon === 'reachable' && isTargetId(status.serverId)
+      ? status.serverId : null;
   } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no local target; expires 2027-05-22
 }
 export const isReplacementMode = mode => mode === REPLACEMENT_RUNTIME.mode;
@@ -905,6 +938,10 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
         ? 'the local daemon is not the parity agy receipt target, or its status is unreadable; the lane stops'
         : 'the local daemon is not the Neon receipt target, or its status is unreadable; the lane stops');
     }
+    // A recorded agy lane relaunches only while the published target-bound holds are known (decision 443a).
+    if (route.source === 'replacement' && publishedHolds() == null) {
+      throw Error('published agy model holds are missing, malformed, or stale; the recorded agy lane stops');
+    }
     if (route.source === CURSOR_OVERFLOW_SOURCE) {
       if (!isArmedServer(route.receipt.target)) throw Error('the Cursor overflow receipt target is not an armed remote host; the lane stops');
       if (cursorEligibilityProblem({ task, lane, kind, targetDaemon: route.receipt.target })) {
@@ -1060,7 +1097,11 @@ const READ_ONLY_BRIEFS = Object.freeze({
 
 // For a Worker, task, lane, and taskClass bind the brief to its destination (see validateLaunchedWorkerRoute); catalog,
 // the Pi catalog rows, checks a task default's model by its row instead of by name.
-export function buildDelegatedBrief({ role, route, brief, reason = null, task = null, lane = null, taskClass = null,
+// A brief, a surface mapping and a launch build each decide on one validated route-inputs snapshot (withRouteInputs).
+export function buildDelegatedBrief(options) {
+  return withRouteInputs(() => buildDelegatedBriefIn(options));
+}
+function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null, lane = null, taskClass = null,
   catalog = null }) {
   if (typeof role !== 'string' || !role || typeof brief !== 'string' || !brief.trim()) {
     throw Error('delegated role and nonempty brief required');
@@ -1171,7 +1212,10 @@ const isClaudeModel = model => /(?:^|\/)claude-/i.test(model ?? '') || CLAUDE_LA
 // A replacement route (source replacement) also needs capabilities, the target's capabilities for the replacement
 // provider, target, the launch target {daemon, local, platform}, and serverId, the managed workspace's server; it maps to
 // that provider and returns its modeId.
-export function resolveWorkerSurface({ provider, agentSettings = {}, role = 'worker', route, catalog, surface = 'pi',
+export function resolveWorkerSurface(options = {}) {
+  return withRouteInputs(() => resolveWorkerSurfaceIn(options));
+}
+function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker', route, catalog, surface = 'pi',
   nativeAuthorization = null, task = null, lane = null, taskClass = null, capabilities = null, target = null,
   serverId = null, remote = null, workspace = null, inPlace = false } = {}) {
   if (isOpnBrowserRoute(route)) {

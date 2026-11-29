@@ -12,6 +12,67 @@ import unittest
 from pathlib import Path
 
 FAKE_PUBLISHER = Path(__file__).resolve().parent / "route_inputs_fake.mjs"
+LOCAL_WORKSPACE = Path(__file__).resolve().parent / "local_workspace_fake.mjs"
+
+# A stand-in for the deployed Paseo CLI (decision 443a): an exact @getpaseo/cli 0.18.1 package whose bin answers
+# `daemon status --json` in the 0.18.1 shape (serverId from FAKE_DAEMON_ID_FILE, else FAKE_LOCAL_SERVER_ID, else
+# server_id; connectedDaemon from FAKE_CONNECTED_DAEMON, default reachable) and whose SDK serves the local home instance
+# (same serverId, FAKE_LOCAL_WORKSPACES) unless `client_js` replaces it. With `extra_sh` (POSIX tests only) the bin is a
+# shell script that runs it after the status answer; otherwise a Node script, so the fake also serves Windows, where it
+# sits at the deployed release layout under `profile` (USERPROFILE). Returns the PATH directory (POSIX).
+FAKE_LOCAL_CLIENT = """import { readFileSync } from 'node:fs';
+const localId = () => process.env.FAKE_DAEMON_ID_FILE ? readFileSync(process.env.FAKE_DAEMON_ID_FILE, 'utf8').trim()
+  : (process.env.FAKE_LOCAL_SERVER_ID ?? '__SERVER__');
+export async function connectToDaemon({ target }) {
+  if (target?.kind !== 'instance') throw Error('the fake local daemon has no remote endpoint');
+  return {
+    getLastServerInfoMessage: () => ({ serverId: localId(), version: '0.18.1' }),
+    fetchWorkspaces: async () => ({ entries: JSON.parse(process.env.FAKE_LOCAL_WORKSPACES || '[]'), pageInfo: { hasMore: false } }),
+    close: async () => {},
+  };
+}
+"""
+FAKE_LOCAL_BIN = """#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+const [a, b] = process.argv.slice(2), env = process.env;
+const id = env.FAKE_DAEMON_ID_FILE ? readFileSync(env.FAKE_DAEMON_ID_FILE, 'utf8').trim() : (env.FAKE_LOCAL_SERVER_ID ?? '__SERVER__');
+if (a === 'daemon' && b === 'status') {
+  console.log(JSON.stringify({ localDaemon: 'running', connectedDaemon: env.FAKE_CONNECTED_DAEMON ?? 'reachable', serverId: id }));
+  process.exit(0);
+}
+process.exit(1);
+"""
+
+
+def fake_paseo_cli(root, server_id="srv-test-local", extra_sh="", client_js=None, profile=None):
+    root = Path(root)
+    pkg = (Path(profile) / "AppData" / "Local" / "paseo-0.18.1" / "release" / "node_modules" / "@getpaseo" / "cli"
+           if profile is not None else root / "pkg")
+    (pkg / "bin").mkdir(parents=True)
+    (pkg / "dist" / "utils").mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.18.1", "type": "module"}))
+    (pkg / "dist" / "utils" / "client.js").write_text(client_js or FAKE_LOCAL_CLIENT.replace("__SERVER__", server_id))
+    real = pkg / "bin" / "paseo"
+    if extra_sh:
+        real.write_text(
+            "#!/bin/sh\n"
+            f"id=\"${{FAKE_LOCAL_SERVER_ID:-{server_id}}}\"\n"
+            "if [ -n \"$FAKE_DAEMON_ID_FILE\" ]; then id=$(cat \"$FAKE_DAEMON_ID_FILE\"); fi\n"
+            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
+            "  printf '{\"localDaemon\":\"running\",\"connectedDaemon\":\"%s\",\"serverId\":\"%s\"}\\n' \"${FAKE_CONNECTED_DAEMON:-reachable}\" \"$id\"\n"
+            "  exit 0\n"
+            "fi\n"
+            + extra_sh +
+            "exit 1\n"
+        )
+    else:
+        real.write_text(FAKE_LOCAL_BIN.replace("__SERVER__", server_id))
+    real.chmod(0o755)
+    bin_dir = root / "bin"
+    bin_dir.mkdir(parents=True)
+    if sys.platform != "win32":
+        (bin_dir / "paseo").symlink_to(real)
+    return bin_dir
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/opc/scripts"
 
 
@@ -38,6 +99,13 @@ class OpcDeliveryTest(unittest.TestCase):
             self.skipTest("node and git are required")
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(os.path.realpath(self.tmp.name))
+        # Every test runs against the fake deployed Paseo CLI, never the host's own daemon.
+        self.saved_env = {key: os.environ.get(key) for key in ("PATH", "USERPROFILE", "FAKE_LOCAL_WORKSPACES")}
+        os.environ.pop("FAKE_LOCAL_WORKSPACES", None)
+        profile = root / "profile" if sys.platform == "win32" else None
+        if profile is not None:
+            os.environ["USERPROFILE"] = str(profile)
+        os.environ["PATH"] = f"{fake_paseo_cli(root / 'paseo-default', profile=profile)}{os.pathsep}{self.saved_env['PATH'] or ''}"
         self.repo, runs = root / "repo", root / "run"
         self.repo.mkdir()
         runs.mkdir()
@@ -52,6 +120,11 @@ class OpcDeliveryTest(unittest.TestCase):
         self.task = done.stdout.strip()
 
     def tearDown(self):
+        for key, value in self.saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         self.tmp.cleanup()
 
     def test_stale_running_tests_with_dead_pid_recover(self):
@@ -354,15 +427,18 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ buildManagedWorkerRequest }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ recordWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            import {{ localWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
             const path = {json.dumps(task)}, lane = {json.dumps(lane)}, recordLane = {json.dumps(record_lane)};
             const taskClass = {json.dumps(task_class)}, models = {json.dumps(catalog)} ?? undefined;
             const task = readTask(path), recorded = readTask({json.dumps(source or task)}).routes;
             const route = {route};
             const attempt = make => {{ try {{ return make(); }} catch (error) {{ return {{ error: error.message }}; }} }};
+            const workspace = await localWorkspace({{ taskId: {json.dumps(task_id)} ?? task.id, lane, workspaceId: 'wks-example',
+              cwd: '/tmp/example-worktree' }});
             console.log(JSON.stringify({{
               request: attempt(() => buildManagedWorkerRequest({{ taskId: {json.dumps(task_id)} ?? task.id, lane, title: 'Worker',
                 initialPrompt: 'Repair the lane', route, task, taskClass, provider: {json.dumps(provider)} ?? undefined,
-                workspace: {{ workspaceId: 'wks-example', cwd: '/tmp/example-worktree' }},
+                workspace,
                 capabilities: {{ enabled: true, status: 'available', modes: [], models }}, ...({extra}) }}).request),
               brief: attempt(() => buildDelegatedBrief({{ role: 'worker', route, reason: 'route reason', brief: 'Repair the lane',
                 task, lane, taskClass }})),
@@ -952,15 +1028,7 @@ class OpcDeliveryTest(unittest.TestCase):
         scratch_home = root / "scratch-home"
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
-        fake_bin = root / "fake-bin"
-        fake_bin.mkdir()
-        paseo_shim = fake_bin / "paseo"
-        paseo_shim.write_text(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
-            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"srv-local-example\"}\\n'\n"
-            "  exit 0\n"
-            "fi\n"
+        fake_bin = fake_paseo_cli(root / "fake-bin", "srv-local-example", extra_sh=(
             "if [ \"$1\" = inspect ]; then\n"
             "  case \"$2\" in\n"
             "    allowed-pm-0001) printf '{\"Id\":\"allowed-pm-0001\",\"ParentAgentId\":null}\\n' ;;\n"
@@ -970,9 +1038,7 @@ class OpcDeliveryTest(unittest.TestCase):
             "  esac\n"
             "  exit 0\n"
             "fi\n"
-            "exit 1\n"
-        )
-        paseo_shim.chmod(0o755)
+        ))
         ui_task = self.ui_task()
         env = {
             **os.environ,
@@ -982,6 +1048,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ localWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, existsSync, writeFileSync }} from 'node:fs';
             import {{ execFileSync }} from 'node:child_process';
@@ -1090,7 +1157,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const updated = readTask(tPath);
               const req = buildManagedWorkerRequest({{
                 taskId: updated.id, lane, title: 'Worker', initialPrompt: 'Check',
-                workspace: {{ workspaceId: 'wks-1', cwd: '/tmp/wt-1', serverId: target.daemon }},
+                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-1', cwd: '/tmp/wt-1' }}),
                 capabilities: neonCaps, route: resolved.route, task: updated, taskClass: cls, target,
               }});
               assert.equal(req.request.provider, 'agy-opc/gemini-4-neon-high');
@@ -1134,7 +1201,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const updated = readTask(tPath);
               const req = buildManagedWorkerRequest({{
                 taskId: updated.id, lane, title: 'Worker', initialPrompt: 'Check',
-                workspace: {{ workspaceId: 'wks-2', cwd: '/tmp/wt-2', serverId: target.daemon }},
+                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-2', cwd: '/tmp/wt-2' }}),
                 capabilities: piCaps, route: resolved.route, task: updated, taskClass: cls, target,
               }});
               assert.equal(req.request.provider, 'pi/fleet/gpt-6.2-sol');
@@ -1278,7 +1345,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const uiRec = readTask(uiTaskPath).routes['ui-design-neon'];
             const rebuilt = buildManagedWorkerRequest({{
               taskId: readTask(uiTaskPath).id, lane: 'ui-design-neon', title: 'Worker', initialPrompt: 'Check',
-              workspace: {{ workspaceId: 'wks-3', cwd: '/tmp/wt-3', serverId: target.daemon }},
+              workspace: await localWorkspace({{ taskId: readTask(uiTaskPath).id, lane: 'ui-design-neon', workspaceId: 'wks-3', cwd: '/tmp/wt-3' }}),
               capabilities: neonCaps, route: uiRec.route, task: readTask(uiTaskPath), taskClass: 'ui-design', target,
             }});
             assert.equal(rebuilt.request.provider, 'agy-opc/gemini-4-neon-high');
@@ -1304,17 +1371,17 @@ class OpcDeliveryTest(unittest.TestCase):
         scratch_home = root / "scratch-home-remote"
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
-        # Fake @getpaseo/cli 0.15.3 package with bin/paseo symlink on PATH.
+        # Fake @getpaseo/cli 0.18.1 package with bin/paseo symlink on PATH.
         pkg_root = root / "fake-cli-pkg"
         (pkg_root / "bin").mkdir(parents=True)
         (pkg_root / "dist" / "utils").mkdir(parents=True)
-        (pkg_root / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.15.3"}))
+        (pkg_root / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.18.1"}))
         (pkg_root / "dist" / "utils" / "client.js").write_text(
             "export async function connectToDaemon({ target }) {\n"
             "  const host = target?.host;\n"
             "  const serverId = host === 'ssh://armed-example' ? 'srv-armed-example' : 'srv-other-example';\n"
             "  return {\n"
-            "    getLastServerInfoMessage: () => ({ serverId, version: '0.15.3' }),\n"
+            "    getLastServerInfoMessage: () => ({ serverId, version: '0.18.1' }),\n"
             "    fetchWorkspaces: async () => ({\n"
             "      entries: JSON.parse(process.env.FAKE_REMOTE_WORKSPACES || '[]'),\n"
             "      pageInfo: { hasMore: false },\n"
@@ -1480,23 +1547,12 @@ class OpcDeliveryTest(unittest.TestCase):
         opc_dir.mkdir(parents=True, mode=0o700)
         daemon_id_file = root / "current-daemon-id"
         daemon_id_file.write_text("srv-daemon-a\n")
-        fake_bin = root / "fake-bin-handoff"
-        fake_bin.mkdir()
-        paseo_shim = fake_bin / "paseo"
-        paseo_shim.write_text(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
-            f"  id=$(tr -d '\\r\\n' < {shlex.quote(str(daemon_id_file))})\n"
-            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"%s\"}\\n' \"$id\"\n"
-            "  exit 0\n"
-            "fi\n"
+        fake_bin = fake_paseo_cli(root / "fake-bin-handoff", "srv-daemon-a", extra_sh=(
             "if [ \"$1\" = inspect ] && [ \"$2\" = opn-pm-0001 ]; then\n"
             "  printf '{\"Id\":\"opn-pm-0001\",\"ParentAgentId\":null}\\n'\n"
             "  exit 0\n"
             "fi\n"
-            "exit 1\n"
-        )
-        paseo_shim.chmod(0o755)
+        ))
         opn_repo = root / "opn-repo"
         opn_run = root / "opn-run"
         opn_repo.mkdir()
@@ -1510,9 +1566,11 @@ class OpcDeliveryTest(unittest.TestCase):
             "HOME": str(scratch_home),
             "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
             "PASEO_AGENT_ID": "opn-pm-0001",
+            "FAKE_DAEMON_ID_FILE": str(daemon_id_file),
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ localWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ execFileSync }} from 'node:child_process';
             import {{ chmodSync, writeFileSync }} from 'node:fs';
@@ -1611,7 +1669,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const updated = readTask(opnTaskPath);
               const req = buildManagedWorkerRequest({{
                 taskId: updated.id, lane, title: 'OPN Worker', initialPrompt: 'Do OPN task',
-                workspace: {{ workspaceId: 'wks-opn-1', cwd: '/tmp/opn-wt-1', serverId: 'srv-daemon-a' }},
+                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-opn-1', cwd: '/tmp/opn-wt-1' }}),
                 capabilities: neonCaps, route: res.route, task: updated, taskClass: cls, target: targetA,
               }});
               assert.equal(req.request.provider, 'agy-opc/gemini-4-neon-high');
@@ -1640,7 +1698,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const updated = readTask(tPath);
               const okReq = buildManagedWorkerRequest({{
                 taskId: updated.id, lane, title: 'Sol Backup', initialPrompt: 'Check',
-                workspace: {{ workspaceId: 'wks-a', cwd: '/tmp/wt-a', serverId: 'srv-daemon-a' }},
+                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-a', cwd: '/tmp/wt-a' }}),
                 capabilities: piCaps, route: res.route, task: updated, taskClass: cls, target: targetA,
               }});
               assert.equal(okReq.request.provider, 'pi/fleet/gpt-6.2-sol');
@@ -1745,22 +1803,12 @@ class OpcDeliveryTest(unittest.TestCase):
         scratch_home = root / "scratch-home-393a"
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
-        fake_bin = root / "fake-bin-393a"
-        fake_bin.mkdir()
-        paseo_shim = fake_bin / "paseo"
-        paseo_shim.write_text(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
-            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"srv-local-393a\"}\\n'\n"
-            "  exit 0\n"
-            "fi\n"
+        fake_bin = fake_paseo_cli(root / "fake-bin-393a", "srv-local-393a", extra_sh=(
             "if [ \"$1\" = inspect ] && [ \"$2\" = allowed-pm-393a ]; then\n"
             "  printf '{\"Id\":\"allowed-pm-393a\",\"ParentAgentId\":null}\\n'\n"
             "  exit 0\n"
             "fi\n"
-            "exit 1\n"
-        )
-        paseo_shim.chmod(0o755)
+        ))
         ui_task = self.ui_task()
         env = {
             **os.environ,
@@ -1770,6 +1818,7 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ localWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, existsSync, readFileSync, statSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
@@ -1860,7 +1909,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const updated = readTask(tPath);
               const req = buildManagedWorkerRequest({{
                 taskId: updated.id, lane, title: 'Devin', initialPrompt: 'Work',
-                workspace: {{ workspaceId: 'wks-d', cwd: '/tmp/wt-d', serverId: target.daemon }},
+                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-d', cwd: '/tmp/wt-d' }}),
                 capabilities: piCaps, route: res.route, task: updated, taskClass: cls,
               }});
               assert.equal(req.request.provider, 'pi/fleet/claude-opus-5-5');
@@ -2003,7 +2052,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const ohTask = readTask(taskPath);
             const ohReq = buildManagedWorkerRequest({{
               taskId: ohTask.id, lane: 'code-oh', title: 'OH Worker', initialPrompt: 'Build',
-              workspace: {{ workspaceId: 'wks-oh', cwd: '/tmp/wt-oh', serverId: target.daemon }},
+              workspace: await localWorkspace({{ taskId: ohTask.id, lane: 'code-oh', workspaceId: 'wks-oh', cwd: '/tmp/wt-oh' }}),
               capabilities: agyCaps(OPUS_REPLACEMENT_RUNTIME.model), route: ohRes.route, task: ohTask, taskClass: 'code', target,
             }});
             assert.equal(ohReq.request.provider, 'agy-opc/claude-opus-5-5-high');
@@ -2064,22 +2113,12 @@ class OpcDeliveryTest(unittest.TestCase):
         scratch_home = root / "scratch-home-443a"
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
-        fake_bin = root / "fake-bin-443a"
-        fake_bin.mkdir()
-        paseo_shim = fake_bin / "paseo"
-        paseo_shim.write_text(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
-            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"srv-reader-local\"}\\n'\n"
-            "  exit 0\n"
-            "fi\n"
+        fake_bin = fake_paseo_cli(root / "fake-bin-443a", "srv-reader-local", extra_sh=(
             "if [ \"$1\" = inspect ] && [ \"$2\" = pm-443a-0001 ]; then\n"
             "  printf '{\"Id\":\"pm-443a-0001\",\"ParentAgentId\":null}\\n'\n"
             "  exit 0\n"
             "fi\n"
-            "exit 1\n"
-        )
-        paseo_shim.chmod(0o755)
+        ))
         env = {
             **os.environ,
             "HOME": str(scratch_home),
@@ -2253,21 +2292,176 @@ class OpcDeliveryTest(unittest.TestCase):
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX modes, symlinks and a shell PATH")
+    def test_decision_443a_snapshot_paths_and_trusted_cli(self):
+        # PM-specified regressions for the Sol findings on 443a: one bundle snapshot per decision and per recheck, compared
+        # by effective policy (a deterministic A/B republish between reads on main-pm); exclusion separators made equal; a
+        # parent directory changed during a read refuses it; and only the installed CLI by absolute path is run.
+        root = Path(self.task).parent.parent
+        scratch_home = root / "scratch-home-443a-sol"
+        opc_dir = scratch_home / ".config" / "opc"
+        opc_dir.mkdir(parents=True, mode=0o700)
+        project = root / "Work" / "pay-proj"
+        project.mkdir(parents=True)
+        for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/example/pay-proj.git"]):
+            subprocess.run(["git", "-C", str(project), *args], check=True, capture_output=True)
+        # A checkout PATH entry and a relative one, each carrying a CLI package that reports another daemon.
+        checkout = root / "checkout"
+        checkout.mkdir()
+        decoy = fake_paseo_cli(checkout / "tools", "srv-checkout-decoy")
+        trusted = fake_paseo_cli(root / "installed", "srv-trusted-443a")
+        plain = root / "plain-bin"
+        plain.mkdir()
+        (plain / "paseo").write_text("#!/bin/sh\nprintf '{\"localDaemon\":\"running\",\"connectedDaemon\":\"reachable\",\"serverId\":\"srv-plain\"}\\n'\n")
+        (plain / "paseo").chmod(0o755)
+        old_pkg = fake_paseo_cli(root / "old", "srv-old")
+        (root / "old" / "pkg" / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.15.3"}))
+        # Node alone on the child PATH, so no case can reach a CLI installed beside it.
+        node_only = root / "node-only"
+        node_only.mkdir()
+        (node_only / "node").symlink_to(os.path.realpath(shutil.which("node")))
+        env = {**os.environ, "HOME": str(scratch_home), "PASEO_AGENT_ID": "pm-443a-sol-01"}
+        done = run("node", "--input-type=module", "-e", f"""
+            import assert from 'node:assert/strict';
+            import fs from 'node:fs';
+            import {{ spawnSync }} from 'node:child_process';
+            import {{ syncBuiltinESMExports }} from 'node:module';
+            import {{ assertLiveResolution, cursorEligibilityProblem, liveResolutionMeta }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            import {{ resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
+            import {{ readRouteInputs, routeInputsPath }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
+            import {{ writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
+
+            const opcDir = {json.dumps(str(opc_dir))};
+            const now = Date.now(), iso = ms => new Date(ms).toISOString();
+            const hold = {{ recorded_at: iso(now - 1_000), until: iso(now + 3_600_000) }};
+            const catalog = [['claude-opus-5-5', 'Opus'], ['claude-fable-5-1', 'Fable'], ['gpt-6.2-sol', 'Sol'],
+              ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.2-astra', 'Astra']].map(([id, label]) =>
+              ({{ id: 'fleet/' + id, label, thinkingOptions: ['low', 'medium', 'high', 'xhigh'].map(id => ({{ id }})) }}));
+            const bundle = (holdTarget, holds, extra = {{}}) => ({{
+              schema: 1, published_at: iso(now - 1_000), expires_at: iso(now + 299_000),
+              routing: {{ antigravityFallback: null, replacementExcludedLaunchers: [], cursorExcludedProjects: ['Work\\\\Pay-Proj', 'other'] }},
+              devin: {{ ready: false, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) }},
+              agy_quota: {{ as_of: iso(now - 15_000), expires_at: iso(now + 180_000),
+                held: {{ 'gemini-4-neon-high': false, 'claude-opus-5-5-high': false }} }},
+              agy_holds: {{ schema: 1, holds }}, main_pm_hold_target: holdTarget,
+              remote_targets: {{ targets: {{ 'srv-cursor-443a': {{ endpoint: 'ssh://cursor-443a', platform: 'linux', state: 'armed', cursorOverflow: true }} }} }},
+              ...extra,
+            }});
+            // Bundle A holds agy Neon High on its hold target, bundle B agy Opus High on another: one consistent bundle
+            // skips exactly one step, a mix of the two (target of one, holds of the other) skips none.
+            const A = bundle('srv-hold-a', {{ 'srv-hold-a': {{ 'gemini-4-neon-high': hold }} }});
+            const B = bundle('srv-hold-b', {{ 'srv-hold-b': {{ 'claude-opus-5-5-high': hold }} }});
+            const skipsA = [true, false, false], skipsB = [false, false, true];
+            const path = routeInputsPath();
+
+            // The publisher republishes before every read (deterministically: on the first lstat of each read of the bundle).
+            const realLstat = fs.lstatSync, realOpen = fs.openSync;
+            let order = null, lstats = 0, reads = 0;
+            fs.lstatSync = function (target, ...rest) {{
+              if (order && target === path && lstats++ % 2 === 0) writeRouteInputs(order[reads++ % order.length]);
+              return realLstat.call(this, target, ...rest);
+            }};
+            syncBuiltinESMExports();
+            const flip = (...bundles) => {{ order = bundles; lstats = 0; reads = 0; }};
+
+            // 1. main-pm: one read per decision, every policy value from that one bundle, while A and B alternate.
+            for (const [first, second, skips] of [[A, B, skipsA], [B, A, skipsB]]) {{
+              flip(first, second);
+              const decision = await resolveWorkerRoute({{ taskClass: 'main-pm' }});
+              assert.equal(reads, 1, 'one bundle read per main-pm decision');
+              assert.deepEqual(decision.fallbackChain.map(step => step.skipped), skips);
+            }}
+            // 2. The launch recheck reads one fresh bundle and compares effective policy: B after A is drift, a timestamp-only
+            // republish of A (and its exclusions reordered, recased and with other separators) is not.
+            flip(A, B);
+            const plan = await resolveWorkerRoute({{ taskClass: 'plan', catalog }});
+            assert.equal(reads, 1, 'one bundle read per plan decision');
+            assert.throws(() => assertLiveResolution(plan.route, {{ taskClass: 'plan' }}), /live routing policy or local daemon state changed/);
+            assert.equal(reads, 2, 'one bundle read per recheck');
+            const republished = {{ ...A, published_at: iso(now - 500), expires_at: iso(now + 299_500),
+              routing: {{ ...A.routing, cursorExcludedProjects: ['OTHER', ' work/pay-proj '] }} }};
+            flip(A, republished);
+            const again = await resolveWorkerRoute({{ taskClass: 'plan', catalog }});
+            assert.equal(liveResolutionMeta(again.route).verifyLive(), true);
+            assert.equal(reads, 2);
+            order = null;
+
+            // 3. Exclusion tokens compare with Windows and POSIX separators made equal (and case and padding ignored)
+            // against the checkout path and every launcher's working directory.
+            writeRouteInputs(A);
+            const task = {{ payment_data: false, repository: {{ remote: 'https://github.com/example/pay-proj.git',
+              working_directory: {json.dumps(str(project))} }} }};
+            const eligible = (excluded, cwd = '/srv/launcher') => cursorEligibilityProblem({{ task, lane: 'cur', kind: 'code',
+              targetDaemon: 'srv-cursor-443a', doc: {{ ...A.routing, cursorExcludedProjects: excluded }},
+              ancestry: [{{ id: 'pm-443a-sol-01', cwd }}] }});
+            assert.equal(eligible(['unrelated-token']), null);
+            assert.equal(eligible(['WORK\\\\Pay-Proj']), 'excluded');
+            assert.equal(eligible([' work/PAY-proj ']), 'excluded');
+            assert.equal(eligible(['finance\\\\ledger'], '/home/pm/Finance/Ledger'), 'excluded');
+
+            // 4. A read is bound to the file and its parent: a parent re-permissioned, or the file re-permissioned or
+            // replaced, between the checks and the end of the read refuses it; an untouched read succeeds.
+            assert.equal(readRouteInputs()?.main_pm_hold_target, 'srv-hold-a');
+            for (const [why, change] of [
+              ['parent mode', () => fs.chmodSync(opcDir, 0o750)],
+              ['file mode', () => fs.chmodSync(path, 0o400)],
+              ['file replaced', () => writeRouteInputs(A)],
+            ]) {{
+              let armed = true;
+              fs.openSync = function (target, ...rest) {{
+                const fd = realOpen.call(this, target, ...rest);
+                if (armed && target === path) {{ armed = false; change(); }}
+                return fd;
+              }};
+              syncBuiltinESMExports();
+              assert.equal(readRouteInputs(), null, why);
+              fs.openSync = realOpen;
+              syncBuiltinESMExports();
+              fs.chmodSync(opcDir, 0o700);
+              writeRouteInputs(A);
+              assert.equal(readRouteInputs()?.main_pm_hold_target, 'srv-hold-a', why);
+            }}
+            fs.lstatSync = realLstat;
+            syncBuiltinESMExports();
+
+            // 5. Only the installed CLI by absolute path: relative and checkout PATH entries are skipped; a plain command
+            // or another CLI version serves no SDK, so no local workspace placement.
+            const child = (pathList, code) => spawnSync(process.execPath, ['--input-type=module', '-e', code],
+              {{ cwd: {json.dumps(str(checkout))}, encoding: 'utf8', env: {{ ...process.env, PATH: pathList.join(':') }} }});
+            const probe = `
+              import {{ localDaemonId, trustedPaseo }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+              import {{ readLocalManagedWorkspace }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
+              const cli = trustedPaseo();
+              let sdk = 'ok';
+              try {{ await readLocalManagedWorkspace({{ workspaceId: 'w', worktreeSlug: 's', branchName: 'b' }}); }}
+              catch (error) {{ sdk = error.message; }}
+              console.log(JSON.stringify({{ bin: cli.bin, root: cli.root, daemon: localDaemonId(), sdk }}));`;
+            const sys = ['/usr/bin', '/bin', {json.dumps(str(node_only))}].join(':');
+            const trustedOut = child(['tools/bin', {json.dumps(str(decoy))}, '', {json.dumps(str(trusted))}, sys], probe);
+            assert.equal(trustedOut.status, 0, trustedOut.stderr);
+            const picked = JSON.parse(trustedOut.stdout);
+            assert.equal(picked.bin, {json.dumps(str(trusted / 'paseo'))});
+            assert.equal(picked.root, {json.dumps(str(root / 'installed' / 'pkg'))});
+            assert.equal(picked.daemon, 'srv-trusted-443a');
+            assert.match(picked.sdk, /no managed worktree with this id, slug and branch/);
+            for (const [dir, daemon] of [[{json.dumps(str(plain))}, 'srv-plain'], [{json.dumps(str(old_pkg))}, 'srv-old']]) {{
+              const out = child(['tools/bin', dir, {json.dumps(str(trusted))}, sys], probe);
+              assert.equal(out.status, 0, out.stderr);
+              const read = JSON.parse(out.stdout);
+              assert.deepEqual([read.root, read.daemon], [null, daemon]);
+              assert.match(read.sdk, /is not @getpaseo\\/cli 0\\.18\\.1/);
+            }}
+            assert.equal(child(['tools/bin', {json.dumps(str(decoy))}, sys], probe).status, 1);
+        """, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     @unittest.skipUnless(sys.platform == "darwin", "OPC local routing switch and holds are macOS-only")
     def test_live_cli_main_pm_opn_browser_parity_and_launch_boundary_guard(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-live"
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
-        fake_bin = root / "fake-bin-live"
-        fake_bin.mkdir()
-        paseo_shim = fake_bin / "paseo"
-        paseo_shim.write_text(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
-            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"srv-live-local\"}\\n'\n"
-            "  exit 0\n"
-            "fi\n"
+        fake_bin = fake_paseo_cli(root / "fake-bin-live", "srv-live-local", extra_sh=(
             "if [ \"$1\" = inspect ] && [ \"$2\" = live-pm-0001 ]; then\n"
             "  printf '{\"Id\":\"live-pm-0001\",\"ParentAgentId\":null}\\n'\n"
             "  exit 0\n"
@@ -2281,9 +2475,7 @@ class OpcDeliveryTest(unittest.TestCase):
             "  printf '[{\"id\":\"fleet/gpt-6.2-sol\",\"label\":\"Sol\",\"thinkingOptionIds\":[\"low\",\"high\"]}]\\n'\n"
             "  exit 0\n"
             "fi\n"
-            "exit 1\n"
-        )
-        paseo_shim.chmod(0o755)
+        ))
         ui_task = self.ui_task()
         env = {
             **os.environ,
@@ -2293,7 +2485,9 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
-            import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
+            import {{ localWorkspace, registerLocalWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
+            import {{ readLocalManagedWorkspace }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
+            import {{ buildRouteInputs, publishRouteInputs, writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ spawnSync }} from 'node:child_process';
             import {{ chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
@@ -2401,7 +2595,7 @@ class OpcDeliveryTest(unittest.TestCase):
             recordWorkerRoute(taskPath, {{ lane: 'ord-forced', ...ordForced, taskClass: 'code', catalog, replacement: ordCtx }});
             assert.deepEqual(readTask(taskPath).routes['ord-forced'].route, astra);
             const ordReq = buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane: 'ord-forced', title: 'Code', initialPrompt: 'Go',
-              workspace: {{ workspaceId: 'wks-ord', cwd: '/tmp/wt-ord' }}, capabilities: piCaps, route: ordForced.route,
+              workspace: await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'ord-forced', workspaceId: 'wks-ord', cwd: '/tmp/wt-ord' }}), capabilities: piCaps, route: ordForced.route,
               task: readTask(taskPath), taskClass: 'code' }});
             assert.equal(ordReq.request.provider, 'pi/fleet/gpt-6.2-astra');
             assert.deepEqual(ordReq.request.settings, {{ thinkingOptionId: 'medium' }});
@@ -2637,7 +2831,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const live = await resolveWorkerRoute({{ taskClass: cls, catalog, task, lane: 'live-' + cls }});
               const req = buildManagedWorkerRequest({{
                 taskId: task.id, lane: 'live-' + cls, title: 'Live', initialPrompt: 'Go',
-                workspace: {{ workspaceId: 'wks-l', cwd: '/tmp/wt-l' }}, capabilities: piCaps,
+                workspace: await localWorkspace({{ taskId: task.id, lane: 'live-' + cls, workspaceId: 'wks-l', cwd: '/tmp/wt-l' }}), capabilities: piCaps,
                 route: live.route, task, taskClass: cls,
               }});
               assert.equal(req.request.provider, live.provider);
@@ -2670,6 +2864,27 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog, replacement: {{ task: readTask(taskPath), lane: 'parity-1-no-proof', target }},
             }}), /turn not consumed/);
+            // Decision 443a (Sol finding 3): an agy turn whose placement cannot be verified (a local target that is not the
+            // authenticated daemon, a daemon whose 0.18.1 status is auth_failed, or unknown published holds) refuses on
+            // resolve and record: never the Opus turn, and no counter write.
+            const altFile = join(opcDir, 'code-alternation.json');
+            const altBefore = readFileSync(altFile, 'utf8');
+            for (const [why, ctxTarget, apply] of [
+              ['foreign local daemon', {{ ...target, daemon: 'srv-not-this-daemon' }}, () => {{}}],
+              ['auth_failed daemon', target, () => {{ process.env.FAKE_CONNECTED_DAEMON = 'auth_failed'; }}],
+              ['unknown holds', target, () => writeRouteInputs({{ ...buildRouteInputs(), agy_holds: null }})],
+            ]) {{
+              apply();
+              const ctx = {{ task: readTask(taskPath), lane: 'parity-1-unplaced', target: ctxTarget, proof: ohProof }};
+              await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: ctx }}),
+                /parity agy turn cannot verify its target placement.*no Opus substitution, turn not consumed/, why);
+              assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'parity-1-unplaced', route: p0.route, reason: p0.reason,
+                taskClass: 'code', catalog, replacement: ctx }}), /parity agy turn cannot verify its target placement/, why);
+              assert.equal(readFileSync(altFile, 'utf8'), altBefore, why);
+              assert.equal(Object.hasOwn(readTask(taskPath).routes, 'parity-1-unplaced'), false, why);
+              delete process.env.FAKE_CONNECTED_DAEMON;
+              publishRouteInputs();
+            }}
             // With OH proof -> admits agy OH on turn 1!
             const p1Ctx = {{ task: readTask(taskPath), lane: 'parity-1', target, proof: ohProof }};
             const p1 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p1Ctx }});
@@ -2677,6 +2892,33 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(p1.route.model, OPUS_REPLACEMENT_RUNTIME.model);
             assert.match(p1.reason, /alternation/);
             recordWorkerRoute(taskPath, {{ lane: 'parity-1', ...p1, taskClass: 'code', catalog, replacement: p1Ctx }});
+            // Decision 443a (Sol finding 2): the recorded agy lane relaunches only with known published holds, and only into
+            // its own managed worktree as the authenticated local daemon reports it (never another lane's, never a bare
+            // caller object, never on an auth_failed daemon).
+            const p1Names = {{ taskId: readTask(taskPath).id, lane: 'parity-1' }};
+            const p1Caps = () => ({{ provider: 'agy-opc', enabled: true, status: 'available',
+              models: [{{ id: OPUS_REPLACEMENT_RUNTIME.model, thinkingOptions: [{{ id: 'high' }}] }}], modes: [{{ id: 'auto' }}],
+              selectedModel: OPUS_REPLACEMENT_RUNTIME.model, features: [{{ id: 'auto_accept', type: 'toggle', value: true }}],
+              checked_at: new Date().toISOString() }});
+            const p1Build = workspace => buildManagedWorkerRequest({{ ...p1Names, title: 'Agy', initialPrompt: 'Build', workspace,
+              capabilities: p1Caps(), route: p1.route, task: readTask(taskPath), taskClass: 'code', target }});
+            writeRouteInputs({{ ...buildRouteInputs(), agy_holds: null }});
+            const p1Workspace = await localWorkspace({{ ...p1Names, workspaceId: 'wks-p1', cwd: '/tmp/wt-p1' }});
+            assert.throws(() => p1Build(p1Workspace), /published agy model holds are missing, malformed, or stale; the recorded agy lane stops/);
+            publishRouteInputs();
+            const otherLane = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'parity-0', workspaceId: 'wks-p0', cwd: '/tmp/wt-p0' }});
+            for (const workspace of [otherLane, {{ workspaceId: 'wks-p1', cwd: '/tmp/wt-p1', serverId: 'srv-live-local' }},
+              {{ ...p1Workspace }}]) {{
+              assert.throws(() => p1Build(workspace), /takes the workspace from readLocalManagedWorkspace/);
+            }}
+            const wrongBranch = registerLocalWorkspace({{ ...p1Names, workspaceId: 'wks-p1-bad', branchName: 'some-other-branch' }});
+            await assert.rejects(() => readLocalManagedWorkspace(wrongBranch), /no managed worktree with this id, slug and branch/);
+            assert.equal(p1Build(p1Workspace).worktreePath, '/tmp/wt-p1');
+            process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
+            assert.throws(() => p1Build(p1Workspace), /local daemon is not the parity agy receipt target|takes the workspace from readLocalManagedWorkspace/);
+            await assert.rejects(() => readLocalManagedWorkspace(registerLocalWorkspace({{ ...p1Names, workspaceId: 'wks-p1' }})),
+              /not running with an authenticated reachable status/);
+            delete process.env.FAKE_CONNECTED_DAEMON;
             // Turn 2: back to subscription Opus.
             const p2Ctx = {{ task: readTask(taskPath), lane: 'parity-2', target, proof: ohProof }};
             const p2 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p2Ctx }});
@@ -2691,6 +2933,11 @@ class OpcDeliveryTest(unittest.TestCase):
             const ordParCtx = {{ task: readTask(taskPath), lane: 'ord-parity', target, proof: ohProof }};
             const ordParity = await resolveWorkerRoute({{ taskClass: 'code', catalog, replacement: ordParCtx }});
             assert.deepEqual(JSON.parse(JSON.stringify(ordParity.route)), astra);
+            // Decision 443a (Sol finding 2): the ordinary Astra lane records only on an authenticated reachable daemon.
+            process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
+            assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }}),
+              /not running with an authenticated reachable status; the ordinary code lane is not recorded/);
+            delete process.env.FAKE_CONNECTED_DAEMON;
             recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }});
             assert.equal(turns(), turnsBefore);
             // A recorded lane replays unchanged; the preserved scope never replays an ordinary Astra lane.
@@ -2710,14 +2957,14 @@ class OpcDeliveryTest(unittest.TestCase):
         pkg_root = root / "fake-cli-393a"
         (pkg_root / "bin").mkdir(parents=True)
         (pkg_root / "dist" / "utils").mkdir(parents=True)
-        (pkg_root / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.15.3"}))
+        (pkg_root / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.18.1"}))
         (pkg_root / "dist" / "utils" / "client.js").write_text(
             "export async function connectToDaemon({ target }) {\n"
             "  const host = target?.host;\n"
             "  const serverId = host === 'ssh://armed-393a' ? 'srv-armed-393a' : 'srv-other';\n"
             "  const agyReady = process.env.FAKE_REMOTE_AGY_READY !== '0';\n"
             "  return {\n"
-            "    getLastServerInfoMessage: () => ({ serverId, version: '0.15.3' }),\n"
+            "    getLastServerInfoMessage: () => ({ serverId, version: '0.18.1' }),\n"
             "    fetchWorkspaces: async () => ({\n"
             "      entries: JSON.parse(process.env.FAKE_REMOTE_WORKSPACES || '[]'),\n"
             "      pageInfo: { hasMore: false },\n"
@@ -2768,10 +3015,11 @@ class OpcDeliveryTest(unittest.TestCase):
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
-            import {{ chmodSync, writeFileSync }} from 'node:fs';
+            import {{ chmodSync, readFileSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
             import {{ OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
-            import {{ recordAgyQuotaHold }} from {json.dumps((SCRIPTS / 'agy-holds.mjs').as_uri())};
+            import {{ beginOppositeModelProbe, recordAgyQuotaHold }} from {json.dumps((SCRIPTS / 'agy-holds.mjs').as_uri())};
+            import {{ buildRouteInputs, writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ buildManagedWorkerRequest, managedWorkerNames, validateManagedWorkerLaunch }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ readAuthenticatedAgentTerminal, readRemoteAgyTarget }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
@@ -2844,6 +3092,22 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(recNH.recorded, true);
             assert.equal(recNH.target, 'srv-armed-393a');
             assert.equal(recNH.model, REPLACEMENT_RUNTIME.model);
+            // Decision 443a (Sol finding 5): the Mac probe writer authenticates through the raw armed registry end to end. A
+            // published-registry attestation never verifies a probe; a raw one does even while the published bundle lacks the
+            // target, and a raw registry that no longer arms the target refuses the raw read although the bundle still arms it.
+            const pubAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a' }});
+            assert.throws(() => beginOppositeModelProbe({{ target: remoteTarget, fromModel: REPLACEMENT_RUNTIME.model, remote: pubAtt }}),
+              /unverified remote target for probe/);
+            const rawTargets = join(opcDir, 'neon-remote-targets.json');
+            const rawText = readFileSync(rawTargets, 'utf8');
+            writeFileSync(rawTargets, rawText.replace('"armed"', '"held"'));
+            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-armed-393a', registry: 'raw' }}), /not an armed entry/);
+            writeFileSync(rawTargets, rawText);
+            writeRouteInputs({{ ...buildRouteInputs(), remote_targets: {{ targets: {{}} }} }});
+            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-armed-393a' }}), /not an armed entry/);
+            const rawAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a', registry: 'raw' }});
+            const probe = beginOppositeModelProbe({{ target: remoteTarget, fromModel: REPLACEMENT_RUNTIME.model, remote: rawAtt }});
+            assert.equal(probe.allowed, true);
             // Selection reads the hold once the publisher's next run carries it (decision 443a).
             publishRouteInputs();
             const ohCtx = {{
@@ -2913,7 +3177,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def fake_remote_sdk(self, name, agent_id, agy_ready_default="1"):
-        """A stock-shaped fake @getpaseo/cli 0.15.3 SDK on PATH (connectToDaemon by ssh alias), with a fake `paseo inspect`
+        """A stock-shaped fake @getpaseo/cli 0.18.1 SDK on PATH (connectToDaemon by ssh alias), with a fake `paseo inspect`
         for the launcher chain (Cwd from FAKE_PM_CWD) and a fake usage report (FAKE_CURSOR_USED_PCT, FAKE_CURSOR_USAGE_AGE_S).
         Returns (scratch_home opc dir, env)."""
         root = Path(self.task).parent.parent
@@ -2923,7 +3187,7 @@ class OpcDeliveryTest(unittest.TestCase):
         pkg_root = root / f"fake-cli-{name}"
         (pkg_root / "bin").mkdir(parents=True)
         (pkg_root / "dist" / "utils").mkdir(parents=True)
-        (pkg_root / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.15.3"}))
+        (pkg_root / "package.json").write_text(json.dumps({"name": "@getpaseo/cli", "version": "0.18.1"}))
         (pkg_root / "dist" / "utils" / "client.js").write_text(
             "const ids = { 'ssh://example-linux': 'srv-cursor-linux', 'ssh://example-win': 'srv-example-win', 'ssh://example-other-linux': 'srv-linux' };\n"
             "export async function connectToDaemon({ target }) {\n"
@@ -2932,8 +3196,9 @@ class OpcDeliveryTest(unittest.TestCase):
             f"  const agyReady = (env.FAKE_REMOTE_AGY_READY ?? '{agy_ready_default}') !== '0';\n"
             "  const cursorReady = env.FAKE_REMOTE_CURSOR_READY !== '0';\n"
             "  return {\n"
-            "    getLastServerInfoMessage: () => ({ serverId, version: '0.15.3', features: { usageSources: true } }),\n"
-            "    fetchWorkspaces: async () => ({ entries: JSON.parse(env.FAKE_REMOTE_WORKSPACES || '[]'), pageInfo: { hasMore: false } }),\n"
+            "    getLastServerInfoMessage: () => ({ serverId, version: '0.18.1', features: { usageSources: true } }),\n"
+            "    fetchWorkspaces: async () => ({ entries: JSON.parse((target?.kind === 'instance' ? env.FAKE_LOCAL_WORKSPACES : env.FAKE_REMOTE_WORKSPACES) || '[]'),\n"
+            "      pageInfo: { hasMore: false } }),\n"
             "    getProvidersSnapshot: async () => ({ entries: [\n"
             "      ...(agyReady ? [{ provider: 'agy-opc', enabled: true, status: 'ready' }] : []),\n"
             "      ...(cursorReady ? [{ provider: 'cursor', enabled: true, status: 'ready' }] : []),\n"
@@ -2964,7 +3229,7 @@ class OpcDeliveryTest(unittest.TestCase):
         paseo_real.write_text(
             "#!/bin/sh\n"
             "if [ \"$1\" = daemon ] && [ \"$2\" = status ]; then\n"
-            "  printf '{\"localDaemon\":\"running\",\"serverId\":\"srv-mac-local\"}\\n'\n"
+            "  printf '{\"localDaemon\":\"running\",\"connectedDaemon\":\"reachable\",\"serverId\":\"srv-mac-local\"}\\n'\n"
             "  exit 0\n"
             "fi\n"
             f"if [ \"$1\" = inspect ] && [ \"$2\" = {agent_id} ]; then\n"
@@ -3217,6 +3482,7 @@ class OpcDeliveryTest(unittest.TestCase):
         opc_dir, env = self.fake_remote_sdk("repro", "allowed-pm-repro")
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
+            import {{ localWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ execFileSync, spawnSync }} from 'node:child_process';
             import {{ chmodSync, existsSync, readFileSync, writeFileSync }} from 'node:fs';
@@ -3378,8 +3644,9 @@ class OpcDeliveryTest(unittest.TestCase):
             const agyCaps = checked_at => ({{ provider: 'agy-opc', enabled: true, status: 'available',
               models: [{{ id: REPLACEMENT_RUNTIME.model, thinkingOptions: [{{ id: 'high' }}] }}], modes: [{{ id: 'auto' }}],
               selectedModel: REPLACEMENT_RUNTIME.model, features: [{{ id: 'auto_accept', type: 'toggle', value: true }}], checked_at }});
+            const locWorkspace = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'loc-code', workspaceId: 'wks-l', cwd: '/tmp/wks-l' }});
             const locBuild = caps => buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane: 'loc-code', title: 'Neon', initialPrompt: 'Go',
-              workspace: {{ workspaceId: 'wks-l', cwd: '/tmp/wks-l', serverId: 'srv-mac-local' }}, capabilities: caps,
+              workspace: locWorkspace, capabilities: caps,
               route: locCode.route, task: readTask(taskPath), taskClass: 'code', target: local }});
             for (const stale of [undefined, new Date(Date.now() - 10 * 60_000).toISOString()]) {{
               assert.throws(() => locBuild(agyCaps(stale)), /fresh checked_at/);
@@ -3435,8 +3702,9 @@ class OpcDeliveryTest(unittest.TestCase):
             // 443a: the ordinary Astra default reads no host-local policy, so lifting a launcher exclusion leaves it valid.
             const exCode = await resolveWorkerRoute({{ task: readTask(taskPath), taskClass: 'code', catalog, lane: 'ex-code' }});
             assert.equal(exCode.route.source, 'task-default');
+            const exWorkspace = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'ex-code', workspaceId: 'wks-ex', cwd: '/tmp/wks-ex' }});
             const exBuild = extra => buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, task: readTask(taskPath), lane: 'ex-code',
-              title: 'W', initialPrompt: 'Go', workspace: {{ workspaceId: 'wks-ex', cwd: '/tmp/wks-ex' }}, capabilities: piCaps,
+              title: 'W', initialPrompt: 'Go', workspace: exWorkspace, capabilities: piCaps,
               route: exCode.route, taskClass: 'code', ...extra }});
             assert.throws(() => exBuild({{ task: null, taskId: 'another-task-0001' }}), /takes task: readTask/);
             assert.throws(() => exBuild({{ taskId: 'another-task-0001' }}), /bound task record id/);

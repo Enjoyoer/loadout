@@ -18,7 +18,7 @@ import {
   isOpnBrowserRoute, localDaemonId, MAIN_PM_POLICY, ordinaryCodeRoute, OFF_PACE_CLASSES, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON,
   parityReason, recordedLaneEntry, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
-  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, stampLiveResolution, UI_CLASSES,
+  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, stampLiveResolution, trustedPaseo, UI_CLASSES,
   uiTaskLaneClass, validateLaneClass, validateRoleRoute, WORKER_DEFAULT_ROUTES, workerRouteUnresolved,
 } from './agent-routing.mjs';
 import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
@@ -29,6 +29,7 @@ import {
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
+  withRouteInputs,
 } from './route-inputs.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
@@ -81,7 +82,11 @@ function switchMode(doc, now) {
 export const isDevinFirstReady = (signal, now = Date.now()) => isDevinReadyProjection(signal, now);
 
 // Live policy snapshot used to verify at launch time that the published switch, Devin decision, quota flags, holds, the
-// launcher and Cursor exclusion lists, and the local daemon have not drifted since resolveWorkerRoute ran (every host).
+// main-PM hold target's skips, the launcher and Cursor exclusion lists, and the local daemon have not drifted since
+// resolveWorkerRoute ran (every host). It holds only the effective, normalized policy (sorted lists, equal separators),
+// never publication times, so a republish of the same policy leaves it unchanged. Read inside one withRouteInputs scope.
+const sortedList = (list, form = value => value) => Array.isArray(list) ? [...list].map(form).sort() : null;
+const exclusionForm = value => value.trim().toLowerCase().replaceAll('\\', '/');
 function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
   const localSrv = localDaemonId();
   const doc = publishedRouting(now);
@@ -92,9 +97,15 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
   const holdsOk = holds != null;
   const heldNH = holdsOk && localSrv ? activeModelHold(holds, localSrv, REPLACEMENT_RUNTIME.model, now) != null : false;
   const heldOH = holdsOk && localSrv ? activeModelHold(holds, localSrv, OPUS_REPLACEMENT_RUNTIME.model, now) != null : false;
-  const exclusions = [doc?.replacementExcludedLaunchers ?? null, doc?.cursorExcludedProjects ?? null];
-  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions]);
+  const exclusions = [sortedList(doc?.replacementExcludedLaunchers), sortedList(doc?.cursorExcludedProjects, exclusionForm)];
+  const holdTarget = publishedMainPmHoldTarget(now);
+  const mainPm = MAIN_PM_POLICY.fallbackChain.map(step => Boolean(step.standIn && holdTarget && holdsOk &&
+    activeModelHold(holds, holdTarget, step.model, now) != null));
+  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm]);
 }
+// The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
+const liveCheck = (taskClass, snapshot) => () =>
+  withRouteInputs(() => liveLocalPolicySnapshot(taskClass, Date.now())) === snapshot;
 
 const alternationPath = () => join(homedir(), '.config', 'opc', 'code-alternation.json');
 const MAX_LAUNCHERS = 256;
@@ -410,19 +421,35 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
 
   // 3. Code class: requires valid fresh switch (forced or parity) and allowed launcher.
   if (mode == null || !allowed) return null;
+  // Decision 359: the launcher's turn comes first. An agy turn whose placement cannot be verified (no admissible target, a
+  // local target that is not the authenticated local daemon, or unknown holds) refuses: it never becomes the Opus turn and
+  // writes no counter. An Opus turn without a verified placement keeps the class default and consumes nothing.
+  let turn = null;
+  if (mode === 'parity') {
+    const launcher = process.env.PASEO_AGENT_ID, alternation = state === undefined ? readAlternation() : state;
+    if (!launcherId(launcher) || alternation == null) return null;
+    const admitted = Object.hasOwn(alternation.launchers, launcher) ? alternation.launchers[launcher].admitted : 0;
+    turn = Object.freeze({ launcher, admitted, agy: admitted % 2 === 1 });
+  }
+  const unplaced = () => {
+    if (turn?.agy) {
+      throw Error('parity agy turn cannot verify its target placement (authenticated local daemon, armed remote attestation, or published holds); no Opus substitution, turn not consumed');
+    }
+    return null;
+  };
   if (!admissibleTarget(context)) {
     if (mode === 'forced') {
       throw Error('forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol');
     }
-    return null;
+    return unplaced();
   }
   const localSrv = target.local === false ? null : (pre ? pre.localServer : localDaemonId());
-  if (mode === 'parity' && target.local !== false && localSrv !== target.daemon) return null;
+  if (mode === 'parity' && target.local !== false && localSrv !== target.daemon) return unplaced();
 
   const holdsDoc = publishedHolds(now);
   if (holdsDoc == null) {
     if (mode === 'forced') throw Error('published agy model holds are missing, malformed, or stale; refusing to route off-pace code lane');
-    return null;
+    return unplaced();
   }
 
   // Decision 398a: Cursor is considered only for an eligible bounded code lane on the configured Cursor host.
@@ -471,11 +498,8 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
   }
 
   // 4. Decision 359 code parity (not forced: false/false): alternates subscription Opus vs agy side per launcher.
-  const launcher = process.env.PASEO_AGENT_ID, alternation = state === undefined ? readAlternation() : state;
-  if (!launcherId(launcher) || alternation == null) return null;
-  const admitted = Object.hasOwn(alternation.launchers, launcher) ? alternation.launchers[launcher].admitted : 0;
-  const agyTurn = admitted % 2 === 1;
-  if (!agyTurn) {
+  const { launcher, admitted } = turn;
+  if (!turn.agy) {
     return Object.freeze({
       route: null, host: target.daemon, nextFallback: null,
       parity: Object.freeze({ launcher, admitted, consumes: true }),
@@ -508,8 +532,7 @@ function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, no
   const host = localSrv ?? 'local';
   const holdsDoc = publishedHolds(now);
   const projectionHolds = publishedQuotaHolds(now);
-  const snapshot = liveLocalPolicySnapshot(taskClass, now);
-  const verifyLive = () => liveLocalPolicySnapshot(taskClass, Date.now()) === snapshot;
+  const verifyLive = liveCheck(taskClass, liveLocalPolicySnapshot(taskClass, now));
 
   if (taskClass === 'main-pm') {
     // Decision 443a: the shared 404b chain skips an agy step by the published hold target's holds and the published quota
@@ -625,7 +648,11 @@ function liveReadOnlyDecision({ taskClass, catalog, task = null, lane = null, no
 // Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads the
 // published Devin decision). Stamps every launchable route with exact task/lane/target/live-policy verification.
 // scope (code only): ordinary (the default) or preserved, the caller's explicit choice for a UI build or OPN work.
-export async function resolveWorkerRoute({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
+// Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
+export async function resolveWorkerRoute(options = {}) {
+  return withRouteInputs(() => resolveInScope(options));
+}
+async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
   scope = null } = {}) {
   const now = Date.now();
   requireCodeScope(scope, taskClass);
@@ -636,12 +663,12 @@ export async function resolveWorkerRoute({ taskClass = null, ownerRoute = null, 
     const kind = canonicalWorkerClass(taskClass);
     const route = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
     const host = localDaemonId() ?? 'local';
-    const snapshot = liveLocalPolicySnapshot(kind ?? 'owner', now);
+    const verifyLive = liveCheck(kind ?? 'owner', liveLocalPolicySnapshot(kind ?? 'owner', now));
     return decisionEnvelope({
       route, reason: routeReason(route), provider: providerForRoute(route, kind), host, nextFallback: null,
       proofRequired: false, taskClass: kind, taskId: task?.id ?? replacement?.task?.id ?? null,
       lane: lane ?? replacement?.lane ?? null, launchable: true, inPlaceAllowed: true,
-      verifyLive: () => liveLocalPolicySnapshot(kind ?? 'owner', Date.now()) === snapshot,
+      verifyLive,
     });
   }
   if (taskClass === 'main-pm' || taskClass === 'opn-browser') {
@@ -659,8 +686,7 @@ export async function resolveWorkerRoute({ taskClass = null, ownerRoute = null, 
     const admitted = offPaceAdmission(replacement, { taskClass: kind, catalog });
     const boundTaskId = replacement.task?.id ?? task?.id ?? null;
     const boundLane = replacement.lane ?? lane ?? null;
-    const snapshot = liveLocalPolicySnapshot(kind, now);
-    const verifyLive = () => liveLocalPolicySnapshot(kind, Date.now()) === snapshot;
+    const verifyLive = liveCheck(kind, liveLocalPolicySnapshot(kind, now));
     if (admitted?.route) {
       return decisionEnvelope({
         route: admitted.route, reason: admitted.route.reason, provider: providerForRoute(admitted.route, kind),
@@ -707,6 +733,11 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
     throw Error(`lane ${lane}: the launcher's alternation turn changed since this route was resolved; resolve the lane again`);
   }
   validateRoleRoute('worker', route);
+  // Decision 443a: the ordinary Astra policy reads nothing host-local, but its lane records only on an authenticated
+  // reachable local daemon, the one its managed workspace is then read from (readLocalManagedWorkspace).
+  if (ordinaryCodeRoute(route) && localDaemonId() == null) {
+    throw Error(`lane ${lane}: the local daemon is not running with an authenticated reachable status; the ordinary code lane is not recorded`);
+  }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
   if (route.source === 'task-default' || UI_CLASSES.includes(canonicalWorkerClass(laneClass))) {
@@ -717,7 +748,11 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
 }
 
 const ALTERNATION_LOCK_WAIT_MS = 10000;
-export function recordWorkerRoute(taskPath, { lane, route, reason, taskClass = null, catalog = null, replacement = null }) {
+// Recording is one route decision too, on one validated bundle snapshot.
+export function recordWorkerRoute(taskPath, options) {
+  return withRouteInputs(() => recordInScope(taskPath, options));
+}
+function recordInScope(taskPath, { lane, route, reason, taskClass = null, catalog = null, replacement = null }) {
   if (taskClass === 'opn-browser' || isOpnBrowserRoute(route)) {
     throw Error('opn-browser is a resolver-only policy and cannot be recorded as a managed Worker lane');
   }
@@ -786,11 +821,10 @@ const readJson = (path, what) => {
 // provider is pi, or codex for opn-browser, whose --catalog FILE holds native Codex rows.
 async function readCatalog(path, provider = 'pi') {
   if (path) return catalogRows(readJson(path, 'catalog'));
-  const [file, args, verbatim] = process.platform === 'win32'
-    ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"paseo provider models ${provider} --json"`], true]
-    : ['paseo', ['provider', 'models', provider, '--json'], false];
-  const { stdout } = await promisify(execFile)(file, args,
-    { timeout: 60000, maxBuffer: 16 << 20, encoding: 'utf8', windowsVerbatimArguments: verbatim });
+  // The trusted installed Paseo CLI by absolute path (agent-routing trustedPaseo), never a bare or checkout command.
+  const cli = trustedPaseo(), args = ['provider', 'models', provider, '--json'];
+  const { stdout } = await promisify(execFile)(cli.node ? process.execPath : cli.bin, cli.node ? [cli.bin, ...args] : args,
+    { timeout: 60000, maxBuffer: 16 << 20, encoding: 'utf8', windowsHide: true });
   return catalogRows(JSON.parse(stdout));
 }
 
