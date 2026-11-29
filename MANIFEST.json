@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "b1d7c76b60f5d319c433905b9790217cc996757e",
+  "source_commit": "1d790b8124a06a29742778dc215a91d7c6db4cc7",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -275,8 +275,8 @@
       "path": "skills/orchestration/opc/references/worktree-lifecycle.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 887,
-      "sha256": "fc194ca83d461c855908a8671e0a57e32c0b165579e7aa8a9aec86b5a785fc71"
+      "bytes": 1046,
+      "sha256": "df78230a43e4002da3c833e2580f002e763b86bea55ad7297a10f974ba6f3e86"
     },
     {
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8844,
-      "sha256": "7b2b72ef8d2c77dc17aa39398aca38538c37cc804c76bba60aa50f27f5c56530"
+      "bytes": 8484,
+      "sha256": "15b0b9fbbb79168569caff1a975bc5c6285be87102eeba30bae3cb3929b9c547"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
