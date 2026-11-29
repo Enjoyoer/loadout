@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const SCRIPT = fileURLToPath(import.meta.url);
+const SKILL_DIR = path.resolve(path.dirname(SCRIPT), "..");
 const WIN = process.platform === "win32";
 const TTL_HOURS = 6; // a forgotten server or poller ends on its own after this long
 const HELP = `call-coach: coach the owner live during a call.
@@ -25,23 +26,33 @@ Commands:
   page <source.md>        Write the prep page from a source file (see SKILL.md for the format).
   serve                   Serve the page on the tailnet address only, on a free port; print the URL.
   live - | live --clear   Set the one-line live bar from stdin (or live "<html>"), or clear it.
-  poll                    Take the live-share link from <call folder>/link.txt (written with a file-write
-                          tool, never a shell command), delete that file, and start the poller.
+  poll --project <dir>    Take the live-share link from <call folder>/link.txt (written with a file-write
+                          tool, never a shell command), delete that file, record session start metadata
+                          (requires PASEO_AGENT_ID), and start the poller.
+      --fleet-host <name> Canonical fleet host name (or CALL_COACH_HOST, else unambiguous hosts.json match).
+      --intake-host <x>   Intake Mac SSH alias, or "local" (or CALL_COACH_INTAKE_HOST, else macOS source_host
+                          from private fleet hosts.json).
       --wrap "<cmd>"      Start it through a wrapper command your fleet rules name.
       --playwright <dir>  playwright-core package folder (or CALL_COACH_PLAYWRIGHT).
       --browser <x>       Chromium executable path or channel such as chrome (or CALL_COACH_BROWSER).
       --stale <s>         Reload the share page after this many quiet seconds (default 45). Live words
                           arrive as the page's own WebSocket updates; the reload is a fallback.
-  poll --replay <file>    Test hook: feed one saved transcript response, or JSON lines of responses and
-                          WebSocket messages, through the source.
+  poll --project <dir> --replay <file>
+                          Test hook: feed one saved transcript response, or JSON lines of responses and
+                          WebSocket messages, through the source (records session start metadata).
   poll --status           Print the poller state.
   next [--wait <s>]       Wait until new transcript lines exist or <s> seconds pass (default 20);
                           print only the new lines as "m:ss text". Empty output: nothing new.
       --settle <s>        Once new text arrives, wait until it stops growing for <s> seconds
                           (default 1) so one turn sees the whole sentence. The wait ends 3 s after
                           the new text at most, and never past --wait.
-  stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt,
+  stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt, update session
+                          metadata, append one intake row to the intake Mac inbox (local or via SSH),
                           and drop the share link from state.
+      --fleet-host <name> Canonical fleet host name if not already captured at poll (or CALL_COACH_HOST).
+      --intake-host <x>   Intake Mac SSH alias, or "local" (or CALL_COACH_INTAKE_HOST, else hosts.json).
+      --intake-node <p>   Node command on the remote intake Mac (or CALL_COACH_INTAKE_NODE; default node).
+      --ssh-identity <p>  Optional SSH key file (or CALL_COACH_SSH_IDENTITY; BatchMode uses ssh config/agent).
 `;
 
 // ---------- transcript sources: one small interface, Otter only for now ----------
@@ -130,11 +141,20 @@ function readJson(file, fallback) {
 
 function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    if (fs.lstatSync(tmp).isSymbolicLink()) die(`temp file ${tmp} is a symlink; refusing to write`);
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
   fs.writeFileSync(tmp, data, { mode: 0o600 });
+  if (!WIN) fs.chmodSync(tmp, 0o600);
   for (let i = 0; ; i++) {
     try { fs.renameSync(tmp, file); return; } catch (e) {
       // Windows refuses a rename over a file another process is reading; retry briefly.
-      if (!WIN || i >= 20 || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e;
+      if (!WIN || i >= 20 || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) {
+        try { fs.rmSync(tmp, { force: true }); } catch {}
+        throw e;
+      }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     }
   }
@@ -260,6 +280,568 @@ function openCall(values) {
   const state = readJson(p.state, null) ?? { created: new Date().toISOString() };
   if (!fs.existsSync(p.state)) writeJson(p.state, state);
   return { p, state, save: (s) => writeJson(p.state, s) };
+}
+
+// ---------- session metadata ----------
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const FLEET_HOST_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/;
+const REMOTE_NODE_RE = /^[A-Za-z0-9._/][A-Za-z0-9._/-]{0,255}$/;
+const SSH_BASE_OPTIONS = [
+  "-T",
+  "-o", "BatchMode=yes",
+  "-o", "ConnectTimeout=15",
+  "-o", "ServerAliveInterval=15",
+  "-o", "ServerAliveCountMax=4",
+];
+// Static remote intake appender: no single quotes, no caller values interpolated into argv/shell.
+// Receives only the 4-key JSON row on stdin, validates it, enforces owner-only non-symlink paths,
+// and appends one line to ~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl.
+const REMOTE_INTAKE_APPEND_JS = [
+  "const fs=require(\"fs\"),os=require(\"os\"),path=require(\"path\");",
+  "const die=(m)=>{process.stderr.write(\"call-coach intake: \"+m+\"\\n\");process.exit(1);};",
+  "const raw=fs.readFileSync(0,\"utf8\").trim();",
+  "if(!raw)die(\"empty stdin payload\");",
+  "let r;try{r=JSON.parse(raw);}catch{die(\"invalid JSON payload\");}",
+  "const ks=r&&typeof r===\"object\"&&!Array.isArray(r)?Object.keys(r).sort():[];",
+  "if(ks.join(\",\")!==\"agentId,end,host,start\")die(\"unexpected payload keys\");",
+  "if(typeof r.agentId!==\"string\"||!r.agentId.trim()||/[\\r\\n\\0]/.test(r.agentId))die(\"invalid agentId\");",
+  "if(typeof r.host!==\"string\"||!/^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/.test(r.host))die(\"invalid host\");",
+  "if(!Number.isSafeInteger(r.start)||r.start<0||!Number.isSafeInteger(r.end)||r.end<=r.start)die(\"invalid timestamps\");",
+  "const row={agentId:r.agentId,host:r.host,start:r.start,end:r.end};",
+  "const uid=typeof process.getuid===\"function\"?process.getuid():null;",
+  "const chkDir=(d,l,priv)=>{const s=fs.lstatSync(d);if(s.isSymbolicLink())die(l+\" is a symlink\");if(!s.isDirectory())die(l+\" is not a folder\");if(uid!==null){if(s.uid!==uid)die(l+\" belongs to another user\");if(s.mode&0o022)die(l+\" is writable by group or others\");if(priv&&(s.mode&0o077))fs.chmodSync(d,0o700);}};",
+  "const mk=(d)=>{try{fs.mkdirSync(d,{mode:0o700});}catch(e){if(e.code!==\"EEXIST\")throw e;}};",
+  "const home=os.homedir();chkDir(home,\"home\",false);",
+  "const lib=path.join(home,\"Library\");mk(lib);chkDir(lib,\"Library\",false);",
+  "const app=path.join(lib,\"Application Support\");mk(app);chkDir(app,\"Application Support\",false);",
+  "const pipe=path.join(app,\"calls-pipeline\");mk(pipe);chkDir(pipe,\"calls-pipeline\",true);",
+  "const inbox=path.join(pipe,\"inbox\");mk(inbox);chkDir(inbox,\"inbox\",true);",
+  "const file=path.join(inbox,\"coach-sessions.jsonl\");",
+  "try{const s=fs.lstatSync(file);if(s.isSymbolicLink())die(\"coach-sessions.jsonl is a symlink\");if(!s.isFile())die(\"coach-sessions.jsonl is not a regular file\");if(uid!==null){if(s.uid!==uid)die(\"coach-sessions.jsonl belongs to another user\");if(s.mode&0o022)die(\"coach-sessions.jsonl is writable by group or others\");if(s.mode&0o077)fs.chmodSync(file,0o600);}}catch(e){if(e.code!==\"ENOENT\")throw e;}",
+  "const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_APPEND|fs.constants.O_CREAT|(fs.constants.O_NOFOLLOW||0),0o600);",
+  "try{const s=fs.fstatSync(fd);if(!s.isFile())die(\"coach-sessions.jsonl is not a regular file\");if(uid!==null){if(s.uid!==uid)die(\"coach-sessions.jsonl belongs to another user\");if(s.mode&0o022)die(\"coach-sessions.jsonl is writable by group or others\");if(s.mode&0o077)fs.fchmodSync(fd,0o600);}const b=Buffer.from(JSON.stringify(row)+\"\\n\",\"utf8\");let o=0;while(o<b.length)o+=fs.writeSync(fd,b,o,b.length-o);}finally{fs.closeSync(fd);}",
+].join("");
+
+function checkSafeDir(dir, label) {
+  const st = fs.lstatSync(dir);
+  if (st.isSymbolicLink()) die(`${label} ${dir} is a symlink; refusing to use it`);
+  if (!st.isDirectory()) die(`${label} ${dir} is not a folder`);
+  if (WIN) return;
+  if (st.uid !== process.getuid()) die(`${label} ${dir} belongs to another user; refusing to use it`);
+  if (st.mode & 0o022) die(`${label} ${dir} is writable by group or others; refusing to use it`);
+}
+
+function precheckOptionalDir(dir, label) {
+  let st;
+  try { st = fs.lstatSync(dir); } catch (e) {
+    if (e.code === "ENOENT") return false;
+    throw e;
+  }
+  if (st.isSymbolicLink()) die(`${label} ${dir} is a symlink; refusing to use it`);
+  if (!st.isDirectory()) die(`${label} ${dir} is not a folder`);
+  if (!WIN) {
+    if (st.uid !== process.getuid()) die(`${label} ${dir} belongs to another user; refusing to use it`);
+    if (st.mode & 0o022) die(`${label} ${dir} is writable by group or others; refusing to use it`);
+  }
+  return true;
+}
+
+function checkPrivateFile(file, label, tighten = false) {
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) {
+    if (e.code === "ENOENT") return;
+    throw e;
+  }
+  if (st.isSymbolicLink()) die(`${label} ${file} is a symlink; refusing to use it`);
+  if (!st.isFile()) die(`${label} ${file} is not a regular file`);
+  if (WIN) return;
+  if (st.uid !== process.getuid()) die(`${label} ${file} belongs to another user; refusing to use it`);
+  if (st.mode & 0o022) die(`${label} ${file} is writable by group or others; refusing to use it (chmod 600 it first)`);
+  if (tighten && (st.mode & 0o077)) fs.chmodSync(file, 0o600);
+}
+
+function isInsideDir(candidate, base) {
+  const rel = path.relative(base, candidate);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function samePath(a, b) {
+  const ra = path.resolve(a), rb = path.resolve(b);
+  if (ra === rb) return true;
+  try { return fs.realpathSync(ra) === fs.realpathSync(rb); } catch { return false; }
+}
+
+function resolveProjectDir(raw, cmd) {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) die(`${cmd} needs --project <dir>`);
+  const dir = path.resolve(trimmed);
+  let st;
+  try { st = fs.lstatSync(dir); } catch (e) {
+    if (e.code === "ENOENT") die(`project folder ${dir} does not exist`);
+    throw e;
+  }
+  if (st.isSymbolicLink()) die(`project folder ${dir} is a symlink; refusing to use it`);
+  if (!st.isDirectory()) die(`project folder ${dir} is not a folder`);
+  if (!WIN) {
+    if (st.uid !== process.getuid()) die(`project folder ${dir} belongs to another user; refusing to use it`);
+    if (st.mode & 0o002) die(`project folder ${dir} is world-writable; refusing to use it`);
+  }
+  const realDir = fs.realpathSync(dir);
+  const realSkill = fs.realpathSync(SKILL_DIR);
+  if (isInsideDir(realDir, realSkill)) die(`project folder ${dir} is inside the call-coach skill folder; refusing to write metadata there`);
+  return dir;
+}
+
+function sessionDateFor(state, fallbackIso) {
+  const base = state.created ? new Date(state.created) : new Date(fallbackIso);
+  return localDate(Number.isNaN(base.getTime()) ? new Date(fallbackIso) : base);
+}
+
+function sessionRecord(sess, stoppedAt) {
+  return {
+    paseo_agent_id: sess.paseo_agent_id,
+    host: sess.host,
+    started_at: sess.started_at,
+    stopped_at: stoppedAt,
+    project_dir: sess.project_dir,
+  };
+}
+
+function validSessionFields(sess) {
+  return Boolean(
+    sess &&
+    typeof sess.paseo_agent_id === "string" && sess.paseo_agent_id.trim() &&
+    typeof sess.host === "string" && sess.host.trim() &&
+    typeof sess.started_at === "string" && sess.started_at.trim() &&
+    typeof sess.project_dir === "string" && sess.project_dir.trim() &&
+    typeof sess.date === "string" && ISO_DATE_RE.test(sess.date)
+  );
+}
+
+function requireAgentId() {
+  const id = typeof process.env.PASEO_AGENT_ID === "string" ? process.env.PASEO_AGENT_ID.trim() : "";
+  if (!id) die("PASEO_AGENT_ID is not set; refusing to start a coached session without an agent ID");
+  if (/[\r\n\0]/.test(id)) die("PASEO_AGENT_ID contains invalid control characters");
+  return id;
+}
+
+function requireHost() {
+  const host = (os.hostname() || "").trim();
+  if (!host || /[\r\n\0]/.test(host)) die("cannot determine a valid host name for session metadata");
+  return host;
+}
+
+function sessionPaths(projectDir, date) {
+  if (!ISO_DATE_RE.test(date)) die(`invalid session date ${JSON.stringify(date)}`);
+  const home = os.homedir();
+  const localDir = path.join(home, ".local");
+  const stateDir = path.join(localDir, "state");
+  const coachDir = path.join(stateDir, "call-coach");
+  const callsDir = path.join(projectDir, "calls");
+  const dayDir = path.join(callsDir, date);
+  return {
+    home,
+    localDir,
+    stateDir,
+    coachDir,
+    sessionsFile: path.join(coachDir, "sessions.jsonl"),
+    callsDir,
+    dayDir,
+    sessionFile: path.join(dayDir, "session.json"),
+  };
+}
+
+function precheckMetadataTargets(paths) {
+  let hst;
+  try { hst = fs.lstatSync(paths.home); } catch (e) {
+    if (e.code === "ENOENT") die(`home folder ${paths.home} does not exist`);
+    throw e;
+  }
+  if (hst.isSymbolicLink()) die(`home folder ${paths.home} is a symlink; refusing to use it`);
+  if (!hst.isDirectory()) die(`home folder ${paths.home} is not a folder`);
+  if (!WIN && hst.uid !== process.getuid()) die(`home folder ${paths.home} belongs to another user; refusing to use it`);
+
+  if (precheckOptionalDir(paths.localDir, "state root")) {
+    if (precheckOptionalDir(paths.stateDir, "state folder")) {
+      if (precheckOptionalDir(paths.coachDir, "session state folder")) {
+        checkPrivateFile(paths.sessionsFile, "session log file", false);
+      }
+    }
+  }
+  if (precheckOptionalDir(paths.callsDir, "calls folder")) {
+    if (precheckOptionalDir(paths.dayDir, "call date folder")) {
+      checkPrivateFile(paths.sessionFile, "session metadata file", false);
+    }
+  }
+}
+
+function appendPrivateLine(file, line) {
+  const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(file, flags, 0o600);
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) throw new Error(`${file} is not a regular file`);
+    if (!WIN) {
+      if (st.uid !== process.getuid()) throw new Error(`${file} belongs to another user`);
+      if (st.mode & 0o022) throw new Error(`${file} is writable by group or others`);
+      if (st.mode & 0o077) fs.fchmodSync(fd, 0o600);
+    }
+    const buf = Buffer.from(line, "utf8");
+    let off = 0;
+    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function writeProjectSessionFile(paths, record) {
+  mkdirPrivate(paths.callsDir);
+  checkPrivate(paths.callsDir, "calls folder");
+  mkdirPrivate(paths.dayDir);
+  checkPrivate(paths.dayDir, "call date folder");
+  checkPrivateFile(paths.sessionFile, "session metadata file", true);
+  writeJson(paths.sessionFile, record);
+}
+
+function appendHostSessionLog(paths, record) {
+  mkdirPrivate(paths.localDir);
+  checkSafeDir(paths.localDir, "state root");
+  mkdirPrivate(paths.stateDir);
+  checkSafeDir(paths.stateDir, "state folder");
+  mkdirPrivate(paths.coachDir);
+  checkPrivate(paths.coachDir, "session state folder");
+  checkPrivateFile(paths.sessionsFile, "session log file", true);
+  appendPrivateLine(paths.sessionsFile, JSON.stringify(record) + "\n");
+}
+
+function writeSessionTargets(p, save, phase, sess, paths, record) {
+  const projKey = phase === "start" ? "startProjectWritten" : "stopProjectWritten";
+  const logKey = phase === "start" ? "startLogAppended" : "stopLogAppended";
+  const persist = () => {
+    const cur = readJson(p.state, {});
+    save({ ...cur, session: sess });
+  };
+  if (!sess[projKey]) {
+    try {
+      writeProjectSessionFile(paths, record);
+      sess[projKey] = true;
+      persist();
+    } catch (e) {
+      const partial = sess[logKey] ? ` (already wrote: ${paths.sessionsFile})` : "";
+      die(`session ${phase} metadata write failed${partial}: ${paths.sessionFile}: ${e.message}`);
+    }
+  }
+  if (!sess[logKey]) {
+    try {
+      appendHostSessionLog(paths, record);
+      sess[logKey] = true;
+      persist();
+    } catch (e) {
+      const partial = sess[projKey] ? ` (already wrote: ${paths.sessionFile})` : "";
+      die(`session ${phase} metadata write failed${partial}: ${paths.sessionsFile}: ${e.message}`);
+    }
+  }
+}
+
+function resolveFleetDir() {
+  const explicit = typeof process.env.LOADOUT_FLEET === "string" ? process.env.LOADOUT_FLEET.trim() : "";
+  if (explicit) {
+    const dir = path.resolve(explicit);
+    let st;
+    try { st = fs.lstatSync(dir); } catch (e) {
+      if (e.code === "ENOENT") die(`LOADOUT_FLEET ${dir} does not exist`);
+      throw e;
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) die(`LOADOUT_FLEET ${dir} must be a real folder`);
+    return dir;
+  }
+  const base = WIN
+    ? (process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"))
+    : (process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"));
+  const dir = path.join(base, "loadout", "fleet");
+  let st;
+  try { st = fs.lstatSync(dir); } catch (e) {
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
+    throw e;
+  }
+  if (st.isSymbolicLink() || !st.isDirectory()) return null;
+  return dir;
+}
+
+function loadFleetHosts() {
+  const dir = resolveFleetDir();
+  if (!dir) return null;
+  const file = path.join(dir, "hosts.json");
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  }
+  if (st.isSymbolicLink() || !st.isFile()) die(`fleet hosts file ${file} is not a regular file; refusing to read it`);
+  if (!WIN) {
+    if (st.uid !== process.getuid()) die(`fleet hosts file ${file} belongs to another user; refusing to read it`);
+    if (st.mode & 0o022) die(`fleet hosts file ${file} is writable by group or others; refusing to read it`);
+  }
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) {
+    die(`cannot parse fleet hosts file ${file}: ${e.message}`);
+  }
+  if (!doc || typeof doc !== "object" || !Array.isArray(doc.hosts)) return null;
+  const hosts = doc.hosts.filter((h) => h && typeof h.name === "string" && FLEET_HOST_RE.test(h.name));
+  const sourceHost = typeof doc.source_host === "string" && FLEET_HOST_RE.test(doc.source_host) ? doc.source_host : null;
+  return { file, sourceHost, hosts };
+}
+
+function currentFleetOs() {
+  if (process.platform === "darwin") return "macos";
+  if (process.platform === "win32") return "windows";
+  if (process.platform === "linux") return "linux";
+  return null;
+}
+
+function validateHostAlias(value, label) {
+  const s = typeof value === "string" ? value.trim() : "";
+  if (!s) return null;
+  if (!FLEET_HOST_RE.test(s)) die(`invalid ${label} ${JSON.stringify(s)}: must match ${FLEET_HOST_RE}`);
+  return s;
+}
+
+function resolveCanonicalFleetHost(values, fleet) {
+  const explicit = validateHostAlias(values["fleet-host"] ?? process.env.CALL_COACH_HOST, "fleet host");
+  if (explicit) return explicit;
+  if (!fleet || !fleet.hosts.length) return null;
+  const osName = currentFleetOs();
+  const candidates = osName ? fleet.hosts.filter((h) => h.os === osName) : fleet.hosts;
+  const rawHost = (os.hostname() || "").trim().toLowerCase();
+  const shortHost = rawHost.split(".")[0];
+  const matched = candidates.filter((h) => {
+    const n = h.name.toLowerCase();
+    return n === rawHost || (shortHost && n === shortHost);
+  });
+  if (matched.length === 1) return matched[0].name;
+  if (fleet.hosts.length === 1 && (!osName || fleet.hosts[0].os === osName)) return fleet.hosts[0].name;
+  return null;
+}
+
+function resolveIntakeTarget(values, sess, fleet) {
+  const raw = values["intake-host"] ?? process.env.CALL_COACH_INTAKE_HOST ?? sess?.intake_host;
+  if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
+    const trimmed = String(raw).trim();
+    if (trimmed === "local") return "local";
+    return validateHostAlias(trimmed, "intake host");
+  }
+  if (fleet?.sourceHost) {
+    const entry = fleet.hosts.find((h) => h.name === fleet.sourceHost);
+    if (entry?.os === "macos") return entry.name;
+  }
+  return null;
+}
+
+function resolveIntakeNode(values) {
+  const raw = values["intake-node"] ?? process.env.CALL_COACH_INTAKE_NODE ?? "node";
+  const nodeBin = typeof raw === "string" ? raw.trim() : "";
+  if (!nodeBin || nodeBin.startsWith("-") || nodeBin.includes("..") || !REMOTE_NODE_RE.test(nodeBin)) {
+    die(`invalid intake node command ${JSON.stringify(raw)}`);
+  }
+  return nodeBin;
+}
+
+function resolveSshIdentity(values) {
+  const raw = values["ssh-identity"] ?? process.env.CALL_COACH_SSH_IDENTITY;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  const keyPath = path.resolve(String(raw).trim());
+  let st;
+  try { st = fs.lstatSync(keyPath); } catch (e) {
+    if (e.code === "ENOENT") die(`SSH identity file ${keyPath} does not exist`);
+    throw e;
+  }
+  if (st.isSymbolicLink() || !st.isFile()) die(`SSH identity file ${keyPath} is not a regular file; refusing to use it`);
+  if (!WIN) {
+    if (st.uid !== process.getuid()) die(`SSH identity file ${keyPath} belongs to another user; refusing to use it`);
+    if (st.mode & 0o077) die(`SSH identity file ${keyPath} is accessible by group or others; refusing to use it (chmod 600 it first)`);
+  }
+  return keyPath;
+}
+
+function epochSeconds(iso, label) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) die(`invalid ${label} timestamp: ${iso}`);
+  return Math.floor(ms / 1000);
+}
+
+function intakeRow(sess, fleetHost, stoppedAt) {
+  const start = epochSeconds(sess.started_at, "started_at");
+  return {
+    agentId: sess.paseo_agent_id,
+    host: fleetHost,
+    start,
+    end: Math.max(start + 1, epochSeconds(stoppedAt, "stopped_at")),
+  };
+}
+
+function intakeLocalPaths() {
+  const home = os.homedir();
+  const libDir = path.join(home, "Library");
+  const appSupportDir = path.join(libDir, "Application Support");
+  const pipelineDir = path.join(appSupportDir, "calls-pipeline");
+  const inboxDir = path.join(pipelineDir, "inbox");
+  return {
+    home,
+    libDir,
+    appSupportDir,
+    pipelineDir,
+    inboxDir,
+    inboxFile: path.join(inboxDir, "coach-sessions.jsonl"),
+  };
+}
+
+function appendIntakeRowLocal(row) {
+  if (process.platform !== "darwin") {
+    die("local intake inbox (~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl) requires macOS; pass the intake Mac SSH alias via --intake-host or CALL_COACH_INTAKE_HOST");
+  }
+  if (row.end <= row.start) die("invalid timestamps");
+  const ip = intakeLocalPaths();
+  checkSafeDir(ip.home, "home folder");
+  mkdirPrivate(ip.libDir);
+  checkSafeDir(ip.libDir, "Library folder");
+  mkdirPrivate(ip.appSupportDir);
+  checkSafeDir(ip.appSupportDir, "Application Support folder");
+  mkdirPrivate(ip.pipelineDir);
+  checkPrivate(ip.pipelineDir, "calls-pipeline folder");
+  mkdirPrivate(ip.inboxDir);
+  checkPrivate(ip.inboxDir, "calls-pipeline inbox folder");
+  checkPrivateFile(ip.inboxFile, "intake inbox file", true);
+  appendPrivateLine(ip.inboxFile, JSON.stringify(row) + "\n");
+}
+
+function appendIntakeRowSsh(alias, row, values) {
+  const nodeBin = resolveIntakeNode(values);
+  const identity = resolveSshIdentity(values);
+  const sshArgs = [...SSH_BASE_OPTIONS];
+  if (identity) sshArgs.push("-i", identity, "-o", "IdentitiesOnly=yes");
+  sshArgs.push("--", alias, `${nodeBin} -e '${REMOTE_INTAKE_APPEND_JS}'`);
+  const payload = JSON.stringify(row) + "\n";
+  const r = spawnSync("ssh", sshArgs, { input: payload, encoding: "utf8", timeout: 30_000, windowsHide: true });
+  if (r.error) {
+    die(`intake SSH transport to ${alias} failed (call cleanup and local session metadata completed): ${r.error.message}`);
+  }
+  if (r.status !== 0) {
+    const detail = (r.stderr || r.stdout || "").trim().slice(0, 300);
+    die(`intake SSH transport to ${alias} failed with exit ${r.status} (call cleanup and local session metadata completed)${detail ? `: ${detail}` : ""}`);
+  }
+}
+
+function prepareSessionStart(values, state) {
+  const projectDir = resolveProjectDir(values.project, "poll");
+  const fleet = loadFleetHosts();
+  const explicitFleetHost = validateHostAlias(values["fleet-host"], "fleet host");
+  const fleetHost = explicitFleetHost || resolveCanonicalFleetHost(values, fleet);
+  const rawIntake = values["intake-host"] ?? process.env.CALL_COACH_INTAKE_HOST;
+  const intakeHost = rawIntake !== undefined && String(rawIntake).trim() !== ""
+    ? (String(rawIntake).trim() === "local" ? "local" : validateHostAlias(rawIntake, "intake host"))
+    : null;
+  if (state.session) {
+    if (!validSessionFields(state.session)) die("existing session metadata in call state is incomplete or corrupt; refusing to fabricate fields");
+    if (state.session.stopped_at !== null) die("session in this call folder is already stopped; use a new --call name or --dir for a new call");
+    if (!samePath(projectDir, state.session.project_dir)) {
+      die(`poll --project ${projectDir} does not match active session project ${state.session.project_dir}`);
+    }
+    const paths = sessionPaths(state.session.project_dir, state.session.date);
+    if (!state.session.startProjectWritten || !state.session.startLogAppended) precheckMetadataTargets(paths);
+    return { existing: true, projectDir: state.session.project_dir, date: state.session.date, paths, fleetHost, intakeHost };
+  }
+  const paseo_agent_id = requireAgentId();
+  const host = requireHost();
+  const now = new Date().toISOString();
+  const date = sessionDateFor(state, now);
+  const paths = sessionPaths(projectDir, date);
+  precheckMetadataTargets(paths);
+  return { existing: false, paseo_agent_id, host, projectDir, date, paths, fleetHost, intakeHost };
+}
+
+function startSessionMetadata(p, state, save, prep) {
+  let sess;
+  if (prep.existing) {
+    sess = { ...state.session };
+    if (sess.startProjectWritten && sess.startLogAppended) return sess;
+  } else {
+    const started_at = new Date().toISOString();
+    sess = {
+      paseo_agent_id: prep.paseo_agent_id,
+      host: prep.host,
+      started_at,
+      stopped_at: null,
+      project_dir: prep.projectDir,
+      date: prep.date,
+      fleet_host: prep.fleetHost || null,
+      intake_host: prep.intakeHost || null,
+      startProjectWritten: false,
+      startLogAppended: false,
+      stopProjectWritten: false,
+      stopLogAppended: false,
+      stopIntakeAppended: false,
+    };
+  }
+  const record = sessionRecord(sess, null);
+  writeSessionTargets(p, save, "start", sess, prep.paths, record);
+  return sess;
+}
+
+function stopSessionMetadata(p, state, save, values, hadPoll) {
+  if (!state.session) {
+    if (hadPoll) die("session metadata missing from call state; non-metadata cleanup completed, refusing to fabricate stop metadata");
+    return;
+  }
+  if (!validSessionFields(state.session)) {
+    die("session metadata in call state is incomplete or corrupt; non-metadata cleanup completed, refusing to fabricate fields");
+  }
+  const sess = { ...state.session };
+  const projectDir = resolveProjectDir(values.project, "stop");
+  if (!samePath(projectDir, sess.project_dir)) {
+    die(`stop --project ${projectDir} does not match started session project ${sess.project_dir}; non-metadata cleanup completed, session stop metadata not written`);
+  }
+  const localDone = sess.stopped_at !== null && sess.stopProjectWritten && sess.stopLogAppended;
+  if (localDone && sess.stopIntakeAppended) return;
+
+  const paths = sessionPaths(sess.project_dir, sess.date);
+  if (!localDone) precheckMetadataTargets(paths);
+  const stoppedAt = typeof sess.stopped_at === "string" && sess.stopped_at.trim()
+    ? sess.stopped_at
+    : new Date().toISOString();
+  sess.stopped_at = stoppedAt;
+  if (!localDone) {
+    const record = sessionRecord(sess, stoppedAt);
+    writeSessionTargets(p, save, "stop", sess, paths, record);
+  }
+  if (!sess.stopIntakeAppended) {
+    const fleet = loadFleetHosts();
+    const explicitStopFleet = validateHostAlias(values["fleet-host"], "fleet host");
+    if (sess.fleet_host && explicitStopFleet && explicitStopFleet !== sess.fleet_host) {
+      die(`stop --fleet-host ${explicitStopFleet} does not match started session fleet host ${sess.fleet_host}; call cleanup and local session metadata completed, intake row not written`);
+    }
+    const fleetHost = sess.fleet_host || resolveCanonicalFleetHost(values, fleet);
+    if (!fleetHost) {
+      die("cannot determine canonical fleet host name for intake row (call cleanup and local session metadata completed); pass --fleet-host <name>, set CALL_COACH_HOST, or ensure private fleet hosts.json matches this host");
+    }
+    const intakeTarget = resolveIntakeTarget(values, sess, fleet);
+    if (!intakeTarget) {
+      die("cannot determine intake Mac target (call cleanup and local session metadata completed); pass --intake-host <ssh-alias|local>, set CALL_COACH_INTAKE_HOST, or configure a macOS source_host in private fleet hosts.json");
+    }
+    const row = intakeRow(sess, fleetHost, stoppedAt);
+    if (intakeTarget === "local" || intakeTarget === fleetHost) {
+      try {
+        appendIntakeRowLocal(row);
+      } catch (e) {
+        die(`local intake append failed (call cleanup and local session metadata completed): ${e.message}`);
+      }
+    } else {
+      appendIntakeRowSsh(intakeTarget, row, values);
+    }
+    sess.fleet_host = fleetHost;
+    sess.stopIntakeAppended = true;
+    const cur = readJson(p.state, {});
+    save({ ...cur, session: sess });
+  }
 }
 
 // ---------- tailnet address ----------
@@ -509,15 +1091,20 @@ async function cmdPoll(values, positionals) {
   const source = SOURCES[sourceName];
   if (!source) die(`unknown source ${sourceName}; known: ${Object.keys(SOURCES).join(", ")}`);
   if (values.replay) {
+    const prep = prepareSessionStart(values, state);
     // One saved response body, or JSON lines of response bodies and WebSocket messages in order.
     const text = fs.readFileSync(values.replay, "utf8");
     let bodies;
     try { bodies = [JSON.parse(text)]; } catch { bodies = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)); }
     const reader = source.reader(), sink = makeSink(p);
-    let segs = 0, added = 0;
-    for (const body of bodies) { const s = reader.read(body); if (s) { segs += s.length; added += sink.add(s); } }
+    let segs = 0;
+    const batches = [];
+    for (const body of bodies) { const s = reader.read(body); if (s) { segs += s.length; batches.push(s); } }
     const step = reader.mismatch ? "; a live update was out of step (the poller would reload)" : "";
     if (!segs) die(`${values.replay} holds no ${sourceName} transcript${step}`);
+    startSessionMetadata(p, state, save, prep);
+    let added = 0;
+    for (const s of batches) added += sink.add(s);
     console.log(`replayed ${segs} segment updates through ${sourceName}, ${added} new or changed${step}`);
     return;
   }
@@ -525,12 +1112,14 @@ async function cmdPoll(values, positionals) {
   // can read process arguments. The agent writes it with its file-write tool to link.txt.
   if (positionals.length) die(`never pass the live-share link in a command; write it with your file-write tool to ${p.link}, then run poll`);
   if (ours(state.pollerPid, "_poller", p.dir)) die(`a poller is already running (pid ${state.pollerPid}); run stop first`);
+  const prep = prepareSessionStart(values, state);
   const url = takeLink(p);
   const named = Object.entries(SOURCES).find(([, s]) => s.match(url));
   if (!named) die(`no transcript source reads the link in ${p.link}; known: ${Object.keys(SOURCES).join(", ")}`);
-  save({ ...state, shareUrl: url, source: named[0] });
-  fs.rmSync(p.link, { force: true });
   const pwDir = findPlaywright(values.playwright);
+  startSessionMetadata(p, state, save, prep);
+  save({ ...readJson(p.state, state), shareUrl: url, source: named[0] });
+  fs.rmSync(p.link, { force: true });
   fs.rmSync(p.poll, { force: true });
   const wrap = (values.wrap || "").trim().split(/\s+/).filter(Boolean);
   const argv = [...wrap, process.execPath, SCRIPT, "_poller", "--dir", p.dir, "--playwright", pwDir, "--stale", String(values.stale || 45)];
@@ -693,7 +1282,7 @@ function savedTranscript(p) {
 }
 
 async function cmdStop(values) {
-  if (!values.project) die("stop needs --project <dir>: the transcript goes to <dir>/calls/<date>/transcript.txt");
+  if (!(values.project || "").trim()) die("stop needs --project <dir>: the transcript goes to <dir>/calls/<date>/transcript.txt");
   const { p, state, save } = openCall(values);
   const notes = [];
   for (const [label, pid, sub] of [["poller", state.pollerPid, "_poller"], ["server", state.serverPid, "_server"]]) {
@@ -708,8 +1297,12 @@ async function cmdStop(values) {
   for (let i = 0; open && i < 30; i++) { open = await portOpen(state.host, state.port); if (open) await sleep(100); }
   if (open) notes.push(`WARNING: ${state.host}:${state.port} still accepts connections`);
   const lines = savedTranscript(p);
+  const hadPoll = Boolean(state.pollerPid || state.shareUrl || state.source || lines.length);
   if (lines.length) {
-    const dayDir = path.join(path.resolve(values.project), "calls", localDate(new Date(state.created || Date.now())));
+    const callDate = (state.session?.date && ISO_DATE_RE.test(state.session.date))
+      ? state.session.date
+      : localDate(new Date(state.created || Date.now()));
+    const dayDir = path.join(path.resolve(values.project), "calls", callDate);
     fs.mkdirSync(dayDir, { recursive: true });
     let file = path.join(dayDir, "transcript.txt");
     for (let n = 2; fs.existsSync(file); n++) file = path.join(dayDir, `transcript-${n}.txt`);
@@ -733,6 +1326,7 @@ async function cmdStop(values) {
   try { fs.rmSync(p.link); } catch (e) { if (e.code !== "ENOENT") throw e; linkLeft = false; }
   if (linkLeft) notes.push("leftover link.txt deleted");
   console.log(notes.join("\n"));
+  stopSessionMetadata(p, readJson(p.state, rest), save, values, hadPoll);
 }
 
 // ---------- main ----------
@@ -745,6 +1339,8 @@ const { values, positionals } = parseArgs({
     browser: { type: "string" }, stale: { type: "string" }, replay: { type: "string" },
     status: { type: "boolean" }, source: { type: "string" }, wait: { type: "string" }, settle: { type: "string" },
     project: { type: "string" },
+    "fleet-host": { type: "string" }, "intake-host": { type: "string" },
+    "intake-node": { type: "string" }, "ssh-identity": { type: "string" },
   },
 });
 const [command, ...rest] = positionals;
