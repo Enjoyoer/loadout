@@ -1,6 +1,6 @@
 ---
 name: trial
-description: Use when the owner says "trial" or "replay", or asks whether an idea (a video, an X bookmark, a skill or workflow change) would help before adopting it.
+description: Use when the user says "trial" or "replay", or asks whether an idea (a video, an X bookmark, a skill or workflow change) would help before adopting it.
 ---
 
 # Trial
@@ -50,7 +50,7 @@ Test an idea against our own past work before adopting it. Do everything up to a
 - End the report with: `Trial: N cases, R replays, verdicts: ...`.
 - The owning PM decides what to adopt. Skills belong to the skills owner.
 
-## Asking the owner
+## Asking the user
 Ask only if you are blocked. Put all the context in the question: what blocks you, the options, and your recommendation.
 
 ## X bookmarks

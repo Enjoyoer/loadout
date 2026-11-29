@@ -1,6 +1,6 @@
 ---
 name: hill-climb
-description: Turn a task into an agreed score and raise it round by round with builders and separate judges. Use when the owner says hill-climb, wants something measurably better or faster, or asks where the time goes.
+description: Turn a task into an agreed score and raise it round by round with builders and separate judges. Use when the user says hill-climb, wants something measurably better or faster, or asks where the time goes.
 ---
 
 # Hill climb
@@ -9,9 +9,9 @@ A round counts only when a score proves it. An estimate or a diff is not a resul
 
 ## 1. Agree the score first
 - The PM proposes what the score means: the metric, the scenario it runs on, the categories, the bar, and the budget (rounds, hours or units).
-- The owner confirms before any round runs. Record the agreed definition in the project's root `STATUS.html`.
+- The user confirms before any round runs. Record the agreed definition in the project's root `STATUS.html`.
 - Prefer a programmatic score: tests, an eval built from real past failures, a benchmark, latency, size or token count. Use model judges only for taste (UI, writing, design).
-- A score that a builder can raise without the work getting better is the wrong score. Fix the score with the owner before climbing.
+- A score that a builder can raise without the work getting better is the wrong score. Fix the score with the user before climbing.
 
 ## 2. Roles
 - The builder and the judges are separate agents. The builder never scores its own work.
@@ -35,13 +35,13 @@ A round counts only when a score proves it. An estimate or a diff is not a resul
 ## 5. Stop rules
 Stop when one of these holds:
 - every gating judge meets the bar in every category;
-- the owner's budget is spent;
+- the user's budget is spent;
 - 2 rounds pass with no gain above the noise floor. End with a report: best version, scores, what was tried.
 
-Keep the passing version (commit or PR) before trying any higher bar. Raise the bar only when the owner asks.
+Keep the passing version (commit or PR) before trying any higher bar. Raise the bar only when the user asks.
 
 ## 6. Phase 2: hold the score, cut the cost (optional)
-- Once the bar is met, the owner may ask to cut size, tokens or time while the score holds.
+- Once the bar is met, the user may ask to cut size, tokens or time while the score holds.
 - Every gating judge must still meet the bar after each cut. Example: the eval stays perfect while tool descriptions shrink to a third.
 - A cut that drops the score is reverted and logged as "no win".
 
@@ -80,7 +80,7 @@ Keep one table, sorted by share, largest first, with a line under it for scenari
 - Never book a saving twice or promise the sum of upper bounds; overlapping fixes share the same seconds.
 - Per cut, report stage and total median before and after, delta, noise floor, n, and both revisions. Keep it only if the delta beats the noise floor, workload and outcomes match, and correctness checks are green; otherwise revert and log "no win".
 - Round 0 can be one read-only scout that builds the map and a ranked target list with evidence and expected seconds. After each latency commit, run one read-only review for weakened guards.
-- Stop when the top stage is below the noise floor, the next target costs more to prove than it saves, or the owner's target is met. Claim a sustained win only after 3 comparable clean runs at the new revision.
+- Stop when the top stage is below the noise floor, the next target costs more to prove than it saves, or the user's target is met. Claim a sustained win only after 3 comparable clean runs at the new revision.
 
 ## Related
 Use `$trial` to test a process or skill change against past work. This skill raises a score on the work itself.
