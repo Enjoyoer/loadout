@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "7fb3906f8d63fd87e3a548ac71d2080cf4207d4f",
+  "source_commit": "b1d7c76b60f5d319c433905b9790217cc996757e",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 103628,
-      "sha256": "4a79701d9a7c0e390ed88339d91c8143dd2e6fa7ec74e473b558f6420af4ef24"
+      "bytes": 103702,
+      "sha256": "8e44020448be8d625f21ddbc17ceae9406a2ad11f34750f20a2364057a88efe9"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -325,14 +325,14 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 18610,
-      "sha256": "c10cc8c2aa1c5de765422675e40ce5a78e82d2449c48f9216d1bcfd49466e025"
+      "sha256": "23c8c440c1ab103b63651e6e0193d918939bb1f82cd7b43e0143d15dcf47586f"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 57904,
-      "sha256": "f14ecf5d4a1fead6457c4bda4d7658b5e914034974e47b350020227020c13de5"
+      "bytes": 58246,
+      "sha256": "23f3b7cc5126a81a0b6cb343d609371da349f88e44834236acfc6ce6b85307bc"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
