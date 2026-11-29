@@ -10,6 +10,8 @@ These rules bind every review of a candidate, browser or not, and other skills p
 - **R2 One reviewer.** One authoritative reviewer per candidate head at a time; reviewers never start their own reviewers. Exempt: owner-requested research panels and separately scoped audits.
 - **R3 Implicit state machines.** When the change owns a job, queue, call, retry, resume or rerun lifecycle, or reuses a state folder, the PM also asks the reviewer, in its brief (for a web reviewer, in `constraints`): "Find all of the implicit state machines in this code. For each, list states, transitions, and any missing or invalid transitions that are bugs." The reviewer reports only bugs, each with `file:line` and the steps that trigger it. It skips by-design behavior, does not report a count of state machines, and does not refactor.
 
+Optional for high-risk lifecycle, cleanup, lease, lock, queue, hold or pause changes: model a bounded transition and state its invariant and assumptions. In a scratch clone of the MIT Rust checker https://github.com/mattzcarey/everystate, run `git switch --detach 875466de890971dd8596a7f58dc078214661d92b`, then `cargo build --locked --release --bin everystate`. Example: `target/release/everystate -config model/Lane.cfg model/Lane.tla`. A counterexample concerns the model: map it back to code. Neither a failure nor a pass replaces review or live verification.
+
 ## Prepare and launch
 
 Commit and publish the candidate through PM delivery. Supply `contextPack` to `prepareReviewLaunch(taskPath, {pr, contextPack, capabilities})` in `scripts/web-reviewer.mjs`:
