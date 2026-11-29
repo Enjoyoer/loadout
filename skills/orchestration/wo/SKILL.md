@@ -36,7 +36,7 @@ Load your fleet's pm-duties skill if one is installed.
 
 ## GenUI in user replies
 
-Use the six patterns below only if your fleet designates you a main PM **and** GenUI is known to render in the user's current Paseo conversation client. A host plugin alone proves neither. If either condition is unknown or false, including in another harness, use text. On a `[genui]` failed-render repair, answer that reply in text only; do not retry the card. For Open, the fallback is always the numbered text above with the same IDs. Keep card specs short; never put them in progress notes or agent messages.
+Use the six patterns below only if your fleet designates you a main PM. In a conversation with the user, use GenUI if your own toolset includes GenUI tools or instructions, in Paseo or a Codex room. Use text if you have neither, or on a `[genui]` failed-render repair; do not retry the card on that reply. If you are not a designated main PM, use text. For Open, the fallback is always the numbered text above with the same IDs. Keep card specs short; never put them in progress notes or agent messages.
 
 **Open list.** End with one `Open` card containing one `Form`. The card is the list: no second heading, numbered text copy or separate action card for a listed item. Label each decision's `Radio` with its stable number, short title and any deadline. Give it short lettered options without detail lines; append `(rec)` to the recommended option itself. Bind each decision's `Radio` and its `<n> other` `Input` to their own empty state named by the stable number (`$d12`, `$o12`). Never reuse a binding. Start the steps Checklist empty. Prefix each step with its stable number; keep its recommendation and deadline if any. Keep checklist entries comma-free. One submit, `Send all`:
 
@@ -61,7 +61,7 @@ Outside the Open list, choose the presentation for the task:
 
 ### Visuals for the user
 
-Use the same main-PM and working-client gate. For device-screen changes, use `Compare([...])` with the reference first, matched captures where possible, and a labeled pixel-diff image if one is available. Paseo's Compare shows images side by side; it does not compute a pixel diff. Without a diff image, name the changed region in plain words. Use approved local images only. Main PMs whose scope covers work or personal matters can use `Calendar([{date: "YYYY-MM-DD", title: ...}])` for dates, trips and due items; other PMs use text for calendars.
+Use the same main-PM and GenUI toolset rule. For device-screen changes, use `Compare([...])` with the reference first, matched captures where possible, and a labeled pixel-diff image if one is available. Paseo's Compare shows images side by side; it does not compute a pixel diff. Without a diff image, name the changed region in plain words. Use approved local images only. Main PMs whose scope covers work or personal matters can use `Calendar([{date: "YYYY-MM-DD", title: ...}])` for dates, trips and due items; other PMs use text for calendars.
 
 For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per chart, a title that states the point, a large `Metric` for the key value, and series identified by name in the chart or adjacent labels so the user need not decode a legend. Add a short source, date and caveat footnote. A `Draft` card is optional for text to be sent as the user; never send it without the required approval. Never show the user `Findings`, review cards, or benchmark and test-result tables. Give the outcome in plain words.
 
