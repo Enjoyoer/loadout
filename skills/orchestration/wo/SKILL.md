@@ -10,7 +10,7 @@ Load your fleet's pm-duties skill if one is installed.
 ## Asking the user
 
 - Put everything you need from the user in one list at the end of the reply, never scattered through the text and never as a prose paragraph. That covers decisions and his own steps alike (send a reply or a draft, 2FA, a dry run, a payment).
-- The open list has a bold heading, **Open**, then one numbered line per item, `<stable number>. **<short title>** (<recommendation, deadline if any, reply hint if a step>)`, with a blank line between items.
+- In text, the open list has a bold heading, **Open**, then one numbered line per item, `<stable number>. **<short title>** (<recommendation, deadline if any, reply hint if a step>)`, with a blank line between items.
 - Under each numbered line, add indented sub-bullets. A choice gets one bullet per option: `- **a.** ...`, `- **b.** ...`, `- **c.** ...`. A single step for the user gets one bullet stating the exact step.
 - Each line is in plain words, answerable with a short reply: yes/no, a pick, a value, or "done" for a step.
 - An item stays on Open until it is done or the user holds it. A draft the user needs to send stays on Open until he sends it or holds it. Do not use Todoist to get the user to do something.
@@ -34,6 +34,37 @@ Load your fleet's pm-duties skill if one is installed.
      - Send the drafted reply above.
   ```
 
+## GenUI in user replies
+
+Use the six patterns below only if your fleet designates you a main PM **and** GenUI is known to render in the user's current Paseo conversation client. A host plugin alone proves neither. If either condition is unknown or false, including in another harness, use text. On a `[genui]` failed-render repair, answer that reply in text only; do not retry the card. For Open, the fallback is always the numbered text above with the same IDs. Keep card specs short; never put them in progress notes or agent messages.
+
+**Open list.** End with one `Open` card containing one `Form`. The card is the list: no second heading, numbered text copy or separate action card for a listed item. Label each decision's `Radio` with its stable number, short title and any deadline. Give it short lettered options without detail lines; append `(rec)` to the recommended option itself. Bind each decision's `Radio` and its `<n> other` `Input` to their own empty state named by the stable number (`$d12`, `$o12`). Never reuse a binding. Start the steps Checklist empty. Prefix each step with its stable number; keep its recommendation and deadline if any. Keep checklist entries comma-free. One submit, `Send all`:
+
+```ui
+$d12 = ""
+$o12 = ""
+$done = []
+Card("Open", [Form([
+  Radio($d12, ["a: Weekly (rec)", "b: Monthly", "c: Skip"], label: "12 Report frequency (by Friday)"),
+  Input($o12, label: "12 other"),
+  Checklist($done, ["15 Sign the receipt"], label: "Steps done")
+], submit: "Send all")])
+```
+
+Outside the Open list, choose the presentation for the task:
+
+- **One decision.** Give the question and one button per choice, e.g. `Card("12 Report frequency", [Text("How often should the report run?"), Button("Weekly (rec)", Send("12a")), Button("Monthly", Send("12b")), Button("Skip", Send("12c"))])`. Each tap sends exactly `<n><letter>`.
+- **Standing status.** Report only what changed with `Status([{name: ..., status: ..., note: ...}])`. Pair it with `Progress(done, max: total, label: ...)` when the counts are known; omit the bar rather than invent a number. Never include status in `/wo`.
+- **Quick values.** Use a `Form` with a distinct stable-ID label and empty binding for each field: `Radio` for a choice, `Input` for a value such as a name or email. A value field can stand alone; do not add a choice just to collect text.
+- **Risky or irreversible approval.** State exactly what will happen in a `Callout`. Use `KeyValue` for who is affected, the target path and whether it can be undone. Offer explicit `Approve` and `Hold` buttons, e.g. `Button("Approve", Send("18a"))` and `Button("Hold", Send("18 hold"))`. No default approval. Act only on an explicit, unambiguous approval of that action; Hold follows the Held items policy below.
+- **Physical handoff.** Show `Image` only from an approved, privacy-safe local device-screen attachment or workspace file. If none is available, use text; never invent a screen, use a remote image or expose private data. Use `Steps` with actual step status (`done`, `current` or `blocked` as applicable). The `Done` button sends the exact completion line for the stable item, e.g. `Button("Done", Send("15 done"))`.
+
+### Visuals for the user
+
+Use the same main-PM and working-client gate. For device-screen changes, use `Compare([...])` with the reference first, matched captures where possible, and a labeled pixel-diff image if one is available. Paseo's Compare shows images side by side; it does not compute a pixel diff. Without a diff image, name the changed region in plain words. Use approved local images only. Main PMs whose scope covers work or personal matters can use `Calendar([{date: "YYYY-MM-DD", title: ...}])` for dates, trips and due items; other PMs use text for calendars.
+
+For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per chart, a title that states the point, a large `Metric` for the key value, and series identified by name in the chart or adjacent labels so the user need not decode a legend. Add a short source, date and caveat footnote. A `Draft` card is optional for text to be sent as the user; never send it without the required approval. Never show the user `Findings`, review cards, or benchmark and test-result tables. Give the outcome in plain words.
+
 ## Held items
 
 - Held items live in Todoist, not in the chat lists. When the user holds an item, the owning PM files one Todoist task in its own project (the fleet's instructions name it), titled `Hold <n>: <item> (<PM>)`, always with a check date. With no natural date, pick one at most 4 weeks out, and set a new one at each check. Keep the stable number. Never put it in the Inbox.
@@ -43,7 +74,8 @@ Load your fleet's pm-duties skill if one is installed.
 
 ## Reading his answers
 
-- Short lines sent together answer the last numbered list in order: the first line answers its first item, and so on.
+- Match labeled fields and explicit IDs to their original items **before** mapping by position. A Form sends one `label: value` line per field. For a Radio, match the submitted option to the full text of an option shown for that ID, not just its letter. Match `<n> other` only to that decision, and the comma-separated checked steps by number. A blank or the U+2014 empty-field marker means no answer. Unanswered decisions and unchecked steps stay open. If a choice and its free text conflict, an ID is unclear, or selections are ambiguous, ask about that item; never infer approval. A bare submit does nothing.
+- Unlabeled manual short lines sent together answer the last numbered list in order: the first line answers its first item, and so on.
 - "ok", "k", "ye", "lgtm" mean yes. "no" means no. "ok but X" means yes with change X. "hold" moves the item to Held.
 - A line ending in "?" is a question about that item. Answer it, then re-ask only that item.
 - Fewer lines than items: the rest stay open.
@@ -52,4 +84,4 @@ Load your fleet's pm-duties skill if one is installed.
 
 ## /wo
 
-When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), oldest first, in the format above, with your recommendation and any deadline in each line's parentheses. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
+When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), oldest first. Use only the Open Form card when eligible, otherwise the numbered text list. Preserve your recommendation and any deadline in either format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
