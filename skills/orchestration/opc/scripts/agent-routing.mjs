@@ -1065,7 +1065,8 @@ export function deriveRowId(route, reason = route?.reason) {
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
       const sol = SOL_REVIEW_ROUTES[kind];
-      if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
+      if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode &&
+          (kind !== 'review' || reason === solReviewReason(kind, sol))) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
       const retired = RETIRED_ROWS.find(row => row.class === kind && labelModel(model, row.output.label, null) &&
         row.output.effort === route.effort && row.output.fastMode === route.fastMode);
       if (retired) return retired.id;

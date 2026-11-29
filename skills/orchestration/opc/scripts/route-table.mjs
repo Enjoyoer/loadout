@@ -105,11 +105,11 @@ const ROWS = [
   { order: 190, id: 'CP-F-BAD', when: { ...FORCED, bound: ['bad'] }, refuse: 'forced-target' },
   ...ladder(200, 'CP-F', 'forced', { ...FORCED, bound: LIVE_BOUND }),
   { order: 260, id: 'CP-P-BAD', when: { ...PARITY_AGY, bound: ['bad'] }, refuse: 'parity-unplaced' },
-  { order: 265, id: 'CP-P-OPUS', when: { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['opus'], bound: LIVE_BOUND, holds: ['known'] },
-    source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   ...ladder(270, 'CP-P', 'parity', PARITY_AGY),
   // Same catalog-only limit as PM-UNSTUCK-SOL; this profile never grants code Worker launch authority.
   { order: 330, id: 'CP-OPN-SOL', when: { ...PRESERVED, named: ['opn-code'], opus: ['no'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
+  { order: 335, id: 'CP-P-OPUS', when: { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['opus'], bound: LIVE_BOUND, holds: ['known'] },
+    source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
   { order: 350, id: 'REV-SOL', when: { class: ['review'], rev: ['anthropic'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },

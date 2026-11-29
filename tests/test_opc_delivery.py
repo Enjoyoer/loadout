@@ -2416,7 +2416,22 @@ class OpcDeliveryTest(unittest.TestCase):
               reason: 'code default Opus high, Fast off (preserved scope: UI build or OPN work, decision 411a)' }};
             const astraCode = {{ ...opusCode, model: 'fleet/gpt-6.2-astra', effort: 'medium', reason: 'code default Astra medium, Fast off (ordinary OPC code, decision 411a)' }};
             write({{ 'code-a': entry(astraCode) }});
-            assert.equal((await resolveWorkerRoute({{ taskClass: 'review', catalog: full, task: readTask(taskPath), lane: 'rev' }})).rowId, 'REV');
+            const initial = await resolveWorkerRoute({{ taskClass: 'review', catalog: full, task: readTask(taskPath), lane: 'rev' }});
+            assert.equal(initial.rowId, 'REV');
+            const ordinary = await resolveWorkerRoute({{ taskClass: 'code', catalog: full, task: readTask(taskPath), lane: 'main',
+              replacement: {{ task: {{ id: 'task-other-b' }}, lane: 'other-lane' }} }});
+            const binding = liveResolutionMeta(ordinary.route);
+            assert.deepEqual([ordinary.rowId, binding.taskId, binding.lane], ['CODE-ORD', readTask(taskPath).id, 'main']);
+            recordWorkerRoute(taskPath, {{ lane: 'rev', ...initial, taskClass: 'review', catalog: full }});
+            write({{ ...readTask(taskPath).routes, 'code-p': entry(opusCode) }});
+            const replayLane = async (cls, lane, rowId) => {{
+              const task = readTask(taskPath);
+              const replay = await resolveWorkerRoute({{ taskClass: cls, catalog: full, task, lane }});
+              assert.deepEqual([replay.rowId, replay.recordedRowId, replay.fast, liveResolutionMeta(replay.route)], ['REC', rowId, false, null]);
+              assert.deepEqual([replay.route, replay.reason], [task.routes[lane].route, task.routes[lane].reason]);
+              assert.ok(buildDelegatedBrief({{ role: 'worker', route: replay.route, brief: 'Resume', task, lane, taskClass: cls }}).includes(replay.reason));
+            }};
+            await replayLane('review', 'rev', 'REV');
             write({{ 'code-o': entry({{ ...owner }}) }});
             assert.equal((await resolveWorkerRoute({{ taskClass: 'review', catalog: full, task: readTask(taskPath), lane: 'rev' }})).rowId, 'REV');
             assert.equal((await resolveWorkerRoute({{ taskClass: 'review', catalog: full }})).rowId, 'REV');
@@ -2443,6 +2458,12 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review', escalation: true, catalog: full }}), /explicit decision 332 intent/);
             recordWorkerRoute(taskPath, {{ lane: 'sec', route: sec.route, reason: sec.reason, taskClass: 'review-security', catalog: full }});
             assert.equal(readTask(taskPath).routes.sec.rowId, 'RSEC-SOL');
+            await replayLane('review-security', 'sec', 'RSEC-SOL');
+            await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', catalog: full,
+              task: readTask(taskPath), lane: 'fresh-sec' }}), /refuse a second security reviewer/);
+            const oldReason = 'review default Sol high, Fast off';
+            write({{ ...readTask(taskPath).routes, historical: entry({{ ...rev.route, reason: oldReason }}) }});
+            await replayLane('review', 'historical', 'R-REV-SOL');
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
               task: readTask(taskPath), lane: 'sec-again' }}), /security-escalation/);
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
@@ -2721,7 +2742,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ spawnSync }} from 'node:child_process';
             import {{ chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
-            import {{ BROWSER_BRIEF, buildDelegatedBrief, OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME, selectWorkerRoute }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            import {{ BROWSER_BRIEF, buildDelegatedBrief, liveResolutionMeta, OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME, selectWorkerRoute }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ recordAgyQuotaHold }} from {json.dumps((SCRIPTS / 'agy-holds.mjs').as_uri())};
             import {{ buildInPlaceWorkerRequest, buildManagedWorkerRequest }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
@@ -3084,6 +3105,11 @@ class OpcDeliveryTest(unittest.TestCase):
             const nowIso = new Date(now).toISOString();
             const ohProof = {{ provider: 'agy-opc', extends: 'acp', model: OPUS_REPLACEMENT_RUNTIME.model, thinking: 'high', mode: 'auto', sandboxed: true, write: true, target, verified_at: nowIso }};
             const p0Ctx = {{ task: readTask(taskPath), lane: 'parity-0', target, proof: ohProof }};
+            const fallback = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', named: 'opn-code', replacement: p0Ctx,
+              catalog: catalog.filter(row => row.label === 'Sol') }});
+            assert.equal(fallback.rowId, 'CP-OPN-SOL');
+            assert.equal(liveResolutionMeta(fallback.route), null);
+            assert.equal(existsSync(join(opcDir, 'code-alternation.json')), false);
             const p0 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p0Ctx }});
             assert.equal(p0.route.source, 'task-default');
             recordWorkerRoute(taskPath, {{ lane: 'parity-0', ...p0, taskClass: 'code', catalog, replacement: p0Ctx }});

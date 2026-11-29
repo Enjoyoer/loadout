@@ -16,7 +16,7 @@ import {
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON, recordedRouteEntry,
+  ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
@@ -577,9 +577,13 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (replacement != null && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
     throw Error(`${taskClass} is a resolver-only policy and takes no managed replacement context`);
   }
-  // An owner-named route binds the caller's task and lane first, a resolution with a replacement context its context's.
-  const taskId = ownerRoute || replacement == null ? task?.id ?? replacement?.task?.id ?? null : replacement.task?.id ?? task?.id ?? null;
-  const boundLane = ownerRoute || replacement == null ? lane ?? replacement?.lane ?? null : replacement.lane ?? lane ?? null;
+  const explicitFirst = ownerRoute || (kind === 'code' && scope !== 'preserved');
+  const placementTask = explicitFirst ? task ?? replacement?.task : replacement?.task ?? task;
+  const taskId = placementTask?.id ?? (explicitFirst ? replacement?.task?.id : task?.id) ?? null;
+  const boundLane = (explicitFirst ? lane ?? replacement?.lane : replacement?.lane ?? lane) ?? null;
+  if (boundLane != null && placementTask?.routes && Object.hasOwn(placementTask.routes, boundLane)) {
+    return replayLane(placementTask.routes[boundLane], boundLane, { class: taskClass, scope, named, escalation }, ownerRoute, catalog);
+  }
   const boundTask = task ?? replacement?.task ?? null;
   const snapshotClass = kind ?? 'owner';
   const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
@@ -603,11 +607,9 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   const host = selection.rowId === 'CODE-ORD' ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
     : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localDaemonId() ?? 'local');
   if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
-    // The same route as a lane's recorded one keeps that lane's recorded reason and launch Fast (decision 452).
-    const entry = recordedRouteEntry(boundTask, boundLane, route);
-    const fast = launchFastMode(route, catalog, entry);
+    const fast = launchFastMode(route, catalog);
     const decision = decisionEnvelope({
-      route, reason: entry?.reason ?? routeReason(route), fast, provider: providerForRoute(route, kind), host,
+      route, reason: routeReason(route), fast, provider: providerForRoute(route, kind), host,
       taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, inPlaceAllowed: true, verifyLive, selection,
     });
     // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
@@ -728,6 +730,31 @@ function recordInScope(taskPath, { lane, route, reason, taskClass = null, catalo
   }, 'alternation lock', ALTERNATION_LOCK_WAIT_MS);
 }
 
+function replayLane(recorded, lane, flags, ownerRoute, catalog) {
+  if (['main-pm', 'pm', 'opn-browser'].includes(canonicalWorkerClass(flags.class))) {
+    throw Error(`${flags.class} is a resolver-only policy and cannot replay a managed Worker lane`);
+  }
+  const differ = differingLaneFlags(recorded.route, flags, ownerRoute);
+  if (flags.escalation && recordedRowId(recorded) !== 'RSEC-ESC') differ.push('escalation');
+  if (flags.named) differ.push('named');
+  if (differ.length) {
+    throw Error(`lane ${lane} already has a recorded route that --${differ.join(', --')} would not select; resume it ` +
+      'without route flags, or resolve a new lane');
+  }
+  const provider = providerForRoute(recorded.route, recorded.route.kind);
+  // The record replays unchanged; fast is the Fast it launches with (launchFastMode, decision 452), read against an
+  // explicitly supplied --catalog (never fetched here). A reason recorded with another Fast is labelled historical.
+  const fast = launchFastMode(recorded.route, catalog, recorded);
+  const historical = fast !== recorded.route.fastMode;
+  return {
+    route: recorded.route, reason: recorded.reason, provider, model: recorded.route.model,
+    effort: recorded.route.effort, fast,
+    host: recorded.route.receipt?.target ?? 'local', nextFallback: null, proofRequired: false,
+    ...(historical ? { reasonHistorical: true } : {}),
+    ...selectionStamp(selectRow({ recorded: 'yes' })), recordedRowId: recordedRowId(recorded),
+  };
+}
+
 function differingLaneFlags(stored, flags, ownerRoute) {
   const differ = [];
   if (ownerRoute) {
@@ -808,28 +835,10 @@ async function main(argv) {
   }
   requireCodeScope(flags.scope, flags.class);
   const task = flags.task && flags.lane ? readTask(resolve(flags.task)) : null;
-  const recorded = task?.routes?.[flags.lane] ?? null;
-  if (recorded) {
-    const differ = differingLaneFlags(recorded.route, flags, ownerRoute);
-    if (flags.escalation && recordedRowId(recorded) !== 'RSEC-ESC') differ.push('escalation');
-    if (flags.named) differ.push('named');
-    if (differ.length) {
-      throw Error(`lane ${flags.lane} already has a recorded route that --${differ.join(', --')} would not select; resume it ` +
-        'without route flags, or resolve a new lane');
-    }
-    const provider = providerForRoute(recorded.route, recorded.route.kind);
-    // The record replays unchanged; fast is the Fast it launches with (launchFastMode, decision 452), read against an
-    // explicitly supplied --catalog (never fetched here). A reason recorded with another Fast is labelled historical.
-    const fast = launchFastMode(recorded.route, flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null, recorded);
-    const historical = fast !== recorded.route.fastMode;
-    const out = {
-      route: recorded.route, reason: recorded.reason, provider, model: recorded.route.model,
-      effort: recorded.route.effort, fast,
-      host: recorded.route.receipt?.target ?? 'local', nextFallback: null, proofRequired: false,
-      ...(historical ? { reasonHistorical: true } : {}),
-      ...selectionStamp(selectRow({ recorded: 'yes' })), recordedRowId: recordedRowId(recorded),
-    };
-    const note = historical ? ' (recorded reason; launches Fast off, decision 452)' : '';
+  if (task?.routes && Object.hasOwn(task.routes, flags.lane)) {
+    const catalog = flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null;
+    const out = replayLane(task.routes[flags.lane], flags.lane, flags, ownerRoute, catalog);
+    const note = out.reasonHistorical ? ' (recorded reason; launches Fast off, decision 452)' : '';
     return { out, summary: humanSummaryLine(flags.lane, out, true) + note };
   }
   if (!ownerRoute && !flags.class) throw Error(usage);
