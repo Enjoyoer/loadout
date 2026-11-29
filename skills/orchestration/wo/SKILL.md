@@ -65,6 +65,17 @@ Use the same main-PM and GenUI toolset rule. For device-screen changes, use `Com
 
 For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per chart, a title that states the point, a large `Metric` for the key value, and series identified by name in the chart or adjacent labels so the user need not decode a legend. Add a short source, date and caveat footnote. A `Draft` card is optional for text to be sent as the user; never send it without the required approval. Never show the user `Findings`, review cards, or benchmark and test-result tables. Give the outcome in plain words.
 
+## Priorities
+
+When creating or rechecking an Open or Hold item, use PM judgment to assign the highest applicable priority. Set or update the priority on any Todoist task you own for that item. Open asks stay in chat; do not create a Todoist task for an Open ask just to give it a priority.
+
+- **p1:** Blocks money or other work, or has a deadline within three days.
+- **p2:** Due or needed this week, or high value.
+- **p3:** Useful but not time-bound.
+- **p4:** Someday or low value.
+
+Rescore on every recheck. Order Open from p1 to p4, oldest first within each priority, without renumbering. On the next run only, each main PM backfills priorities for its own existing Open and Hold items and their Todoist tasks. Never reprioritize another owner's tasks.
+
 ## Held items
 
 - Held items live in Todoist, not in the chat lists. When the user holds an item, the owning PM files one Todoist task in its own project (the fleet's instructions name it), titled `Hold <n>: <item> (<PM>)`, always with a check date. With no natural date, pick one at most 4 weeks out, and set a new one at each check. Keep the stable number. Never put it in the Inbox.
@@ -84,4 +95,4 @@ For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per 
 
 ## /wo
 
-When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), oldest first. Use only the Open Form card when eligible, otherwise the numbered text list. Preserve your recommendation and any deadline in either format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
+When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), in priority order as above. Use only the Open Form card when eligible, otherwise the numbered text list. Preserve your recommendation and any deadline in either format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
