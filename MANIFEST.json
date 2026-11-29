@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "1bfbca62be82ef4804d510c1792772d0ea73de74",
+  "source_commit": "91627acc4c8b17907673b21a780058aab6ddfeea",
   "skill_count": 25,
   "file_count": 154,
   "files": [
@@ -240,8 +240,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 36717,
-      "sha256": "d4ff184584597d3105c6139245e5b90bd5878e19f049b887d0aa7e3ad8268f52"
+      "bytes": 37140,
+      "sha256": "5c521d61ca3c114dbc71c46154581337aee3405d056d95e9adf89fda83154a5b"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -275,8 +275,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 97693,
-      "sha256": "1d881170b43eb62eb26ce3a0eead1494985d72c8f579c201ffd90a5efac65a7c"
+      "bytes": 98001,
+      "sha256": "6b3000d306f63c0c5f26b0f3c46289414e5cbb6a610fed5ef13e30e7899ec2f2"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -296,29 +296,29 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 21805,
-      "sha256": "e3ec50e1169f097c6797c051580d60f0925a2c426e3fdb093a40f8e088bef2af"
+      "bytes": 22208,
+      "sha256": "b912c84cace69efe21ddfe2137c4f4c4bb24d37e81b6044d3f6198a3b812002c"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 31335,
-      "sha256": "a80b1e90d6d5296c464181ae37cc5c267b998fc3f3984d5858e7ec3c9cef4e06"
+      "bytes": 31776,
+      "sha256": "2f489feb0322f3316c59df023ec51ddc75c5c495b349ae3eb1aa736318ddecda"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 15505,
-      "sha256": "b98296db695097ff6a5fa27ed893790b0b204256440ee4d5e7dcb40041298459"
+      "bytes": 16369,
+      "sha256": "57fe348cf67178270396a9eab87ac3309ca2c38e84a88494376988c02d2dd3fd"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 53802,
-      "sha256": "89be90133dcfe536a3f07744345638fb3093cf52318e58bc803b94721e2e0af4"
+      "bytes": 53926,
+      "sha256": "f66e1ca905f356e2d863fd9d88f0172eabd42ee9b3e3e17c41f665aebd9ab40a"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
