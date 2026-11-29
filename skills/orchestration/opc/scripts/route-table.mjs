@@ -1,0 +1,232 @@
+// The one ordered OPC route policy table (decisions 448, 447a, 451a). Selection reads only normalized inputs (INPUTS);
+// the first row whose `when` matches wins, and a row either selects its output or refuses with a code. Rows carry stable
+// ids and order numbers with gaps, so a new row never renumbers another; retired rows are former defaults that only a
+// recorded lane (REC) still matches. Everything here is plain data: the same bytes, and so the same TABLE_HASH, on every
+// host. agent-routing.mjs derives its route constants from these rows and route.mjs selects through selectRow; evidence
+// checks outside this file only produce an input before selection or refuse the selected row after it.
+import { createHash } from 'node:crypto';
+
+// Each input's values; the first is the default when a stated input omits it.
+export const INPUTS = Object.freeze({
+  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'browser', 'browser-hard', 'sites', 'smoke',
+    'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'other'],
+  recorded: ['no', 'yes'],
+  scope: ['none', 'ordinary', 'preserved'],
+  owner: ['none', 'named'],
+  named: ['none', 'unstuck', 'opn-code'],
+  devin: ['no', 'ready'],
+  opus: ['no', 'served'],
+  sol: ['no', 'served'],
+  pace: ['unknown', 'forced', 'parity'],
+  launcher: ['no', 'allowed'],
+  bound: ['none', 'inert', 'bad', 'local', 'remote'],
+  holds: ['unknown', 'known'],
+  turn: ['unknown', 'opus', 'agy'],
+  fable: ['ok', 'down'],
+  evidence: ['valid', 'invalid'],
+  nh: ['blocked', 'unproven', 'ready'],
+  oh: ['blocked', 'unproven', 'ready'],
+  agy: ['open', 'exhausted', 'subset'],
+  cursor: ['no', 'unknown', 'available'],
+  rev: ['unknown', 'other', 'anthropic'],
+  esc: ['no', 'yes'],
+  sec: ['none', 'sol'],
+});
+for (const values of Object.values(INPUTS)) Object.freeze(values);
+
+const PI_OPUS = 'fleet/claude-opus-5-5';
+const PI_SOL = 'fleet/gpt-6.2-sol';
+const worker = (label, effort, { ceiling = null, fastMode = false, model = undefined } = {}) =>
+  Object.freeze({ label, effort, ceiling, fastMode, ...(model ? { model } : {}) });
+// Runtimes keep the exact shapes the launch validators compare against.
+const NEON_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'gemini-4-neon-high', effort: 'high', fastMode: false, mode: 'auto' });
+const AGY_OPUS_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'claude-opus-5-5-high', effort: 'high', fastMode: false, mode: 'auto' });
+const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', effort: null, fastMode: false, context: '300k' });
+const SOL_MEDIUM = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'medium', fastMode: false });
+const SOL_HIGH = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'high', fastMode: false });
+const OPUS_HIGH = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'high', fastMode: false });
+const OPUS_MEDIUM = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'medium', fastMode: false });
+
+const PRESERVED = { class: ['code'], scope: ['preserved'] };
+const FORCED = { ...PRESERVED, pace: ['forced'], launcher: ['allowed'] };
+const PARITY_AGY = { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['agy'], bound: ['none', 'local', 'remote'] };
+const FABLE_DOWN = { class: ['plan', 'ui-design', 'ui-check'], fable: ['down'], launcher: ['allowed'], bound: ['local', 'remote'] };
+const LIVE_BOUND = ['none', 'local', 'remote'];
+// A ladder step refuses missing proof on a bound lane; with no replacement context (bound none) it is a preview.
+const PREVIEW = { bound: ['none'] };
+const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
+  { order: base, id: `${prefix}-HOLDS`, when: { ...when, holds: ['unknown'] }, refuse: `${family}-holds` },
+  { order: base + 2, id: `${prefix}-EVID`, when: { ...when, evidence: ['invalid'] }, refuse: `${family}-closed` },
+  { order: base + 4, id: `${prefix}-NH`, when: { ...when, nh: ['ready', 'unproven'] }, source: 'replacement', output: NEON_HIGH,
+    proof: 'nh', inPlace: false, preview: PREVIEW,
+    refuses: [{ when: { nh: ['unproven'], bound: ['local', 'remote'] }, code: `${family}-proof` }] },
+  { order: base + 6, id: `${prefix}-OH`, when: { ...when, oh: ['ready', 'unproven'] }, source: 'replacement', output: AGY_OPUS_HIGH,
+    proof: 'oh', inPlace: false, preview: PREVIEW,
+    refuses: [{ when: { oh: ['unproven'], bound: ['local', 'remote'] }, code: `${family}-proof` }] },
+  ...(cursor ? [{ order: base + 8, id: `${prefix}-CUR`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['available', 'unknown'] },
+    source: 'cursor-overflow', output: CURSOR_NEON, proof: 'cursor', inPlace: false, preview: PREVIEW,
+    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` },
+      { when: { cursor: ['unknown'], bound: ['local', 'remote'] }, code: `${family}-proof` }] }] : []),
+  { order: base + 10, id: `${prefix}-SOL`, when, source: 'pace-backup', output: SOL_MEDIUM, inPlace: false, preview: PREVIEW,
+    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }, { when: { sol: ['no'] }, code: `${family}-closed` }] },
+];
+
+// order: id, when (every listed input takes one of the listed values), and either refuse (a code) or source and output.
+// preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
+// resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
+const ROWS = [
+  { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
+  { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
+  // An express owner-named profile can resolve for a main PM, including Sol. The default and 404b chain never pick Sol.
+  { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
+  { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
+  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,
+    // Owner 404b correction (2026-11-25): only Neon High or Opus High, in this order; Sol is never a main-PM fallback.
+    fallbackChain: [
+      { step: 'agy-neon', provider: 'agy-opc/gemini-4-neon-high', model: 'gemini-4-neon-high', effort: 'high', fast: false, standIn: true },
+      { step: 'cursor-neon', provider: 'cursor/gemini-4-neon', model: 'gemini-4-neon', effort: 'high', fast: false },
+      { step: 'agy-opus', provider: 'agy-opc/claude-opus-5-5-high', model: 'claude-opus-5-5-high', effort: 'high', fast: false, standIn: true },
+    ] },
+  // Named Sol High profiles cover catalog absence. They do not automatically substitute after an Opus launch failure
+  // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
+  { order: 60, id: 'PM-UNSTUCK', when: { class: ['pm'], named: ['unstuck'], opus: ['served'] }, source: 'policy-default', output: OPUS_HIGH, resolverOnly: true },
+  { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
+  { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
+  { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
+  { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'low', fastMode: false, modeId: 'full-access' }) },
+  { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
+    output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
+  { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
+    bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
+  ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }),
+  { order: 170, id: 'UI', when: { class: ['ui-design', 'ui-check'] }, source: 'owner-explicit', output: worker('Fable', 'high') },
+  { order: 180, id: 'PLAN', when: { class: ['plan'] }, source: 'task-default', output: worker('Fable', 'high') },
+  { order: 190, id: 'CP-F-BAD', when: { ...FORCED, bound: ['bad'] }, refuse: 'forced-target' },
+  ...ladder(200, 'CP-F', 'forced', { ...FORCED, bound: LIVE_BOUND }),
+  { order: 260, id: 'CP-P-BAD', when: { ...PARITY_AGY, bound: ['bad'] }, refuse: 'parity-unplaced' },
+  ...ladder(270, 'CP-P', 'parity', PARITY_AGY),
+  // Same catalog-only limit as PM-UNSTUCK-SOL; this profile never grants code Worker launch authority.
+  { order: 330, id: 'CP-OPN-SOL', when: { ...PRESERVED, named: ['opn-code'], opus: ['no'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
+  { order: 335, id: 'CP-P-OPUS', when: { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['opus'], bound: LIVE_BOUND, holds: ['known'] },
+    source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
+  { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
+  // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
+  { order: 350, id: 'REV-SOL', when: { class: ['review'], rev: ['anthropic'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
+  { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'high') },
+  // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
+  { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
+    refuses: [{ when: { sec: ['none'] }, code: 'escalation-sol-first' },
+      { when: { sec: ['sol'] }, code: 'escalation-outcome-unverified' }] },
+  { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'], rev: ['anthropic'] }, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
+    refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
+  { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh') },
+  { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
+  { order: 410, id: 'BROWSER', when: { class: ['browser'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'low', { ceiling: 'high' }) },
+  { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
+  { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
+  { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }) },
+  { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low') },
+  { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
+];
+// Fixed roles, outside Worker selection: the scout (owner decision 277a, adopted by decision 429a) and the one web reviewer,
+// only for a browser review the owner enabled.
+const ROLES = [
+  { order: 910, id: 'SCOUT', role: 'scout', output: Object.freeze({ label: 'Terra', fallbackProvider: 'codex', effort: 'high', fastMode: false }) },
+  { order: 920, id: 'REVIEWER', role: 'reviewer', output: Object.freeze({ label: 'Web Pro', fallbackProvider: 'codex', effort: null, fastMode: false }),
+    note: 'browser review opt-in only' },
+];
+// Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one.
+const RETIRED = [
+  { id: 'R-WATCHER-LUNA', class: 'watcher', output: Object.freeze({ label: 'Luna', effort: 'xhigh', fastMode: true }) },
+  { id: 'R-PLAN-SOL', class: 'plan', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
+  // Sol high ran Fast off before decision 327 and Fast on after it, until decision 411a.
+  { id: 'R-REV-SOL-FAST', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: true }) },
+  { id: 'R-REV-SOL', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
+  // Opus high before decision 332, then Sol xhigh, Fast on until decision 411a.
+  { id: 'R-RSEC-OPUS', class: 'review-security', output: Object.freeze({ label: 'Opus', effort: 'high', fastMode: false }) },
+  { id: 'R-RSEC-SOL-FAST', class: 'review-security', output: Object.freeze({ label: 'Sol', effort: 'xhigh', fastMode: true }) },
+  { id: 'R-SCOUT-SOL', role: 'scout', output: Object.freeze({ label: 'Sol', fallbackProvider: 'codex', effort: 'xhigh', fastMode: false }) },
+];
+
+const deepFreeze = value => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+};
+export const ROUTE_ROWS = deepFreeze(ROWS);
+export const ROLE_ROWS = deepFreeze(ROLES);
+if (ROUTE_ROWS.some((row, i) => i > 0 && !(row.order > ROUTE_ROWS[i - 1].order))) throw Error('route table orders must increase');
+export const RETIRED_ROWS = deepFreeze(RETIRED.map(row => ({ ...row, retired: true })));
+const byId = new Map([...ROUTE_ROWS, ...ROLE_ROWS, ...RETIRED_ROWS].map(row => [row.id, row]));
+if (byId.size !== ROUTE_ROWS.length + ROLE_ROWS.length + RETIRED_ROWS.length) throw Error('route table row ids must be unique');
+export const rowById = id => byId.get(id) ?? null;
+export const isRowId = id => typeof id === 'string' && byId.has(id);
+export const rowOutput = id => byId.get(id)?.output ?? null;
+
+// Canonical JSON: object keys sorted, so the hash is a function of the data alone.
+const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+  : value && typeof value === 'object'
+    ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+    : JSON.stringify(value);
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS }));
+
+// Stated inputs with every omitted key at its default; an unknown key or value is refused.
+export function normalizeInputs(stated = {}) {
+  if (stated == null || typeof stated !== 'object' || Array.isArray(stated)) throw Error('route inputs must be an object');
+  const unknown = Object.keys(stated).find(key => !Object.hasOwn(INPUTS, key));
+  if (unknown) throw Error(`unknown route input ${unknown}`);
+  const inputs = {};
+  for (const [key, values] of Object.entries(INPUTS)) {
+    // A code lane's scope is ordinary unless named preserved; no other class takes a scope.
+    const fallback = key === 'scope' && stated.class === 'code' ? 'ordinary' : values[0];
+    const value = Object.hasOwn(stated, key) ? stated[key] : fallback;
+    if (!values.includes(value)) throw Error(`route input ${key} must be one of ${values.join(', ')}`);
+    inputs[key] = value;
+  }
+  if ((inputs.class === 'code') !== (inputs.scope !== 'none')) throw Error('route input scope is ordinary or preserved for code, none otherwise');
+  return Object.freeze(inputs);
+}
+export const inputsHash = inputs => sha256(canonical(normalizeInputs(inputs)));
+
+const matches = (when, inputs) => Object.entries(when).every(([key, values]) => values.includes(inputs[key]));
+// The first matching row (REC only for a recorded lane), with its refusal code when it refuses, and whether it is a
+// preview (shown, never launched) or consumes a parity turn for these inputs.
+export function selectRow(stated) {
+  const inputs = normalizeInputs(stated);
+  const row = ROUTE_ROWS.find(candidate => matches(candidate.when, inputs));
+  const refusal = row.refuse ?? row.refuses?.find(entry => matches(entry.when, inputs))?.code ?? null;
+  const preview = Boolean(row.resolverOnly || (row.preview && matches(row.preview, inputs)));
+  return Object.freeze({
+    rowId: row.id, row, inputs, refusal, preview, launchable: !refusal && !preview,
+    proofRequired: row.proof != null && inputs[row.proof] !== 'ready' && inputs[row.proof] !== 'available',
+    consumes: Boolean(row.consumes) && inputs.bound !== 'none',
+  });
+}
+
+// The public view of a selection: row id, table hash and the normalized inputs' hash only, never the inputs themselves.
+export const selectionStamp = selection => Object.freeze({ rowId: selection.rowId, tableHash: TABLE_HASH,
+  inputsHash: inputsHash(selection.inputs) });
+
+// `route.mjs --rows`: every row, fixed role and retired row with the table hash; reads nothing from the host.
+export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS });
+
+// `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
+// refusal code, never a route object, so it can never be launched or recorded.
+// An array may hold vectors ({name, inputs, expect}); each result then carries its name, and expect is not read.
+export function evaluateStatedInputs(stated) {
+  const one = value => {
+    const vector = value != null && typeof value === 'object' && Object.hasOwn(value, 'inputs');
+    const selection = selectRow(vector ? value.inputs : value);
+    return { ...(vector ? { name: String(value.name ?? '') } : {}), ...selectionStamp(selection),
+      ...(selection.refusal ? { refusal: selection.refusal }
+      : { source: selection.row.source, output: selection.row.output, launchable: false, preview: selection.preview,
+        proofRequired: selection.proofRequired }) };
+  };
+  if (!Array.isArray(stated)) return one(stated);
+  const results = stated.map(one);
+  return { tableHash: TABLE_HASH, results, resultsHash: sha256(canonical(results)) };
+}

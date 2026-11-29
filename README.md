@@ -108,7 +108,7 @@ Plugins are optional, trusted, unsandboxed daemon code. Read each plugin's READM
 
 ### 5. Adapt, do not copy
 
-OPC's [routing classes](skills/orchestration/opc/references/routing.md) assume the original owner's models and subscriptions. Edit the classes for your own models before delegating, keeping the implementation in `skills/orchestration/opc/scripts/route.mjs` consistent with the policy. Use exact provider catalog IDs, not guessed names. An unavailable route is a reason to stop, not silently substitute a model.
+OPC's [routing classes](skills/orchestration/opc/references/routing.md) assume the original owner's models and subscriptions. Edit the rows of the one route table, `skills/orchestration/opc/scripts/route-table.mjs`, for your own models before delegating. Use exact provider catalog IDs, not guessed names. An unavailable route is a reason to stop, not silently substitute a model.
 
 Keep secrets in a secrets manager and authenticate locally. Never commit credentials, tokens, pairing offers, real fleet configuration, or private paths. The example fleet's names are illustrations, not machines to connect to. Start small, review what the PM and plugins actually do, and expand only after the loop works for you.
 

@@ -1,7 +1,7 @@
 import {
   assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, isGptOrWebRoute, OFF_PACE_SOURCES, OPN_BROWSER_EXCEPTION,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, ordinaryCodeRoute, recordedRouteEntry, replacementSettings, resolveOpnBrowserRow,
-  resolveWorkerSurface, selectOpnBrowserMode,
+  resolveWorkerSurface, selectOpnBrowserMode, withBrowserBrief,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -262,7 +262,8 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       request: Object.freeze({
         title: agentTitle,
         provider: mapped,
-        initialPrompt: prompt,
+        // The browser brief rides every OPN browser launch, as buildDelegatedBrief adds it to the browser classes.
+        initialPrompt: withBrowserBrief(prompt),
         notifyOnFinish: true,
         settings: { ...requested, modeId },
         labels: { ...labels(workerLabels), role: 'worker', 'opc.worker-lane': laneSlug, 'opc.route-source': 'opn-browser' },
