@@ -2306,9 +2306,9 @@ class OpcDeliveryTest(unittest.TestCase):
         outs = {}
         for platform in ("darwin", "linux", "win32"):
             env = {**os.environ, "FAKE_PLATFORM": platform}
-            listed = subprocess.run(["node", "--import", str(preload), str(SCRIPTS / "route.mjs"), "--rows"], env=env,
+            listed = subprocess.run(["node", "--import", preload.as_uri(), str(SCRIPTS / "route.mjs"), "--rows"], env=env,
                                     capture_output=True, text=True, timeout=60)
-            evaluated = subprocess.run(["node", "--import", str(preload), str(SCRIPTS / "route.mjs"), "--inputs", str(vectors)],
+            evaluated = subprocess.run(["node", "--import", preload.as_uri(), str(SCRIPTS / "route.mjs"), "--inputs", str(vectors)],
                                        env=env, capture_output=True, text=True, timeout=60)
             self.assertEqual(listed.returncode, 0, listed.stderr)
             self.assertEqual(evaluated.returncode, 0, evaluated.stderr)
@@ -2340,6 +2340,7 @@ class OpcDeliveryTest(unittest.TestCase):
             self.assertNotEqual(refused.returncode, 0, doc)
         self.assertNotEqual(run("node", str(SCRIPTS / "route.mjs"), "--rows", "--class", "code").returncode, 0)
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX HOME, policy modes and shell CLI stub")
     def test_decision_448_447a_pm_review_escalation_and_recorded_rows(self):
         # PM-specified regressions for the approved 447a PM, 448 review and 332 escalation rows, rowId records and legacy
         # derivation, decision 452 Fast, the browser brief, and the agy parity turn with unknown holds.
