@@ -7,6 +7,8 @@ metadata:
 
 # OPC
 
+Load your fleet's pm-duties skill if one is installed.
+
 The PM owns scope, topology, integration in its own checkout, verification, and publication. Implementation authorizes bounded Worker lanes, not subdelegation or route substitution. OPC ends at verified merge, required sync, and cleanup; earlier endpoints are ordinary scoped work.
 
 Read linked references only when their branch applies.

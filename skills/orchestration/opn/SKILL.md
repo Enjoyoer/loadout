@@ -7,6 +7,8 @@ metadata:
 
 # OPN Non-Code PM
 
+Load your fleet's pm-duties skill if one is installed.
+
 OPN is how a PM runs durable non-code work (operations, configuration, research, documents) so every PM works the same way. Code and pull-request work goes to `$opc`.
 
 ## Ownership

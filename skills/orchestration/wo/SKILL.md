@@ -5,6 +5,8 @@ description: Ask the owner questions and read his answers in his preferred forma
 
 # wo: what's open
 
+Load your fleet's pm-duties skill if one is installed.
+
 ## Asking the owner
 
 - Put everything you need from the owner in one list at the end of the reply, never scattered through the text and never as a prose paragraph. That covers decisions and his own steps alike (send a reply or a draft, 2FA, a dry run, a payment).
