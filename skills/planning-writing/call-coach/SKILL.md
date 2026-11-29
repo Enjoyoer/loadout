@@ -1,13 +1,13 @@
 ---
 name: call-coach
-description: 'Coach the owner live during a phone or video call: a prep page he keeps open, plus one-line prompts as the transcript arrives. Use when he says "coach me on this call" or "live edit" a call page.'
+description: 'Coach the user live during a phone or video call: a prep page he keeps open, plus one-line prompts as the transcript arrives. Use when he says "coach me on this call" or "live edit" a call page.'
 metadata:
   version: "1.1.0"
 ---
 
 # Call coach
 
-Coach the owner while he is on a call. He keeps a prep page open on the tailnet. You read the live transcript and put one coaching line at a time in a red bar at the bottom of that page.
+Coach the user while he is on a call. He keeps a prep page open on the tailnet. You read the live transcript and put one coaching line at a time in a red bar at the bottom of that page.
 
 Everything runs through one script, `scripts/call-coach.mjs`, with Node. Run it with `--help` for every option. Each command takes `--call <name>` (the folder `call-coach/<name>` under `$FLEET_SCRATCH`, else under `.cache` in your home folder) or `--dir <folder>`. Pick one name per call and use it every time. State stays in that folder, never in this skill folder or the project. The folder is owner-only; the script refuses a symlink, a folder another user owns, or one that group or others can write.
 
@@ -32,9 +32,9 @@ A small text file, one item per line:
 
 ## Steps
 
-1. **Before the call.** Confirm with the owner the goal, his limits (price floor, what he will not agree to) and the facts. Write the source file and run `page`, then `serve`, and give him the URL. Run one full dry cycle: set a `live` test line, check it shows on the page, then `live --clear`. Tell him it worked. End your turn there and let his reply start the next one. That proves a turn completes on your current model route before the call depends on it.
+1. **Before the call.** Confirm with the user the goal, his limits (price floor, what he will not agree to) and the facts. Write the source file and run `page`, then `serve`, and give him the URL. Run one full dry cycle: set a `live` test line, check it shows on the page, then `live --clear`. Tell him it worked. End your turn there and let his reply start the next one. That proves a turn completes on your current model route before the call depends on it.
 2. **Call started.** Ask for the live transcript link (an Otter live-share link). Write the link with your file-write tool to `link.txt` in the call folder, then run `poll --project <project dir>`. Never put the link in any shell command, heredoc or echo: the shell's own command line is visible to other users on the host. Confirm the first line arrived. If `poll` says the link went to a sign-in page, the share was revoked or is private: ask for a new link.
-3. **During the call.** Loop: run `next`, read the new lines, decide. Write a `live` line only when it changes what the owner should say or do in the next 30 seconds. Format: the trigger in bold, then the exact words in quotes, about 30 words at most. Pass the line on stdin through a quoted heredoc, so `$`, quotes and apostrophes arrive unchanged, and run `next` in the same command, so writing a line costs no extra model step:
+3. **During the call.** Loop: run `next`, read the new lines, decide. Write a `live` line only when it changes what the user should say or do in the next 30 seconds. Format: the trigger in bold, then the exact words in quotes, about 30 words at most. Pass the line on stdin through a quoted heredoc, so `$`, quotes and apostrophes arrive unchanged, and run `next` in the same command, so writing a line costs no extra model step:
 
    ```bash
    node call-coach.mjs live --call <name> - <<'EOF' && node call-coach.mjs next --call <name>
@@ -42,13 +42,13 @@ A small text file, one item per line:
    EOF
    ```
 
-   Say when to stop talking and when to let the deal go. Answer what the other side is doing, not only what they said. Never invent a fact, a price or a concession the owner did not give you, and never put his floor or limits in the words he says; if unsure, write the question he should ask. Keep each turn short: no reasoning in the chat, only the line. When the deal changes, rewrite the page sections and run `page` again. Put each line in the chat too.
+   Say when to stop talking and when to let the deal go. Answer what the other side is doing, not only what they said. Never invent a fact, a price or a concession the user did not give you, and never put his floor or limits in the words he says; if unsure, write the question he should ask. Keep each turn short: no reasoning in the chat, only the line. When the deal changes, rewrite the page sections and run `page` again. Put each line in the chat too.
 4. **The one loop exception.** The fleet rule against holding a turn open in a sleep or poll loop has one exception: this loop, only between "call started" and "call ended", and only through `next`. Never use a fixed sleep instead.
 5. **Who runs it.** The agent that holds the project's context runs the call. It starts no workers and sends no messages to other agents during the call.
-   - If the owner asks for a separate coaching worker, start it on Pi with `fleet/claude-opus-5-5` at high thinking and use low thinking for the live loop below. Never use the native `claude` provider or a `[1m]` model variant.
-   - **Fast lane for the live loop.** Each line waits on one model step, so run the call turn at low thinking. On Paseo, end the dry-run turn (step 1) with `paseo agent update "$PASEO_AGENT_ID" --thinking low`; the setting takes effect from the next turn, the one the owner's "call started" opens. After `stop`, set it back the same way (for example `--thinking high`). Prep and notes are not on the clock and keep the normal setting. Measured on Claude Opus 5.5 (Nov 2026), 15 live-line steps each: low took 5.9 s median and 10 s at worst, high 7.4 s median and 33 s at worst, with lines of the same quality. With about 60k tokens of project context already in the session, low took 6.3 s median.
-6. **Nothing goes to the other party.** Never join, speak on or record the call yourself. The owner starts the transcription.
-7. **Call ended.** Run `stop --project <project dir>`. Write notes into the project: what was agreed, what the owner promised, follow-ups. Offer the follow-up as a numbered decision.
+   - If the user asks for a separate coaching worker, start it on Pi with `fleet/claude-opus-5-5` at high thinking and use low thinking for the live loop below. Never use the native `claude` provider or a `[1m]` model variant.
+   - **Fast lane for the live loop.** Each line waits on one model step, so run the call turn at low thinking. On Paseo, end the dry-run turn (step 1) with `paseo agent update "$PASEO_AGENT_ID" --thinking low`; the setting takes effect from the next turn, the one the user's "call started" opens. After `stop`, set it back the same way (for example `--thinking high`). Prep and notes are not on the clock and keep the normal setting. Measured on Claude Opus 5.5 (Nov 2026), 15 live-line steps each: low took 5.9 s median and 10 s at worst, high 7.4 s median and 33 s at worst, with lines of the same quality. With about 60k tokens of project context already in the session, low took 6.3 s median.
+6. **Nothing goes to the other party.** Never join, speak on or record the call yourself. The user starts the transcription.
+7. **Call ended.** Run `stop --project <project dir>`. Write notes into the project: what was agreed, what the user promised, follow-ups. Offer the follow-up as a numbered decision.
 
 ## Poller and browser
 

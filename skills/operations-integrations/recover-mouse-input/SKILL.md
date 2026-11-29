@@ -22,7 +22,7 @@ Use read-only diagnostics first. Do not use Computer Use, synthetic clicks, or b
 
 Symptom: the cursor is gone after a computer-use agent or its helper process (for example a Swift or other native computer-use helper) was stopped or killed. Clicks may still work. The helper replaced the system cursors or hid the cursor and died without restoring them, so this is not an input deadlock.
 
-Fix it before any Explorer restart or reboot, and without Computer Use or synthetic clicks. Confirm the helper process is gone, then reload the system cursors with `SystemParametersInfo(SPI_SETCURSORS = 0x0057, 0, NULL, 0)` from a process in the owner's interactive session. A process started over ssh runs in session 0 and has no effect there, so run the call once through a one-shot scheduled task with `/it` (interactive, as the logged-on user) and delete the task afterwards. Success: the log shows `result=True` with a nonzero session, and the owner sees the cursor.
+Fix it before any Explorer restart or reboot, and without Computer Use or synthetic clicks. Confirm the helper process is gone, then reload the system cursors with `SystemParametersInfo(SPI_SETCURSORS = 0x0057, 0, NULL, 0)` from a process in the user's interactive session. A process started over ssh runs in session 0 and has no effect there, so run the call once through a one-shot scheduled task with `/it` (interactive, as the logged-on user) and delete the task afterwards. Success: the log shows `result=True` with a nonzero session, and the user sees the cursor.
 
 ```powershell
 Set-StrictMode -Version Latest

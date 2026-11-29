@@ -23,7 +23,7 @@ Default to a concise inline report with the strongest recommendation first. Use 
 
 ## Audit mode
 
-Use this when the owner asks for a codebase audit or what can be deleted. It is read-only: change nothing.
+Use this when the user asks for a codebase audit or what can be deleted. It is read-only: change nothing.
 
 Pass 1, delete first. Challenge anything unnecessary, overly complicated for the current setup, or based on weak assumptions. Prefer deleting over simplifying, simplifying over optimizing, and optimizing over automating. Output a ranked list. For each item give: what it is; evidence (path:line, and the callers or usage checked); what breaks if it goes; how to verify; size; and confidence.
 

@@ -1,11 +1,11 @@
 ---
 name: unstuck
-description: Review a stalled project with a fresh PM and get it unstuck. Use when a project has burned many hours or worker lanes without reaching its core goal, or the owner says "stuck", "why isn't this done", or "scope explosion".
+description: Review a stalled project with a fresh PM and get it unstuck. Use when a project has burned many hours or worker lanes without reaching its core goal, or the user says "stuck", "why isn't this done", or "scope explosion".
 ---
 
 # Unstuck
 
-A fresh PM, on the PM model and the named `unstuck` fallback in OPC's [model map](../opc/references/routing.md#pms) unless the owner names another model. Where the advisor tool is on, that PM calls it once before it settles its main findings. That PM reviews a stalled project and returns a plan the owner can approve in one reply. The usual cause is a design or process loop, such as fail-closed code plus a review loop that rewards finding new refusals, so the core cycle never runs.
+A fresh PM, on the PM model and the named `unstuck` fallback in OPC's [model map](../opc/references/routing.md#pms) unless the user names another model. Where the advisor tool is on, that PM calls it once before it settles its main findings. That PM reviews a stalled project and returns a plan the user can approve in one reply. The usual cause is a design or process loop, such as fail-closed code plus a review loop that rewards finding new refusals, so the core cycle never runs.
 
 ## 1. Review only
 
@@ -26,7 +26,7 @@ git log main --since=8.weeks --date=format:%G-W%V --format=%ad | sort | uniq -c 
 gh pr list --state all --limit 300 --json state --jq 'group_by(.state)[] | "\(.[0].state) \(length)"'
 ```
 
-Also count lanes and review rounds per week from Paseo, and how many times the core goal cycle has completed end to end. Take that last number from logs, ledgers or the owner, never from tests.
+Also count lanes and review rounds per week from Paseo, and how many times the core goal cycle has completed end to end. Take that last number from logs, ledgers or the user, never from tests.
 
 ## 3. Timeline of scope growth
 
@@ -55,10 +55,10 @@ Reply with a short report: the numbers table, the timeline, the one-line cause, 
 6. Which agents to archive.
 7. The live boundary: what may touch production, real accounts or users.
 
-## 7. After the owner answers
+## 7. After the user answers
 
 - First PR: delete down to the proven core. Next PR: thin glue to the adopted tool.
 - Add no new guard layers until the core cycle has run end to end once, live.
 - Keep review loops short: merge on green and send findings to follow-up lanes instead of another round.
 - Every review follows OPC's [review rules](../opc/references/web-reviewer.md#review-rules): a round cap and one reviewer at a time.
-- Then take over with `$reassign-pm`, or keep reviewing if the owner says so.
+- Then take over with `$reassign-pm`, or keep reviewing if the user says so.
