@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "1d790b8124a06a29742778dc215a91d7c6db4cc7",
+  "source_commit": "70fe7d1b9bf391340d1aec68417aa3004611ae78",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -51,8 +51,8 @@
       "path": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "category": "engineering",
       "skill": "improve-codebase-architecture",
-      "bytes": 4312,
-      "sha256": "bca7971fb65010dd26ef07ff77b6638d6f42cf7617a1e18303ea18d35624d39e"
+      "bytes": 4311,
+      "sha256": "f96b87936dcc3766b319b46feaabcdc37358f05a21a1e87e6293e8569ad1a523"
     },
     {
       "path": "skills/engineering/improve-codebase-architecture/agents/openai.yaml",
@@ -79,8 +79,8 @@
       "path": "skills/operations-integrations/bw-login/SKILL.md",
       "category": "operations-integrations",
       "skill": "bw-login",
-      "bytes": 27091,
-      "sha256": "eee8e18368a359db1895a7bd839c519bb732a7c094759e0bc1803782104d3cf2"
+      "bytes": 27059,
+      "sha256": "7587eed61d392bb63bbafd46f4cc808ab0ecaa13f794593e57456e65a9c7c156"
     },
     {
       "path": "skills/operations-integrations/bw-login/agents/openai.yaml",
@@ -128,8 +128,8 @@
       "path": "skills/operations-integrations/recover-mouse-input/SKILL.md",
       "category": "operations-integrations",
       "skill": "recover-mouse-input",
-      "bytes": 6363,
-      "sha256": "8b19ab088c4429c0d26db182c31bcf80bea9968e9475d065f78c6304c6c9f8c4"
+      "bytes": 6361,
+      "sha256": "38e997037ebb2e69c0389ba2a606365716dfad1efaf2f62b2c8cbbb0743eb594"
     },
     {
       "path": "skills/operations-integrations/recover-mouse-input/agents/openai.yaml",
@@ -184,8 +184,8 @@
       "path": "skills/orchestration/hill-climb/SKILL.md",
       "category": "orchestration",
       "skill": "hill-climb",
-      "bytes": 6736,
-      "sha256": "698cedf3695744a4bcf3abcd735d03beb7adcc1280e779de53210246197e26c3"
+      "bytes": 6729,
+      "sha256": "2502e637df144b97ea7aec2b09b03beae0c8922dcaa941f321265130dc267589"
     },
     {
       "path": "skills/orchestration/hill-climb/agents/openai.yaml",
@@ -198,8 +198,8 @@
       "path": "skills/orchestration/opc/SKILL.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 4564,
-      "sha256": "24948a81644b20d9d3a0eb0c1020c83f78adf0307c3f52366ebbb73b007bb852"
+      "bytes": 4561,
+      "sha256": "c392f8ee7daab7e0df82e07b6ecdfb358c9ae7de8b37752e40dafc73d5b564e7"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8484,
-      "sha256": "15b0b9fbbb79168569caff1a975bc5c6285be87102eeba30bae3cb3929b9c547"
+      "bytes": 8464,
+      "sha256": "b7011e52d735f07ed0a8ef15d0ea8c91c24e13a37bb4eba407ceb013096e7545"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
@@ -807,8 +807,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 10685,
-      "sha256": "ba146dd0481941348a3b5a698be19f5459aae6013d28732484a2eb2cd89b52a2"
+      "bytes": 10681,
+      "sha256": "cfabcd467cb409e4e6804518b6b8c82c8aa57fd76942db8b77d835177f9cceae"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
@@ -842,8 +842,8 @@
       "path": "skills/orchestration/trial/SKILL.md",
       "category": "orchestration",
       "skill": "trial",
-      "bytes": 3556,
-      "sha256": "26ae3f30f6ce308ed0606dbc186fb9846e9233688e2c04a1426ce8322e458ce1"
+      "bytes": 3554,
+      "sha256": "53eaf243aec9821d67df55f9c746a061c62268e1fd1542acdc6e59ec83a4993b"
     },
     {
       "path": "skills/orchestration/trial/agents/openai.yaml",
@@ -856,8 +856,8 @@
       "path": "skills/orchestration/unstuck/SKILL.md",
       "category": "orchestration",
       "skill": "unstuck",
-      "bytes": 3745,
-      "sha256": "2bc0cb181cfc3b2155e75f952a412f1a9019c3aa8540fe9915c8a6fcc51699b7"
+      "bytes": 3739,
+      "sha256": "5f20cd0f793c28c91f388bf4403dc198468e1dc6594cb1ae0a2a129bb3a5a32c"
     },
     {
       "path": "skills/orchestration/unstuck/agents/openai.yaml",
@@ -870,8 +870,8 @@
       "path": "skills/orchestration/wo/SKILL.md",
       "category": "orchestration",
       "skill": "wo",
-      "bytes": 4741,
-      "sha256": "f92cdcd0cedb69f998ff99a386f0792039d2e67c37ba65e27cf10ff2d7157689"
+      "bytes": 4727,
+      "sha256": "db59fa434eb7d4a82fa321c36848e0549faf4a37b7b276597a87113b0b142df8"
     },
     {
       "path": "skills/orchestration/wo/agents/openai.yaml",
@@ -884,8 +884,8 @@
       "path": "skills/planning-writing/call-coach/SKILL.md",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 10408,
-      "sha256": "8c68a73bc2289f90afd6010fe7d7186e76ab7a64e00591315b0b69d37db91bac"
+      "bytes": 10399,
+      "sha256": "b0dd7898f7e6aaa1b8d6f4ce40c332b2049488dc8969150d65ddb72342cc4bc6"
     },
     {
       "path": "skills/planning-writing/call-coach/agents/openai.yaml",
@@ -1038,8 +1038,8 @@
       "path": "skills/web-browser/playwright/SKILL.md",
       "category": "web-browser",
       "skill": "playwright",
-      "bytes": 8802,
-      "sha256": "719f0963c278e6496ad50f497b96f2a261999d77b2e3a099ef00428f189ac70a"
+      "bytes": 8801,
+      "sha256": "5cc5c067114571aab6052bb9fc15c225b174aeb8d1644e37dcfe98f3e58b51fe"
     },
     {
       "path": "skills/web-browser/playwright/agents/openai.yaml",
