@@ -109,9 +109,17 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
 const liveCheck = (taskClass, snapshot) => () =>
   withRouteInputs(() => liveLocalPolicySnapshot(taskClass, Date.now())) === snapshot;
 
-// Decision 452: module-private proof that resolveWorkerRoute itself resolved this exact route object, Fast on, for one task
-// and lane, with its live policy check. Nothing outside this module can add to it.
+// Decision 452: module-private proof that resolveWorkerRoute itself resolved this exact route object, Fast on, for one lane
+// (and its task when bound), from the lane's verified recorded decision, with its live policy check. Nothing outside this
+// module can add to it.
 const ownerFastSeals = new WeakMap();
+// Read-only: whether this exact route object holds a fresh, still-live seal for lane (and for taskId when given; a seal
+// with no task never matches a task).
+export function ownerFastSealed(route, { lane, taskId = undefined } = {}) {
+  const seal = route != null && typeof route === 'object' ? ownerFastSeals.get(route) : undefined, now = Date.now();
+  return seal != null && seal.lane === lane && (taskId === undefined || seal.taskId === taskId) && seal.sealedAt <= now &&
+    now - seal.sealedAt <= LIVE_RESOLUTION_MAX_AGE_MS && seal.verifyLive() === true;
+}
 
 const alternationPath = () => join(homedir(), '.config', 'opc', 'code-alternation.json');
 const MAX_LAUNCHERS = 256;
@@ -679,8 +687,8 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
       provider: providerForRoute(route, kind), host, nextFallback: null,
       proofRequired: false, taskClass: kind, taskId, lane: boundLane, launchable: true, inPlaceAllowed: true, verifyLive,
     });
-    // Only this resolver seals a retired-Sol-shape Fast-on route for its exact task and lane (decision 452).
-    if (fast && legacySolReviewShape(route) && taskId != null && boundLane != null) {
+    // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
+    if (fast && legacySolReviewShape(route) && boundLane != null) {
       ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane, sealedAt: Date.now(), verifyLive }));
     }
     return decision;
@@ -761,10 +769,7 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   // authorization sealed to this exact task and lane (ownerFastSeals, private to this module); a caller's reason text, a
   // copied record, a public live stamp (stampLiveResolution) or another lane's route never carries it.
   if (legacySolReviewShape(route)) {
-    const seal = ownerFastSeals.get(route), now = Date.now();
-    const sealed = seal != null && seal.taskId === task.id && seal.lane === lane && seal.sealedAt <= now &&
-      now - seal.sealedAt <= LIVE_RESOLUTION_MAX_AGE_MS && seal.verifyLive() === true;
-    if (sealed) reason = OWNER_FAST_REASON;
+    if (ownerFastSealed(route, { lane, taskId: task.id })) reason = OWNER_FAST_REASON;
     else if (reason === OWNER_FAST_REASON) {
       throw Error(`lane ${lane}: ${OWNER_FAST_REASON} records only from a fresh resolveWorkerRoute for this task and lane; resolve again`);
     }
