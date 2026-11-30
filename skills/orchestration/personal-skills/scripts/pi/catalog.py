@@ -83,9 +83,9 @@ def derive(providers, pi):
             if row.get('description'):row['description']=row['description'].rstrip('.')+'. Billed to API credits.'
             # Sit directly after the base entry, so each pair stays together and direct providers stay last.
             models.insert(models.index(base)+1,model);rows.insert(rows.index(next(r for r in rows if r['label']==source['label']))+1,row)
-    # The verified Sonnet subscription route needs this beta for the explicit 1M window.
+    # The Sonnet subscription route needs the 1M beta for a cap above its 200K default.
     # Put it on the model so Pi sends it for compaction as well as agent requests.
-    if pi.get('contextWindows', {}).get('Sonnet') == 1000000:
+    if 200000 < pi.get('contextWindows', {}).get('Sonnet', 0) <= 1000000:
         for model in models:
             if (model['id'], model['name'], model['api']) == ('claude-sonnet-5-5', 'Sonnet', 'anthropic-messages'):
                 model['headers'] = {'anthropic-beta': 'context-1m-2025-08-07'}
