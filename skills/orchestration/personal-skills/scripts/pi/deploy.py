@@ -38,7 +38,7 @@ def version_gate(home):
     result = subprocess.run([paseo_command(),'daemon','status','--json'], env=daemon_env(home), capture_output=True, text=True, check=True)
     status = json.loads(result.stdout)
     if not supported_paseo(status.get('daemonVersion')) or status.get('connectedDaemon') != 'reachable':
-        raise ValueError('a reachable stock Paseo 0.15.x or 0.18.x daemon is required')
+        raise ValueError('a reachable stock Paseo >=0.15.0 <0.16.0 or >=0.18.0 <0.19.0 daemon is required')
     return status
 
 
