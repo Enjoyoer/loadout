@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "259c526965d9bd376b1add1007325a47563678bd",
+  "source_commit": "d4990f54a4b3113d802bd102d8071a14d1a613f6",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 103680,
-      "sha256": "730f89b77c562baa28c8fbe8b50cae807a9f6260474244ab07f686f29cc2867a"
+      "bytes": 103671,
+      "sha256": "19fe2ca9ac75f0d6a490528b7fcff42dcc8bd614a318ad1e2e72ccef28392f30"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -660,8 +660,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 22206,
-      "sha256": "582989d3dc7fa006057753768afe0084e33fdbe8020946decdb3bc559745b49a"
+      "bytes": 22125,
+      "sha256": "2e7c83664f05ea79cd4f45c9c2bd812a890b28da4eaca536d142721d93f85fd9"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",
@@ -716,8 +716,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 13976,
-      "sha256": "85630eb9426a5610c296925894f4521cba4e197b9021f510b735f5bab3e05522"
+      "bytes": 13848,
+      "sha256": "2d2d0dca6cc6e944c1cda1b3c0b4c394a1b94a657de49f77dcf5e7e0dbd7877d"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
