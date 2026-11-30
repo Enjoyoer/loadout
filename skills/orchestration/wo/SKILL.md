@@ -61,6 +61,8 @@ Outside the Open list, choose the presentation for the task:
 
 ### Visuals for the user
 
+Before an `Image` or `Compare` card, copy the file into `$BB_THREAD_STORAGE` (fallback `/tmp`) and reference that path; scratch and other folders outside the workspace don't load unless explicitly allowed in GenUI settings.
+
 Use the same main-PM and GenUI toolset rule. For device-screen changes, use `Compare([...])` with the reference first, matched captures where possible, and a labeled pixel-diff image if one is available. Paseo's Compare shows images side by side; it does not compute a pixel diff. Without a diff image, name the changed region in plain words. Use approved local images only. Main PMs whose scope covers work or personal matters can use `Calendar([{date: "YYYY-MM-DD", title: ...}])` for dates, trips and due items; other PMs use text for calendars.
 
 For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per chart, a title that states the point, a large `Metric` for the key value, and series identified by name in the chart or adjacent labels so the user need not decode a legend. Add a short source, date and caveat footnote. A `Draft` card is optional for text to be sent as the user; never send it without the required approval. Never show the user `Findings`, review cards, or benchmark and test-result tables. Give the outcome in plain words.
