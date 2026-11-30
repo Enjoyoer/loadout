@@ -1,4 +1,4 @@
-"""Per-host Pi deployment with a stock Paseo >=0.15.0 <0.16.0 version gate and guarded rollback.
+"""Per-host Pi deployment with a stock Paseo 0.15.x or 0.18.x version gate and guarded rollback.
 
 Default action is plan. Apply/rollback are for an explicitly approved host only.
 """
@@ -13,14 +13,13 @@ from credential import expand
 def sha(data): return hashlib.sha256(data).hexdigest()
 
 
-PASEO_RANGE = ((0, 15, 0), (0, 16, 0))  # >=0.15.0 <0.16.0, release versions only
+PASEO_RELEASE = re.compile(r"0\.(?:15|18)\.\d+", re.ASCII)
 # The runtime files apply writes and rollback restores, relative to the runtime root. Rollback touches no other path.
 RUNTIME = ('runtime.json','credential.py','launch.mjs','mcp_bridge.py','fleet-routing.mjs','service-guard.mjs','agent/models.json','agent/settings.json','agent/mcp.json')
 
 
 def supported_paseo(version):
-    match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', version) if isinstance(version, str) else None
-    return bool(match) and PASEO_RANGE[0] <= tuple(map(int, match.groups())) < PASEO_RANGE[1]
+    return isinstance(version, str) and PASEO_RELEASE.fullmatch(version) is not None
 
 
 def daemon_env(home):
@@ -39,7 +38,7 @@ def version_gate(home):
     result = subprocess.run([paseo_command(),'daemon','status','--json'], env=daemon_env(home), capture_output=True, text=True, check=True)
     status = json.loads(result.stdout)
     if not supported_paseo(status.get('daemonVersion')) or status.get('connectedDaemon') != 'reachable':
-        raise ValueError('a reachable stock Paseo >=0.15.0 <0.16.0 daemon is required')
+        raise ValueError('a reachable stock Paseo >=0.15.0 <0.16.0 or >=0.18.0 <0.19.0 daemon is required')
     return status
 
 
