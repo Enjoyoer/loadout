@@ -67,7 +67,7 @@
   }
  },
  {
-  "name": "main-pm forced pace stays Opus medium",
+  "name": "main-pm forced pace stays Sonnet high",
   "inputs": {
    "class": "main-pm",
    "pace": "forced",
