@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
-  validSecurityEvidence, assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
+  reviewFamily, validSecurityEvidence, assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
@@ -27,7 +27,7 @@ import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
 import {
   isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
-  remoteServesOpus, verifiedRemote,
+  remoteServesOpus, verifiedRemote, verifyReviewProviderStop,
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
@@ -37,7 +37,7 @@ import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HA
 import { git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
-  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--security FILE:LINE:BOUNDARY] [--named unstuck|opn-code] [--escalation] ' +
+  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
 
@@ -405,6 +405,35 @@ function reviewInput(task) {
 // A route record identifies a selection, not a launch, candidate, brief, terminal failure or blocker verdict.
 const securityInput = task => Object.values(task?.routes ?? {}).some(entry => entry?.route?.kind === 'review-security' &&
   entry.rowId === 'RSEC-SOL' && solReviewRoute(entry.route)) ? 'sol' : 'none';
+// Only a successful SDK read can mint a fallback proof for recordLane to recheck under the task lock.
+const reviewProofs = new WeakMap();
+const roundReason = round => !round ? '' : '; ' + (round.agentId ? 'fallback of ' : 'fix check after fallback of ') + round.of;
+const primaryRows = {review: ['REV', 'REV-SOL'], 'review-security': ['RSEC', 'RSEC-SOL']};
+function reviewRound(task, lane, kind, fallback) {
+  if (fallback == null) {
+    if (!Object.hasOwn(primaryRows, kind) || !lane) return null;
+    if (lane.endsWith('-fallback')) throw Error('new fallback lane requires --fallback-of and --fallback-agent');
+    if (lane !== 'fix-check' && !lane.endsWith('-fix-check')) return null;
+    const rounds = Object.values(task?.routes ?? {}).filter(r => r.fallback_of &&
+      (lane === 'fix-check' || lane === r.fallback_of + '-fix-check'));
+    if (rounds.length > 1) throw Error('ambiguous fix check: use <original-lane>-fix-check');
+    if (rounds.length && rounds[0].route.kind !== kind) throw Error('fix check must keep the fallback review class');
+    return rounds.length ? {family: reviewFamily(rounds[0].route.model), of: rounds[0].fallback_of} : null;
+  }
+  if (!Object.hasOwn(primaryRows, kind) || !task || !/^[a-f0-9]{40,64}$/.test(task.repository?.assigned_head_sha)) throw Error('fallback requires a review task with an assigned head');
+  const {of, agentId} = fallback;
+  if (!isDeepStrictEqual(Object.keys(fallback).sort(), ['agentId', 'of']) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(of) || !agentId || lane !== of + '-fallback') throw Error('fallback lane must be <original-lane>-fallback with a managed agentId');
+  if (task.routes?.[lane]) throw Error('fallback round already recorded');
+  if (git(task.repository.working_directory, 'rev-parse', 'HEAD') !== task.repository.assigned_head_sha) throw Error('review candidate head changed; no fallback');
+  const original = task.routes?.[of];
+  if (original?.fallback_of || of === 'fix-check' || of.endsWith('-fix-check')) throw Error('no fallback of a fallback or fix check');
+  if (original?.route?.kind !== kind || !primaryRows[kind].includes(recordedRowId(original)) || original.route.source !== 'task-default') throw Error('fallback requires a recorded primary Pi review, not an escalation');
+  const failed = reviewFamily(original.route.model), launch = task.launches?.[of]?.at(-1);
+  if (!failed || launch?.agent_id !== agentId) throw Error('agent is not the latest managed launch of the original review lane');
+  if (launch.head_sha !== task.repository.assigned_head_sha) throw Error('original review launch did not bind this candidate head');
+  return {of, agentId, workspaceId: launch.workspace_id, model: original.route.model, head: task.repository.assigned_head_sha,
+    family: failed === 'claude' ? 'codex' : 'claude', unavailable: {family: failed, agentId}};
+}
 const SECURITY_ERROR = 'not a security boundary, use --class review';
 const checkedSecurity = new WeakMap();
 function securityReason(security, task) {
@@ -546,14 +575,14 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   const { weekly, rev } = selection.inputs;
   const weeklySwitch = (weekly === 'claude' && rev !== 'anthropic' || weekly === 'codex' && rev === 'anthropic') &&
     ['REV', 'REV-SOL', 'RSEC', 'RSEC-SOL'].includes(rowId);
-  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch });
+  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch, pinnedReview: rev.startsWith('pinned-') });
   return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
     parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
 function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, now, named = null,
-  escalation = false }) {
+  escalation = false, round = null }) {
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
     esc: escalation ? 'yes' : 'no' };
   let ev = { now };
@@ -565,7 +594,10 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     } else if (kind === 'review' || kind === 'review-security') {
       inputs.rev = reviewInput(task);
       inputs.weekly = publishedWeeklyStop(now);
-      if (kind === 'review-security') inputs.sec = securityInput(task);
+      if (round) {
+        if (inputs.weekly === 'both' || inputs.weekly === round.family || inputs.weekly === round.family + '-other-unknown') throw Error(round.family + ' weekly stop; fallback family unavailable');
+        inputs.rev = round.family === 'claude' ? 'pinned-opus' : 'pinned-sol';
+      } else if (kind === 'review-security') inputs.sec = securityInput(task);
     } else if (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved')) {
       const gathered = offPaceInputs({ kind, catalog, context, state, pre, now });
       Object.assign(inputs, gathered.inputs);
@@ -604,7 +636,7 @@ export async function resolveWorkerRoute(options = {}) {
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' });
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
-  scope = null, named = null, escalation = false, security = null } = {}) {
+  scope = null, named = null, escalation = false, security = null, fallback = null } = {}) {
   const now = Date.now();
   requireCodeScope(scope, taskClass);
   const kind = canonicalWorkerClass(taskClass);
@@ -622,16 +654,24 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   const placementTask = explicitFirst ? task ?? replacement?.task : replacement?.task ?? task;
   const taskId = placementTask?.id ?? (explicitFirst ? replacement?.task?.id : task?.id) ?? null;
   const boundLane = (explicitFirst ? lane ?? replacement?.lane : replacement?.lane ?? lane) ?? null;
+  if (fallback != null && (ownerRoute || escalation || !Object.hasOwn(primaryRows, kind) || !placementTask || (task && replacement?.task && task !== replacement.task))) throw Error('fallback requires one primary review task and no owner override or escalation');
+  if (fallback != null && placementTask?.routes?.[boundLane]) throw Error('fallback round already recorded');
   if (boundLane != null && placementTask?.routes && Object.hasOwn(placementTask.routes, boundLane)) {
     return replayLane(placementTask.routes[boundLane], boundLane, { class: taskClass, scope, named, escalation }, ownerRoute, catalog);
   }
   const boundTask = task ?? replacement?.task ?? null;
+  const round = reviewRound(placementTask, boundLane, kind, fallback);
+  if (round && (escalation || ownerRoute)) throw Error('a fallback family cannot be overridden');
+  if (round?.agentId) {
+    await verifyReviewProviderStop({taskId: placementTask.id, lane: round.of, ...round});
+    security = placementTask.routes[round.of].security;
+  }
   const suffix = kind === 'review-security' && !escalation ? securityReason(security, placementTask) : '';
   const snapshotClass = kind ?? 'owner';
   const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
     : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now));
   const { selection, ev } = decide({ kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
-    context: replacement ?? undefined, now, named, escalation });
+    context: replacement ?? undefined, now, named, escalation, round });
   if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
     throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
   }
@@ -645,6 +685,10 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   }
   const built = materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route } = built;
+  if (round) {
+    if (reviewFamily(route.model) !== round.family) throw Error('catalog review row is not in the required fallback family');
+    reviewProofs.set(route, round);
+  }
   if (suffix) checkedSecurity.set(route, structuredClone(security));
   // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
   const host = selection.rowId === 'CODE-ORD' ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
@@ -663,7 +707,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   }
   const opnBrowser = selection.rowId === 'OPNB';
   return decisionEnvelope({
-    route, reason: built.reason + suffix, provider: built.provider ?? providerForRoute(route, kind), host,
+    route, reason: built.reason + roundReason(round) + suffix, provider: built.provider ?? providerForRoute(route, kind), host,
     nextFallback: built.nextFallback ?? null, proofRequired: selection.proofRequired && !selection.launchable,
     fallbackChain: built.fallbackChain ?? null, taskClass: opnBrowser ? 'opn-browser' : kind,
     taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
@@ -682,6 +726,7 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) {
+    if (reviewProofs.get(route)?.agentId) throw Error('fallback round already recorded');
     if (recorded.reason !== reason) throw Error(`lane ${lane} already has a recorded route; repairs and resumes reuse it`);
     return { entry: recorded, admission: null };
   }
@@ -706,11 +751,18 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
+  const proof = reviewProofs.get(route);
+  let round;
+  if (route.source === 'task-default' && Object.hasOwn(primaryRows, route.kind)) {
+    round = reviewRound(task, lane, route.kind, proof?.agentId ? {of: proof.of, agentId: proof.agentId} : null);
+    if (!isDeepStrictEqual(round, proof ?? null)) throw Error('review fallback binding changed; resolve again');
+    reason = routeReason(route) + roundReason(round);
+  }
   if (canonicalWorkerClass(laneClass) === 'review-security' && liveResolutionMeta(route)?.rowId !== 'RSEC-ESC') {
-    reason = routeReason(route) + securityReason(checkedSecurity.get(route), task);
+    reason = (round ? reason : routeReason(route)) + securityReason(checkedSecurity.get(route), task);
   }
   if (route.source === 'task-default' && ['review', 'review-security'].includes(route.kind)) {
-    const { selection } = decide({ kind: route.kind, catalog, task, lane, now: Date.now(), escalation: liveResolutionMeta(route)?.rowId === 'RSEC-ESC' });
+    const { selection } = decide({ kind: route.kind, catalog, task, lane, now: Date.now(), round, escalation: liveResolutionMeta(route)?.rowId === 'RSEC-ESC' });
     if (selection.refusal) refuse(selection);
     if (selection.rowId !== liveResolutionMeta(route)?.rowId) throw Error('recorded review inputs changed; resolve this lane again');
   }
@@ -730,6 +782,7 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   // owner-named route with no live stamp the row its shape derives to; never a caller's value.
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
+    ...(round?.agentId ? {fallback_of: round.of, unavailable: round.unavailable} : {}),
     ...(checkedSecurity.has(route) ? { security: checkedSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
 }
@@ -861,7 +914,7 @@ async function main(argv) {
     } else flags[key] = value;
   }
   const known = ['class', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
-    'rows', 'inputs', 'security'];
+    'rows', 'inputs', 'security', 'fallback-of', 'fallback-agent'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
   // The table itself, and stated normalized inputs, read nothing from the host and never mint a launchable route.
@@ -885,6 +938,8 @@ async function main(argv) {
   }
   requireCodeScope(flags.scope, flags.class);
   const task = flags.task && flags.lane ? readTask(resolve(flags.task)) : null;
+  const fallback = flags['fallback-of'] || flags['fallback-agent'] ? {of: flags['fallback-of'], agentId: flags['fallback-agent']} : null;
+  if (fallback && (!task || !flags['fallback-of'] || !flags['fallback-agent'] || task.routes?.[flags.lane])) throw Error('fallback requires a task, a new lane, --fallback-of and --fallback-agent');
   if (task?.routes && Object.hasOwn(task.routes, flags.lane)) {
     const catalog = flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null;
     const out = replayLane(task.routes[flags.lane], flags.lane, flags, ownerRoute, catalog);
@@ -895,11 +950,11 @@ async function main(argv) {
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(flags.class)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
+  if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute && !flags.catalog) || flags.class === 'main-pm' ? null
     : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
-    security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
+    fallback, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
   if (flags.task) {
     if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source) || liveResolutionMeta(resolved.route) == null) {
       throw Error(`live policy selected ${resolved.provider}, which requires exact bound target/workspace admission via resolveWorkerRoute before recording`);

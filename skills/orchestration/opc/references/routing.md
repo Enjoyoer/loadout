@@ -21,6 +21,12 @@ Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalatio
 
 Use --class pm for a project or child PM, --class main-pm for Config, Work or Personal, or --class pm --named unstuck. Read the profile and, for main-pm, fallbackChain; do not record or pass a PM decision to a Worker builder. For the named OPN code start use --class code --scope preserved --named opn-code. Its Sol High fallback is a profile only, not a code Worker authorization.
 
+## Terminal Pi review fallback
+
+Pass the task path to validateManagedWorkerLaunch so OPC records the primary agent and workspace. For a confirmed provider stop only, the PM uses --class review (or review-security), --task TASK --lane ORIGINAL-fallback --fallback-of ORIGINAL --fallback-agent ID. API: `fallback: {of, agentId}`. The resolver checks the latest launch against the authenticated local daemon, its terminal error, and the task's assigned head, and refuses if the other family is weekly-stopped. It reuses the original security evidence. Missing launch evidence, network errors, RSEC-ESC, and fallback chains do not qualify. To resume an already recorded fallback, omit the fallback flags and replay it normally. No fallback is approval.
+
+R1 defines a fix check but had no Worker lane identifier. Name it `ORIGINAL-fix-check` in this task, or `fix-check` when exactly one fallback exists. It stays on the fallback family, or refuses if that family is stopped. Web Pro rounds do not change.
+
 ## Security review escalation
 
 Use --class review-security --escalation --task T --lane security-escalation (suffix -2, -3 for later candidates). A route record alone never authorizes escalation. The CLI refuses when the Sol-first selection or its qualifying terminal outcome cannot be verified. See [R1](web-reviewer.md#review-rules "branch:review"). Schema 2 review routing reads provider weekly stops only from the published route-inputs bundle. When the selected provider is stopped and the other is explicitly available, OPC takes the other review row. Both stopped refuses, unknown keeps the default, and Opus escalation cannot switch providers. For primary reviews pass --task and --lane: records without a code class, including historical owner-named routes, cannot establish Anthropic code authorship.

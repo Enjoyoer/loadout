@@ -49,6 +49,8 @@ export const PRESERVED_CODE_REASON = 'code default Opus high, Fast off (preserve
 // Decision 359's subscription Opus turn keeps the shared Opus high code row whatever the code scope (row CP-P-OPUS).
 export const PARITY_OPUS_REASON = 'code default Opus high, Fast off (Opus turn of the per-launcher alternation, decision 359)';
 export const RSEC_ESCALATION_REASON = 'review-security escalation Opus xhigh, Fast off (after a recorded Sol-first review, decision 332)';
+export const reviewFamily = model => /^fleet\/claude-/.test(model) ? 'claude' : /^fleet\/gpt-/.test(model) ? 'codex' : null;
+const fallbackReviewReason = (kind, rule) => `${kind} recorded fallback family ${rule.label} ${rule.effort}, Fast off`;
 const weeklyReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (${rule.label === 'Sol' ? 'claude' : 'codex'} weekly stop)`;
 const solReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (recorded Anthropic code lanes, decision 448)`;
 export const WORKER_CLASS_ALIASES = Object.freeze({
@@ -68,7 +70,7 @@ export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
 export const solReviewRoute = route => route?.source === 'task-default' &&
   Object.hasOwn(SOL_REVIEW_ROUTES, canonicalWorkerClass(route.kind) ?? '') &&
   route.model === SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model &&
-  [solReviewReason, weeklyReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]));
+  [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]));
 const defaultRule = route => ordinaryCodeRoute(route) ? ORDINARY_CODE_ROUTE
   : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)] : workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
@@ -1018,7 +1020,7 @@ export const workerRouteUnresolved = () => Error('Worker route unresolved; ask t
 
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. A code lane takes the ordinary Astra default unless the caller names scope preserved.
-export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false } = {}) {
+export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false, pinnedReview = false } = {}) {
   taskKind = canonicalWorkerClass(taskKind);
   requireCodeScope(scope, taskKind);
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
@@ -1053,7 +1055,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
     effort, fastMode: rule.fastMode, reason: id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
-        : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
+        : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : classReason(taskKind, rule) +
           (browserClass(taskKind) ? `, native Codex authorized by ${NATIVE_CLASS_AUTHORIZATION[canonicalWorkerClass(taskKind)]}` : '') });
 }

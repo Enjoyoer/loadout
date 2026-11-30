@@ -261,7 +261,7 @@ export function publishedWeeklyStop(now = Date.now()) {
   const state = entry => entry && utcTime(entry.as_of) <= now && now < utcTime(entry.hold_until) ? entry.blocked : null;
   const claude = state(providers?.claude), codex = state(providers?.codex);
   if (claude === true) return codex === true ? 'both' : codex === false ? 'claude' : 'claude-other-unknown';
-  return codex === true && claude === false ? 'codex' : 'default';
+  return codex === true ? (claude === false ? 'codex' : 'codex-other-unknown') : 'default';
 }
 export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
 export function publishedDevinReady(now = Date.now()) {

@@ -28,8 +28,8 @@ export const INPUTS = Object.freeze({
   oh: ['blocked', 'unproven', 'ready'],
   agy: ['open', 'exhausted', 'subset'],
   cursor: ['no', 'unknown', 'available'],
-  weekly: ['default', 'claude', 'codex', 'both', 'claude-other-unknown'],
-  rev: ['unknown', 'other', 'anthropic'],
+  weekly: ['default', 'claude', 'codex', 'both', 'claude-other-unknown', 'codex-other-unknown'],
+  rev: ['unknown', 'other', 'anthropic', 'pinned-sol', 'pinned-opus'],
   esc: ['no', 'yes'],
   sec: ['none', 'sol'],
 });
@@ -75,7 +75,8 @@ const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
 // order: id, when (every listed input takes one of the listed values), and either refuse (a code) or source and output.
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
-const solReviewConditions = [{ weekly: ['claude'] }, { weekly: ['default', 'claude-other-unknown'], rev: ['anthropic'] }];
+const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev: ['other', 'unknown', 'anthropic'] },
+  { weekly: ['default', 'claude-other-unknown', 'codex-other-unknown'], rev: ['anthropic'] }];
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },

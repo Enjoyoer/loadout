@@ -27,6 +27,7 @@ export async function connectToDaemon({ target }) {
   if (target?.kind !== 'instance') throw Error('the fake local daemon has no remote endpoint');
   return {
     getLastServerInfoMessage: () => ({ serverId: localId(), version: '0.18.1' }),
+    fetchAgent: async () => ({agent: JSON.parse(process.env.FAKE_REVIEW_AGENT || 'null')}),
     fetchWorkspaces: async () => ({ entries: JSON.parse(process.env.FAKE_LOCAL_WORKSPACES || '[]'), pageInfo: { hasMore: false } }),
     close: async () => {},
   };
@@ -944,6 +945,10 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(approved, ["verified", []])
         self.assertEqual(requested[0], "blocked")
         self.assertIn("current exact-head non-author CHANGES_REQUESTED review blocks delivery", requested[1])
+        task["reviewer"]["rounds"][0]["fallback"] = True
+        Path(task_path).write_text(json.dumps(task))
+        refused = run("node", str(SCRIPTS / "route.mjs"), "--task", task_path, "--lane", "review", "--class", "review")
+        self.assertIn("reviewer fallback is not permitted", refused.stderr)
 
     def test_lock_of_writer_paused_in_acquisition_is_not_reclaimed(self):
         # Writer A pauses for over ten seconds at the first moment its lock exists, between an exclusive create and the
@@ -2458,6 +2463,32 @@ class OpcDeliveryTest(unittest.TestCase):
             const binding = liveResolutionMeta(ordinary.route);
             assert.deepEqual([ordinary.rowId, binding.taskId, binding.lane], ['CODE-ORD', readTask(taskPath).id, 'main']);
             recordWorkerRoute(taskPath, {{ lane: 'rev', ...initial, taskClass: 'review', catalog: full }});
+            const {{validateManagedWorkerLaunch}} = await import({json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())});
+            const labels = {{'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rev'}};
+            const failed = {{id: 'agent-review', workspaceId: 'wks-review', provider: 'pi', model: initial.model, labels,
+              status: 'error', activeTurn: null, lastError: 'HTTP 429'}};
+            const fallback = {{of: 'rev', agentId: failed.id}}, fbLane = 'rev-fallback';
+            const resolveFallback = () => resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: fbLane, fallback, catalog: full}});
+            validateManagedWorkerLaunch({{workspaceId: failed.workspaceId, request: {{notifyOnFinish: true, labels}}}}, {{agentId: failed.id}}, taskPath);
+            for (const mismatch of [{{status: 'running'}}, {{activeTurn: {{id: 'active'}}}}, {{lastError: 'HTTP 503'}}]) {{
+              process.env.FAKE_REVIEW_AGENT = JSON.stringify({{...failed, ...mismatch}});
+              await assert.rejects(resolveFallback, /not in terminal error|not a confirmed provider stop/);
+            }}
+            process.env.FAKE_REVIEW_AGENT = JSON.stringify(failed);
+            const fallbackRoute = await resolveFallback();
+            assert.equal(fallbackRoute.rowId, 'REV-SOL');
+            const recordedFallback = recordWorkerRoute(taskPath, {{lane: fbLane, ...fallbackRoute, taskClass: 'review', catalog: full}});
+            assert.deepEqual([recordedFallback.fallback_of, recordedFallback.unavailable], ['rev', {{family: 'claude', agentId: failed.id}}]);
+            assert.match(recordedFallback.reason, /fallback of rev/);
+            await assert.rejects(resolveFallback, /already recorded/);
+            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: fbLane + '-fallback',
+              fallback: {{of: fbLane, agentId: failed.id}}, catalog: full}}), /no fallback of a fallback/);
+            const fix = await resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: 'rev-fix-check', catalog: full}});
+            assert.equal(fix.rowId, 'REV-SOL');
+            const escTask = readTask(taskPath);
+            escTask.routes.esc = {{rowId: 'RSEC-ESC', route: {{...initial.route, kind: 'review-security'}}}};
+            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review-security', task: escTask, lane: 'esc-fallback',
+              fallback: {{of: 'esc', agentId: failed.id}}, catalog: full}}), /not an escalation/);
             write({{ ...readTask(taskPath).routes, 'code-p': entry(opusCode) }});
             const replayLane = async (cls, lane, rowId) => {{
               const task = readTask(taskPath);

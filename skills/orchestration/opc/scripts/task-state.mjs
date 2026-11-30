@@ -5,7 +5,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { validSecurityEvidence, validateRecordedRowId, validateRecordedWorkerRoute } from './agent-routing.mjs';
+import { recordedRowId, reviewFamily, validSecurityEvidence, validateRecordedRowId, validateRecordedWorkerRoute } from './agent-routing.mjs';
 
 // Recorded routes are checked for shape only; the routing tables apply once, when they are recorded.
 const efforts = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
@@ -136,19 +136,33 @@ function validateReviewer(reviewer, task) {
 
 // Recorded Worker routes, one per lane: the resolved route and its one-line reason, kept through repairs and resumes
 // even after a routing class changes.
-function validateRoutes(routes) {
+function validateRoutes(routes, launches, head) {
   if (routes == null) return;
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!object(routes)) throw Error('invalid Worker route records');
   for (const [lane, entry] of Object.entries(routes)) {
     // A record made after decision 451a also stores its table row (rowId); an older one derives it.
     const hasRow = Object.hasOwn(entry ?? {}, 'rowId'), hasSecurity = Object.hasOwn(entry ?? {}, 'security');
-    const keys = 3 + Number(hasRow) + Number(hasSecurity);
+    const fallback = Object.hasOwn(entry ?? {}, 'fallback_of');
+    const keys = 3 + Number(hasRow) + Number(hasSecurity) + (fallback ? 2 : 0);
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lane) || !object(entry) || Object.keys(entry).length !== keys ||
         !['route', 'reason', 'recorded_at'].every(key => Object.hasOwn(entry, key)) ||
         typeof entry.reason !== 'string' || !entry.reason.trim() || /[\r\n]/.test(entry.reason) ||
         typeof entry.recorded_at !== 'string' || Number.isNaN(Date.parse(entry.recorded_at))) {
       throw Error(`invalid Worker route record for lane ${lane}`);
+    }
+    if (fallback) {
+      const orig = routes[entry.fallback_of], u = entry.unavailable, kind = entry.route?.kind;
+      const row = kind === 'review' ? 'REV' : kind === 'review-security' ? 'RSEC' : null;
+      if (typeof entry.fallback_of !== 'string' || lane !== entry.fallback_of + '-fallback' || !row || !orig || orig.fallback_of ||
+          orig.route?.source !== 'task-default' || orig.route.kind !== kind || entry.route.source !== 'task-default' ||
+          !object(u) || Object.keys(u).length !== 2 || !['claude','codex'].includes(u.family) || typeof u.agentId !== 'string' ||
+          !launches?.[entry.fallback_of]?.some(launch => launch.agent_id === u.agentId && launch.head_sha && launch.head_sha === head) || reviewFamily(orig.route.model) !== u.family ||
+          recordedRowId(orig) !== (u.family === 'claude' ? row : row + '-SOL') || entry.rowId !== (u.family === 'claude' ? row + '-SOL' : row) ||
+          reviewFamily(entry.route.model) !== (u.family === 'claude' ? 'codex' : 'claude') ||
+          (kind === 'review-security' && (!hasSecurity || JSON.stringify(entry.security) !== JSON.stringify(orig.security)))) {
+        throw Error('invalid recorded review fallback for lane ' + lane);
+      }
     }
     validateRecordedWorkerRoute(entry.route);
     if (hasSecurity && !validSecurityEvidence(entry.security)) throw Error(`invalid security evidence for lane ${lane}`);
@@ -170,7 +184,8 @@ function validateLaunches(launches) {
       throw Error(`invalid Worker launch records for lane ${lane}`);
     }
     for (const entry of entries) {
-      if (!object(entry) || Object.keys(entry).length !== 3 || !id(entry.agent_id) || !id(entry.workspace_id) ||
+      const hasHead = Object.hasOwn(entry ?? {}, 'head_sha');
+      if (!object(entry) || Object.keys(entry).length !== (hasHead ? 4 : 3) || (hasHead && !/^[a-f0-9]{40,64}$/.test(entry.head_sha)) || !id(entry.agent_id) || !id(entry.workspace_id) ||
           typeof entry.recorded_at !== 'string' || Number.isNaN(Date.parse(entry.recorded_at)) || agents.has(entry.agent_id)) {
         throw Error(`invalid Worker launch record for lane ${lane}`);
       }
@@ -181,8 +196,11 @@ function validateLaunches(launches) {
 
 export function recordWorkerLaunch(taskPath, { lane, agentId, workspaceId }) {
   return updateTask(taskPath, task => {
+    const review = ['review', 'review-security'].includes(task.routes?.[lane]?.route?.kind);
+    const head = review ? git(task.repository.working_directory, 'rev-parse', 'HEAD') : null;
     task.launches ??= {};
-    (task.launches[lane] ??= []).push({ agent_id: agentId, workspace_id: workspaceId, recorded_at: new Date().toISOString() });
+    (task.launches[lane] ??= []).push({ agent_id: agentId, workspace_id: workspaceId, recorded_at: new Date().toISOString(),
+      ...(head ? {head_sha: head} : {}) });
   });
 }
 
@@ -211,7 +229,7 @@ function validate(task, path) {
   // task.planner is the fixed planner record from OPC 7.58 and earlier. Nothing reads or checks it; an update carries it unchanged.
   validateReviewer(task.reviewer, task);
   // task.cloud is a lane record from OPC 7.40 and earlier. Nothing reads or checks it; an update carries it unchanged.
-  validateRoutes(task.routes);
+  validateRoutes(task.routes, task.launches, task.repository?.assigned_head_sha);
   validateLaunches(task.launches);
   return task;
 }

@@ -285,10 +285,7 @@ const usageFields = usage => ({ cursorUsage: usage.state, cursorUsageAt: usage.a
 // buildManagedWorkerRequest; only an object read here, at most 2 minutes old, places a local Worker.
 const localWorkspaces = new WeakSet();
 const paseoHome = () => resolve(homedir(), (process.env.PASEO_HOME ?? '~/.paseo').replace(/^~(?=$|[\\/])/, homedir()));
-export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, branchName } = {}) {
-  if (![workspaceId, worktreeSlug, branchName].every(value => typeof value === 'string' && value.length > 0 && value.length <= 256)) {
-    throw Error('workspaceId, worktreeSlug and branchName of the managed workspace required');
-  }
+async function withLocalClient(read) {
   const daemon = localDaemonId();
   if (!daemon) throw Error('the local daemon is not running with an authenticated reachable status; no local placement');
   const sdk = await loadSdk();
@@ -297,6 +294,30 @@ export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, bra
     const info = client.getLastServerInfoMessage?.();
     if (info?.serverId !== daemon) throw Error('the local daemon\'s authenticated server_info is not its status serverId; no local placement');
     if (info.version !== REMOTE_SDK_VERSION) throw Error(`the local daemon is not Paseo ${REMOTE_SDK_VERSION}; no local placement`);
+    return await read(client, daemon);
+  } finally { await client.close?.(); }
+}
+
+// Authenticate the exact local Pi review launch; the raw provider error never leaves this read.
+export async function verifyReviewProviderStop({taskId, lane, agentId, workspaceId, model}) {
+  return withLocalClient(async client => {
+    const {agent} = answered(await client.fetchAgent({agentId}), 'the review agent snapshot');
+    if (!agent || agent.id !== agentId || agent.provider !== 'pi' || agent.model !== model || agent.workspaceId !== workspaceId ||
+        agent.labels?.['opc.worker-task'] !== taskId || agent.labels?.['opc.worker-lane'] !== lane) throw Error('live agent does not match the managed review launch');
+    if (agent.status !== 'error' || agent.activeTurn !== null) throw Error('review agent is not in terminal error with no active turn');
+    const error = agent.lastError;
+    if (typeof error !== 'string' || /\b(?:HTTP(?:\/\d(?:\.\d)?)?\s+5\d\d|5\d\d\s+(?:bad gateway|service unavailable)|ECONNRESET|ETIMEDOUT|network error)\b/i.test(error) ||
+        !/(?:^|\b(?:HTTP(?:\/\d(?:\.\d)?)?|(?:status|error)(?: code)?|provider returned)[: =]+)429\b|\b429\s+Too Many Requests\b|\brate_limit_error\b|\bquota(?:[_ -](?:exceeded|reached|exhausted))\b|\b(?:usage[_ -]limit|insufficient_quota)\b/i.test(error)) {
+      throw Error('terminal review error is not a confirmed provider stop');
+    }
+  });
+}
+
+export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, branchName } = {}) {
+  if (![workspaceId, worktreeSlug, branchName].every(value => typeof value === 'string' && value.length > 0 && value.length <= 256)) {
+    throw Error('workspaceId, worktreeSlug and branchName of the managed workspace required');
+  }
+  return withLocalClient(async (client, daemon) => {
     const found = await remoteWorkspace(client, workspaceId);
     if (!found || found.workspaceKind !== 'worktree' || found.worktreeSlug !== worktreeSlug ||
         found.gitRuntime?.currentBranch !== branchName || typeof found.workspaceDirectory !== 'string' ||
@@ -309,7 +330,7 @@ export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, bra
     });
     localWorkspaces.add(workspace);
     return workspace;
-  } finally { await client.close?.(); }
+  });
 }
 // A fresh local workspace read of exactly this lane's managed branch and slug, on the daemon that is still the
 // authenticated local daemon now.
