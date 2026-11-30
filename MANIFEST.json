@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "89b8c97bb7194441ab6f057ab0d96ce7180a17e6",
+  "source_commit": "d2244d6e09534ee2c26edbd02449b86007a58a13",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -198,8 +198,8 @@
       "path": "skills/orchestration/opc/SKILL.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 4549,
-      "sha256": "f87c3944a7cd2afbd3c8bf13cd0bc90a801a25ca435823f8ce7cb487879fadaa"
+      "bytes": 4578,
+      "sha256": "c2c94eee33833f6e203eb9638e9f61b453cf522d82f07887ef733769fc0bbfcf"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8288,
-      "sha256": "212d88f8807f02da5dab0f3c3535e66c4a1eb0a6f066ca7d969e515654e65a36"
+      "bytes": 8592,
+      "sha256": "dbf54bfa7891ad2aa2b75d461062403b370e10f7555f69965a13419207d4cbc9"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
