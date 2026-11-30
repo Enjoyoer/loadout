@@ -25,9 +25,9 @@ Default to one scout; add another only for an independent question expected to t
 
 ## 3. Worker
 
-Resolve every route, PMs included, via [routing](references/routing.md "branch:routing"); owner model, effort, and Fast win unadjusted. Always consult `route.mjs --class <class>` (or `resolveWorkerRoute`) live before launching any fresh or replayed worker.
+Resolve PMs via [routing](references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only when required by class (`opn-browser`) or user-named.
 
-Default to one sequential implementer Worker (server, UI, docs together); never split by work type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes shared contracts first. Use fresh agents only when fresh context helps: spec/diff review, user-flow verification, or context-free research. One Worker lineage per lane; serialize only live checks sharing resources.
+One sequential implementer by default, across server, UI and docs; never split by type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes contracts first. Fresh agents only for fresh-context review, user-flow checks or context-free research. One lineage per lane; serialize only live checks sharing resources.
 
 Visual design (screen, layout, component) gets one read-only `ui-design` lane and optional `ui-check`; `code` builds. Copy-only UI changes stay `code`.
 
