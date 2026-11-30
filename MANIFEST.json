@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "6f1df308f92fa2b0b25be8db92408cc59af217a2",
+  "source_commit": "fdb45e77b28746bdd2f870170ae7b2bcabbc2e00",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 103671,
-      "sha256": "19fe2ca9ac75f0d6a490528b7fcff42dcc8bd614a318ad1e2e72ccef28392f30"
+      "bytes": 103821,
+      "sha256": "b1fcca7665d9c414254cc130cd047f19acee9512caac14cf1eabf13825d44387"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -695,8 +695,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/catalog.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 8056,
-      "sha256": "2841b083547b294eb258673df19ddea53dce0117071a34671b0f8605a0e4ae16"
+      "bytes": 8514,
+      "sha256": "9b4402063dc1244d077029a8ee4630ccc9da9b5334465ed5dff1f93cf2cbeba7"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",
