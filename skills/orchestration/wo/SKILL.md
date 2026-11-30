@@ -34,9 +34,13 @@ Load your fleet's pm-duties skill if one is installed.
      - Send the drafted reply above.
   ```
 
-## GenUI in user replies
+## Codex app Open lists and decisions
 
-Use the six patterns below only if your fleet designates you a main PM. In a conversation with the user, use GenUI if your own toolset includes GenUI tools or instructions, in Paseo or a Codex room. Use text if you have neither, or on a `[genui]` failed-render repair; do not retry the card on that reply. If you are not a designated main PM, use text. For Open, the fallback is always the numbered text above with the same IDs. Keep card specs short; never put them in progress notes or agent messages.
+In a Codex app thread with the user, load the bundled `visualize` skill for an inline Open list or decision form. Follow its rendering contract; do not emit GenUI fences or use Paseo GenUI tools there. Keep the same stable numbers, priority order, recommendations and deadlines. For a form, keep each item's controls independent and unset by default. Send only explicit selections or checked steps through the skill's confirmed follow-up action; local widget state is not an answer. Keep unanswered items open. If `visualize` is unavailable or fails to render, use numbered text with the same IDs. No visuals in progress notes or agent messages.
+
+## Paseo GenUI in user replies
+
+Use the six patterns below only if your fleet designates you a main PM. In a Paseo conversation with the user, use GenUI if your own toolset includes GenUI tools or instructions. Use text if you have neither, or on a `[genui]` failed-render repair; do not retry the card on that reply. If you are not a designated main PM, use text. For Open, the fallback is always the numbered text above with the same IDs. Keep card specs short; never put them in progress notes or agent messages.
 
 **Open list.** End with one `Open` card containing one `Form`. The card is the list: no second heading, numbered text copy or separate action card for a listed item. Label each decision's `Radio` with its stable number, short title and any deadline. Give it short lettered options without detail lines; append `(rec)` to the recommended option itself. Bind each decision's `Radio` and its `<n> other` `Input` to their own empty state named by the stable number (`$d12`, `$o12`). Never reuse a binding. Start the steps Checklist empty. Prefix each step with its stable number; keep its recommendation and deadline if any. Keep checklist entries comma-free. One submit, `Send all`:
 
@@ -97,4 +101,4 @@ Rescore on every recheck. Order Open from p1 to p4, oldest first within each pri
 
 ## /wo
 
-When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), in priority order as above. Use only the Open Form card when eligible, otherwise the numbered text list. Preserve your recommendation and any deadline in either format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
+When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), in priority order as above. Use the inline Open list from `visualize` in Codex app threads, the single Open Form card in eligible Paseo conversations, or the numbered text list as fallback. Preserve your recommendation and any deadline in every format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
