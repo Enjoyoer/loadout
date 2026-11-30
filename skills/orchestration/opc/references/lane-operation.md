@@ -35,6 +35,8 @@ A `research` lane is read-only. Its brief tells the Worker to return findings wi
 
 ## Launch and recovery
 
+Choose the review class from the diff. A UI or game input guard is `review` unless a changed line touches one of the six security boundaries. OPC enforces this for fresh security lanes: pass repeatable `--security FILE:LINE:BOUNDARY` (API: `security: [{file, line, boundary}]`). Use exactly `auth`, `credentials`, `permissions-sandbox`, `network-exposure`, `backup`, or `deletion-archive`. OPC checks added or modified lines from the task base to its assigned head, or repository HEAD if unassigned. Class-only readback checks shape only. Recorded lanes replay unchanged.
+
 Aliases: code-bounded, test-fix, automation and mechanical are code; review-critical and review-general are review; security is review-security; ui is ui-design. Unknown classes go to the owner. Before a Fable launch, count running Fable agents across the fleet; at most five, including PMs and plan lanes.
 
 Never skip the Worker builder with a raw create_agent. Outside the builder, set the label with labels:{"opc.service-tier":"fast"} on create_agent or update_agent, or with paseo agent update <id> --label opc.service-tier=fast. Verify it with get_agent_status or the Fast pill before reporting; the Pi router sends Fast on every Luna turn regardless of label. The browser brief keeps the owner’s input safe because an agent click in the shared app can move focus into the page.

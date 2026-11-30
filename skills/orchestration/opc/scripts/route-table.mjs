@@ -28,6 +28,7 @@ export const INPUTS = Object.freeze({
   oh: ['blocked', 'unproven', 'ready'],
   agy: ['open', 'exhausted', 'subset'],
   cursor: ['no', 'unknown', 'available'],
+  weekly: ['default', 'claude', 'codex', 'both', 'claude-other-unknown'],
   rev: ['unknown', 'other', 'anthropic'],
   esc: ['no', 'yes'],
   sec: ['none', 'sol'],
@@ -74,6 +75,7 @@ const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
 // order: id, when (every listed input takes one of the listed values), and either refuse (a code) or source and output.
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
+const solReviewConditions = [{ weekly: ['claude'] }, { weekly: ['default', 'claude-other-unknown'], rev: ['anthropic'] }];
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
@@ -112,15 +114,18 @@ const ROWS = [
     source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
-  { order: 350, id: 'REV-SOL', when: { class: ['review'], rev: ['anthropic'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
+  { order: 349, id: 'REVIEW-STOP', when: { class: ['review', 'review-security'], weekly: ['both'] }, refuse: 'weekly-stop-both' },
+  { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'high') },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
-    refuses: [{ when: { sec: ['none'] }, code: 'escalation-sol-first' },
+    refuses: [{ when: { weekly: ['claude', 'claude-other-unknown'] }, code: 'weekly-stop-escalation' },
+      { when: { sec: ['none'] }, code: 'escalation-sol-first' },
       { when: { sec: ['sol'] }, code: 'escalation-outcome-unverified' }] },
-  { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'], rev: ['anthropic'] }, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
+  { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
-  { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh') },
+  { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
+    refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
   { order: 410, id: 'BROWSER', when: { class: ['browser'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'low', { ceiling: 'high' }) },
   { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
@@ -197,7 +202,8 @@ const matches = (when, inputs) => Object.entries(when).every(([key, values]) => 
 // preview (shown, never launched) or consumes a parity turn for these inputs.
 export function selectRow(stated) {
   const inputs = normalizeInputs(stated);
-  const row = ROUTE_ROWS.find(candidate => matches(candidate.when, inputs));
+  const row = ROUTE_ROWS.find(candidate => matches(candidate.when, inputs) &&
+    (!candidate.anyOf || candidate.anyOf.some(condition => matches(condition, inputs))));
   const refusal = row.refuse ?? row.refuses?.find(entry => matches(entry.when, inputs))?.code ?? null;
   const preview = Boolean(row.resolverOnly || (row.preview && matches(row.preview, inputs)));
   return Object.freeze({

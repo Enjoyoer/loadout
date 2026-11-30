@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
-  assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
+  validSecurityEvidence, assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
@@ -31,13 +31,13 @@ import {
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
-  withRouteInputs,
+  publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
-import { readTask, updateTask, withFileLock } from './task-state.mjs';
+import { git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
-  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--named unstuck|opn-code] [--escalation] ' +
+  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--security FILE:LINE:BOUNDARY] [--named unstuck|opn-code] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
 
@@ -95,7 +95,8 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
   const holdTarget = publishedMainPmHoldTarget(now);
   const mainPm = MAIN_PM_POLICY.fallbackChain.map(step => Boolean(step.standIn && holdTarget && holdsOk &&
     activeModelHold(holds, holdTarget, step.model, now) != null));
-  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm]);
+  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm,
+    ['review', 'review-security'].includes(taskClass) ? publishedWeeklyStop(now) : null]);
 }
 // The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
 const liveCheck = (taskClass, snapshot) => () =>
@@ -404,6 +405,40 @@ function reviewInput(task) {
 // A route record identifies a selection, not a launch, candidate, brief, terminal failure or blocker verdict.
 const securityInput = task => Object.values(task?.routes ?? {}).some(entry => entry?.route?.kind === 'review-security' &&
   entry.rowId === 'RSEC-SOL' && solReviewRoute(entry.route)) ? 'sol' : 'none';
+const SECURITY_ERROR = 'not a security boundary, use --class review';
+const checkedSecurity = new WeakMap();
+function securityReason(security, task) {
+  if (!validSecurityEvidence(security)) throw Error(SECURITY_ERROR);
+  const repo = task?.repository, paths = new Map(), hunks = new Map();
+  let head;
+  if (task) {
+    if (!repo?.working_directory || !/^[a-f0-9]{40,64}$/.test(repo.base_sha)) throw Error(SECURITY_ERROR);
+    head = repo.assigned_head_sha ?? git(repo.working_directory, 'rev-parse', 'HEAD');
+    if (!/^[a-f0-9]{40,64}$/.test(head)) throw Error(SECURITY_ERROR);
+    // Detect renames across the whole range before restricting the patch to an evidence file.
+    // A pathspec on the destination alone would turn an unchanged rename into added lines.
+    const names = git(repo.working_directory, 'diff', '--find-renames', '--name-status', '-z', repo.base_sha + '..' + head, '--').split('\0');
+    for (let i = 0; i < names.length && names[i];) {
+      const status = names[i++], file = names[i++];
+      if (status.startsWith('R')) { const dest = names[i++]; paths.set(dest, [file, dest]); }
+      else if (['A', 'M', 'T'].includes(status)) paths.set(file, [file]);
+    }
+  }
+  const refs = security.map(entry => {
+    const {file, line, boundary} = entry;
+    if (task) {
+      if (!paths.has(file)) throw Error(SECURITY_ERROR);
+      if (!hunks.has(file)) {
+        const patch = git(repo.working_directory, '--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv',
+          '--no-color', '--find-renames', '-U0', '--inter-hunk-context=0', repo.base_sha + '..' + head, '--', ...paths.get(file));
+        hunks.set(file, [...patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]);
+      }
+      if (!hunks.get(file).some(([,start,count]) => line >= +start && line < +start + Number(count ?? 1))) throw Error(SECURITY_ERROR);
+    }
+    return file + ':' + line + ':' + boundary;
+  });
+  return '; security: ' + refs.join(', ') + ' (' + (task ? (repo.assigned_head_sha ? 'assigned_head_sha ' : 'repository HEAD ') + head : 'class-only, diff not checked') + ')';
+}
 const ESCALATION_LANE = /^security-escalation(?:-(?:[2-9]|[1-9][0-9]))?$/;
 
 // Messages of the table's refusal codes; provider is the refusing row's runtime.
@@ -428,6 +463,8 @@ const REFUSALS = Object.freeze({
   'forced-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'forced off-pace code route failed closed: invalid evidence or Sol backup unavailable',
   'parity-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'parity agy turn failed closed: invalid evidence or Sol backup unavailable; turn not consumed',
   'fable-closed': () => 'fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable',
+  'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
+  'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
   'escalation-outcome-unverified': () => 'recorded Sol-first route has no verified terminal failure or blocker verdict for this head and brief; escalation refused',
@@ -506,7 +543,10 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     const built = offPaceRoute(selection, ev, kind);
     return { ...built, reason: built.route.reason, provider: providerForRoute(built.route, kind) };
   }
-  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId });
+  const { weekly, rev } = selection.inputs;
+  const weeklySwitch = (weekly === 'claude' && rev !== 'anthropic' || weekly === 'codex' && rev === 'anthropic') &&
+    ['REV', 'REV-SOL', 'RSEC', 'RSEC-SOL'].includes(rowId);
+  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch });
   return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
     parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
 }
@@ -524,6 +564,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     } else if (kind === 'review' || kind === 'review-security') {
       inputs.rev = reviewInput(task);
+      inputs.weekly = publishedWeeklyStop(now);
       if (kind === 'review-security') inputs.sec = securityInput(task);
     } else if (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved')) {
       const gathered = offPaceInputs({ kind, catalog, context, state, pre, now });
@@ -563,7 +604,7 @@ export async function resolveWorkerRoute(options = {}) {
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' });
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
-  scope = null, named = null, escalation = false } = {}) {
+  scope = null, named = null, escalation = false, security = null } = {}) {
   const now = Date.now();
   requireCodeScope(scope, taskClass);
   const kind = canonicalWorkerClass(taskClass);
@@ -585,6 +626,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     return replayLane(placementTask.routes[boundLane], boundLane, { class: taskClass, scope, named, escalation }, ownerRoute, catalog);
   }
   const boundTask = task ?? replacement?.task ?? null;
+  const suffix = kind === 'review-security' && !escalation ? securityReason(security, placementTask) : '';
   const snapshotClass = kind ?? 'owner';
   const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
     : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now));
@@ -603,13 +645,14 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   }
   const built = materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route } = built;
+  if (suffix) checkedSecurity.set(route, structuredClone(security));
   // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
   const host = selection.rowId === 'CODE-ORD' ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
     : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localDaemonId() ?? 'local');
   if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
     const fast = launchFastMode(route, catalog);
     const decision = decisionEnvelope({
-      route, reason: routeReason(route), fast, provider: providerForRoute(route, kind), host,
+      route, reason: routeReason(route) + suffix, fast, provider: providerForRoute(route, kind), host,
       taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, inPlaceAllowed: true, verifyLive, selection,
     });
     // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
@@ -620,7 +663,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   }
   const opnBrowser = selection.rowId === 'OPNB';
   return decisionEnvelope({
-    route, reason: built.reason, provider: built.provider ?? providerForRoute(route, kind), host,
+    route, reason: built.reason + suffix, provider: built.provider ?? providerForRoute(route, kind), host,
     nextFallback: built.nextFallback ?? null, proofRequired: selection.proofRequired && !selection.launchable,
     fallbackChain: built.fallbackChain ?? null, taskClass: opnBrowser ? 'opn-browser' : kind,
     taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
@@ -663,6 +706,9 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
+  if (canonicalWorkerClass(laneClass) === 'review-security' && liveResolutionMeta(route)?.rowId !== 'RSEC-ESC') {
+    reason = routeReason(route) + securityReason(checkedSecurity.get(route), task);
+  }
   if (route.source === 'task-default' && ['review', 'review-security'].includes(route.kind)) {
     const { selection } = decide({ kind: route.kind, catalog, task, lane, now: Date.now(), escalation: liveResolutionMeta(route)?.rowId === 'RSEC-ESC' });
     if (selection.refusal) refuse(selection);
@@ -684,7 +730,7 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   // owner-named route with no live stamp the row its shape derives to; never a caller's value.
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
-    ...(rowId ? { rowId } : {}) } };
+    ...(checkedSecurity.has(route) ? { security: checkedSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
 }
 
@@ -808,10 +854,14 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i].startsWith('--') && BOOLEAN_FLAGS.includes(argv[i].slice(2))) { flags[argv[i].slice(2)] = true; continue; }
     if (!argv[i].startsWith('--') || argv[i + 1] == null || argv[i + 1].startsWith('--')) throw Error(usage);
-    flags[argv[i].slice(2)] = argv[++i];
+    const key = argv[i].slice(2), value = argv[++i];
+    if (key === 'security') {
+      const [,file,line,boundary] = /^(.*):(\d+):([^:]+)$/.exec(value) ?? [];
+      (flags.security ??= []).push({ file, line: Number(line), boundary });
+    } else flags[key] = value;
   }
   const known = ['class', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
-    'rows', 'inputs'];
+    'rows', 'inputs', 'security'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
   // The table itself, and stated normalized inputs, read nothing from the host and never mint a launchable route.
@@ -845,10 +895,11 @@ async function main(argv) {
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(flags.class)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
+  if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute && !flags.catalog) || flags.class === 'main-pm' ? null
     : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
-    scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
+    security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
   if (flags.task) {
     if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source) || liveResolutionMeta(resolved.route) == null) {
       throw Error(`live policy selected ${resolved.provider}, which requires exact bound target/workspace admission via resolveWorkerRoute before recording`);

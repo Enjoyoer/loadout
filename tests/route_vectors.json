@@ -1,4 +1,10 @@
 [
+ {"name":"claude stopped review","inputs":{"class":"review","weekly":"claude"},"expect":{"rowId":"REV-SOL","refusal":null,"preview":false}},
+ {"name":"claude stopped security","inputs":{"class":"review-security","weekly":"claude"},"expect":{"rowId":"RSEC-SOL","refusal":null,"preview":false}},
+ {"name":"codex stopped review","inputs":{"class":"review","rev":"anthropic","weekly":"codex"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
+ {"name":"codex stopped security","inputs":{"class":"review-security","rev":"anthropic","weekly":"codex"},"expect":{"rowId":"RSEC","refusal":null,"preview":false}},
+ {"name":"both stopped","inputs":{"class":"review","weekly":"both"},"expect":{"rowId":"REVIEW-STOP","refusal":"weekly-stop-both","preview":false}},
+ {"name":"claude stopped escalation","inputs":{"class":"review-security","weekly":"claude-other-unknown","esc":"yes"},"expect":{"rowId":"RSEC-ESC","refusal":"weekly-stop-escalation","preview":false}},
  {
   "name": "replay a recorded lane",
   "inputs": {"recorded": "yes"},

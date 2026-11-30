@@ -49,6 +49,7 @@ export const PRESERVED_CODE_REASON = 'code default Opus high, Fast off (preserve
 // Decision 359's subscription Opus turn keeps the shared Opus high code row whatever the code scope (row CP-P-OPUS).
 export const PARITY_OPUS_REASON = 'code default Opus high, Fast off (Opus turn of the per-launcher alternation, decision 359)';
 export const RSEC_ESCALATION_REASON = 'review-security escalation Opus xhigh, Fast off (after a recorded Sol-first review, decision 332)';
+const weeklyReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (${rule.label === 'Sol' ? 'claude' : 'codex'} weekly stop)`;
 const solReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (recorded Anthropic code lanes, decision 448)`;
 export const WORKER_CLASS_ALIASES = Object.freeze({
   'code-bounded': 'code', 'test-fix': 'code', automation: 'code', mechanical: 'code',
@@ -67,7 +68,7 @@ export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
 export const solReviewRoute = route => route?.source === 'task-default' &&
   Object.hasOwn(SOL_REVIEW_ROUTES, canonicalWorkerClass(route.kind) ?? '') &&
   route.model === SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model &&
-  route.reason === solReviewReason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]);
+  [solReviewReason, weeklyReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]));
 const defaultRule = route => ordinaryCodeRoute(route) ? ORDINARY_CODE_ROUTE
   : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)] : workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
@@ -1017,7 +1018,7 @@ export const workerRouteUnresolved = () => Error('Worker route unresolved; ask t
 
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. A code lane takes the ordinary Astra default unless the caller names scope preserved.
-export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null } = {}) {
+export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false } = {}) {
   taskKind = canonicalWorkerClass(taskKind);
   requireCodeScope(scope, taskKind);
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
@@ -1052,7 +1053,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
     effort, fastMode: rule.fastMode, reason: id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
-        : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
+        : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : classReason(taskKind, rule) +
           (browserClass(taskKind) ? `, native Codex authorized by ${NATIVE_CLASS_AUTHORIZATION[canonicalWorkerClass(taskKind)]}` : '') });
 }
@@ -1087,7 +1088,7 @@ export function deriveRowId(route, reason = route?.reason) {
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
       const sol = SOL_REVIEW_ROUTES[kind];
       if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode &&
-          (kind !== 'review' || reason === solReviewReason(kind, sol))) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
+          (kind !== 'review' || solReviewRoute(route))) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
       const retired = RETIRED_ROWS.find(row => row.class === kind && labelModel(model, row.output.label, null) &&
         row.output.effort === route.effort && row.output.fastMode === route.fastMode);
       if (retired) return retired.id;
@@ -1157,6 +1158,12 @@ const WORKER_TESTING_RULE = 'Testing rule: do not write new unit, integration, o
 
 const WORKER_REUSE_RULE = 'Before building a new tool, plugin, skill, script, or service, check installed tools and skills, the Paseo plugin directory and npm, GitHub, and package registries. Use or adapt a maintained fit; report what you checked and why you built instead.';
 
+const boundaries = ['auth', 'credentials', 'permissions-sandbox', 'network-exposure', 'backup', 'deletion-archive'];
+export const validSecurityEvidence = entries => Array.isArray(entries) && entries.length > 0 && entries.every(entry => {
+  const {file, line, boundary} = entry ?? {};
+  return exactKeys(entry, ['file', 'line', 'boundary']) && typeof file === 'string' && !/[\x00-\x1f\x7f\\]/.test(file) &&
+    file.split('/').every(part => part && part !== '.' && part !== '..') && Number.isSafeInteger(line) && line > 0 && boundaries.includes(boundary);
+});
 const READ_ONLY_CLASSES = Object.freeze(['plan', 'research', 'review', 'review-security', ...UI_CLASSES]);
 const READ_ONLY_BRIEFS = Object.freeze({
   plan: 'Before proposing a new build, check those existing options; name what you checked and why reuse or adaptation would not fit. ',
@@ -1198,6 +1205,8 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
   // A UI task's lane is ui-design or ui-check even when the caller names no class and the route carries no kind.
   const kind = canonicalWorkerClass((role === 'worker' ? uiTaskLaneClass(task, taskClass) : taskClass) ?? route?.kind);
   if (role === 'worker' && READ_ONLY_CLASSES.includes(kind)) {
+    const evidence = recordedRouteEntry(task, lane, route)?.security;
+    if (kind === 'review-security' && evidence) brief = 'Checked boundaries: ' + evidence.map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ') + '\n\n' + brief;
     brief = `Read-only lane: do not edit, implement, or publish. ${READ_ONLY_BRIEFS[kind] ?? ''}\n\n${brief}`;
   } else if (role === 'worker' && BROWSER_BRIEF_CLASSES.includes(kind)) {
     brief = withBrowserBrief(brief);

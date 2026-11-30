@@ -23,7 +23,7 @@ Use --class pm for a project or child PM, --class main-pm for Config, Work or Pe
 
 ## Security review escalation
 
-Use --class review-security --escalation --task T --lane security-escalation (suffix -2, -3 for later candidates). A route record alone never authorizes escalation. The CLI refuses when the Sol-first selection or its qualifying terminal outcome cannot be verified. See [R1](web-reviewer.md#review-rules "branch:review"). For primary reviews pass --task and --lane: records without a code class, including historical owner-named routes, cannot establish Anthropic code authorship.
+Use --class review-security --escalation --task T --lane security-escalation (suffix -2, -3 for later candidates). A route record alone never authorizes escalation. The CLI refuses when the Sol-first selection or its qualifying terminal outcome cannot be verified. See [R1](web-reviewer.md#review-rules "branch:review"). Schema 2 review routing reads provider weekly stops only from the published route-inputs bundle. When the selected provider is stopped and the other is explicitly available, OPC takes the other review row. Both stopped refuses, unknown keeps the default, and Opus escalation cannot switch providers. For primary reviews pass --task and --lane: records without a code class, including historical owner-named routes, cannot establish Anthropic code authorship.
 
 ## OPN browser workers
 
