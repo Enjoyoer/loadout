@@ -493,12 +493,12 @@ export function assertLiveResolution(route, { task = null, lane = null, taskClas
 }
 // Resolver-only policies outside the 12-class worker table: main-pm (read-only policy ladder) and opn-browser (the named
 // OPN native Codex browser exception, keeping the browser class unchanged and never admitting a code GPT route).
-// Owner decision 445a: main PMs default to Pi Opus medium, Fast off, even off pace; the 404b chain is the row's.
+// Owner decision 2026-11-30: main PMs default to Pi Sonnet high, Fast off; the 404b chain is unchanged.
 const pmRow = rowById('PM-MAIN');
 export const MAIN_PM_POLICY = Object.freeze({
   defaultRoute: Object.freeze({
     role: 'main-pm', source: pmRow.source, model: pmRow.output.model, effort: pmRow.output.effort, fastMode: pmRow.output.fastMode,
-    reason: 'main-pm default Claude Opus medium, Fast off (resolver-only policy, decision 445a)',
+    reason: 'main-pm default Claude Sonnet high, Fast off (resolver-only, user decision 2026-11-30)',
   }),
   fallbackChain: pmRow.fallbackChain,
 });

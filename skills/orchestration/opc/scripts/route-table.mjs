@@ -46,6 +46,7 @@ const SOL_MEDIUM = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'medium'
 const SOL_HIGH = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'high', fastMode: false });
 const OPUS_HIGH = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'high', fastMode: false });
 const OPUS_MEDIUM = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'medium', fastMode: false });
+const SONNET_HIGH = Object.freeze({ model: 'fleet/claude-sonnet-5-5', label: 'Sonnet', effort: 'high', fastMode: false });
 
 const PRESERVED = { class: ['code'], scope: ['preserved'] };
 const FORCED = { ...PRESERVED, pace: ['forced'], launcher: ['allowed'] };
@@ -80,7 +81,7 @@ const ROWS = [
   // An express owner-named profile can resolve for a main PM, including Sol. The default and 404b chain never pick Sol.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
-  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,
+  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: SONNET_HIGH, resolverOnly: true,
     // Owner 404b correction (2026-11-25): only Neon High or Opus High, in this order; Sol is never a main-PM fallback.
     fallbackChain: [
       { step: 'agy-neon', provider: 'agy-opc/gemini-4-neon-high', model: 'gemini-4-neon-high', effort: 'high', fast: false, standIn: true },

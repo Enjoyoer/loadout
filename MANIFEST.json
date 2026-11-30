@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "fdb45e77b28746bdd2f870170ae7b2bcabbc2e00",
+  "source_commit": "a5ad9e67f2bc36f2be0ca8a73e2c94aac6c633b9",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 104558,
-      "sha256": "05519b636f6399a914755a6e6351c3ee6e2922d37c2a512b96dd638481de3da5"
+      "bytes": 104553,
+      "sha256": "d2e704c6ca49d9ad2630f3f486493caeab6ae48dc112b4cc632bcc82931cf65f"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -324,8 +324,8 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 18610,
-      "sha256": "23c8c440c1ab103b63651e6e0193d918939bb1f82cd7b43e0143d15dcf47586f"
+      "bytes": 18733,
+      "sha256": "49c1b8487c5cfa6ed8caf1d23c0e03a3171437b49b79869e0eb28b98d1450002"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 103821,
-      "sha256": "b1fcca7665d9c414254cc130cd047f19acee9512caac14cf1eabf13825d44387"
+      "bytes": 103846,
+      "sha256": "e0b866ee101448f137a932375363f4db53cf856529791a483a3f411c644e16a6"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -695,8 +695,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/catalog.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 8514,
-      "sha256": "9b4402063dc1244d077029a8ee4630ccc9da9b5334465ed5dff1f93cf2cbeba7"
+      "bytes": 8525,
+      "sha256": "28c9434cb49f7b9f1711417b560fd307e151318078f12fb1fe26113ba3e5eced"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",
