@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "d4990f54a4b3113d802bd102d8071a14d1a613f6",
+  "source_commit": "6f1df308f92fa2b0b25be8db92408cc59af217a2",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -660,8 +660,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 22125,
-      "sha256": "2e7c83664f05ea79cd4f45c9c2bd812a890b28da4eaca536d142721d93f85fd9"
+      "bytes": 22145,
+      "sha256": "24165edac6657b93458bea77d1331504ad30514f00955fb6a4bb45379c01c1ba"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",
@@ -716,8 +716,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 13848,
-      "sha256": "2d2d0dca6cc6e944c1cda1b3c0b4c394a1b94a657de49f77dcf5e7e0dbd7877d"
+      "bytes": 13868,
+      "sha256": "97dc97f90a9de6639b17b60de5b8f391420dc748cfe5280b145205dcd4aaa855"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
