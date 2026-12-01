@@ -61,18 +61,18 @@ function paseo(args) {
   throw new Error(("paseo " + args.join(" ") + ": " + String(last.stderr || last.message)).trim().slice(0, 300));
 }
 
-// Semver range of space-separated comparators; a prerelease never satisfies.
+// Semver range: comparator sets joined by ||, each of space-separated comparators; a prerelease never satisfies.
 function satisfies(version, range) {
   const m = version.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(-\S+)?$/);
   if (!m || m[4]) return false;
   const v = m.slice(1, 4).map(Number);
   const cmp = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
-  return range.trim().split(/\s+/).every(part => {
+  return range.split("||").some(set => set.trim().split(/\s+/).every(part => {
     const c = part.match(/^(>=|<=|>|<|=)?v?(\d+)\.(\d+)\.(\d+)$/);
     if (!c) throw new Error("unsupported version range: " + range);
     const d = cmp(v, c.slice(2, 5).map(Number));
     return { ">=": d >= 0, "<=": d <= 0, ">": d > 0, "<": d < 0, "=": d === 0, undefined: d === 0 }[c[1]];
-  });
+  }));
 }
 
 const paseoHome = () => process.env.PASEO_HOME || path.join(home, ".paseo");
