@@ -114,6 +114,10 @@ class ValidateTest(unittest.TestCase):
         self.check_error(fleet_doc(host("a"), host("b", sync=[])), "must not be empty")
         self.check_error(fleet_doc(host("a"), host("b", sync=["skills", "skills"])), "duplicates")
 
+    def test_include_and_exclude_are_mutually_exclusive(self):
+        self.check_error(fleet_doc(host("a", include_skills=[], exclude_skills=[])),
+                         "include_skills and exclude_skills")
+
     def test_unknown_keys(self):
         self.check_error(fleet_doc(host("a"), host("b", synk=["skills"])), "unknown keys ['synk']")
         self.check_error(fleet_doc(extra=1), "unknown keys ['extra']")

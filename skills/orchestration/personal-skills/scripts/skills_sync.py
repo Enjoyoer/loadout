@@ -252,6 +252,10 @@ def preflight(fleet_doc: dict, fleet_dir: Path, dry_run: bool, emit: Callable[[s
         unknown = sorted(only - names)
         if unknown:
             raise fleet.FleetError(f"unknown skills: {unknown}")
+    for host in fleet_doc["hosts"]:
+        unknown = sorted(set(host.get("include_skills", [])) - names)
+        if unknown:
+            raise fleet.FleetError(f"host {host['name']}.include_skills: unknown skills: {unknown}")
     # A configured overlay that is missing must not read as an empty one: then every host retires nothing.
     stopped = overlay_problem(fleet_doc, fleet_dir)
     glob = global_payload(fleet_doc, fleet_dir)
@@ -269,6 +273,8 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
     name = host["name"]
     only = state["only"]
     exclude = set(host.get("exclude_skills", []))
+    if "include_skills" in host:
+        exclude = state["names"] - set(host["include_skills"])
     files = payload_files(state["pub"], only, exclude)
     overlay = {dest: f for dest, f in state["overlay"].items()
                if dest.split("/")[0] not in exclude and (only is None or dest.split("/")[0] in only)}
@@ -277,11 +283,12 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
     # overlay, nor excluded on this host; a run narrowed to some skills, or one whose configured
     # overlay is missing, retires nothing.
     keep = sorted(state["names"] | exclude) if only is None and not state["retire_stopped"] else None
+    sync_bin = host.get("bin", True)
     payload = {"dry_run": state["dry_run"], "clients": host.get("clients", []), "files": files,
                "global": state["global"], "keep": keep,
                "bin": {rel.split("/")[-1]: f for rel, f in state["bin"].items()
-                       if rel.split("/")[1] in ("common", host["os"])},
-               "bin_retire": only is None}
+                       if rel.split("/")[1] in ("common", host["os"])} if sync_bin else {},
+               "bin_retire": sync_bin and only is None}
     result, output = fleet.run_node(name, name == state["fleet_doc"]["source_host"], REMOTE_JS, payload,
                                     TIMEOUT_SECONDS)
     if result is None:
