@@ -264,7 +264,7 @@ export const routeReason = route => route.reason ?? (legacySolReviewShape(route)
 // Browser and Sites classes have standing native Codex authorization; other native Workers need a task owner decision.
 export const BROWSER_NATIVE_AUTHORIZATION = 'owner 2026-10-14';
 export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ browser: BROWSER_NATIVE_AUTHORIZATION,
-  'computer-use': 'owner 2026-12-01', 'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
+  'computer-use': 'owner 2026-11-30', 'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
 const browserClass = kind => Object.hasOwn(NATIVE_CLASS_AUTHORIZATION, canonicalWorkerClass(kind) ?? '');
 const nativeModelId = id => id.slice(id.indexOf('/') + 1);
 const classModelId = (kind, id) => browserClass(kind) ? nativeModelId(id) : id;
@@ -1177,14 +1177,15 @@ const READ_ONLY_BRIEFS = Object.freeze({
   'ui-check': 'Compare the after-screenshots to the mockup once and return a fix list for the code lane. No repository edits, no PR. ',
 });
 
-// Every browser Worker brief carries this (browser, computer-use and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
+// Every browser Worker brief carries this (browser and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
 export const BROWSER_BRIEF = 'Use the Paseo MCP server\'s browser_* tools (discover them if deferred), not cua_repl or native Chrome computer control. ' +
   'Before pressing Enter or clicking Send or Submit in any web form or chat composer, take a fresh browser_snapshot and check the field holds exactly the text you typed; ' +
   'if it holds anything else, clear it, report it, and do not send. Prefer clicking the Send button over pressing Enter. ' +
   'When your task is done, close every tab you opened (Paseo browser_close_tab, or page.close() on a CDP browser) unless the owner still has to act in it ' +
   'or a named later step reuses it; list any tab you keep and why in your report.';
-const BROWSER_BRIEF_CLASSES = Object.freeze(['browser', 'computer-use', 'browser-hard']);
+// computer-use is left out: it drives native apps with the screen-control tool this brief forbids.
+const BROWSER_BRIEF_CLASSES = Object.freeze(['browser', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
 
 // For a Worker, task, lane, and taskClass bind the brief to its destination (see validateLaunchedWorkerRoute); catalog,
