@@ -121,13 +121,12 @@ class OpcDeliveryTest(unittest.TestCase):
         self.task = done.stdout.strip()
 
     def security_diff(self):
-        (self.repo / "auth.txt").write_text("deny anonymous\n")
+        worker = self.repo.parent / "worker"
+        subprocess.run(["git", "-C", self.repo, "worktree", "add", "-q", "--detach", worker], check=True)
+        (worker / "auth.txt").write_text("deny anonymous\n")
         for args in (["add", "auth.txt"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "auth"]):
-            subprocess.run(["git", "-C", self.repo, *args], check=True)
-        path = Path(self.task)
-        task = json.loads(path.read_text())
-        task["repository"]["assigned_head_sha"] = subprocess.check_output(["git", "-C", self.repo, "rev-parse", "HEAD"], text=True).strip()
-        path.write_text(json.dumps(task))
+            subprocess.run(["git", "-C", worker, *args], check=True)
+        self.candidate = subprocess.check_output(["git", "-C", worker, "rev-parse", "HEAD"], text=True).strip()
 
     def tearDown(self):
         for key, value in self.saved_env.items():
@@ -536,7 +535,7 @@ class OpcDeliveryTest(unittest.TestCase):
             mutated = run(*cli, "--lane", lane, *flags)
             self.assertNotEqual(mutated.returncode, 0, (flags, mutated.stdout))
             self.assertIn(f"--{named}", mutated.stderr)
-        escalated = run(*cli, "--lane", "security-escalation", "--class", "review-security", "--security", "auth.txt:1:auth", *original[:3], "xhigh", *original[4:])
+        escalated = run(*cli, "--lane", "security-escalation", "--class", "review-security", "--head", self.candidate, "--security", "auth.txt:1:auth", *original[:3], "xhigh", *original[4:])
         self.assertEqual(escalated.returncode, 0, escalated.stderr)
         self.assertEqual(json.loads(escalated.stdout)["route"], {**owner, "effort": "xhigh"})
         alone = run("node", str(SCRIPTS / "route.mjs"), "--class", "review-security", "--security", "auth.txt:1:auth", *original)
@@ -1288,7 +1287,7 @@ class OpcDeliveryTest(unittest.TestCase):
               ['smoke', 'fleet/gpt-6-luna', 'low', true],
             ]) {{
               const res = await resolveWorkerRoute({{
-                taskClass: cls, catalog, security: [{{file: 'auth.txt', line: 1, boundary: 'auth'}}], replacement: {{ task: nonTask, lane: cls + '-lane', target, proof: proofFor(target, nowIso) }},
+                taskClass: cls, catalog, head: cls === 'review-security' ? {json.dumps(self.candidate)} : null, security: [{{file: 'auth.txt', line: 1, boundary: 'auth'}}], replacement: {{ task: nonTask, lane: cls + '-lane', target, proof: proofFor(target, nowIso) }},
               }});
               assert.equal(res.route.source, 'task-default');
               assert.equal(res.route.model, model);
@@ -1307,7 +1306,7 @@ class OpcDeliveryTest(unittest.TestCase):
             ]) {{
               const t = readTask(tPath);
               const res = await resolveWorkerRoute({{
-                taskClass: cls, ownerRoute, catalog, security: [{{file: 'auth.txt', line: 1, boundary: 'auth'}}], replacement: {{ task: t, lane: 'owner-lane', target, proof: proofFor(target, nowIso) }},
+                taskClass: cls, ownerRoute, catalog, head: cls === 'review-security' ? {json.dumps(self.candidate)} : null, security: [{{file: 'auth.txt', line: 1, boundary: 'auth'}}], replacement: {{ task: t, lane: 'owner-lane', target, proof: proofFor(target, nowIso) }},
               }});
               assert.equal(res.route.source, 'owner-explicit');
               assert.equal(res.route.model, ownerRoute.model);
@@ -2437,13 +2436,16 @@ class OpcDeliveryTest(unittest.TestCase):
               reason: 'code default Opus high, Fast off (preserved scope: UI build or OPN work, decision 411a)' }};
             const astraCode = {{ ...opusCode, model: 'fleet/gpt-6.2-astra', effort: 'medium', reason: 'code default Astra medium, Fast off (ordinary OPC code, decision 411a)' }};
             write({{ 'code-a': entry(astraCode) }});
+            const head = {json.dumps(self.candidate)}, base = readTask(taskPath).repository.base_sha;
+            assert.notEqual(head, base);
+            assert.equal(readTask(taskPath).repository.assigned_head_sha, base);
             const security = [{{file: 'auth.txt', line: 1, boundary: 'auth'}}];
-            const resolveSec = evidence => resolveWorkerRoute({{taskClass: 'security', catalog: full, task: readTask(taskPath), security: evidence}});
+            const resolveSec = evidence => resolveWorkerRoute({{taskClass: 'security', catalog: full, task: readTask(taskPath), head, security: evidence}});
             await assert.rejects(() => resolveSec([]), /not a security boundary, use --class review/);
             await assert.rejects(() => resolveSec([{{...security[0], line: 2}}]), /not a security boundary/);
             const verified = await resolveSec(security);
             assert.equal(verified.rowId, 'RSEC');
-            assert.match(verified.reason, /auth.txt:1:auth.*assigned_head_sha/);
+            assert.match(verified.reason, /auth.txt:1:auth.*candidate head/);
             const bundle = JSON.parse(readFileSync(join(opcDir, 'route-inputs.json'), 'utf8'));
             const weekly = (hold, both) => writeRouteInputs({{...bundle, schema: 2, weekly_stop: {{as_of: iso(now), providers: {{
               claude: {{blocked: true, as_of: iso(now - 2000), hold_until: iso(hold)}},
@@ -2456,7 +2458,7 @@ class OpcDeliveryTest(unittest.TestCase):
             weekly(now + 299000, true);
             await assert.rejects(() => resolveSec(security), /both claude and codex/);
             writeRouteInputs(bundle);
-            const initial = await resolveWorkerRoute({{ taskClass: 'review', catalog: full, task: readTask(taskPath), lane: 'rev' }});
+            const initial = await resolveWorkerRoute({{ taskClass: 'review', head, catalog: full, task: readTask(taskPath), lane: 'rev' }});
             assert.equal(initial.rowId, 'REV');
             const ordinary = await resolveWorkerRoute({{ taskClass: 'code', catalog: full, task: readTask(taskPath), lane: 'main',
               replacement: {{ task: {{ id: 'task-other-b' }}, lane: 'other-lane' }} }});
@@ -2468,8 +2470,11 @@ class OpcDeliveryTest(unittest.TestCase):
             const failed = {{id: 'agent-review', workspaceId: 'wks-review', provider: 'pi', model: initial.model, labels,
               status: 'error', activeTurn: null, lastError: 'HTTP 429'}};
             const fallback = {{of: 'rev', agentId: failed.id}}, fbLane = 'rev-fallback';
-            const resolveFallback = () => resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: fbLane, fallback, catalog: full}});
+            const resolveFallback = (requested = head) => resolveWorkerRoute({{taskClass: 'review', head: requested, task: readTask(taskPath), lane: fbLane, fallback, catalog: full}});
             validateManagedWorkerLaunch({{workspaceId: failed.workspaceId, request: {{notifyOnFinish: true, labels}}}}, {{agentId: failed.id}}, taskPath);
+            assert.equal(readTask(taskPath).routes.rev.head_sha, head);
+            assert.equal(readTask(taskPath).launches.rev[0].head_sha, head);
+            await assert.rejects(() => resolveFallback(base), /did not bind this candidate head/);
             for (const mismatch of [{{status: 'running'}}, {{activeTurn: {{id: 'active'}}}}, {{lastError: 'HTTP 503'}}]) {{
               process.env.FAKE_REVIEW_AGENT = JSON.stringify({{...failed, ...mismatch}});
               await assert.rejects(resolveFallback, /not in terminal error|not a confirmed provider stop/);
@@ -2481,13 +2486,13 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual([recordedFallback.fallback_of, recordedFallback.unavailable], ['rev', {{family: 'claude', agentId: failed.id}}]);
             assert.match(recordedFallback.reason, /fallback of rev/);
             await assert.rejects(resolveFallback, /already recorded/);
-            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: fbLane + '-fallback',
+            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review', head, task: readTask(taskPath), lane: fbLane + '-fallback',
               fallback: {{of: fbLane, agentId: failed.id}}, catalog: full}}), /no fallback of a fallback/);
             const fix = await resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: 'rev-fix-check', catalog: full}});
             assert.equal(fix.rowId, 'REV-SOL');
             const escTask = readTask(taskPath);
             escTask.routes.esc = {{rowId: 'RSEC-ESC', route: {{...initial.route, kind: 'review-security'}}}};
-            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review-security', task: escTask, lane: 'esc-fallback',
+            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review-security', head, task: escTask, lane: 'esc-fallback',
               fallback: {{of: 'esc', agentId: failed.id}}, catalog: full}}), /not an escalation/);
             write({{ ...readTask(taskPath).routes, 'code-p': entry(opusCode) }});
             const replayLane = async (cls, lane, rowId) => {{
@@ -2515,31 +2520,31 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(revReq.labels['opc.service-tier'], 'standard');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: rev.route, brief: 'Review', task: readTask(taskPath), lane: 'rev', taskClass: 'review' }}),
               /model=fleet.gpt-6.2-sol; effort=high; Fast=off/);
-            const sec = await resolveWorkerRoute({{ taskClass: 'security', security, catalog: full, task: readTask(taskPath), lane: 'sec' }});
+            const sec = await resolveWorkerRoute({{ taskClass: 'security', security, head, catalog: full, task: readTask(taskPath), lane: 'sec' }});
             assert.deepEqual(pick(sec), ['RSEC-SOL', 'fleet/gpt-6.2-sol', 'xhigh', false]);
 
             // 332: the escalation is an explicit intent, only after a recorded Sol-first security review, on its named lane.
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
-              task: readTask(taskPath), lane: 'security-escalation' }}), /Sol-first/);
+              head, task: readTask(taskPath), lane: 'security-escalation' }}), /Sol-first/);
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review', escalation: true, catalog: full }}), /explicit decision 332 intent/);
             recordWorkerRoute(taskPath, {{ lane: 'sec', route: sec.route, reason: sec.reason, taskClass: 'review-security', catalog: full }});
             assert.equal(readTask(taskPath).routes.sec.rowId, 'RSEC-SOL');
             await replayLane('review-security', 'sec', 'RSEC-SOL');
-            await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', security, catalog: full,
+            await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', security, head, catalog: full,
               task: readTask(taskPath), lane: 'fresh-sec' }}), /refuse a second security reviewer/);
             const oldReason = 'review default Sol high, Fast off';
             write({{ ...readTask(taskPath).routes, historical: entry({{ ...rev.route, reason: oldReason }}) }});
             await replayLane('review', 'historical', 'R-REV-SOL');
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
-              task: readTask(taskPath), lane: 'sec-again' }}), /security-escalation/);
+              head, task: readTask(taskPath), lane: 'sec-again' }}), /security-escalation/);
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
-              task: readTask(taskPath), lane: 'security-escalation' }}), /no verified terminal failure/);
-            const escCli = cli(['--class', 'review-security', '--escalation', '--catalog', catalogPath, '--task', taskPath, '--lane', 'security-escalation-2']);
+              head, task: readTask(taskPath), lane: 'security-escalation' }}), /no verified terminal failure/);
+            const escCli = cli(['--class', 'review-security', '--head', head, '--escalation', '--catalog', catalogPath, '--task', taskPath, '--lane', 'security-escalation-2']);
             assert.notEqual(escCli.status, 0);
             assert.match(escCli.stderr, /no verified terminal failure/);
             write({{ 'code-p': entry(opusCode), 'sec-legacy': entry({{ ...owner, model: 'fleet/gpt-6.2-sol', effort: 'xhigh', fastMode: true }}) }});
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
-              task: readTask(taskPath), lane: 'security-escalation' }}), /needs a recorded Sol-first/);
+              head, task: readTask(taskPath), lane: 'security-escalation' }}), /needs a recorded Sol-first/);
 
             // Records: a new record stores its rowId; an old one derives it; a stored rowId must fit its route.
             const replay = cli(['--task', taskPath, '--lane', 'code-p']);

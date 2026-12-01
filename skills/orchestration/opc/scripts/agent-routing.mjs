@@ -1207,7 +1207,10 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
   // A UI task's lane is ui-design or ui-check even when the caller names no class and the route carries no kind.
   const kind = canonicalWorkerClass((role === 'worker' ? uiTaskLaneClass(task, taskClass) : taskClass) ?? route?.kind);
   if (role === 'worker' && READ_ONLY_CLASSES.includes(kind)) {
-    const evidence = recordedRouteEntry(task, lane, route)?.security;
+    const entry = recordedRouteEntry(task, lane, route);
+    const head = entry?.head_sha ?? liveResolutionMeta(route)?.head;
+    if (head) brief = `Candidate commit: ${head}\n\n${brief}`;
+    const evidence = entry?.security;
     const refs = evidence?.map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ') ?? liveResolutionMeta(route)?.securityRefs;
     if (kind === 'review-security' && refs) brief = 'Checked boundaries: ' + refs + '\n\n' + brief;
     brief = `Read-only lane: do not edit, implement, or publish. ${READ_ONLY_BRIEFS[kind] ?? ''}\n\n${brief}`;

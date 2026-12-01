@@ -34,10 +34,10 @@ import {
   publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
-import { git, readTask, updateTask, withFileLock } from './task-state.mjs';
+import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
-  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
+  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
 
@@ -315,7 +315,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
     const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
     stampLiveResolution(route, {
       taskId, lane, taskClass: boundClass, targetDaemon: host, launchable: true, inPlaceAllowed, verifyLive, launchFast: fast,
-      rowId: stamp.rowId, ...(checkedSecurity.has(route) ? {securityRefs: checkedSecurity.get(route).map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ')} : {}),
+      rowId: stamp.rowId, head: reviewHeads.get(route), ...(checkedSecurity.has(route) ? {securityRefs: checkedSecurity.get(route).map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ')} : {}),
     });
   }
   return Object.freeze({
@@ -329,7 +329,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
     nextFallback,
     proofRequired,
     ...(fallbackChain ? { fallbackChain } : {}),
-    ...stamp,
+    ...(reviewHeads.has(route) ? {head: reviewHeads.get(route)} : {}), ...stamp,
   });
 }
 
@@ -409,7 +409,15 @@ const securityInput = task => Object.values(task?.routes ?? {}).some(entry => en
 const reviewProofs = new WeakMap();
 const roundReason = round => !round ? '' : '; ' + (round.agentId ? 'fallback of ' : 'fix check after fallback of ') + round.of;
 const primaryRows = {review: ['REV', 'REV-SOL'], 'review-security': ['RSEC', 'RSEC-SOL']};
-function reviewRound(task, lane, kind, fallback) {
+const reviewHeads = new WeakMap();
+function checkReviewHead(task, kind, head, required) {
+  if (head == null && !required) return;
+  if (!task?.repository?.working_directory || !Object.hasOwn(primaryRows, kind) || !fullCommitId(head)) {
+    throw Error('review candidate requires a task and --head with the full commit SHA');
+  }
+  if (git(task.repository.working_directory, 'rev-parse', '--verify', head + '^{commit}') !== head) throw Error('review head must name a commit directly');
+}
+function reviewRound(task, lane, kind, fallback, head) {
   if (fallback == null) {
     if (!Object.hasOwn(primaryRows, kind) || !lane) return null;
     if (lane.endsWith('-fallback')) throw Error('new fallback lane requires --fallback-of and --fallback-agent');
@@ -420,30 +428,26 @@ function reviewRound(task, lane, kind, fallback) {
     if (rounds.length && rounds[0].route.kind !== kind) throw Error('fix check must keep the fallback review class');
     return rounds.length ? {family: reviewFamily(rounds[0].route.model), of: rounds[0].fallback_of} : null;
   }
-  if (!Object.hasOwn(primaryRows, kind) || !task || !/^[a-f0-9]{40,64}$/.test(task.repository?.assigned_head_sha)) throw Error('fallback requires a review task with an assigned head');
+  if (!Object.hasOwn(primaryRows, kind) || !task || !head) throw Error('fallback requires a review task with a candidate head');
   const {of, agentId} = fallback;
   if (!isDeepStrictEqual(Object.keys(fallback).sort(), ['agentId', 'of']) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(of) || !agentId || lane !== of + '-fallback') throw Error('fallback lane must be <original-lane>-fallback with a managed agentId');
   if (task.routes?.[lane]) throw Error('fallback round already recorded');
-  if (git(task.repository.working_directory, 'rev-parse', 'HEAD') !== task.repository.assigned_head_sha) throw Error('review candidate head changed; no fallback');
   const original = task.routes?.[of];
   if (original?.fallback_of || of === 'fix-check' || of.endsWith('-fix-check')) throw Error('no fallback of a fallback or fix check');
   if (original?.route?.kind !== kind || !primaryRows[kind].includes(recordedRowId(original)) || original.route.source !== 'task-default') throw Error('fallback requires a recorded primary Pi review, not an escalation');
   const failed = reviewFamily(original.route.model), launch = task.launches?.[of]?.at(-1);
   if (!failed || launch?.agent_id !== agentId) throw Error('agent is not the latest managed launch of the original review lane');
-  if (launch.head_sha !== task.repository.assigned_head_sha) throw Error('original review launch did not bind this candidate head');
-  return {of, agentId, workspaceId: launch.workspace_id, model: original.route.model, head: task.repository.assigned_head_sha,
+  if (original.head_sha !== head || launch.head_sha !== head) throw Error('original review launch did not bind this candidate head');
+  return {of, agentId, workspaceId: launch.workspace_id, model: original.route.model, head,
     family: failed === 'claude' ? 'codex' : 'claude', unavailable: {family: failed, agentId}};
 }
 const SECURITY_ERROR = 'not a security boundary, use --class review';
 const checkedSecurity = new WeakMap();
-function securityReason(security, task) {
+function securityReason(security, task, head) {
   if (!validSecurityEvidence(security)) throw Error(SECURITY_ERROR);
   const repo = task?.repository, paths = new Map(), hunks = new Map();
-  let head;
   if (task) {
     if (!repo?.working_directory || !/^[a-f0-9]{40,64}$/.test(repo.base_sha)) throw Error(SECURITY_ERROR);
-    head = repo.assigned_head_sha ?? git(repo.working_directory, 'rev-parse', 'HEAD');
-    if (!/^[a-f0-9]{40,64}$/.test(head)) throw Error(SECURITY_ERROR);
     // Detect renames across the whole range before restricting the patch to an evidence file.
     // A pathspec on the destination alone would turn an unchanged rename into added lines.
     const names = git(repo.working_directory, 'diff', '--find-renames', '--name-status', '-z', repo.base_sha + '..' + head, '--').split('\0');
@@ -466,7 +470,7 @@ function securityReason(security, task) {
     }
     return file + ':' + line + ':' + boundary;
   });
-  return '; security: ' + refs.join(', ') + ' (' + (task ? (repo.assigned_head_sha ? 'assigned_head_sha ' : 'repository HEAD ') + head : 'class-only, diff not checked') + ')';
+  return '; security: ' + refs.join(', ') + ' (' + (task ? 'candidate head ' + head : 'class-only, diff not checked') + ')';
 }
 const ESCALATION_LANE = /^security-escalation(?:-(?:[2-9]|[1-9][0-9]))?$/;
 
@@ -636,7 +640,7 @@ export async function resolveWorkerRoute(options = {}) {
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' });
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
-  scope = null, named = null, escalation = false, security = null, fallback = null } = {}) {
+  scope = null, named = null, escalation = false, security = null, fallback = null, head = null } = {}) {
   const now = Date.now();
   requireCodeScope(scope, taskClass);
   const kind = canonicalWorkerClass(taskClass);
@@ -657,16 +661,18 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (fallback != null && (ownerRoute || escalation || !Object.hasOwn(primaryRows, kind) || !placementTask || (task && replacement?.task && task !== replacement.task))) throw Error('fallback requires one primary review task and no owner override or escalation');
   if (fallback != null && placementTask?.routes?.[boundLane]) throw Error('fallback round already recorded');
   if (boundLane != null && placementTask?.routes && Object.hasOwn(placementTask.routes, boundLane)) {
-    return replayLane(placementTask.routes[boundLane], boundLane, { class: taskClass, scope, named, escalation }, ownerRoute, catalog);
+    return replayLane(placementTask.routes[boundLane], boundLane, { class: taskClass, scope, named, escalation, head }, ownerRoute, catalog);
   }
   const boundTask = task ?? replacement?.task ?? null;
-  const round = reviewRound(placementTask, boundLane, kind, fallback);
+  if (kind === 'review-security' && !escalation && !fallback && !validSecurityEvidence(security)) throw Error(SECURITY_ERROR);
+  checkReviewHead(placementTask, kind, head, placementTask && (kind === 'review-security' || fallback != null));
+  const round = reviewRound(placementTask, boundLane, kind, fallback, head);
   if (round && (escalation || ownerRoute)) throw Error('a fallback family cannot be overridden');
   if (round?.agentId) {
     await verifyReviewProviderStop({taskId: placementTask.id, lane: round.of, ...round});
     security = placementTask.routes[round.of].security;
   }
-  const suffix = kind === 'review-security' && !escalation ? securityReason(security, placementTask) : '';
+  const suffix = kind === 'review-security' && !escalation ? securityReason(security, placementTask, head) : '';
   const snapshotClass = kind ?? 'owner';
   const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
     : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now));
@@ -689,6 +695,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     if (reviewFamily(route.model) !== round.family) throw Error('catalog review row is not in the required fallback family');
     reviewProofs.set(route, round);
   }
+  if (head) reviewHeads.set(route, head);
   if (suffix) checkedSecurity.set(route, structuredClone(security));
   // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
   const host = selection.rowId === 'CODE-ORD' ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
@@ -751,15 +758,16 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
-  const proof = reviewProofs.get(route);
+  const proof = reviewProofs.get(route), head = reviewHeads.get(route);
+  checkReviewHead(task, canonicalWorkerClass(laneClass), head, canonicalWorkerClass(laneClass) === 'review-security' || proof?.agentId);
   let round;
   if (route.source === 'task-default' && Object.hasOwn(primaryRows, route.kind)) {
-    round = reviewRound(task, lane, route.kind, proof?.agentId ? {of: proof.of, agentId: proof.agentId} : null);
+    round = reviewRound(task, lane, route.kind, proof?.agentId ? {of: proof.of, agentId: proof.agentId} : null, head);
     if (!isDeepStrictEqual(round, proof ?? null)) throw Error('review fallback binding changed; resolve again');
     reason = routeReason(route) + roundReason(round);
   }
   if (canonicalWorkerClass(laneClass) === 'review-security' && liveResolutionMeta(route)?.rowId !== 'RSEC-ESC') {
-    reason = (round ? reason : routeReason(route)) + securityReason(checkedSecurity.get(route), task);
+    reason = (round ? reason : routeReason(route)) + securityReason(checkedSecurity.get(route), task, head);
   }
   if (route.source === 'task-default' && ['review', 'review-security'].includes(route.kind)) {
     const { selection } = decide({ kind: route.kind, catalog, task, lane, now: Date.now(), round, escalation: liveResolutionMeta(route)?.rowId === 'RSEC-ESC' });
@@ -782,7 +790,7 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   // owner-named route with no live stamp the row its shape derives to; never a caller's value.
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
-    ...(round?.agentId ? {fallback_of: round.of, unavailable: round.unavailable} : {}),
+    ...(head ? {head_sha: head} : {}), ...(round?.agentId ? {fallback_of: round.of, unavailable: round.unavailable} : {}),
     ...(checkedSecurity.has(route) ? { security: checkedSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
 }
@@ -834,6 +842,7 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
     throw Error(`${flags.class} is a resolver-only policy and cannot replay a managed Worker lane`);
   }
   const differ = differingLaneFlags(recorded.route, flags, ownerRoute);
+  if (flags.head != null && recorded.head_sha !== flags.head) differ.push('head');
   if (flags.escalation && recordedRowId(recorded) !== 'RSEC-ESC') differ.push('escalation');
   if (flags.named) differ.push('named');
   if (differ.length) {
@@ -849,7 +858,7 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
     route: recorded.route, reason: recorded.reason, provider, model: recorded.route.model,
     effort: recorded.route.effort, fast,
     host: recorded.route.receipt?.target ?? 'local', nextFallback: null, proofRequired: false,
-    ...(historical ? { reasonHistorical: true } : {}),
+    ...(recorded.head_sha ? {head: recorded.head_sha} : {}), ...(historical ? { reasonHistorical: true } : {}),
     ...selectionStamp(selectRow({ recorded: 'yes' })), recordedRowId: recordedRowId(recorded),
   };
 }
@@ -914,7 +923,7 @@ async function main(argv) {
     } else flags[key] = value;
   }
   const known = ['class', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
-    'rows', 'inputs', 'security', 'fallback-of', 'fallback-agent'];
+    'rows', 'inputs', 'head', 'security', 'fallback-of', 'fallback-agent'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
   // The table itself, and stated normalized inputs, read nothing from the host and never mint a launchable route.
@@ -954,7 +963,7 @@ async function main(argv) {
   const catalog = (ownerRoute && !flags.catalog) || flags.class === 'main-pm' ? null
     : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
-    fallback, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
+    fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
   if (flags.task) {
     if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source) || liveResolutionMeta(resolved.route) == null) {
       throw Error(`live policy selected ${resolved.provider}, which requires exact bound target/workspace admission via resolveWorkerRoute before recording`);

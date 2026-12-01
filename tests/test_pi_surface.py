@@ -1641,7 +1641,7 @@ assert.equal(ownerReq.request.labels['opc.service-tier'],'fast');assert.equal(ow
 // Decision 411a: review-security defaults to Opus xhigh, Fast off; an owner-named GPT route is allowed and, resolved
 // alone as when recorded, keeps the xhigh minimum.
 const security=[{file:'auth',line:1,boundary:'auth'}];
-const secReq=build({route:(await rt.resolveWorkerRoute({taskClass:'review-security',catalog,task:boundTask,lane:'lane',security})).route});
+const secReq=build({route:(await rt.resolveWorkerRoute({taskClass:'review-security',catalog,task:boundTask,lane:'lane',security,head:process.env.REVIEW_HEAD})).route});
 assert.equal(secReq.request.provider,'pi/fleet/claude-opus-5-5');assert.deepEqual(secReq.request.settings,{thinkingOptionId:'xhigh'});assert.equal('opc.service-tier' in secReq.request.labels,false);
 assert.deepEqual(plain(r.selectWorkerRoute({ownerRoute:{...owner,effort:'xhigh'},taskKind:'security',catalog})),{...owner,effort:'xhigh'});
 assert.throws(()=>r.selectWorkerRoute({ownerRoute:{...owner,model:'fleet/claude-opus-5-5',fastMode:false},taskKind:'review-security',catalog}),/below the review-security minimum xhigh/);
@@ -1687,8 +1687,8 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
                 return subprocess.check_output(['git','-C',str(repo),'-c','user.name=test','-c','user.email=test@example.org',*args],text=True).strip()
             git('init','-q');git('commit','-qm','base','--allow-empty');base=git('rev-parse','HEAD')
             (repo/'auth').write_text('deny anonymous\n');git('add','auth');git('commit','-qm','candidate')
-            repository={'working_directory':str(repo),'base_sha':base,'assigned_head_sha':git('rev-parse','HEAD')}
-            env={**os.environ,'HOME':home,'USERPROFILE':home,'REVIEW_REPOSITORY':json.dumps(repository),**fake_paseo_cli(home)}
+            repository={'working_directory':str(repo),'base_sha':base,'assigned_head_sha':base}
+            env={**os.environ,'HOME':home,'USERPROFILE':home,'REVIEW_REPOSITORY':json.dumps(repository),'REVIEW_HEAD':git('rev-parse','HEAD'),**fake_paseo_cli(home)}
             done=subprocess.run(['node','--input-type=module','-e',script,(opc/'agent-routing.mjs').as_uri(),(opc/'paseo-worker.mjs').as_uri(),
                                  (opc/'route.mjs').as_uri(),(ROOT/'tests'/'local_workspace_fake.mjs').as_uri()],
                                 capture_output=True,text=True,env=env)
