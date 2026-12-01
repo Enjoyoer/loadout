@@ -218,6 +218,12 @@ const dirIdentity = (stat, windows) => [stat.dev, stat.ino, stat.mode, stat.uid,
 // guarded directory must still be the same objects (identity, and for the file its change time) after the checks and the
 // read, so a file or parent swapped or re-permissioned in between is refused.
 export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
+  const read = readOwnerOnly(path, maxBytes);
+  return read?.changed ? null : read;
+}
+// Transient failures (a publisher's replace in progress, a briefly locked file) read as {changed: true}.
+const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOENT']);
+function readOwnerOnly(path, maxBytes) {
   const windows = process.platform === 'win32';
   if (!windows && typeof process.getuid !== 'function') return null;
   let link;
@@ -237,17 +243,27 @@ export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
           (!windows && (stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0))) return null;
       if (windows && !windowsAclOk(path)) return null;
       text = readFileSync(fd, 'utf8');
-      if (fileIdentity(fstatSync(fd)) !== fileIdentity(stat)) return null;
+      if (fileIdentity(fstatSync(fd)) !== fileIdentity(stat)) return { changed: true };
     } finally { closeSync(fd); }
     if (fileIdentity(lstatSync(path)) !== fileIdentity(link) ||
-        dirs.some((dir, i) => dirIdentity(lstatSync(dir), windows) !== dirIdentity(before[i], windows))) return null;
+        dirs.some((dir, i) => dirIdentity(lstatSync(dir), windows) !== dirIdentity(before[i], windows))) return { changed: true };
     return { text };
-  } catch { return null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
+  } catch (error) { return TRANSIENT.has(error?.code) ? { changed: true } : null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
 }
 
+// The outcome of the last bundle read: null before any read, then 'ok', 'missing', 'unreadable' or 'malformed'.
+let lastRead = null;
+export const lastRouteInputsRead = () => lastRead;
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const readBundle = path => {
-  const read = readOwnerOnlyText(path);
-  return read?.text != null ? parseRouteInputs(read.text) : null;
+  // Retry a read that raced a change for about 1 s: the publisher's atomic replace can race it, on Windows most (443a).
+  // Each retry is a full bound read; an unsafe file is refused at once.
+  let read = readOwnerOnly(path, ROUTE_INPUTS_MAX_BYTES);
+  for (let retry = 0; retry < 4 && read?.changed; retry++) { sleepSync(250); read = readOwnerOnly(path, ROUTE_INPUTS_MAX_BYTES); }
+  if (read?.changed) read = null;
+  const doc = read?.text != null ? parseRouteInputs(read.text) : null;
+  lastRead = read == null ? 'unreadable' : read.missing ? 'missing' : doc ? 'ok' : 'malformed';
+  return doc;
 };
 // One validated snapshot per route decision and per launch recheck (decision 443a): inside withRouteInputs(fn) every
 // adapter below reads the one bundle read when the scope opened, so a republish between two reads can never mix two
