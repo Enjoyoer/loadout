@@ -65,7 +65,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
 CLIENTS = {"codex", "claude", "opencode", "pi"}
 TOP_KEYS = {"schema_version", "source_host", "transport", "notes", "hosts", "global", "skills_overlay"}
 HOST_KEYS = {"name", "os", "checkout", "clients", "paseo", "transport", "sync", "paseo_offer", "paseo_home",
-             "exclude_skills"}
+             "exclude_skills", "include_skills", "bin"}
 PASEO_KEYS = {"plugin_root", "stage", "install"}
 # global.claude may name the claudeMd field of Claude Code's managed settings instead of a file.
 MANAGED_CLAUDE_MD = "managed-settings:claudeMd"
@@ -199,6 +199,12 @@ def validate(data: Any) -> dict:
         if "plugins" in sync and paseo is None:
             raise FleetError(f"{where}: sync includes plugins but the host has no paseo entry")
         _strings(host.get("exclude_skills", []), f"{where}.exclude_skills")
+        if "include_skills" in host:
+            if "exclude_skills" in host:
+                raise FleetError(f"{where}: include_skills and exclude_skills cannot be used together")
+            _strings(host["include_skills"], f"{where}.include_skills")
+        if not isinstance(host.get("bin", True), bool):
+            raise FleetError(f"{where}.bin must be true or false")
         checkout = host.get("checkout")
         if checkout is not None and not isinstance(checkout, str):
             raise FleetError(f"{where}.checkout must be a string or null")
@@ -426,6 +432,8 @@ def describe_push(result: dict) -> str:
 
 def push_to(host: dict, files: dict, dry_run: bool, emit) -> str:
     """Push the fleet files to one host other than the source host. Returns its status."""
+    if not host.get("bin", True):
+        files = {rel: data for rel, data in files.items() if not rel.startswith("bin/")}
     result = push_host(host["name"], files, dry_run)
     emit(f"{host['name']}: fleet {describe_push(result)}")
     return "FAILED" if result["status"] == "failed" else result["status"]

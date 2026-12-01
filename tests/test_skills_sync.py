@@ -362,6 +362,41 @@ class SkillsSyncTest(unittest.TestCase):
         target.write_bytes(data)
         return data
 
+    def test_host_selection_payload(self):
+        self.overlay("mine/SKILL.md", "selected")
+        self.overlay("other/SKILL.md", "excluded")
+        self.bin_file("common", "hello-fleet")
+        doc = fleet.load(self.fleet)
+        host = doc["hosts"][1]
+        host.update(include_skills=["handoff", "mine"], bin=False)
+        state = skills_sync.preflight(doc, self.fleet, True, lambda msg: None)
+        result = {"status": "same", "clients": {}, "added": [], "changed": []}
+        with mock.patch.object(fleet, "run_node", return_value=(result, "")) as remote:
+            def payload():
+                skills_sync.run_host(state, host, lambda msg: None)
+                return remote.call_args.args[3]
+
+            full = payload()
+            self.assertEqual({p.split("/")[0] for p in full["files"]}, {"handoff", "mine"})
+            self.assertTrue({"other", "sample"} <= set(full["keep"]))
+            self.assertEqual(full["global"]["targets"], doc["global"])
+            self.assertEqual(full["bin"], {})
+            self.assertIs(full["bin_retire"], False)
+            del host["bin"]
+            default = payload()
+            self.assertEqual(set(default["bin"]), {"hello-fleet"})
+            self.assertIs(default["bin_retire"], True)
+            state["only"] = {"mine", "other"}
+            narrow = payload()
+            self.assertEqual(set(narrow["files"]), {"mine/SKILL.md"})
+            self.assertIsNone(narrow["keep"])
+
+    def test_unknown_include_skill_fails_preflight(self):
+        doc = fleet.load(self.fleet)
+        doc["hosts"][1]["include_skills"] = ["not-a-known-skill"]
+        with self.assertRaisesRegex(fleet.FleetError, "desktop.include_skills: unknown skills.*not-a-known-skill"):
+            skills_sync.preflight(doc, self.fleet, True, lambda msg: None)
+
     def test_bin_common_and_host_os_install_flat(self):
         doc = json.loads((self.fleet / "hosts.json").read_text())
         doc["hosts"].append({"name": "workstation", "os": "windows", "clients": [], "sync": ["skills"]})
