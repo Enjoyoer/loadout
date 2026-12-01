@@ -2615,7 +2615,7 @@ class OpcDeliveryTest(unittest.TestCase):
         node_only.mkdir()
         (node_only / "node").symlink_to(os.path.realpath(shutil.which("node")))
         env = {**os.environ, "HOME": str(scratch_home), "PASEO_AGENT_ID": "pm-443a-sol-01"}
-        # Section 6's reader: the platform reported as win32 and the PowerShell ACL readback faked (it records the shell
+        # Section 6's bound read (the bundle reader retries a refused one): the platform reported as win32 and the PowerShell ACL readback faked (it records the shell
         # path and, when CHANGE_DIR is set, changes that directory's change time with its mode unchanged, as an ACL edit does).
         win_child = root / "win-read-443a.mjs"
         win_child.write_text(
@@ -2631,8 +2631,8 @@ class OpcDeliveryTest(unittest.TestCase):
             "  return 'ok\\n';\n"
             "};\n"
             "syncBuiltinESMExports();\n"
-            f"const {{ readRouteInputs }} = await import({json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())});\n"
-            "console.log(JSON.stringify({ read: readRouteInputs() != null, calls }));\n")
+            f"const {{ readOwnerOnlyText, routeInputsPath }} = await import({json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())});\n"
+            "console.log(JSON.stringify({ read: readOwnerOnlyText(routeInputsPath()) != null, calls }));\n")
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
             import fs from 'node:fs';
@@ -2640,7 +2640,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ syncBuiltinESMExports }} from 'node:module';
             import {{ assertLiveResolution, cursorEligibilityProblem, liveResolutionMeta }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
-            import {{ readRouteInputs, routeInputsPath }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
+            import {{ readOwnerOnlyText, readRouteInputs, routeInputsPath }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
             import {{ writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
 
             const opcDir = {json.dumps(str(opc_dir))};
@@ -2712,7 +2712,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(eligible(['finance\\\\ledger'], '/home/pm/Finance/Ledger'), 'excluded');
 
             // 4. A read is bound to the file and its parent: a parent re-permissioned, or the file re-permissioned or
-            // replaced, between the checks and the end of the read refuses it; an untouched read succeeds.
+            // replaced, between the checks and the end of the read refuses it; an untouched read succeeds. (The bundle
+            // reader retries a refused read, so the bound read itself is checked here.)
             assert.equal(readRouteInputs()?.main_pm_hold_target, 'srv-hold-a');
             for (const [why, change] of [
               ['parent mode', () => fs.chmodSync(opcDir, 0o750)],
@@ -2726,7 +2727,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 return fd;
               }};
               syncBuiltinESMExports();
-              assert.equal(readRouteInputs(), null, why);
+              assert.equal(readOwnerOnlyText(path), null, why);
               fs.openSync = realOpen;
               syncBuiltinESMExports();
               fs.chmodSync(opcDir, 0o700);

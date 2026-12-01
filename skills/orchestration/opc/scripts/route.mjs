@@ -31,7 +31,7 @@ import {
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
-  publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
+  lastRouteInputsRead, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
@@ -982,7 +982,10 @@ async function main(argv) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const { out, summary } = await main(process.argv.slice(2));
-    console.error(summary);
-    console.log(JSON.stringify(out, null, 2));
+    // Say when the published inputs could not be used, instead of showing class defaults silently.
+    const inputs = lastRouteInputsRead();
+    const unusable = inputs && inputs !== 'ok' && inputs !== 'missing' ? inputs : null;
+    console.error(summary + (unusable ? ` inputs=${unusable}` : ''));
+    console.log(JSON.stringify(unusable ? { ...out, routeInputs: unusable } : out, null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
