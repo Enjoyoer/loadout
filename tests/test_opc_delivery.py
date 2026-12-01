@@ -2482,6 +2482,7 @@ class OpcDeliveryTest(unittest.TestCase):
             process.env.FAKE_REVIEW_AGENT = JSON.stringify(failed);
             const fallbackRoute = await resolveFallback();
             assert.equal(fallbackRoute.rowId, 'REV-SOL');
+            assert.throws(() => recordWorkerRoute(taskPath, {{lane: fbLane, ...fallbackRoute, head: base, taskClass: 'review', catalog: full}}), /must match the resolved candidate head/);
             const recordedFallback = recordWorkerRoute(taskPath, {{lane: fbLane, ...fallbackRoute, taskClass: 'review', catalog: full}});
             assert.deepEqual([recordedFallback.fallback_of, recordedFallback.unavailable], ['rev', {{family: 'claude', agentId: failed.id}}]);
             assert.match(recordedFallback.reason, /fallback of rev/);
@@ -2527,7 +2528,7 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
               head, task: readTask(taskPath), lane: 'security-escalation' }}), /Sol-first/);
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review', escalation: true, catalog: full }}), /explicit decision 332 intent/);
-            recordWorkerRoute(taskPath, {{ lane: 'sec', route: sec.route, reason: sec.reason, taskClass: 'review-security', catalog: full }});
+            recordWorkerRoute(taskPath, {{ lane: 'sec', head, route: sec.route, reason: sec.reason, taskClass: 'review-security', catalog: full }});
             assert.equal(readTask(taskPath).routes.sec.rowId, 'RSEC-SOL');
             await replayLane('review-security', 'sec', 'RSEC-SOL');
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', security, head, catalog: full,

@@ -723,7 +723,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   });
 }
 
-function recordLane(task, { lane, route, reason, taskClass = null, catalog = null, replacement = null },
+function recordLane(task, { lane, route, reason, head = null, taskClass = null, catalog = null, replacement = null },
   state, pre = null, counting = false) {
   if (task.ui) {
     taskClass = uiTaskLaneClass(task, taskClass);
@@ -733,6 +733,7 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) {
+    if (head != null && head !== recorded.head_sha) throw Error('candidate head does not match the recorded review lane');
     if (reviewProofs.get(route)?.agentId) throw Error('fallback round already recorded');
     if (recorded.reason !== reason) throw Error(`lane ${lane} already has a recorded route; repairs and resumes reuse it`);
     return { entry: recorded, admission: null };
@@ -758,7 +759,8 @@ function recordLane(task, { lane, route, reason, taskClass = null, catalog = nul
   }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
-  const proof = reviewProofs.get(route), head = reviewHeads.get(route);
+  const proof = reviewProofs.get(route);
+  if (head !== (reviewHeads.get(route) ?? null)) throw Error('recordWorkerRoute head must match the resolved candidate head');
   checkReviewHead(task, canonicalWorkerClass(laneClass), head, canonicalWorkerClass(laneClass) === 'review-security' || proof?.agentId);
   let round;
   if (route.source === 'task-default' && Object.hasOwn(primaryRows, route.kind)) {
@@ -800,14 +802,14 @@ const ALTERNATION_LOCK_WAIT_MS = 10000;
 export function recordWorkerRoute(taskPath, options) {
   return withRouteInputs(() => recordInScope(taskPath, options));
 }
-function recordInScope(taskPath, { lane, route, reason, taskClass = null, catalog = null, replacement = null }) {
+function recordInScope(taskPath, { lane, route, reason, head = null, taskClass = null, catalog = null, replacement = null }) {
   if (taskClass === 'opn-browser' || isOpnBrowserRoute(route)) {
     throw Error('opn-browser is a resolver-only policy and cannot be recorded as a managed Worker lane');
   }
   if (taskClass === 'main-pm' || taskClass === 'pm') {
     throw Error(`${taskClass} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  const options = { lane, route, reason, taskClass, catalog, replacement };
+  const options = { lane, route, reason, head, taskClass, catalog, replacement };
   const write = (state, pre, counting) => {
     let result;
     updateTask(taskPath, task => { result = recordLane(task, options, state, pre, counting); });
