@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f48a710b952b758bcad2d7496933c4493dfb0eab",
+  "source_commit": "3050ad8156afd5498a9494cb37ef5febddc1c181",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -380,8 +380,8 @@
       "path": "skills/orchestration/opn/references/host-adapters.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 4969,
-      "sha256": "e302954dced60afee9ffd0bf9e6eeb2add9f43ed4406dc64665a7b24fc84b590"
+      "bytes": 5971,
+      "sha256": "4345b97721309909d89bbe9a346136dfaa21b9564402a1cc72d3654071a7d726"
     },
     {
       "path": "skills/orchestration/opn/scripts/test_validate_opn.py",
