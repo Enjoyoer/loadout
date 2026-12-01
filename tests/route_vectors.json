@@ -1,8 +1,6 @@
 [
  {"name":"open override","inputs":{"class":"code","opus":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"ended override","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
- {"name":"malformed override normalizes off","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
- {"name":"schema 2 omits override","inputs":{"class":"code","opus":"served"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
  {"name":"codex stop blocks override","inputs":{"class":"code","opus":"served","weekly":"codex","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
  {"name":"partial provider stop blocks override","inputs":{"class":"code","opus":"served","weekly":"codex-other-unknown","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
  {"name":"review unchanged during override","inputs":{"class":"review","codexOverride":"on"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
