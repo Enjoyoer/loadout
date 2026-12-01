@@ -101,7 +101,7 @@ export function poolQuota(document: unknown, pool: QuotaPool | null, now = Date.
 }
 
 /**
- * Pace mode's reading of the listed Claude accounts: `off` (behind pace, or a listed account out), `on`, or `undecided`
+ * Pace mode's reading of the listed Claude accounts: `off` (behind pace, or every fresh listed account out), `on`, or `undecided`
  * when it cannot tell. `reason` is a word for the log, never a figure.
  */
 export type Pace = { state: "on" | "off" | "undecided"; reason: string };
@@ -115,9 +115,11 @@ const PACE_TOLERANCE = 5;
  * with a fresh weekly window (`seven_day`, numeric `usedPct` and `resetInSeconds`), the expected use is the share of the
  * week gone, E = 100 * (168 - hours to the reset, clamped to 0..168) / 168, and the use is U = `usedPct`. The pool gap
  * is the sum of E - U over those accounts divided by their number: a listed account with no fresh weekly reading
- * changes neither the sum nor the divisor. With at least one such reading, off pace when the gap is below -5, or a
- * listed account has a `five_hour` or `seven_day` window with nothing left whose reset is still ahead. Undecided on an
- * empty list, an unparseable, other-schema or stale snapshot, or no fresh weekly reading at all.
+ * changes neither the sum nor the divisor. With at least one such reading, off pace when the gap is below -5, or when
+ * every listed account with a fresh `five_hour` or `seven_day` reading has one of them with nothing left whose reset is
+ * still ahead (the opc-pace rule since 12/01: one spent account does not make the pool off pace while another listed
+ * account still has room). A listed account pq tags DISABLED or PAUSED counts for nothing. Undecided on an empty
+ * list, an unparseable, other-schema or stale snapshot, or no fresh weekly reading at all.
  */
 export function paceOf(document: unknown, labels: readonly string[], now = Date.now()): Pace {
   const undecided = (reason: string): Pace => ({ state: "undecided", reason });
@@ -127,13 +129,19 @@ export function paceOf(document: unknown, labels: readonly string[], now = Date.
   if (data.schemaVersion !== 1) return undecided("pq-schema");
   if (!Array.isArray(data.accounts)) return undecided("pq-no-accounts");
   if (data.snapshotStale !== false) return undecided("pq-stale");
-  let gap = 0, readings = 0, out = false;
+  let gap = 0, readings = 0, fresh = 0, out = 0;
   for (const label of labels) {
     const account = data.accounts.find((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object" &&
       (entry as Record<string, unknown>).provider === "claude" && (entry as Record<string, unknown>).label === label);
+    // Disabled and payment-paused accounts count for nothing, as in the opc-pace script.
+    if (/\b(?:DISABLED|PAUSED)\b/i.test(String(account?.availability ?? ""))) continue;
     const windows = (Array.isArray(account?.windows) ? account.windows : []).filter((window): window is Record<string, unknown> => !!window && typeof window === "object");
-    // Out as the pool reader counts it: nothing left, and its reset still ahead.
-    if (windows.some((window) => WINDOWS.includes(window.id as QuotaWindow) && num(window.leftPct) && window.leftPct <= 0 && num(window.resetAt) && window.resetAt * 1000 > now)) out = true;
+    // Out as the pool reader counts it: a fresh 5h or weekly window with nothing left, its reset still ahead.
+    const live = windows.filter((window) => WINDOWS.includes(window.id as QuotaWindow) && window.fresh !== false);
+    if (live.length) {
+      fresh++;
+      if (live.some((window) => num(window.leftPct) && window.leftPct <= 0 && num(window.resetAt) && window.resetAt * 1000 > now)) out++;
+    }
     const week = windows.find((window) => window.id === "seven_day");
     if (!week || week.fresh === false || !num(week.usedPct) || !num(week.resetInSeconds)) continue;
     const hours = Math.min(WEEK_HOURS, Math.max(0, week.resetInSeconds / 3600));
@@ -141,7 +149,7 @@ export function paceOf(document: unknown, labels: readonly string[], now = Date.
     readings++;
   }
   if (!readings) return undecided("no-fresh-weekly");
-  if (out) return { state: "off", reason: "account-out" };
+  if (fresh && out === fresh) return { state: "off", reason: "account-out" };
   if (gap / readings < -PACE_TOLERANCE) return { state: "off", reason: "behind-pace" };
   return { state: "on", reason: "on-pace" };
 }
