@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "b6bdd019e5ea67def3b9600dfa69f1a5f35038df",
+  "source_commit": "9c3427cf52e2b97b5318aed9649383c6e39e8fa2",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -226,8 +226,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 11645,
-      "sha256": "7e51cbbd0a0e3d8723f9b274bfec0385265c53d03c7c5a10d9fb57a399291906"
+      "bytes": 11652,
+      "sha256": "3f61f52ec8cc61ca7a654a272161d6a4f8c8c269209dd69eebb29d4b4dd1555f"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
