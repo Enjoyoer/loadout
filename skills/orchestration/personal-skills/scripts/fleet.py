@@ -432,6 +432,8 @@ def describe_push(result: dict) -> str:
 
 def push_to(host: dict, files: dict, dry_run: bool, emit) -> str:
     """Push the fleet files to one host other than the source host. Returns its status."""
+    if not host.get("bin", True):
+        files = {rel: data for rel, data in files.items() if not rel.startswith("bin/")}
     result = push_host(host["name"], files, dry_run)
     emit(f"{host['name']}: fleet {describe_push(result)}")
     return "FAILED" if result["status"] == "failed" else result["status"]

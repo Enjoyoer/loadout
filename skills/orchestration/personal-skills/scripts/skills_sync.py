@@ -301,7 +301,10 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
     if (not state["dry_run"] and overlay and result["status"] in ("updated", "same")
             and "present" in result["clients"].values()):
         record_overlay(state["fleet_dir"], overlay)
-    note = f"; excluded {', '.join(sorted(exclude))}" if exclude else ""
+    if "include_skills" in host:
+        note = f"; only {', '.join(sorted(host['include_skills']))}"
+    else:
+        note = f"; excluded {', '.join(sorted(exclude))}" if exclude else ""
     emit(f"{name}: skills {describe(result)}{note}")
     # Every file label, in full and per client root, so a dry run shows exactly what a full run removes.
     dry = state["dry_run"]
