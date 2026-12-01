@@ -511,6 +511,12 @@ describe("pace mode rule", () => {
     assert.equal(paceOf(doc([weekly("a", 10, 84, [{ id: "five_hour", fresh: true, usedPct: 100, leftPct: 0, resetAt: Math.floor(Date.now() / 1000) - 60, resetInSeconds: 0 }])]), ["a"]).state, "on");
   });
 
+  it("is off pace for spent accounts only when every listed account with a fresh reading is out", () => {
+    const spent = (label: string) => weekly(label, 10, 84, [{ id: "five_hour", fresh: true, usedPct: 100, leftPct: 0, resetAt: Math.floor(Date.now() / 1000) + 600, resetInSeconds: 600 }]);
+    assert.equal(paceOf(doc([spent("a"), weekly("b", 10, 84)]), ["a", "b"]).state, "on");
+    assert.equal(paceOf(doc([spent("a"), spent("b")]), ["a", "b"]).state, "off");
+  });
+
   it("leaves a listed account with no fresh weekly reading out of the sum and the divisor; none at all is undecided", () => {
     // A lone fresh account trips at more than 5 points over: 50 - 56 = -6 is off pace, 50 - 55 = -5 on pace.
     assert.equal(paceOf(doc([weekly("a", 56, 84)]), ["a"]).state, "off");
@@ -567,7 +573,8 @@ describe("remote pace transport", () => {
       assert.deepEqual(offPayload, { schemaVersion: 1, state: "off", reason: "behind-pace", asOf: new Date(NOW).toISOString() });
       assert.deepEqual(parseRemotePace(JSON.stringify(offPayload), NOW + 5_000, 120_000).pace, { state: "off", reason: "behind-pace" });
 
-      currentDoc = doc([weekly("acct-secret-1", 10, 84, [{ id: "five_hour", fresh: true, usedPct: 100, leftPct: 0, resetAt: Math.floor(NOW / 1000) + 600, resetInSeconds: 600 }]), weekly("acct-secret-2", 10, 84)]);
+      const spent = (label: string) => weekly(label, 10, 84, [{ id: "five_hour", fresh: true, usedPct: 100, leftPct: 0, resetAt: Math.floor(NOW / 1000) + 600, resetInSeconds: 600 }]);
+      currentDoc = doc([spent("acct-secret-1"), spent("acct-secret-2")]);
       const outPayload = await readLocalHostPace({ settingsFile: cfgPath, quota: reader, clock: () => NOW });
       assert.deepEqual(outPayload, { schemaVersion: 1, state: "off", reason: "account-out", asOf: new Date(NOW).toISOString() });
       assert.deepEqual(parseRemotePace(JSON.stringify(outPayload), NOW, 120_000).pace, { state: "off", reason: "account-out" });
