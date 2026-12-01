@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "a31a63e649072efcb7f520d2b5d08a29694b26a0",
+  "source_commit": "498893af4e350692556014f73701a9d967886bdf",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -226,8 +226,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 9962,
-      "sha256": "c80659c147c36f4bcc2948ef11133200a55525390e8523c95cbce753c917037b"
+      "bytes": 10865,
+      "sha256": "7524acd22842441733c95ba0d094cc3428475119b97fe47b08c10b54001cc490"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -240,15 +240,15 @@
       "path": "skills/orchestration/opc/references/recovery.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5596,
-      "sha256": "1dfd683cd3cb93554d982347fa47bcea83a684b766d264c2de3d18fe458c4d51"
+      "bytes": 5842,
+      "sha256": "c49c350e3a4d3e6dc4bd87dbc4e3ecc69abdf93726c80ee543b338520a62f93a"
     },
     {
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5704,
-      "sha256": "1a5c7f9e57366f1dda13255d4ca443d6ab31e423ebfe773b090db9a0ed1243b3"
+      "bytes": 7327,
+      "sha256": "70ce99ce8e16fd99752aea6f62a5b9341fe72a491eef921427b327cb7798236b"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 104629,
-      "sha256": "d263dbee2b4dfbca78e9f845eb8ea51c1cff9a98a23d3e6122ffda77526d68a6"
+      "bytes": 106249,
+      "sha256": "7ebaaaa1255c4595c48d9e269db9f41a4fd98d20cc4b962b53e118025ba2fc68"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -303,43 +303,43 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 23258,
-      "sha256": "0ce357e753d861735699ed1dbf2e7eeaf7dfe1e971439ab4d7d6e7dd6970a1d1"
+      "bytes": 23329,
+      "sha256": "f9da99bd5495d7d7f187ffab0b1d0df543ebf4012a3601ec5da01943d8167bb8"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 31776,
-      "sha256": "2f489feb0322f3316c59df023ec51ddc75c5c495b349ae3eb1aa736318ddecda"
+      "bytes": 33240,
+      "sha256": "fb7e79ec80c38546268536ac3a1ae2bec4b767045972774b74a0ec969b1fabd5"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 16369,
-      "sha256": "57fe348cf67178270396a9eab87ac3309ca2c38e84a88494376988c02d2dd3fd"
+      "bytes": 17473,
+      "sha256": "a43a959c49e1473f064534890fe64444b13133b523d6ab3d4b665ed2e904d44a"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 18610,
-      "sha256": "23c8c440c1ab103b63651e6e0193d918939bb1f82cd7b43e0143d15dcf47586f"
+      "bytes": 19369,
+      "sha256": "e22f740cbf71acd98cef45260d4c67cd74af3502ab322beb3335db282a48979e"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 58246,
-      "sha256": "23f3b7cc5126a81a0b6cb343d609371da349f88e44834236acfc6ce6b85307bc"
+      "bytes": 68372,
+      "sha256": "8c886d9d05819388f9d7c99d2de0eec192f207fda0af28f143861ab7fc38fed1"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 22392,
-      "sha256": "39ff1c9de4bd78ba23c34e593a0b1d96f22f64cc54d71fcd346888034e5fc4be"
+      "bytes": 24497,
+      "sha256": "caf55b9ea79500bf670b4040e1c7d9630958da84c2539db9a2c7e8f876402399"
     },
     {
       "path": "skills/orchestration/opc/scripts/validate-opc.mjs",
