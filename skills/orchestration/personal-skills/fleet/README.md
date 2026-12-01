@@ -78,6 +78,7 @@ Put skills that must stay private (personal, account-bound, or holding credentia
   - `exclude_skills`: optional skill names the skills sync leaves alone on this host, such as a package you keep a private version of.
   - `checkout`: path to a local Git checkout of this repository, or `null` (the default). A host without a checkout receives verified bytes from the source host and reverifies them.
   - `clients`: clients to sync, from `codex`, `claude`, `opencode`. Required when `sync` includes `skills`. Absent clients are skipped and reported.
+  - `global`: optional. Per-client global instruction targets for this host, in the same form as the top-level `global`; each one replaces that client's top-level target here. Use it, for example, to install Claude Code instructions at `~/.claude/CLAUDE.md` on a host where the managed-settings target would need elevation.
   - `paseo`: optional. Paseo plugin sync for this host's daemon. Required when `sync` includes `plugins`.
     - `plugin_root`: directory where verified plugin sources are staged, one subdirectory per plugin ID. Changing it for a host with installed plugins needs the manual move in the `Paseo plugins` section of `SKILL.md`.
     - `stage`: plugin IDs whose verified source is copied to `plugin_root`, installed with `npm ci`, and checked.

@@ -284,8 +284,11 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
     # overlay is missing, retires nothing.
     keep = sorted(state["names"] | exclude) if only is None and not state["retire_stopped"] else None
     sync_bin = host.get("bin", True)
+    glob = state["global"]
+    if glob and host.get("global"):
+        glob = {**glob, "targets": {**glob["targets"], **host["global"]}}
     payload = {"dry_run": state["dry_run"], "clients": host.get("clients", []), "files": files,
-               "global": state["global"], "keep": keep,
+               "global": glob, "keep": keep,
                "bin": {rel.split("/")[-1]: f for rel, f in state["bin"].items()
                        if rel.split("/")[1] in ("common", host["os"])} if sync_bin else {},
                "bin_retire": sync_bin and only is None}

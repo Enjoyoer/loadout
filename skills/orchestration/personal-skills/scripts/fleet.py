@@ -65,7 +65,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
 CLIENTS = {"codex", "claude", "opencode", "pi"}
 TOP_KEYS = {"schema_version", "source_host", "transport", "notes", "hosts", "global", "skills_overlay"}
 HOST_KEYS = {"name", "os", "checkout", "clients", "paseo", "transport", "sync", "paseo_offer", "paseo_home",
-             "exclude_skills", "include_skills", "bin"}
+             "exclude_skills", "include_skills", "bin", "global"}
 PASEO_KEYS = {"plugin_root", "stage", "install"}
 # global.claude may name the claudeMd field of Claude Code's managed settings instead of a file.
 MANAGED_CLAUDE_MD = "managed-settings:claudeMd"
@@ -205,6 +205,8 @@ def validate(data: Any) -> dict:
             _strings(host["include_skills"], f"{where}.include_skills")
         if not isinstance(host.get("bin", True), bool):
             raise FleetError(f"{where}.bin must be true or false")
+        if "global" in host:
+            _global_targets(host["global"], f"{where}.global")
         checkout = host.get("checkout")
         if checkout is not None and not isinstance(checkout, str):
             raise FleetError(f"{where}.checkout must be a string or null")
@@ -213,17 +215,21 @@ def validate(data: Any) -> dict:
     if source not in names:
         raise FleetError(f"source_host {source!r} is not a listed host")
     if "global" in data:
-        _keys(data["global"], CLIENTS, "global")
-        for client, target in data["global"].items():
-            if not isinstance(target, str):
-                raise FleetError(f"global.{client} must be a string path")
-            if client == "claude" and target == MANAGED_CLAUDE_MD:
-                continue
-            if not GLOBAL_PATH.match(target):
-                token = f"{MANAGED_CLAUDE_MD} or " if client == "claude" else ""
-                raise FleetError(f"global.{client} {target!r} must be {token}a path starting with ~, /, $VAR, "
-                                 "%VAR%, or a drive like C:\\")
+        _global_targets(data["global"], "global")
     return {**data, "schema_version": version, "hosts": out}
+
+
+def _global_targets(targets, where: str) -> None:
+    _keys(targets, CLIENTS, where)
+    for client, target in targets.items():
+        if not isinstance(target, str):
+            raise FleetError(f"{where}.{client} must be a string path")
+        if client == "claude" and target == MANAGED_CLAUDE_MD:
+            continue
+        if not GLOBAL_PATH.match(target):
+            token = f"{MANAGED_CLAUDE_MD} or " if client == "claude" else ""
+            raise FleetError(f"{where}.{client} {target!r} must be {token}a path starting with ~, /, $VAR, "
+                             "%VAR%, or a drive like C:\\")
 
 
 def load(directory: Path) -> dict:
