@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "9f245cb10f47fef4ae21a29d49cb9f978adc5996",
+  "source_commit": "2e91bb0265f8de377a4a3a4bd654b55eeffc05d9",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 106457,
-      "sha256": "b022e0470b4b0db0c59d5cd7e0cc12954efb7ccb3f742ea0d1b294354556336b"
+      "bytes": 107459,
+      "sha256": "b806fc17846b56410116861259fd5dab9bb22bcdd692c1bdbdf41aa0cb8cc706"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
