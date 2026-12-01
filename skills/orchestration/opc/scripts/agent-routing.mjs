@@ -1208,7 +1208,8 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
   const kind = canonicalWorkerClass((role === 'worker' ? uiTaskLaneClass(task, taskClass) : taskClass) ?? route?.kind);
   if (role === 'worker' && READ_ONLY_CLASSES.includes(kind)) {
     const evidence = recordedRouteEntry(task, lane, route)?.security;
-    if (kind === 'review-security' && evidence) brief = 'Checked boundaries: ' + evidence.map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ') + '\n\n' + brief;
+    const refs = evidence?.map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ') ?? liveResolutionMeta(route)?.securityRefs;
+    if (kind === 'review-security' && refs) brief = 'Checked boundaries: ' + refs + '\n\n' + brief;
     brief = `Read-only lane: do not edit, implement, or publish. ${READ_ONLY_BRIEFS[kind] ?? ''}\n\n${brief}`;
   } else if (role === 'worker' && BROWSER_BRIEF_CLASSES.includes(kind)) {
     brief = withBrowserBrief(brief);

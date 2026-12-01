@@ -315,7 +315,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
     const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
     stampLiveResolution(route, {
       taskId, lane, taskClass: boundClass, targetDaemon: host, launchable: true, inPlaceAllowed, verifyLive, launchFast: fast,
-      rowId: stamp.rowId,
+      rowId: stamp.rowId, ...(checkedSecurity.has(route) ? {securityRefs: checkedSecurity.get(route).map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ')} : {}),
     });
   }
   return Object.freeze({

@@ -420,7 +420,9 @@ for(const order of ['payload-first','headers-first']){
  assert.equal('service_tier' in payload,false);
 }
 """
-        done = subprocess.run(['node', '--input-type=module', '-e', script, (PI/'fleet-routing.mjs').as_uri()], capture_output=True, text=True)
+        # This fixture exercises a session with no fleet labels or loaded model catalog, not the invoking Pi agent.
+        env = {k: v for k, v in os.environ.items() if k not in ('PI_CODING_AGENT_DIR', 'PASEO_AGENT_ID', 'LOADOUT_PI_MCP_URL')}
+        done = subprocess.run(['node', '--input-type=module', '-e', script, (PI/'fleet-routing.mjs').as_uri()], capture_output=True, text=True, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
     @unittest.skipIf(os.name == "nt", "fake credential helper is a POSIX shell script")
@@ -1582,7 +1584,7 @@ const nativeCaps={enabled:true,status:'available',modes:[{id:'full-access',isUna
 // Decision 443a: a local Worker's workspace is read from the authenticated local daemon (here the fake 0.18.1 CLI).
 const workspace=await (await import(process.argv[4])).localWorkspace({taskId:'task-0001-example',lane:'lane',workspaceId:'wks-example',cwd:'/tmp/example-worktree'});
 // Every managed Worker is bound to its task record.
-const boundTask={id:'task-0001-example',routes:{}};
+const boundTask={id:'task-0001-example',routes:{},repository:JSON.parse(process.env.REVIEW_REPOSITORY)};
 const build=extra=>w.buildManagedWorkerRequest({taskId:'task-0001-example',task:boundTask,lane:'lane',title:'Worker',initialPrompt:'Do it',workspace,capabilities:piCaps,taskClass:extra.route?.kind??(/gpt/.test(extra.route?.model??'')?'watcher':'code'),...extra});
 assert.throws(()=>build({task:null,route:r.selectWorkerRoute({taskKind:'code',catalog})}),/takes task: readTask/);
 const plain=value=>JSON.parse(JSON.stringify(value));
@@ -1638,7 +1640,8 @@ assert.equal(ownerReq.request.provider,'pi/fleet/gpt-6.1-sol');assert.deepEqual(
 assert.equal(ownerReq.request.labels['opc.service-tier'],'fast');assert.equal(ownerReq.request.labels['opc.route-source'],'owner-explicit');
 // Decision 411a: review-security defaults to Opus xhigh, Fast off; an owner-named GPT route is allowed and, resolved
 // alone as when recorded, keeps the xhigh minimum.
-const secReq=build({route:await live('review-security')});
+const security=[{file:'auth',line:1,boundary:'auth'}];
+const secReq=build({route:(await rt.resolveWorkerRoute({taskClass:'review-security',catalog,task:boundTask,lane:'lane',security})).route});
 assert.equal(secReq.request.provider,'pi/fleet/claude-opus-5-5');assert.deepEqual(secReq.request.settings,{thinkingOptionId:'xhigh'});assert.equal('opc.service-tier' in secReq.request.labels,false);
 assert.deepEqual(plain(r.selectWorkerRoute({ownerRoute:{...owner,effort:'xhigh'},taskKind:'security',catalog})),{...owner,effort:'xhigh'});
 assert.throws(()=>r.selectWorkerRoute({ownerRoute:{...owner,model:'fleet/claude-opus-5-5',fastMode:false},taskKind:'review-security',catalog}),/below the review-security minimum xhigh/);
@@ -1678,7 +1681,14 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
 """
         opc=ROOT/'skills/orchestration/opc/scripts'
         with tempfile.TemporaryDirectory() as home:
-            env={**os.environ,'HOME':home,'USERPROFILE':home,**fake_paseo_cli(home)}
+            repo=Path(home)/'candidate'
+            repo.mkdir()
+            def git(*args):
+                return subprocess.check_output(['git','-C',str(repo),'-c','user.name=test','-c','user.email=test@example.org',*args],text=True).strip()
+            git('init','-q');git('commit','-qm','base','--allow-empty');base=git('rev-parse','HEAD')
+            (repo/'auth').write_text('deny anonymous\n');git('add','auth');git('commit','-qm','candidate')
+            repository={'working_directory':str(repo),'base_sha':base,'assigned_head_sha':git('rev-parse','HEAD')}
+            env={**os.environ,'HOME':home,'USERPROFILE':home,'REVIEW_REPOSITORY':json.dumps(repository),**fake_paseo_cli(home)}
             done=subprocess.run(['node','--input-type=module','-e',script,(opc/'agent-routing.mjs').as_uri(),(opc/'paseo-worker.mjs').as_uri(),
                                  (opc/'route.mjs').as_uri(),(ROOT/'tests'/'local_workspace_fake.mjs').as_uri()],
                                 capture_output=True,text=True,env=env)
