@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f04a05d0b1bd9bdef91019d5827137271e165871",
+  "source_commit": "f792debafbb8ddf7474bed9e907ff75f0d086122",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -4150,8 +4150,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 59196,
-      "sha256": "84e901db1d6d4eafaaad0b9c20fe1d2e451311f9ca216fdc8af2ecb5ad76dd5f"
+      "bytes": 59280,
+      "sha256": "370225f4532df8cc0cd1464bf1c99dee859128789f765a511c21fec4c81098f1"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
@@ -4222,8 +4222,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/quota.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 26742,
-      "sha256": "fcfd70a20ce27f2ff1dd405159b9e050d9e17ea380d298f3d53e2861b9ce0132"
+      "bytes": 26994,
+      "sha256": "80072c7dfba8affaa07dd1a4b3742c84d3009171fc1c1386d19cc9edfed1fdcd"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/store.ts",
@@ -4288,8 +4288,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/model.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 58750,
-      "sha256": "a2f350b5e4ab8acdc7ef7e996d1d6b3f13e5a13b63cbc504388ea6696ec1cab3"
+      "bytes": 58968,
+      "sha256": "b9e87a0f8563f9efb535364984bf76fc86286fa078f5b5bf00211874b282af37"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
