@@ -6,6 +6,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 
 `node scripts/route.mjs --class CLASS [--scope ordinary|preserved] [--named unstuck|opn-code] [--escalation] [--catalog FILE] [--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG]`
 
+- Ordinary `code` uses Pi Opus medium, Fast off, when pace is unknown or parity, Opus medium is served, and Claude is not weekly-stopped. Otherwise it uses Pi Astra medium, Fast off. Both routes require managed placement and ignore Devin and parity turns.
 - Pass scope only for code (including aliases). Name preserved explicitly for a UI build or OPN code worker.
 - For owner-named routes use the owner flags. Code refuses an owner-named GPT, including Astra. Do not use owner flags to request the ordinary task default.
 - Supply catalog JSON or let the CLI query the Pi catalog (native Codex for opn-browser). For a replay specify a catalog to identify Luna rows without a catalog fetch.

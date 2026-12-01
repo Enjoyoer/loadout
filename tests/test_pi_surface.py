@@ -1607,16 +1607,16 @@ for(const [alias,kind] of Object.entries(r.WORKER_CLASS_ALIASES)){
 }
 // Worker defaults are frozen.
 assert(Object.isFrozen(r.WORKER_DEFAULT_ROUTES)&&Object.isFrozen(r.WORKER_DEFAULT_ROUTES.code)&&Object.isFrozen(r.WORKER_DEFAULT_ROUTES.browser));
-// Code default: ordinary OPC code on Astra at medium (decision 411a), Fast off (explicit Standard), on Pi, recorded as a task default.
+// Code default: ordinary OPC code on Opus medium when Claude is on pace, Fast off, on Pi, recorded as a task default.
 const code=await live('code');
 assert.throws(()=>build({route:r.selectWorkerRoute({taskKind:'code',catalog})}),/pasted, remembered, or stale routes are refused/);
-assert.deepEqual(plain(code),{role:'worker',source:'task-default',kind:'code',model:'fleet/gpt-6.2-astra',effort:'medium',fastMode:false,reason:'code default Astra medium, Fast off (ordinary OPC code, decision 411a)'});
+assert.deepEqual(plain(code),{role:'worker',source:'task-default',kind:'code',model:'fleet/claude-opus-5-5',effort:'medium',fastMode:false,reason:'code default Opus medium, Fast off (Claude on pace)'});
 const codeReq=build({route:code});
-assert.equal(codeReq.request.provider,'pi/fleet/gpt-6.2-astra');assert.deepEqual(codeReq.request.settings,{thinkingOptionId:'medium'});
+assert.equal(codeReq.request.provider,'pi/fleet/claude-opus-5-5');assert.deepEqual(codeReq.request.settings,{thinkingOptionId:'medium'});
 assert.equal(codeReq.request.labels['opc.route-source'],'task-default');
-assert.equal(codeReq.request.labels['opc.service-tier'],'standard');assert.equal('opc.fast-requested' in codeReq.request.labels,false);
+assert.equal('opc.service-tier' in codeReq.request.labels,false);assert.equal('opc.fast-requested' in codeReq.request.labels,false);
 assert.equal(r.resolveAgentSurface('worker',{taskKind:'code'},catalog).provider,'pi/fleet/gpt-6.2-astra');
-assert.match(r.buildDelegatedBrief({role:'worker',route:code,brief:'x'}),/model=fleet\/gpt-6.2-astra; effort=medium; Fast=off/);
+assert.match(r.buildDelegatedBrief({role:'worker',route:code,brief:'x'}),/model=fleet\/claude-opus-5-5; effort=medium; Fast=off/);
 // A Fable code lane owns the codebase; an Opus code lane and a Fable ui-design lane do not get that line.
 const ownerLine='You are the owner and long-term maintainer of this codebase';
 const fableCode={role:'worker',source:'owner-explicit',model:'fleet/claude-fable-5-1',effort:'high',fastMode:false};

@@ -223,7 +223,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   if (OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) {
     throw Error(`a ${route.source} route requires managed worktree placement (buildManagedWorkerRequest)`);
   }
-  // Decision 443a: the ordinary Astra code lane is managed-only, placed in its own worktree on the authenticated local
+  // Decision 443a: the ordinary code lane is managed-only, placed in its own worktree on the authenticated local
   // daemon; it never launches in place, whatever the daemon's status.
   if (ordinaryCodeRoute(route)) {
     throw Error('the ordinary code route requires managed worktree placement (buildManagedWorkerRequest with readLocalManagedWorkspace); never in place');

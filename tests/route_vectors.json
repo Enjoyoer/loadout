@@ -176,7 +176,82 @@
   }
  },
  {
-  "name": "ordinary code ignores forced, Devin and parity",
+  "name": "ordinary on pace",
+  "inputs": {
+   "class": "code",
+   "scope": "ordinary",
+   "pace": "unknown",
+   "opus": "served",
+   "weekly": "default"
+  },
+  "expect": {
+   "rowId": "CODE-ORD-OPUS",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ordinary Claude weekly stop",
+  "inputs": {
+   "class": "code",
+   "scope": "ordinary",
+   "pace": "unknown",
+   "opus": "served",
+   "weekly": "claude"
+  },
+  "expect": {
+   "rowId": "CODE-ORD",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ordinary both weekly stops",
+  "inputs": {
+   "class": "code",
+   "scope": "ordinary",
+   "pace": "unknown",
+   "opus": "served",
+   "weekly": "both"
+  },
+  "expect": {
+   "rowId": "CODE-ORD",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ordinary Opus not served",
+  "inputs": {
+   "class": "code",
+   "scope": "ordinary",
+   "pace": "unknown",
+   "opus": "no",
+   "weekly": "default"
+  },
+  "expect": {
+   "rowId": "CODE-ORD",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "preserved on pace",
+  "inputs": {
+   "class": "code",
+   "scope": "preserved",
+   "pace": "unknown",
+   "opus": "served",
+   "weekly": "default"
+  },
+  "expect": {
+   "rowId": "CP",
+   "refusal": null,
+   "preview": false
+  }
+ },
+ {
+  "name": "ordinary forced falls back to Astra despite Devin and parity",
   "inputs": {
    "class": "code",
    "scope": "ordinary",

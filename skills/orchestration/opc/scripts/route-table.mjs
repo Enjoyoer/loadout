@@ -98,6 +98,8 @@ const ROWS = [
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'low', fastMode: false, modeId: 'full-access' }) },
+  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], pace: ['unknown', 'parity'],
+    opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
     output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],

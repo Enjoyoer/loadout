@@ -2225,7 +2225,9 @@ class OpcDeliveryTest(unittest.TestCase):
             const defaults = selectors.slice(0, 5).map(([cls, scope]) =>
               JSON.parse(JSON.stringify(selectWorkerRoute({{ taskKind: cls, catalog, scope: scope ?? null }}))));
             const expectDefaults = (outs, skipped) => {{
-              outs.slice(0, 5).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
+              outs.slice(0, 4).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
+              assert.deepEqual([outs[4].rowId, outs[4].model, outs[4].effort, outs[4].fast],
+                ['CODE-ORD-OPUS', 'fleet/claude-opus-5-5', 'medium', false]);
               const mainPm = outs[5];
               assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
               assert.equal(mainPm.route.effort, 'medium');
@@ -2463,7 +2465,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const ordinary = await resolveWorkerRoute({{ taskClass: 'code', catalog: full, task: readTask(taskPath), lane: 'main',
               replacement: {{ task: {{ id: 'task-other-b' }}, lane: 'other-lane' }} }});
             const binding = liveResolutionMeta(ordinary.route);
-            assert.deepEqual([ordinary.rowId, binding.taskId, binding.lane], ['CODE-ORD', readTask(taskPath).id, 'main']);
+            assert.deepEqual([ordinary.rowId, binding.taskId, binding.lane], ['CODE-ORD-OPUS', readTask(taskPath).id, 'main']);
             recordWorkerRoute(taskPath, {{ lane: 'rev', ...initial, taskClass: 'review', catalog: full }});
             const {{validateManagedWorkerLaunch}} = await import({json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())});
             const labels = {{'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rev'}};
@@ -2806,6 +2808,7 @@ class OpcDeliveryTest(unittest.TestCase):
             "HOME": str(scratch_home),
             "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
             "PASEO_AGENT_ID": "live-pm-0001",
+            "SystemRoot": r"C:\Windows",  # simulated Windows reader below
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
@@ -2867,7 +2870,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const forcedRec = runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath, '--task', taskPath, '--lane', 'bad-forced-cli']);
             assert.notEqual(forcedRec.status, 0);
             assert.match(forcedRec.stderr, /requires exact bound target\\/workspace admission/);
-            // Decision 443a (PM-specified): ordinary code ignores a fresh forcing switch and a ready Devin signal and selects
+            // Ordinary code honors a fresh forcing switch, ignores the ready Devin signal and selects
             // exact Pi Astra medium, Fast off, identically on a Mac and under a Linux or Windows platform, with the same
             // catalog; the preserved scope still takes the published policy. With no exact Astra row it refuses identically, and a
             // lookalike id or another Astra row never stands in.
@@ -2875,7 +2878,15 @@ class OpcDeliveryTest(unittest.TestCase):
             writeOwner(devinPath, {{ ready: true, as_of: new Date(Date.now() - 5_000).toISOString(),
               expires_at: new Date(Date.now() + 175_000).toISOString(), retry_at: null }});
             const preload = {json.dumps(str(root / 'fake-platform.mjs'))};
-            writeFileSync(preload, "Object.defineProperty(process, 'platform', {{ value: process.env.FAKE_PLATFORM }});\\n");
+            // As in the Windows bundle-reader check, stand in for the system ACL read so win32 sees the same fixture.
+            writeFileSync(preload, `import cp from 'node:child_process';
+              import {{ syncBuiltinESMExports }} from 'node:module';
+              Object.defineProperty(process, 'platform', {{ value: process.env.FAKE_PLATFORM }});
+              if (process.platform === 'win32') {{
+                const exec = cp.execFileSync;
+                cp.execFileSync = (cmd, ...args) => cmd.endsWith('powershell.exe') ? 'ok' : exec(cmd, ...args);
+                syncBuiltinESMExports();
+              }}`);
             const runOn = (platform, args) => spawnSync(process.execPath, ['--import', preload, routeCli, ...args],
               {{ encoding: 'utf8', env: {{ ...process.env, FAKE_PLATFORM: platform }} }});
             const astraOnlyPath = {json.dumps(str(root / 'live-catalog-astra-only.json'))};
@@ -3253,24 +3264,25 @@ class OpcDeliveryTest(unittest.TestCase):
             const p2Ctx = {{ task: readTask(taskPath), lane: 'parity-2', target, proof: ohProof }};
             const p2 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p2Ctx }});
             assert.equal(p2.route.source, 'task-default');
-            // Decision 443a (PM-specified): under 359 parity an ordinary code lane is Astra on every platform and consumes no turn.
+            // Decision 443a (PM-specified): under 359 parity an ordinary code lane is Opus medium on every platform and consumes no turn.
             const altPath = join(opcDir, 'code-alternation.json');
             const turns = () => JSON.parse(readFileSync(altPath, 'utf8')).launchers['live-pm-0001'].admitted;
             const turnsBefore = turns();
             const parityOuts = ['darwin', 'linux'].map(platform => JSON.parse(runOn(platform, ['--class', 'code', '--catalog', catalogPath]).stdout));
-            assert.deepEqual(parityOuts[0].route, astra);
+            const ordinaryOpus = {{ ...astra, model: 'fleet/claude-opus-5-5', reason: 'code default Opus medium, Fast off (Claude on pace)' }};
+            assert.deepEqual(parityOuts[0].route, ordinaryOpus);
             assert.deepEqual(parityOuts[1], parityOuts[0]);
             const ordParCtx = {{ task: readTask(taskPath), lane: 'ord-parity', target, proof: ohProof }};
             const ordParity = await resolveWorkerRoute({{ taskClass: 'code', catalog, replacement: ordParCtx }});
-            assert.deepEqual(JSON.parse(JSON.stringify(ordParity.route)), astra);
-            // Decision 443a (Sol finding 2): the ordinary Astra lane records only on an authenticated reachable daemon.
+            assert.deepEqual(JSON.parse(JSON.stringify(ordParity.route)), ordinaryOpus);
+            // Decision 443a (Sol finding 2): the ordinary lane records only on an authenticated reachable daemon.
             process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
             assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }}),
               /not running with an authenticated reachable status; the ordinary code lane is not recorded/);
-            // Decision 443a (Sol finding 1): the ordinary Astra lane is managed-only: never an in-place request, whether the
+            // Decision 443a (Sol finding 1): the ordinary lane is managed-only: never an in-place request, whether the
             // daemon is auth_failed or authenticated, for a replacement-context or a plain live resolution.
             const ordInPlace = await resolveWorkerRoute({{ taskClass: 'code', catalog, lane: 'ord-in-place' }});
-            assert.deepEqual(JSON.parse(JSON.stringify(ordInPlace.route)), astra);
+            assert.deepEqual(JSON.parse(JSON.stringify(ordInPlace.route)), ordinaryOpus);
             for (const connected of ['auth_failed', 'reachable']) {{
               process.env.FAKE_CONNECTED_DAEMON = connected;
               for (const [route, lane] of [[ordParity.route, 'ord-parity'], [ordInPlace.route, 'ord-in-place']]) {{
@@ -3281,10 +3293,10 @@ class OpcDeliveryTest(unittest.TestCase):
             delete process.env.FAKE_CONNECTED_DAEMON;
             recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }});
             assert.equal(turns(), turnsBefore);
-            // A recorded lane replays unchanged; the preserved scope never replays an ordinary Astra lane.
+            // A recorded lane replays unchanged; the preserved scope never replays an ordinary lane.
             const ordReplay = runCli(['--task', taskPath, '--lane', 'ord-parity']);
             assert.equal(ordReplay.status, 0, ordReplay.stderr);
-            assert.deepEqual(JSON.parse(ordReplay.stdout).route, astra);
+            assert.deepEqual(JSON.parse(ordReplay.stdout).route, ordinaryOpus);
             assert.notEqual(runCli(['--class', 'code', '--scope', 'preserved', '--task', taskPath, '--lane', 'ord-parity']).status, 0);
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
