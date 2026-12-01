@@ -2212,8 +2212,8 @@ class OpcDeliveryTest(unittest.TestCase):
             const expectDefaults = (outs, skipped) => {{
               outs.slice(0, 5).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
               const mainPm = outs[5];
-              assert.equal(mainPm.route.model, 'fleet/claude-sonnet-5-5');
-              assert.equal(mainPm.route.effort, 'high');
+              assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
+              assert.equal(mainPm.route.effort, 'medium');
               assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), skipped);
               assert.deepEqual(mainPm.fallbackChain.map(step => step.provider),
                 ['agy-opc/gemini-4-neon-high', 'cursor/gemini-4-neon', 'agy-opc/claude-opus-5-5-high']);
@@ -2394,7 +2394,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(liveResolutionMeta(pmSol.route), null);
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noSol }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm' }});
-            assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-sonnet-5-5', 'high', false]);
+            assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-opus-5-5', 'medium', false]);
             assert.ok(mainPm.fallbackChain.every(step => !/sol/.test(step.provider)));
             publish(sw(false));
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', catalog: full }})).rowId, 'PM');
@@ -2859,12 +2859,12 @@ class OpcDeliveryTest(unittest.TestCase):
             unlinkSync(devinPath);
             publishRouteInputs();
 
-            // 2. main-pm resolver-only policy: default Claude Sonnet High even off pace (user decision 2026-11-30), exact ladder, honors NH hold.
+            // 2. main-pm resolver-only policy: default Claude Opus Medium even off pace (decision 445a), exact ladder, honors NH hold.
             const mainPm1 = runCli(['--class', 'main-pm']);
             assert.equal(mainPm1.status, 0, mainPm1.stderr);
             const mainPm1Json = JSON.parse(mainPm1.stdout);
-            assert.equal(mainPm1Json.provider, 'pi/fleet/claude-sonnet-5-5');
-            assert.equal(mainPm1Json.effort, 'high');
+            assert.equal(mainPm1Json.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(mainPm1Json.effort, 'medium');
             assert.equal(mainPm1Json.fast, false);
             assert.equal(mainPm1Json.nextFallback, 'agy-opc/gemini-4-neon-high');
             // Owner 404b correction: main PMs fall back only to Neon High or Opus High (agy NH, Cursor NH, agy OH); never Sol.
@@ -2888,8 +2888,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(forcedAfterNH.provider, 'agy-opc/claude-opus-5-5-high');
             assert.equal(forcedAfterNH.nextFallback, 'pi/fleet/gpt-6.2-sol');
             const mainPm2 = JSON.parse(runCli(['--class', 'main-pm']).stdout);
-            assert.equal(mainPm2.provider, 'pi/fleet/claude-sonnet-5-5');
-            assert.equal(mainPm2.effort, 'high');
+            assert.equal(mainPm2.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(mainPm2.effort, 'medium');
             assert.deepEqual(mainPm2.fallbackChain.map(s => [s.step, s.skipped]), [['agy-neon', true], ['cursor-neon', false], ['agy-opus', false]]);
             assert.equal(mainPm2.nextFallback, 'cursor/gemini-4-neon');
 
