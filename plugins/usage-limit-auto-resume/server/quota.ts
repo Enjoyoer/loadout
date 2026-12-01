@@ -111,7 +111,7 @@ const WEEK_HOURS = 168;
 const PACE_TOLERANCE = 5;
 
 /**
- * The pace of the listed pq accounts (by label, provider claude), from one parsed pq document. For each listed account
+ * The pace of the listed pq accounts (by label, case-insensitive and ignoring any @suffix, provider claude), from one parsed pq document. For each listed account
  * with a fresh weekly window (`seven_day`, numeric `usedPct` and `resetInSeconds`), the expected use is the share of the
  * week gone, E = 100 * (168 - hours to the reset, clamped to 0..168) / 168, and the use is U = `usedPct`. The pool gap
  * is the sum of E - U over those accounts divided by their number: a listed account with no fresh weekly reading
@@ -130,9 +130,11 @@ export function paceOf(document: unknown, labels: readonly string[], now = Date.
   if (!Array.isArray(data.accounts)) return undecided("pq-no-accounts");
   if (data.snapshotStale !== false) return undecided("pq-stale");
   let gap = 0, readings = 0, fresh = 0, out = 0;
+  // Labels match as the opc-pace script matches them: case-insensitive, ignoring any @suffix.
+  const name = (label: unknown) => String(label ?? "").toLowerCase().split("@")[0];
   for (const label of labels) {
     const account = data.accounts.find((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object" &&
-      (entry as Record<string, unknown>).provider === "claude" && (entry as Record<string, unknown>).label === label);
+      (entry as Record<string, unknown>).provider === "claude" && name((entry as Record<string, unknown>).label) === name(label));
     // Disabled and payment-paused accounts count for nothing, as in the opc-pace script.
     if (/\b(?:DISABLED|PAUSED)\b/i.test(String(account?.availability ?? ""))) continue;
     const windows = (Array.isArray(account?.windows) ? account.windows : []).filter((window): window is Record<string, unknown> => !!window && typeof window === "object");
