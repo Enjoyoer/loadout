@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "47b53fe2f7808e29d4749823d01302e8e3af25db",
+  "source_commit": "f48a710b952b758bcad2d7496933c4493dfb0eab",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 104267,
-      "sha256": "045da1b85290e6dcf5e305064f2fd797ec4bbe66f7bc322f341bcb374afdb5e2"
+      "bytes": 104660,
+      "sha256": "56e78d2c4c474c91074655a7b2fea7f5aecce1aa9068b8fb5376873b86532b71"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -618,8 +618,8 @@
       "path": "skills/orchestration/personal-skills/scripts/fleet.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 23932,
-      "sha256": "97e46579e222cd5006216b6c3c04f46eae26b62604fc21016d8a2f570be93fd9"
+      "bytes": 24263,
+      "sha256": "02e4d68278d40abce1f1eb4f787ce7ed57c103815bded0d3b4fcb1002ccc9320"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/fleet_push_remote.js",
@@ -786,8 +786,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 18128,
-      "sha256": "b00a07c9d704c695e0ab1b6593a52a4cb71b7741a4c0c5aba38dc61211f9acd4"
+      "bytes": 18349,
+      "sha256": "2e1fd6886cccbe85c1b08d79e90e5a27b5f62b0d26aa88a15456d83bbf9a1c79"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
