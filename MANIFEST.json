@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "728b947112c3b5055eb1634df25b5d5bf46ab5c8",
+  "source_commit": "9f245cb10f47fef4ae21a29d49cb9f978adc5996",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 103846,
-      "sha256": "e0b866ee101448f137a932375363f4db53cf856529791a483a3f411c644e16a6"
+      "bytes": 104267,
+      "sha256": "045da1b85290e6dcf5e305064f2fd797ec4bbe66f7bc322f341bcb374afdb5e2"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -464,8 +464,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/hosts.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1214,
-      "sha256": "67d95ad47f9920977d7556cc302a9e0a1d0a7ff74d6fd10ad04ffdfe781f7e90"
+      "bytes": 1259,
+      "sha256": "76258709b941c0c784672f6916ca4a21adb46b6ce64752690dc3c22088081bdd"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/mcp-servers-overlay.json",
@@ -618,8 +618,8 @@
       "path": "skills/orchestration/personal-skills/scripts/fleet.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 23407,
-      "sha256": "5059945ed3b5db62c0174c3c9bc51340bf3be20609c5b37ca856858367aa1b45"
+      "bytes": 23932,
+      "sha256": "97e46579e222cd5006216b6c3c04f46eae26b62604fc21016d8a2f570be93fd9"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/fleet_push_remote.js",
@@ -786,8 +786,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 17619,
-      "sha256": "ae3387034949d4ff755a169fe821fa73d7e9be8194a2a4ee6fd55acb722f52e6"
+      "bytes": 18128,
+      "sha256": "b00a07c9d704c695e0ab1b6593a52a4cb71b7741a4c0c5aba38dc61211f9acd4"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
