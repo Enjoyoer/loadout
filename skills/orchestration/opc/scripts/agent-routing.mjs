@@ -1179,10 +1179,17 @@ const READ_ONLY_BRIEFS = Object.freeze({
 
 // Every browser Worker brief carries this (browser and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
-export const BROWSER_BRIEF = 'Use the Paseo MCP server\'s browser_* tools (discover them if deferred), not cua_repl or native Chrome computer control. ' +
-  'Before pressing Enter or clicking Send or Submit in any web form or chat composer, take a fresh browser_snapshot and check the field holds exactly the text you typed; ' +
+export const BROWSER_BRIEF = 'Pick the browser by page. Public pages with no login: the Paseo MCP server\'s browser_* tools (discover them if deferred). ' +
+  'Pages that need the owner\'s logins, on a Codex worker: the Codex chrome plugin through node_repl, not cua_repl, computer use or the browser plugin. ' +
+  'In node_repl: const { setupBrowserRuntime } = await import(\'<home>/.codex/plugins/cache/openai-bundled/chrome/latest/scripts/browser-client.mjs\'); ' +
+  'const rt = await setupBrowserRuntime(); await rt.browsers.list(); const b = await rt.browsers.get(\'1\'); const t = await b.tabs.new(); await t.goto(url); ' +
+  '(<home> is your home directory; on Windows import the file URL of %USERPROFILE%\\.codex\\plugins\\cache\\openai-bundled\\chrome\\latest\\scripts\\browser-client.mjs). ' +
+  'Helium is listed as "Chrome". The plugin uses no keyboard or mouse, so it is safe while the owner is at the machine. ' +
+  'If the plugin fails, or you are not a Codex worker, run claude -p --chrome --allowedTools "mcp__claude-in-chrome__*" -- "<task>" ' +
+  '(keep the --, or the prompt is read as an --allowedTools value). ' +
+  'Before pressing Enter or clicking Send or Submit in any web form or chat composer, take a fresh snapshot of the page and check the field holds exactly the text you typed; ' +
   'if it holds anything else, clear it, report it, and do not send. Prefer clicking the Send button over pressing Enter. ' +
-  'When your task is done, close every tab you opened (Paseo browser_close_tab, or page.close() on a CDP browser) unless the owner still has to act in it ' +
+  'When your task is done, close every tab you opened (Paseo browser_close_tab, the plugin tab, or page.close() on a CDP browser) unless the owner still has to act in it ' +
   'or a named later step reuses it; list any tab you keep and why in your report.';
 // computer-use is left out: it drives native apps with the screen-control tool this brief forbids.
 const BROWSER_BRIEF_CLASSES = Object.freeze(['browser', 'browser-hard']);
