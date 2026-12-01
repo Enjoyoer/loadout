@@ -206,7 +206,8 @@ def validate(data: Any) -> dict:
         if not isinstance(host.get("bin", True), bool):
             raise FleetError(f"{where}.bin must be true or false")
         if "global" in host:
-            _global_targets(host["global"], f"{where}.global")
+            # null for a client skips its global instructions on this host.
+            _global_targets(host["global"], f"{where}.global", allow_none=True)
         checkout = host.get("checkout")
         if checkout is not None and not isinstance(checkout, str):
             raise FleetError(f"{where}.checkout must be a string or null")
@@ -219,9 +220,11 @@ def validate(data: Any) -> dict:
     return {**data, "schema_version": version, "hosts": out}
 
 
-def _global_targets(targets, where: str) -> None:
+def _global_targets(targets, where: str, allow_none: bool = False) -> None:
     _keys(targets, CLIENTS, where)
     for client, target in targets.items():
+        if allow_none and target is None:
+            continue
         if not isinstance(target, str):
             raise FleetError(f"{where}.{client} must be a string path")
         if client == "claude" and target == MANAGED_CLAUDE_MD:

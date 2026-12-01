@@ -286,7 +286,8 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
     sync_bin = host.get("bin", True)
     glob = state["global"]
     if glob and host.get("global"):
-        glob = {**glob, "targets": {**glob["targets"], **host["global"]}}
+        targets = {**glob["targets"], **host["global"]}
+        glob = {**glob, "targets": {client: target for client, target in targets.items() if target is not None}}
     payload = {"dry_run": state["dry_run"], "clients": host.get("clients", []), "files": files,
                "global": glob, "keep": keep,
                "bin": {rel.split("/")[-1]: f for rel, f in state["bin"].items()
