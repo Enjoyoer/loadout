@@ -1186,9 +1186,10 @@ export const BROWSER_BRIEF = 'Pick the browser by page. Public pages with no log
   'const rt = await setupBrowserRuntime(); const b = await rt.browsers.get(\'chrome\'); const t = await b.tabs.new(); await t.goto(url); ' +
   '(if get(\'chrome\') throws, check await rt.browsers.list()). ' +
   'Helium is listed as "Chrome". The plugin uses no keyboard or mouse, so it is safe while the owner is at the machine. ' +
-  'Plugin tabs run in the background and close when your turn ends; keep that when the page is only a means to an answer. ' +
-  'To leave a page in front of the owner, after goto: const vis = await b.capabilities.get("visibility"); await vis.set(true); await t.markDeliverable(); ' +
-  '(markHandoff() instead keeps it for your own later turn), check await vis.get() === true, report t.url() and t.title(), ' +
+  'Plugin tabs close when your turn ends; keep that when the page is only a means to an answer. ' +
+  'To leave a page open for the owner, call await t.markDeliverable() (markHandoff() instead keeps it for your own later turn); ' +
+  'only if the backend offers it, also show it: try { await (await b.capabilities.get(\'visibility\')).set(true); } catch {} ' +
+  '(the Chrome extension has no visibility capability; its tab is already in the owner\'s window). Report await t.url() and await t.title(), ' +
   'and say the PM must keep you running until the owner confirms he sees it. ' +
   'If the plugin fails, or you are not a Codex worker, run claude -p --chrome --allowedTools "mcp__claude-in-chrome__*" -- "<task>" ' +
   '(keep the --, or the prompt is read as an --allowedTools value). ' +
