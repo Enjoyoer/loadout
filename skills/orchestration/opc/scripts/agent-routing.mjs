@@ -33,7 +33,7 @@ const FORMER_FIXED_ROLE_ROUTES = retiredOutputs('role');
 // at; null means the default. Routes are the minimum (owner rule): nothing lowers a route.
 export const WORKER_DEFAULT_ROUTES = Object.freeze({
   code: rowOutput('CP'), review: rowOutput('REV'), 'review-security': rowOutput('RSEC'), plan: rowOutput('PLAN'),
-  research: rowOutput('RESEARCH'), browser: rowOutput('BROWSER'), 'browser-hard': rowOutput('BROWSER-HARD'),
+  research: rowOutput('RESEARCH'), browser: rowOutput('BROWSER'), 'computer-use': rowOutput('CUSE'), 'browser-hard': rowOutput('BROWSER-HARD'),
   smoke: rowOutput('SMOKE'), watcher: rowOutput('WATCHER'), sites: rowOutput('SITES'),
 });
 // Decision 448: a review or review-security lane of a task whose recorded code lanes ran an Anthropic model takes the
@@ -55,7 +55,7 @@ const weeklyReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule
 const solReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (recorded Anthropic code lanes, decision 448)`;
 export const WORKER_CLASS_ALIASES = Object.freeze({
   'code-bounded': 'code', 'test-fix': 'code', automation: 'code', mechanical: 'code',
-  'review-critical': 'review', 'review-general': 'review', security: 'review-security',
+  'review-critical': 'review', 'review-general': 'review', security: 'review-security', cuse: 'computer-use',
 });
 // The pre-7.53 ui class name, kept as a compatibility alias of ui-design.
 const OWNER_RULE_ALIASES = Object.freeze({ ui: 'ui-design' });
@@ -264,7 +264,7 @@ export const routeReason = route => route.reason ?? (legacySolReviewShape(route)
 // Browser and Sites classes have standing native Codex authorization; other native Workers need a task owner decision.
 export const BROWSER_NATIVE_AUTHORIZATION = 'owner 2026-10-14';
 export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ browser: BROWSER_NATIVE_AUTHORIZATION,
-  'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
+  'computer-use': 'owner 2026-11-30', 'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
 const browserClass = kind => Object.hasOwn(NATIVE_CLASS_AUTHORIZATION, canonicalWorkerClass(kind) ?? '');
 const nativeModelId = id => id.slice(id.indexOf('/') + 1);
 const classModelId = (kind, id) => browserClass(kind) ? nativeModelId(id) : id;
@@ -494,7 +494,7 @@ export function assertLiveResolution(route, { task = null, lane = null, taskClas
   }
   return live;
 }
-// Resolver-only policies outside the 12-class worker table: main-pm (read-only policy ladder) and opn-browser (the named
+// Resolver-only policies outside the worker table: main-pm (read-only policy ladder) and opn-browser (the named
 // OPN native Codex browser exception, keeping the browser class unchanged and never admitting a code GPT route).
 // Owner decision 445a, restored by the user 2026-11-30 after a same-day Sonnet High trial: main PMs default to Pi Opus
 // medium, Fast off, even off pace; the 404b chain is the row's.
@@ -1063,7 +1063,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
 const CLASS_ROW_IDS = Object.freeze({
   'CODE-ORD': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
-  BROWSER: ['browser'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
+  BROWSER: ['browser'], CUSE: ['computer-use'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
 });
 // The table input of a canonical class name.
 export const classInput = kind => kind == null ? 'none' : INPUTS.class.includes(kind) && kind !== 'none' ? kind : 'other';
@@ -1184,6 +1184,7 @@ export const BROWSER_BRIEF = 'Use the Paseo MCP server\'s browser_* tools (disco
   'if it holds anything else, clear it, report it, and do not send. Prefer clicking the Send button over pressing Enter. ' +
   'When your task is done, close every tab you opened (Paseo browser_close_tab, or page.close() on a CDP browser) unless the owner still has to act in it ' +
   'or a named later step reuses it; list any tab you keep and why in your report.';
+// computer-use is left out: it drives native apps with the screen-control tool this brief forbids.
 const BROWSER_BRIEF_CLASSES = Object.freeze(['browser', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
 

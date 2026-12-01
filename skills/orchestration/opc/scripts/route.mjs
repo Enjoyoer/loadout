@@ -302,7 +302,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') return `${route.receipt?.provider ?? REPLACEMENT_RUNTIME.provider}/${route.model}`;
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
-  if (['browser', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind))) return `codex/${route.model}`;
+  if (['browser', 'computer-use', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind))) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
 

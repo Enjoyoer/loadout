@@ -1253,6 +1253,11 @@
   }
  },
  {
+  "name": "computer-use",
+  "inputs": {"class": "computer-use"},
+  "expect": {"rowId": "CUSE", "refusal": null, "preview": false}
+ },
+ {
   "name": "browser-hard",
   "inputs": {
    "class": "browser-hard"

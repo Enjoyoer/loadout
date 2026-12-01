@@ -15,7 +15,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 
 ## Launch
 
-Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. A fresh default or UI route must be at most 60 seconds old and bound to this task, lane, class, target and unchanged policy. Omit provider and agentSettings unless they match the resolved surface. For placement see [IMP execution](imp-execution.md "runtime"). Native browser, browser-hard and sites have standing authorization; any other native Worker requires nativeAuthorization: 'owner-explicit'.
+Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. A fresh default or UI route must be at most 60 seconds old and bound to this task, lane, class, target and unchanged policy. Omit provider and agentSettings unless they match the resolved surface. For placement see [IMP execution](imp-execution.md "runtime"). Native browser, computer-use, browser-hard and sites have standing authorization; any other native Worker requires nativeAuthorization: 'owner-explicit'.
 
 ## PMs
 
