@@ -1185,6 +1185,10 @@ export const BROWSER_BRIEF = 'Pick the browser by page. Public pages with no log
   'const rt = await setupBrowserRuntime(); await rt.browsers.list(); const b = await rt.browsers.get(\'1\'); const t = await b.tabs.new(); await t.goto(url); ' +
   '(<home> is your home directory; on Windows import the file URL of %USERPROFILE%\\.codex\\plugins\\cache\\openai-bundled\\chrome\\latest\\scripts\\browser-client.mjs). ' +
   'Helium is listed as "Chrome". The plugin uses no keyboard or mouse, so it is safe while the owner is at the machine. ' +
+  'Plugin tabs run in the background and close when your turn ends; keep that when the page is only a means to an answer. ' +
+  'To leave a page in front of the owner, after goto: const vis = await b.capabilities.get("visibility"); await vis.set(true); await t.markDeliverable(); ' +
+  '(markHandoff() instead keeps it for your own later turn), check await vis.get() === true, report t.url() and t.title(), ' +
+  'and say the PM must keep you running until the owner confirms he sees it. ' +
   'If the plugin fails, or you are not a Codex worker, run claude -p --chrome --allowedTools "mcp__claude-in-chrome__*" -- "<task>" ' +
   '(keep the --, or the prompt is read as an --allowedTools value). ' +
   'Before pressing Enter or clicking Send or Submit in any web form or chat composer, take a fresh snapshot of the page and check the field holds exactly the text you typed; ' +
