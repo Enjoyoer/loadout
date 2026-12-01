@@ -16,7 +16,7 @@ import {
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
+  ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
@@ -43,10 +43,7 @@ const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
 
 export { PARITY_OPUS_REASON };
 
-// Decision 443a: a fresh ordinary code lane (code or an alias, scope not preserved) is row CODE-ORD, exact Pi Astra
-// medium, Fast off on every host. It reads no host-local policy (Devin signal, forcing switch, parity state, holds,
-// daemon), so identical inputs select it identically or refuse identically (no exact Astra row) on Mac, Linux and
-// Windows. It launches only in its managed worktree on the authenticated local daemon (readLocalManagedWorkspace).
+// Ordinary code uses published pace and weekly status, never host-local policy or preserved-code parity turns.
 
 const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
 function utcTime(value) {
@@ -591,7 +588,11 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     esc: escalation ? 'yes' : 'no' };
   let ev = { now };
   if (!ownerRoute) {
-    if (kind === 'pm') {
+    if (kind === 'code' && scope !== 'preserved') {
+      inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
+      inputs.weekly = publishedWeeklyStop(now);
+      inputs.opus = piServesRow(catalog, ORDINARY_OPUS_ROUTE) ? 'served' : 'no';
+    } else if (kind === 'pm') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.sol = piServesRow(catalog, PACE_BACKUP_RUNTIME) ? 'served' : 'no';
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
@@ -698,7 +699,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (head) reviewHeads.set(route, head);
   if (suffix) checkedSecurity.set(route, structuredClone(security));
   // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
-  const host = selection.rowId === 'CODE-ORD' ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
+  const host = ordinaryCodeRoute(route) ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
     : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localDaemonId() ?? 'local');
   if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
     const fast = launchFastMode(route, catalog);
@@ -719,7 +720,8 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     fallbackChain: built.fallbackChain ?? null, taskClass: opnBrowser ? 'opn-browser' : kind,
     taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
     inPlaceAllowed: built.inPlaceAllowed === true && selection.row.inPlace !== false && !built.parity,
-    verifyLive: selection.rowId === 'CODE-ORD' ? null : verifyLive, selection,
+    verifyLive: ordinaryCodeRoute(route) ? () => withRouteInputs(() =>
+      decide({ kind, scope, catalog, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
   });
 }
 
@@ -739,7 +741,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
     return { entry: recorded, admission: null };
   }
   const specialSource = SPECIAL_SOURCES.includes(route?.source);
-  // The ordinary Astra code default takes no admission and consumes no decision 359 turn (decision 443a).
+  // The ordinary code default takes no admission and consumes no decision 359 turn (decision 443a).
   const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
     (ALTERNATION_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE);
   const admission = needsAdmission
@@ -752,7 +754,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
     throw Error(`lane ${lane}: the launcher's alternation turn changed since this route was resolved; resolve the lane again`);
   }
   validateRoleRoute('worker', route);
-  // Decision 443a: the ordinary Astra policy reads nothing host-local, but its lane records only on an authenticated
+  // Decision 443a: ordinary code policy reads nothing host-local, but its lane records only on an authenticated
   // reachable local daemon, the one its managed workspace is then read from (readLocalManagedWorkspace).
   if (ordinaryCodeRoute(route) && localDaemonId() == null) {
     throw Error(`lane ${lane}: the local daemon is not running with an authenticated reachable status; the ordinary code lane is not recorded`);
@@ -882,7 +884,7 @@ function differingLaneFlags(stored, flags, ownerRoute) {
     }
     if (!fits) differ.push('class');
   }
-  // Scope preserved never selects the ordinary Astra code default (ordinary may have selected an Opus parity turn).
+  // Scope preserved never selects either ordinary code default.
   if (flags.scope === 'preserved' && ordinaryCodeRoute(stored)) differ.push('scope');
   return differ;
 }
