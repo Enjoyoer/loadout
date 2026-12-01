@@ -252,9 +252,10 @@ function readOwnerOnly(path, maxBytes) {
 }
 
 // The outcome of the last bundle read: null before any read, then 'ok', 'expired' (past its publication window),
-// 'missing', 'unreadable' or 'malformed'.
+// 'not-yet-valid' (published later than this host's clock), 'missing', 'unreadable' or 'malformed'.
 let lastRead = null, lastDoc = null;
-export const lastRouteInputsRead = (now = Date.now()) => lastRead === 'ok' && !routeInputsFresh(lastDoc, now) ? 'expired' : lastRead;
+export const lastRouteInputsRead = (now = Date.now()) => lastRead === 'ok' && !routeInputsFresh(lastDoc, now)
+  ? (now < utcTime(lastDoc.published_at) ? 'not-yet-valid' : 'expired') : lastRead;
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const readBundle = path => {
   // Retry a read that raced a change for about 1 s: the publisher's atomic replace can race it, on Windows most (443a).
