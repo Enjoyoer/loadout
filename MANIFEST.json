@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "2ec6eff4dbb5870f2214177751bac0df681a017b",
+  "source_commit": "9a2f79d5db08db7a80643e2af1afa0d2caeb774a",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -317,8 +317,8 @@
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 18239,
-      "sha256": "e1b327757915a33257924bb6a85eceebbf451e892a13e2fa176271cc7d73f4c1"
+      "bytes": 19389,
+      "sha256": "ce8aa5e43700a3dc8777e14acaf973a7f2c732721688a55863c0c097e5b7d835"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
@@ -331,8 +331,8 @@
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 68521,
-      "sha256": "b20c13c64e4ad41312cb9c07492a34f436ffb88f0fbfde224da1dfe71f57bcb3"
+      "bytes": 68861,
+      "sha256": "071a50c594d195d148e4d02b557118ff863030c0557dcb58dea027752fb37251"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
