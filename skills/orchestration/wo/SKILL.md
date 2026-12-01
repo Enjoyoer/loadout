@@ -92,7 +92,7 @@ Rescore on every recheck. Order Open from p1 to p4, oldest first within each pri
 ## Reading his answers
 
 - Match labeled fields and explicit IDs to their original items **before** mapping by position. A Form sends one `label: value` line per field. For a Radio, match the submitted option to the full text of an option shown for that ID, not just its letter. Match `<n> other` only to that decision, and the comma-separated checked steps by number. A blank or the U+2014 empty-field marker means no answer. Unanswered decisions and unchecked steps stay open. If a choice and its free text conflict, an ID is unclear, or selections are ambiguous, ask about that item; never infer approval. A bare submit does nothing.
-- Unlabeled manual short lines sent together answer the last numbered list in order: the first line answers its first item, and so on.
+- In a multi-line reply with no item numbers, line N answers the Nth item of the last Open list you showed, in order. A bare "?" on a line means: explain that item's options and recommend one. A line that clearly names another item wins over position.
 - "ok", "k", "ye", "lgtm" mean yes. "no" means no. "ok but X" means yes with change X. "hold" moves the item to Held.
 - A line ending in "?" is a question about that item. Answer it, then re-ask only that item.
 - Fewer lines than items: the rest stay open.
