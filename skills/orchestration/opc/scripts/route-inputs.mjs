@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-export const ROUTE_INPUTS_SCHEMA = 2;
+export const ROUTE_INPUTS_SCHEMA = 3;
 export const ROUTE_INPUTS_MAX_WINDOW_MS = 600 * 1000;
 export const ROUTE_INPUTS_MAX_BYTES = 1 << 20;
 const DEVIN_WINDOW_MS = 180 * 1000;
@@ -116,6 +116,13 @@ function validWeeklyStop(doc) {
        utcTime(entry.as_of) != null && utcTime(entry.hold_until) != null));
 }
 
+function validCodexOverride(doc, published) {
+  if (doc === null) return true;
+  if (!exactKeys(doc, ['start', 'end', 'source', 'as_of']) || !['x-reset-push', 'manual'].includes(doc.source)) return false;
+  const start = utcTime(doc.start), end = utcTime(doc.end), asOf = utcTime(doc.as_of);
+  return start != null && end != null && start < end && asOf != null && asOf <= published;
+}
+
 const deepFreeze = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
   return value;
@@ -124,22 +131,24 @@ const deepFreeze = value => {
 const SECTION_VALID = Object.freeze({
   routing: validRouting, devin: validDevin, agy_quota: validQuota, agy_holds: validHolds,
   main_pm_hold_target: id => id === null || (typeof id === 'string' && TARGET_ID.test(id)),
-  remote_targets: validRemoteTargets,
+  remote_targets: validRemoteTargets, codex_override: validCodexOverride,
 });
 
-// The schema 1 bundle parsed from its bytes, deep frozen. A wholly malformed bundle (unparsable, a repeated key, an
+// The versioned bundle parsed from its bytes, deep frozen. A wholly malformed bundle (unparsable, a repeated key, an
 // unknown or missing top-level key, a bad schema or publication window) is null, the same as missing; a malformed
 // section is null only for that section, so its rule is unknown while the other sections apply. Freshness is separate.
 export function parseRouteInputs(text) {
   if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
   let doc;
   try { doc = JSON.parse(text); if (repeatsKey(text)) return null; } catch { return null; } // probe-ok: fails closed, an unparsable bundle is missing; expires 2027-05-22
-  if (doc?.schema === ROUTE_INPUTS_SCHEMA) {
-    if (!exactKeys(doc, [...ROOT_KEYS, 'weekly_stop']) || !validWeeklyStop(doc.weekly_stop)) return null;
+  if (doc?.schema === 2 || doc?.schema === ROUTE_INPUTS_SCHEMA) {
+    const keys = [...ROOT_KEYS, 'weekly_stop'];
+    if (doc.schema === 3) keys.push('codex_override');
+    if (!exactKeys(doc, keys) || !validWeeklyStop(doc.weekly_stop)) return null;
   } else if (doc?.schema !== 1 || !exactKeys(doc, ROOT_KEYS)) return null;
   const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
   if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
-  for (const [section, valid] of Object.entries(SECTION_VALID)) if (!valid(doc[section])) doc[section] = null;
+  for (const [section, valid] of Object.entries(SECTION_VALID)) if (Object.hasOwn(doc, section) && !valid(doc[section], published)) doc[section] = null;
   return deepFreeze(doc);
 }
 
@@ -262,6 +271,10 @@ export function publishedWeeklyStop(now = Date.now()) {
   const claude = state(providers?.claude), codex = state(providers?.codex);
   if (claude === true) return codex === true ? 'both' : codex === false ? 'claude' : 'claude-other-unknown';
   return codex === true ? (claude === false ? 'codex' : 'codex-other-unknown') : 'default';
+}
+export function publishedCodexOverride(now = Date.now()) {
+  const window = readRouteInputs(now)?.codex_override;
+  return window != null && utcTime(window.start) <= now && now < utcTime(window.end);
 }
 export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
 export function publishedDevinReady(now = Date.now()) {
