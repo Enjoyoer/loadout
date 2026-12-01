@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
-  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'browser', 'browser-hard', 'sites', 'smoke',
+  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'browser', 'computer-use', 'browser-hard', 'sites', 'smoke',
     'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'other'],
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
@@ -129,6 +129,7 @@ const ROWS = [
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
   { order: 410, id: 'BROWSER', when: { class: ['browser'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'low', { ceiling: 'high' }) },
+  { order: 415, id: 'CUSE', when: { class: ['computer-use'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'medium', { ceiling: 'high' }) },
   { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }) },

@@ -11,7 +11,8 @@
 | `research` | read-only research and investigation returned as findings with sources; anything that writes, builds or changes a system is `code` |
 | `review` | read-only simplifier review of the exact PR head |
 | `review-security` | read-only correctness review of a diff touching auth, secrets or credentials, permissions or sandboxing, firewall or network exposure, backups, or deletion and archive paths |
-| `browser` | website navigation, data entry, repetitive browser automation, computer use, desktop application workflows |
+| `browser` | website navigation, data entry, repetitive browser automation |
+| `computer-use` | screen-driving computer use: native desktop applications, OS dialogs, remote GUI sessions |
 | `browser-hard` | fragile, ambiguous or repeatedly failing browser workflows only; the PM records why |
 | `sites` | hosted Codex Sites interaction ([Sites](codex-sites.md "branch:sites")) |
 | `smoke` | smokes, canaries |
@@ -37,7 +38,7 @@ A `research` lane is read-only. Its brief tells the Worker to return findings wi
 
 Choose the review class from the diff. A UI or game input guard is `review` unless a changed line touches one of the six security boundaries. OPC enforces this for fresh security lanes: pass repeatable `--security FILE:LINE:BOUNDARY` (API: `security: [{file, line, boundary}]`). Use exactly `auth`, `credentials`, `permissions-sandbox`, `network-exposure`, `backup`, or `deletion-archive`. For a task, pass `--head SHA` (API: `head`), the full candidate commit ID. OPC checks added or modified lines in `base_sha..SHA` in the task repository's shared object store, regardless of which worktree produced the candidate. Class-only readback checks shape only. Recorded lanes replay unchanged. For a terminal Pi review provider stop the PM, never the Worker, may request one recorded other-family lane on the same head; use the [routing procedure](routing.md#terminal-pi-review-fallback "branch:routing").
 
-Aliases: code-bounded, test-fix, automation and mechanical are code; review-critical and review-general are review; security is review-security; ui is ui-design. Unknown classes go to the owner. Before a Fable launch, count running Fable agents across the fleet; at most five, including PMs and plan lanes.
+Aliases: code-bounded, test-fix, automation and mechanical are code; review-critical and review-general are review; security is review-security; cuse is computer-use; ui is ui-design. Unknown classes go to the owner. Before a Fable launch, count running Fable agents across the fleet; at most five, including PMs and plan lanes.
 
 Never skip the Worker builder with a raw create_agent. Outside the builder, set the label with labels:{"opc.service-tier":"fast"} on create_agent or update_agent, or with paseo agent update <id> --label opc.service-tier=fast. Verify it with get_agent_status or the Fast pill before reporting; the Pi router sends Fast on every Luna turn regardless of label. The browser brief keeps the owner’s input safe because an agent click in the shared app can move focus into the page.
 

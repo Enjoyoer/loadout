@@ -1591,10 +1591,10 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 // A fresh class default launches only from a live resolveWorkerRoute decision in this process, for this task and lane.
 const live=async (kind,cat=catalog)=>(await rt.resolveWorkerRoute({taskClass:kind,catalog:cat,task:boundTask,lane:'lane'})).route;
 // Owner-approved task routes: Fast off by default (browser and browser-hard again by decision 452), on for the Luna classes (owner 2026-11-17); code, review and review-security per decision 411a.
-assert.deepEqual([...Object.keys(r.WORKER_DEFAULT_ROUTES),...Object.keys(r.OWNER_RULE_ROUTES)].sort(),['browser','browser-hard','code','plan','research','review','review-security','sites','smoke','ui-check','ui-design','watcher']);
-for(const [kind,label,effort,fastMode] of [['code','Astra','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','high',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['browser','Sol','low',false],['browser-hard','Sol','high',false],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Sol','low',false]]){
+assert.deepEqual([...Object.keys(r.WORKER_DEFAULT_ROUTES),...Object.keys(r.OWNER_RULE_ROUTES)].sort(),['browser','browser-hard','code','computer-use','plan','research','review','review-security','sites','smoke','ui-check','ui-design','watcher']);
+for(const [kind,label,effort,fastMode] of [['code','Astra','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','high',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['browser','Sol','low',false],['computer-use','Sol','medium',false],['browser-hard','Sol','high',false],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Sol','low',false]]){
  const route=r.selectWorkerRoute({taskKind:kind,catalog});
- assert.equal(route.model,['browser','browser-hard','sites'].includes(kind)?r.resolveCatalogLabel(catalog,label).id.slice(6):r.resolveCatalogLabel(catalog,label).id);assert.equal(route.effort,effort);assert.equal(route.fastMode,fastMode);
+ assert.equal(route.model,['browser','computer-use','browser-hard','sites'].includes(kind)?r.resolveCatalogLabel(catalog,label).id.slice(6):r.resolveCatalogLabel(catalog,label).id);assert.equal(route.effort,effort);assert.equal(route.fastMode,fastMode);
 }
 for(const [alias,kind] of Object.entries(r.WORKER_CLASS_ALIASES)){
  const route=r.selectWorkerRoute({taskKind:alias,catalog});
@@ -1602,7 +1602,7 @@ for(const [alias,kind] of Object.entries(r.WORKER_CLASS_ALIASES)){
  const recorded={...route,kind:alias};
  r.validateLaneClass(recorded,kind,catalog);
  const task={routes:{lane:{route:recorded}}};
- assert.equal(r.resolveWorkerSurface({route:recorded,task,lane:'lane',taskClass:alias,catalog}).provider,'pi/'+route.model);
+ assert.equal(r.resolveWorkerSurface({route:recorded,task,lane:'lane',taskClass:alias,catalog}).provider,(kind==='computer-use'?'codex/':'pi/')+route.model);
  assert.match(r.buildDelegatedBrief({role:'worker',route:recorded,task,lane:'lane',taskClass:alias,catalog,brief:'x'}),new RegExp('route: '+kind));
 }
 // Worker defaults are frozen.
