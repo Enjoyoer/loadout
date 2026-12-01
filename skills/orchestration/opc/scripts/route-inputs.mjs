@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-export const ROUTE_INPUTS_SCHEMA = 1;
+export const ROUTE_INPUTS_SCHEMA = 2;
 export const ROUTE_INPUTS_MAX_WINDOW_MS = 600 * 1000;
 export const ROUTE_INPUTS_MAX_BYTES = 1 << 20;
 const DEVIN_WINDOW_MS = 180 * 1000;
@@ -108,6 +108,14 @@ function validRemoteTargets(doc) {
     TARGET_STATES.includes(entry.state));
 }
 
+function validWeeklyStop(doc) {
+  if (doc === null) return true;
+  return exactKeys(doc, ['as_of', 'providers']) && utcTime(doc.as_of) != null &&
+    exactKeys(doc.providers, ['claude', 'codex']) && Object.values(doc.providers).every(entry => entry === null ||
+      (exactKeys(entry, ['blocked', 'as_of', 'hold_until']) && typeof entry.blocked === 'boolean' &&
+       utcTime(entry.as_of) != null && utcTime(entry.hold_until) != null));
+}
+
 const deepFreeze = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
   return value;
@@ -126,7 +134,9 @@ export function parseRouteInputs(text) {
   if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
   let doc;
   try { doc = JSON.parse(text); if (repeatsKey(text)) return null; } catch { return null; } // probe-ok: fails closed, an unparsable bundle is missing; expires 2027-05-22
-  if (!exactKeys(doc, ROOT_KEYS) || doc.schema !== ROUTE_INPUTS_SCHEMA) return null;
+  if (doc?.schema === ROUTE_INPUTS_SCHEMA) {
+    if (!exactKeys(doc, [...ROOT_KEYS, 'weekly_stop']) || !validWeeklyStop(doc.weekly_stop)) return null;
+  } else if (doc?.schema !== 1 || !exactKeys(doc, ROOT_KEYS)) return null;
   const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
   if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
   for (const [section, valid] of Object.entries(SECTION_VALID)) if (!valid(doc[section])) doc[section] = null;
@@ -246,6 +256,13 @@ export function readRouteInputs(now = Date.now(), path = routeInputsPath()) {
 
 // Route-policy adapters over the fresh bundle. A null section is unknown for that rule; a missing bundle makes every one
 // unknown, so soft policy takes its class defaults and evidence-requiring launches refuse.
+export function publishedWeeklyStop(now = Date.now()) {
+  const providers = readRouteInputs(now)?.weekly_stop?.providers;
+  const state = entry => entry && utcTime(entry.as_of) <= now && now < utcTime(entry.hold_until) ? entry.blocked : null;
+  const claude = state(providers?.claude), codex = state(providers?.codex);
+  if (claude === true) return codex === true ? 'both' : codex === false ? 'claude' : 'claude-other-unknown';
+  return codex === true ? (claude === false ? 'codex' : 'codex-other-unknown') : 'default';
+}
 export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
 export function publishedDevinReady(now = Date.now()) {
   const devin = readRouteInputs(now)?.devin;

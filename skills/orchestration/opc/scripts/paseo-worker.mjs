@@ -307,7 +307,8 @@ export function validateManagedWorkerLaunch(prepared, created, taskPath = undefi
   if (taskPath !== undefined) {
     const lane = prepared.request.labels?.['opc.worker-lane'], task = readTask(taskPath);
     if (task.id !== prepared.request.labels?.['opc.worker-task']) throw Error('the prepared Worker is not this task\'s');
-    if (typeof lane === 'string' && task.routes && Object.hasOwn(task.routes, lane) && task.routes[lane].route?.source === 'replacement') {
+    const route = task.routes?.[lane]?.route;
+    if (typeof lane === 'string' && (route?.source === 'replacement' || (route?.source === 'task-default' && ['review', 'review-security'].includes(route.kind)))) {
       recordWorkerLaunch(taskPath, { lane, agentId: created.agentId, workspaceId: prepared.workspaceId });
     }
   }
