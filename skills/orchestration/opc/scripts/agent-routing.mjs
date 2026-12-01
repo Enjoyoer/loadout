@@ -1181,9 +1181,10 @@ const READ_ONLY_BRIEFS = Object.freeze({
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
 export const BROWSER_BRIEF = 'Pick the browser by page. Public pages with no login: the Paseo MCP server\'s browser_* tools (discover them if deferred). ' +
   'Pages that need the owner\'s logins, on a Codex worker: the Codex chrome plugin through node_repl, not cua_repl, computer use or the browser plugin. ' +
-  'In node_repl: const { setupBrowserRuntime } = await import(\'<home>/.codex/plugins/cache/openai-bundled/chrome/latest/scripts/browser-client.mjs\'); ' +
-  'const rt = await setupBrowserRuntime(); await rt.browsers.list(); const b = await rt.browsers.get(\'1\'); const t = await b.tabs.new(); await t.goto(url); ' +
-  '(<home> is your home directory; on Windows import the file URL of %USERPROFILE%\\.codex\\plugins\\cache\\openai-bundled\\chrome\\latest\\scripts\\browser-client.mjs). ' +
+  'In node_repl: const { pathToFileURL } = await import(\'node:url\'); const { join } = await import(\'node:path\'); const { homedir } = await import(\'node:os\'); ' +
+  'const { setupBrowserRuntime } = await import(pathToFileURL(join(homedir(), \'.codex/plugins/cache/openai-bundled/chrome/latest/scripts/browser-client.mjs\')).href); ' +
+  'const rt = await setupBrowserRuntime(); const b = await rt.browsers.get(\'chrome\'); const t = await b.tabs.new(); await t.goto(url); ' +
+  '(if get(\'chrome\') throws, check await rt.browsers.list()). ' +
   'Helium is listed as "Chrome". The plugin uses no keyboard or mouse, so it is safe while the owner is at the machine. ' +
   'Plugin tabs run in the background and close when your turn ends; keep that when the page is only a means to an answer. ' +
   'To leave a page in front of the owner, after goto: const vis = await b.capabilities.get("visibility"); await vis.set(true); await t.markDeliverable(); ' +
