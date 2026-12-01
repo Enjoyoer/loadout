@@ -16,7 +16,7 @@ import {
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
+  ordinaryCodeRoute, ORDINARY_CODE_ROUTE, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
@@ -31,7 +31,7 @@ import {
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
-  publishedWeeklyStop, withRouteInputs,
+  publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
@@ -591,6 +591,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (kind === 'code' && scope !== 'preserved') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
+      inputs.codexOverride = publishedCodexOverride(now) && piServesRow(catalog, ORDINARY_CODE_ROUTE) ? 'on' : 'off';
       inputs.opus = piServesRow(catalog, ORDINARY_OPUS_ROUTE) ? 'served' : 'no';
     } else if (kind === 'pm') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';

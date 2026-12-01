@@ -15,6 +15,7 @@ export const INPUTS = Object.freeze({
   owner: ['none', 'named'],
   named: ['none', 'unstuck', 'opn-code'],
   devin: ['no', 'ready'],
+  codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
@@ -99,7 +100,8 @@ const ROWS = [
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'low', fastMode: false, modeId: 'full-access' }) },
   { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], pace: ['unknown', 'parity'],
-    opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
+    opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] },
+    anyOf: [{ codexOverride: ['off'] }, { weekly: ['codex', 'codex-other-unknown'] }], source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
     output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
