@@ -8,7 +8,8 @@ Use the first host whose operations are all callable:
 
 1. Paseo: agent-scoped `create_agent`, `send_agent_prompt`, `get_agent_status`, and archive.
 2. Codex named tasks: `codex_app__list_projects`, `codex_app__list_threads`, `codex_app__create_thread`, `codex_app__send_message_to_thread`.
-3. Native subagents: `spawn_agent`, `followup_task`, `wait_agent`.
+3. Codex native subagents: `spawn_agent`, `followup_task`, `wait_agent`.
+4. Claude Code native subagents: `Agent` (listed as `Task` in some sessions), `SendMessage`, `TaskStop`, `ListAgents`.
 
 If none is callable, or the owner has not allowed delegation, work directly only within your own scope; otherwise name the missing operation as the blocker. Report an operation that is not callable by name; never call another host's operations.
 
@@ -23,6 +24,12 @@ Every adapter creates the worker under the PM, in the PM's existing workspace, p
   - On Pi, use `tools.mcp__paseo__send_agent_prompt` / `tools.mcp__paseo__create_agent` via codemode (`exposure: codemode`) with `notifyOnFinish: true`; these tools are available.
   - `paseo send` never notifies on finish; without `PASEO_AGENT_ID`, default steer becomes interrupt. Queue a one-shot check-back in the same step as any CLI send to a worker. After the PM's readback verifies its result, close the worker as the main policy says: heartbeats and check-backs, then the agent, then each workspace it created that holds no unpreserved work.
 - Codex named tasks: create only a thread inside the PM's existing project. The PM reads the thread's result and relays it.
-- Native subagents: spawn under the caller, wait for the bounded result, and send repairs to the same subagent.
+- Codex native subagents: spawn under the caller, wait for the bounded result, and send repairs to the same subagent.
+- Claude Code native subagents (Claude Code CLI or the desktop app's Code mode):
+  - Define each worker role once as `.claude/agents/<role>.md` in the PM's folder, with its `model` and a `tools` allowlist; Claude Code enforces both. Start a worker with `Agent`, naming that role.
+  - Run independent workers in parallel as several `Agent` calls in one message. A custom agent runs in the background by default (`run_in_background: true` otherwise): end the turn and act on the task notification that carries its result; never poll.
+  - Send a repair with `SendMessage` to the worker's agent ID; this works only in a persisted session. Stop a worker with `TaskStop` and list them with `ListAgents`.
+  - Agent IDs end with the session, so keep the outcome state in `STATUS.html`, never in remembered IDs.
+  - A worker that opens browser tabs closes them before it returns.
 
 If a host can set the worker's model or thinking only partly, use what it supports and report the difference; never substitute silently.
