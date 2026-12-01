@@ -1,4 +1,11 @@
 [
+ {"name":"open override","inputs":{"class":"code","opus":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
+ {"name":"ended override","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"codex stop blocks override","inputs":{"class":"code","opus":"served","weekly":"codex","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"partial provider stop blocks override","inputs":{"class":"code","opus":"served","weekly":"codex-other-unknown","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"review unchanged during override","inputs":{"class":"review","codexOverride":"on"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
+ {"name":"security unchanged during override","inputs":{"class":"review-security","codexOverride":"on"},"expect":{"rowId":"RSEC","refusal":null,"preview":false}},
+ {"name":"main pm unchanged during override","inputs":{"class":"main-pm","codexOverride":"on"},"expect":{"rowId":"PM-MAIN","refusal":null,"preview":true}},
  {"name":"claude stopped review","inputs":{"class":"review","weekly":"claude"},"expect":{"rowId":"REV-SOL","refusal":null,"preview":false}},
  {"name":"claude stopped security","inputs":{"class":"review-security","weekly":"claude"},"expect":{"rowId":"RSEC-SOL","refusal":null,"preview":false}},
  {"name":"codex stopped review","inputs":{"class":"review","rev":"anthropic","weekly":"codex"},"expect":{"rowId":"REV","refusal":null,"preview":false}},

@@ -6,7 +6,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 
 `node scripts/route.mjs --class CLASS [--scope ordinary|preserved] [--named unstuck|opn-code] [--escalation] [--catalog FILE] [--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG]`
 
-- Ordinary `code` uses Pi Opus medium, Fast off, when pace is unknown or parity, Opus medium is served, and Claude is not weekly-stopped. Otherwise it uses Pi Astra medium, Fast off. Both routes require managed placement and ignore Devin and parity turns.
+- Ordinary `code` uses Pi Opus medium, Fast off, when pace is unknown or parity, Opus medium is served, and Claude is not weekly-stopped. Otherwise it uses Pi Astra medium, Fast off. During a fresh published Codex override window, skip the on-pace Opus row only when the catalog serves Astra medium and Codex is not stopped. The spawn recheck refuses a changed row. This affects new ordinary workers only, not recorded lanes, running agents, PMs, reviews or preserved work. Both routes require managed placement and ignore Devin and parity turns.
 - Pass scope only for code (including aliases). Name preserved explicitly for a UI build or OPN code worker.
 - For owner-named routes use the owner flags. Code refuses an owner-named GPT, including Astra. Do not use owner flags to request the ordinary task default.
 - Supply catalog JSON or let the CLI query the Pi catalog (native Codex for opn-browser). For a replay specify a catalog to identify Luna rows without a catalog fetch.
@@ -30,7 +30,7 @@ R1 defines a fix check but had no Worker lane identifier. Name it `ORIGINAL-fix-
 
 ## Security review escalation
 
-Use --class review-security --escalation --task T --head SHA --lane security-escalation (suffix -2, -3 for later candidates). A route record alone never authorizes escalation. The CLI refuses when the Sol-first selection or its qualifying terminal outcome cannot be verified. See [R1](web-reviewer.md#review-rules "branch:review"). Schema 2 review routing reads provider weekly stops only from the published route-inputs bundle. When the selected provider is stopped and the other is explicitly available, OPC takes the other review row. Both stopped refuses, unknown keeps the default, and Opus escalation cannot switch providers. For primary reviews pass --task and --lane: records without a code class, including historical owner-named routes, cannot establish Anthropic code authorship.
+Use --class review-security --escalation --task T --head SHA --lane security-escalation (suffix -2, -3 for later candidates). A route record alone never authorizes escalation. The CLI refuses when the Sol-first selection or its qualifying terminal outcome cannot be verified. See [R1](web-reviewer.md#review-rules "branch:review"). Schema 2 and 3 review routing reads provider weekly stops only from the published route-inputs bundle. When the selected provider is stopped and the other is explicitly available, OPC takes the other review row. Both stopped refuses, unknown keeps the default, and Opus escalation cannot switch providers. For primary reviews pass --task and --lane: records without a code class, including historical owner-named routes, cannot establish Anthropic code authorship.
 
 ## OPN browser workers
 
