@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f792debafbb8ddf7474bed9e907ff75f0d086122",
+  "source_commit": "c2fc4f4ee4f9db1937af31afeb1109dbc2795a6c",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -758,8 +758,8 @@
       "path": "skills/orchestration/personal-skills/scripts/plugins_sync_remote.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 15988,
-      "sha256": "d4d2533f54a4cf3f0f62ad6e71cede46cacaec0d3ed360a96ae47df2db1fbf5f"
+      "bytes": 16053,
+      "sha256": "f876b603b9b4b268903da5219d850f36bd9a8a4007596db19c82dbca7465bb09"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/probe.py",
