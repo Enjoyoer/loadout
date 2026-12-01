@@ -251,9 +251,10 @@ function readOwnerOnly(path, maxBytes) {
   } catch (error) { return TRANSIENT.has(error?.code) ? { changed: true } : null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
 }
 
-// The outcome of the last bundle read: null before any read, then 'ok', 'missing', 'unreadable' or 'malformed'.
-let lastRead = null;
-export const lastRouteInputsRead = () => lastRead;
+// The outcome of the last bundle read: null before any read, then 'ok', 'expired' (past its publication window),
+// 'missing', 'unreadable' or 'malformed'.
+let lastRead = null, lastDoc = null;
+export const lastRouteInputsRead = (now = Date.now()) => lastRead === 'ok' && !routeInputsFresh(lastDoc, now) ? 'expired' : lastRead;
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const readBundle = path => {
   // Retry a read that raced a change for about 1 s: the publisher's atomic replace can race it, on Windows most (443a).
@@ -263,6 +264,7 @@ const readBundle = path => {
   if (read?.changed) read = null;
   const doc = read?.text != null ? parseRouteInputs(read.text) : null;
   lastRead = read == null ? 'unreadable' : read.missing ? 'missing' : doc ? 'ok' : 'malformed';
+  lastDoc = doc;
   return doc;
 };
 // One validated snapshot per route decision and per launch recheck (decision 443a): inside withRouteInputs(fn) every
