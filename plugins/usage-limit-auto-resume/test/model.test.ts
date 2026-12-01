@@ -515,6 +515,8 @@ describe("pace mode rule", () => {
     const spent = (label: string) => weekly(label, 10, 84, [{ id: "five_hour", fresh: true, usedPct: 100, leftPct: 0, resetAt: Math.floor(Date.now() / 1000) + 600, resetInSeconds: 600 }]);
     assert.equal(paceOf(doc([spent("a"), weekly("b", 10, 84)]), ["a", "b"]).state, "on");
     assert.equal(paceOf(doc([spent("a"), spent("b")]), ["a", "b"]).state, "off");
+    // A paused or disabled listed account with room does not keep the pool on pace.
+    assert.equal(paceOf(doc([spent("a"), { ...weekly("b", 10, 84), availability: "PAUSED · PAYMENT" }]), ["a", "b"]).state, "off");
   });
 
   it("leaves a listed account with no fresh weekly reading out of the sum and the divisor; none at all is undecided", () => {

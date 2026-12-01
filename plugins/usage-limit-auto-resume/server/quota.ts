@@ -101,7 +101,7 @@ export function poolQuota(document: unknown, pool: QuotaPool | null, now = Date.
 }
 
 /**
- * Pace mode's reading of the listed Claude accounts: `off` (behind pace, or a listed account out), `on`, or `undecided`
+ * Pace mode's reading of the listed Claude accounts: `off` (behind pace, or every fresh listed account out), `on`, or `undecided`
  * when it cannot tell. `reason` is a word for the log, never a figure.
  */
 export type Pace = { state: "on" | "off" | "undecided"; reason: string };
@@ -118,8 +118,8 @@ const PACE_TOLERANCE = 5;
  * changes neither the sum nor the divisor. With at least one such reading, off pace when the gap is below -5, or when
  * every listed account with a fresh `five_hour` or `seven_day` reading has one of them with nothing left whose reset is
  * still ahead (the opc-pace rule since 12/01: one spent account does not make the pool off pace while another listed
- * account still has room). Undecided on an empty list, an unparseable, other-schema or stale snapshot, or no fresh
- * weekly reading at all.
+ * account still has room). A listed account pq tags DISABLED or PAUSED counts for nothing. Undecided on an empty
+ * list, an unparseable, other-schema or stale snapshot, or no fresh weekly reading at all.
  */
 export function paceOf(document: unknown, labels: readonly string[], now = Date.now()): Pace {
   const undecided = (reason: string): Pace => ({ state: "undecided", reason });
@@ -133,6 +133,8 @@ export function paceOf(document: unknown, labels: readonly string[], now = Date.
   for (const label of labels) {
     const account = data.accounts.find((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object" &&
       (entry as Record<string, unknown>).provider === "claude" && (entry as Record<string, unknown>).label === label);
+    // Disabled and payment-paused accounts count for nothing, as in the opc-pace script.
+    if (/\b(?:DISABLED|PAUSED)\b/i.test(String(account?.availability ?? ""))) continue;
     const windows = (Array.isArray(account?.windows) ? account.windows : []).filter((window): window is Record<string, unknown> => !!window && typeof window === "object");
     // Out as the pool reader counts it: a fresh 5h or weekly window with nothing left, its reset still ahead.
     const live = windows.filter((window) => WINDOWS.includes(window.id as QuotaWindow) && window.fresh !== false);
