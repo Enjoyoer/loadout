@@ -101,4 +101,6 @@ Rescore on every recheck. Order Open from p1 to p4, oldest first within each pri
 
 ## /wo
 
+`/wo <n>` or `wo <n>` shows item <n> only: its status, the ask and the options, from your Open list or Holds. If the item is not yours, name the PM that owns it and fetch it from them (check main PMs' Open and Holds lists). Show the full list only for a bare /wo.
+
 When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing), in priority order as above. Use the inline Open list from `visualize` in Codex app threads, the single Open Form card in eligible Paseo conversations, or the numbered text list as fallback. Preserve your recommendation and any deadline in every format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.

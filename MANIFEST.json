@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "3050ad8156afd5498a9494cb37ef5febddc1c181",
+  "source_commit": "5535670fb43ccf7084d310aae435c9118ab73cba",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -870,8 +870,8 @@
       "path": "skills/orchestration/wo/SKILL.md",
       "category": "orchestration",
       "skill": "wo",
-      "bytes": 11556,
-      "sha256": "0288165fe7476a8a3f236f00ffa403d00e40526cd261f2ff9c1f3f0cb8738b02"
+      "bytes": 11821,
+      "sha256": "3c41fcafee64d7affb28b7a52583af2c303af79b41451843e1242360740d9f9f"
     },
     {
       "path": "skills/orchestration/wo/agents/openai.yaml",
