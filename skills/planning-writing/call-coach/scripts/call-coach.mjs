@@ -29,6 +29,10 @@ is $FLEET_SCRATCH if set, else the OS temp folder. --dir <folder> names it direc
 Commands:
   page <source.md>        Write the prep page from a source file (see SKILL.md for the format).
   serve                   Serve the page on the tailnet address only, on a free port; print the URL.
+  share --https <port> [--path /<name>]
+                          Also mount the page under this host's tailnet-only "tailscale serve" on <port>
+                          (default path /coach-<call>), for a device that cannot reach the raw port; print
+                          the https URL. Refuses a Funnel (public) port. stop removes the mount.
   live - | live --clear   Set the one-line live bar from stdin (or live "<html>"), or clear it.
   poll --project <dir>    Take the live-share link from <call folder>/link.txt (written with a file-write
                           tool, never a shell command), delete that file, record session start metadata
@@ -1017,7 +1021,7 @@ function runServer(values) {
   // No request may stop the server: every error becomes a 4xx or 5xx answer.
   const server = http.createServer((req, res) => {
     try {
-      if (req.method === "POST") return receiveNote(p, req, res, fail, `${values.host}:${server.address().port}`);
+      if (req.method === "POST") return void receiveNote(p, req, res, fail, `${values.host}:${server.address().port}`).catch(() => fail(res, 500));
       if (req.method !== "GET" && req.method !== "HEAD") return fail(res, 405);
       let rel;
       try { rel = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return fail(res, 400); }
@@ -1042,12 +1046,17 @@ function runServer(values) {
 
 // A silent note from the page: POST /inject from this page only (same Host and Origin, the page's
 // token), plain text, appended as {ts,text} to inject.jsonl outside the served folder. Never rendered.
-function receiveNote(p, req, res, fail, hostPort) {
+async function receiveNote(p, req, res, fail, hostPort) {
   let rel;
   try { rel = new URL(req.url, "http://x").pathname; } catch { return fail(res, 400); }
   if (rel !== "/inject") return fail(res, 404);
-  if (req.headers.host !== hostPort) return fail(res, 403);
-  if (req.headers.origin && req.headers.origin !== `http://${hostPort}`) return fail(res, 403);
+  const host = req.headers.host, origin = req.headers.origin;
+  if (host !== hostPort || (origin && origin !== `http://${hostPort}`)) {
+    // Through the host's own `tailscale serve` (see `share`), the page's origin is https://<name>.ts.net[:port].
+    // Accept that only for a serve entry that proxies to this server, so other sites still get 403.
+    const served = await servedOrigins(`http://${hostPort}`);
+    if (!served.hosts.has(host) || (origin && !served.origins.has(origin))) return fail(res, 403);
+  }
   const want = String(readJson(p.state, {})?.injectToken || "");
   const got = String(req.headers["x-inject-token"] || "");
   const a = Buffer.from(got), b = Buffer.from(want);
@@ -1073,6 +1082,91 @@ function receiveNote(p, req, res, fail, hostPort) {
       fail(res, 500);
     }
   });
+}
+
+// ---------- tailscale serve ----------
+function serveStatus() {
+  const r = spawnSync("tailscale", ["serve", "status", "--json"], { encoding: "utf8", windowsHide: true, timeout: 10000 });
+  if (r.error || r.status !== 0) return null;
+  try { return JSON.parse(r.stdout || "{}"); } catch { return null; }
+}
+
+// Serve entries ("name.ts.net:port" -> path -> handler) that proxy to `target`.
+function serveMounts(status, target) {
+  const out = [];
+  for (const [key, web] of Object.entries(status?.Web || {})) {
+    for (const [mount, h] of Object.entries(web?.Handlers || {})) {
+      if (typeof h?.Proxy === "string" && h.Proxy.replace(/\/+$/, "") === target) out.push({ key, mount, funnel: Boolean(status?.AllowFunnel?.[key]) });
+    }
+  }
+  return out;
+}
+
+// Cached for 5 s, read only when a note does not come straight to the tailnet address.
+let servedCache = { at: 0, target: "", value: { hosts: new Set(), origins: new Set() } };
+async function servedOrigins(target) {
+  if (servedCache.target === target && Date.now() - servedCache.at < 5000) return servedCache.value;
+  const status = await new Promise((resolve) => {
+    const c = spawn("tailscale", ["serve", "status", "--json"], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    let out = "";
+    const t = setTimeout(() => c.kill(), 10000);
+    c.stdout.on("data", (d) => { out += d; });
+    c.on("error", () => { clearTimeout(t); resolve(null); });
+    c.on("close", () => { clearTimeout(t); try { resolve(JSON.parse(out || "{}")); } catch { resolve(null); } });
+  });
+  const hosts = new Set(), origins = new Set();
+  for (const m of serveMounts(status, target)) {
+    if (m.funnel) continue; // a public Funnel mount never counts as the page's own origin
+    const bare = m.key.replace(/:443$/, "");
+    for (const h of new Set([m.key, bare])) { hosts.add(h); origins.add(`https://${h}`); }
+  }
+  servedCache = { at: Date.now(), target, value: { hosts, origins } };
+  return servedCache.value;
+}
+
+// Changing the serve config needs the Tailscale operator; where this user is not it, try `sudo -n` (never prompts).
+function serveChange(args) {
+  const opts = { encoding: "utf8", windowsHide: true, timeout: 20000 };
+  let r = spawnSync("tailscale", ["serve", ...args], opts);
+  if ((r.status !== 0 || r.error) && process.platform !== "win32" && /access denied|sudo/i.test(`${r.stderr}${r.stdout}`)) {
+    r = spawnSync("sudo", ["-n", "tailscale", "serve", ...args], opts);
+  }
+  return r;
+}
+
+async function cmdShare(values) {
+  const { p, state, save } = openCall(values);
+  if (!state.url || !ours(state.serverPid, "_server", p.dir)) die("share needs a running page server; run `serve` first");
+  const port = Number(values.https);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) die("share needs --https <port>: a port of this host's tailscale serve that the user's device can reach");
+  const mount = values.path || `/coach-${path.basename(p.dir)}`;
+  if (!/^\/[\w.-]+$/.test(mount)) die("--path takes one plain segment such as /coach");
+  const target = `http://${state.host}:${state.port}`;
+  const before = serveStatus();
+  if (!before) die("cannot read `tailscale serve status --json`");
+  for (const [key, web] of Object.entries(before.Web || {})) {
+    if (!key.endsWith(`:${port}`)) continue;
+    if (before.AllowFunnel?.[key]) die(`${key} is public through Tailscale Funnel; pick a tailnet-only port`);
+    const h = web?.Handlers?.[mount];
+    if (h && h.Proxy?.replace(/\/+$/, "") !== target) die(`${key}${mount} already serves something else; pick another --path`);
+  }
+  const r = serveChange(["--bg", `--https=${port}`, `--set-path=${mount}`, target]);
+  if (r.error || r.status !== 0) die(`tailscale serve failed: ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
+  const m = serveMounts(serveStatus(), target).find((x) => x.mount === mount && x.key.endsWith(`:${port}`));
+  if (!m) die("the serve mount did not appear in `tailscale serve status`");
+  if (m.funnel) die(`${m.key} is public through Tailscale Funnel; remove the mount with stop`);
+  const url = `https://${m.key.replace(/:443$/, "")}${mount}/`;
+  save({ ...readJson(p.state, state), serveMount: { port, mount, target, url } });
+  console.log(url);
+}
+
+function unshare(state) {
+  const m = state.serveMount;
+  if (!m) return null;
+  const r = serveChange([`--https=${m.port}`, `--set-path=${m.mount}`, "off"]);
+  const left = serveMounts(serveStatus(), m.target).some((x) => x.mount === m.mount && x.key.endsWith(`:${m.port}`));
+  if (left) return `WARNING: ${m.url} is still mounted (${(r.stderr || r.stdout || "").trim()}); remove it with: tailscale serve --https=${m.port} --set-path=${m.mount} off`;
+  return `removed the serve mount ${m.url}`;
 }
 
 // ---------- poller ----------
@@ -1420,7 +1514,9 @@ async function cmdStop(values) {
   } else {
     notes.push("no transcript lines; nothing saved");
   }
-  const { shareUrl, pollerPid, serverPid, ...rest } = state;
+  const unmounted = unshare(state);
+  if (unmounted) notes.push(unmounted);
+  const { shareUrl, pollerPid, serverPid, serveMount, ...rest } = state;
   save({ ...rest, stopped: new Date().toISOString() });
   if (shareUrl) {
     // Belt and braces: drop any stray copy of the link from the poller's files.
@@ -1447,14 +1543,14 @@ const { values, positionals } = parseArgs({
     clear: { type: "boolean" }, wrap: { type: "string" }, playwright: { type: "string" },
     browser: { type: "string" }, stale: { type: "string" }, replay: { type: "string" },
     status: { type: "boolean" }, source: { type: "string" }, wait: { type: "string" }, settle: { type: "string" },
-    project: { type: "string" },
+    project: { type: "string" }, https: { type: "string" }, path: { type: "string" },
     "fleet-host": { type: "string" }, "intake-host": { type: "string" },
     "intake-node": { type: "string" }, "ssh-identity": { type: "string" },
   },
 });
 const [command, ...rest] = positionals;
 const commands = {
-  page: cmdPage, serve: cmdServe, live: cmdLive, poll: cmdPoll, next: cmdNext, stop: cmdStop,
+  page: cmdPage, serve: cmdServe, share: cmdShare, live: cmdLive, poll: cmdPoll, next: cmdNext, stop: cmdStop,
   _server: runServer, _poller: runPoller,
 };
 if (values.help || !command) { process.stdout.write(HELP); process.exit(0); }
