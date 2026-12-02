@@ -910,22 +910,23 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:#fff;backgr
 .say{background:#fff3c4;padding:8px 12px;border-radius:8px;margin:6px 0}
 .stop{color:#8a2d0f;font-weight:700}
 li{margin:3px 0}
-#live{display:none;position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:12px 18px;font-size:17px;z-index:9}
+#live{position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:10px 18px;font-size:17px;z-index:9;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 #live.off{background:#4a4a4a}
+#line{flex:1 1 420px;min-width:0}
+#line.idle{opacity:.75;font-style:italic}
 li.fold{list-style:none;margin-left:-18px}
 summary{cursor:pointer}
 details ul{margin:4px 0 6px;color:#2f404b;font-size:15px}
 li.sayit{background:#fff3c4;border-radius:6px;padding:2px 6px}
-#inj{position:fixed;top:8px;right:8px;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #c9d3da;border-radius:8px;padding:6px;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.12)}
-#inj input{width:240px;font:inherit;padding:3px 6px}
-#injs{font-size:13px;color:#0f5d7a;min-width:3em}
-@media(max-width:700px){#inj{position:static;margin:8px}}
+#inj{display:flex;gap:6px;align-items:center;flex:0 1 auto;margin-left:auto}
+#inj input{width:240px;max-width:52vw;font:inherit;font-size:15px;padding:4px 6px;border:0;border-radius:6px}
+#inj button{font:inherit;font-size:15px;padding:4px 10px;border:0;border-radius:6px;cursor:pointer}
+#injs{font-size:13px;min-width:3.5em}
 </style></head><body>
-<form id="inj" autocomplete="off"><input id="injt" maxlength="${INJECT_MAX_CHARS}" placeholder="Note to the coach (silent)"><button>Send</button><span id="injs"></span></form>
 <div class="w">
 ${body}
 </div>
-<div id="live"></div>
+<div id="live"><div id="line" class="idle">Waiting for the coach's first line.</div><form id="inj" autocomplete="off"><input id="injt" maxlength="${INJECT_MAX_CHARS}" placeholder="Note to the coach (silent)"><button>Send</button><span id="injs"></span></form></div>
 <script>
 const REV=${JSON.stringify(rev)},TOKEN=${JSON.stringify(token)};
 // Notes go to the coach only. The page never shows them back, only "sent". A reload keeps the draft.
@@ -942,7 +943,9 @@ injf.onsubmit=async(e)=>{e.preventDefault();const v=injt.value.trim();if(!v)retu
   catch(x){injs.textContent='not sent ('+x.message+')';}};
 let last='',shown=null,ok=Date.now();
 const get=async(f)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),2000);try{const r=await fetch(f+'?'+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return (await r.text()).trim();}finally{clearTimeout(t);}};
-const show=(h,off,vis)=>{const e=document.getElementById('live');if(shown===h)return;shown=h;e.classList.toggle('off',off);e.style.display=vis?'block':'none';e.innerHTML=h;};
+// The bar always shows, since it holds the note box; only the line on its left changes.
+const show=(h,off,vis)=>{if(shown===h+off+vis)return;shown=h+off+vis;document.getElementById('live').classList.toggle('off',off);
+  const e=document.getElementById('line');e.classList.toggle('idle',!vis);e.innerHTML=vis?h:"Waiting for the coach's first line.";};
 // Every 0.5 s, one request at a time. OFFLINE only after 4 s without an answer, so one slow request never flaps it.
 async function tick(){
   try{last=await get('live.txt');ok=Date.now();show('<b>LIVE:</b> '+last,false,!!last);if(await get('rev.txt')!==REV)location.reload();}
