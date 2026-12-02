@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "5f3d050bd6bb1b8c99206e7eb5d1c7284b910cf9",
+  "source_commit": "3d828c0242ca22a277c917e58c39496666fc3526",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 104660,
-      "sha256": "56e78d2c4c474c91074655a7b2fea7f5aecce1aa9068b8fb5376873b86532b71"
+      "bytes": 104934,
+      "sha256": "2655250995a4dfd205a607b6676e195740b3b98f1e64c24ab3a39d0cc92c16da"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -464,8 +464,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/hosts.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1259,
-      "sha256": "76258709b941c0c784672f6916ca4a21adb46b6ce64752690dc3c22088081bdd"
+      "bytes": 1313,
+      "sha256": "bb82241e492cb50067772e444bb5fae80ef7384b10522452973e5bf608027963"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/mcp-servers-overlay.json",
@@ -618,8 +618,8 @@
       "path": "skills/orchestration/personal-skills/scripts/fleet.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 24263,
-      "sha256": "02e4d68278d40abce1f1eb4f787ce7ed57c103815bded0d3b4fcb1002ccc9320"
+      "bytes": 24438,
+      "sha256": "e91a100fd9761a5c8c490525f185352e91b4e0c6854c3a2a1c240dcdd3dcb041"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/fleet_push_remote.js",
@@ -793,8 +793,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 30647,
-      "sha256": "f5dcd670388b4467aab4c4833d30ccb7a099da155cf75315b387ccbc53c0d4b3"
+      "bytes": 30933,
+      "sha256": "5872597c468ec0332bd4a3aaf1d684f7fa66766e3610bfb0832ec9f2fcab5dea"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/sync.py",
