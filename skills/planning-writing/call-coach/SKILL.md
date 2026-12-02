@@ -53,7 +53,7 @@ Write every agenda point as a one-line `- ` headline with 2 or 3 `~ ` bullets un
 
 Write "unknown" for any fact the pack does not give; never invent one. The owning PM decides the order of the points.
 
-Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: done, ...`, `- ▶ 2. Kenworth: ...` for the current item, `- ○ 3. ...` for the rest. Rewrite it with `page` each time an item closes, so the user always sees where the call is.
+Put the agenda first, with each point's status: `- ▶ 2. Kenworth: ...` for the point being discussed, `- ○ 3. ...` for the rest, `- ✓ 1. Truck 16: done, ...` for done points. A `▶` point renders open; the others stay closed unless the user opens them. Keep the agenda in live order (see step 3), so the user always sees where the call is.
 
 ## Steps
 
@@ -77,9 +77,11 @@ Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: do
 
    **Live-edit the page.** Keep the source file current during the call, and run `page` after each point changes:
 
-   - the agenda status: ✓ for done, ▶ for the current point, ○ for the rest;
+   - live order: the point being discussed goes FIRST, marked ▶; the next points follow, marked ○, in the planned order; done points go to the bottom, marked ✓. When the topic changes, move the points to match;
    - a new `~ ` bullet under the current point for what was learned or agreed, with facts from the call or the PM's answers only;
-   - a new `- ` point when a new topic comes up.
+   - a new topic becomes a new ▶ point at the top, and the old ▶ point becomes ○ or ✓.
+
+   After `page`, the open page jumps to the top with the ▶ point open. It waits while the user is typing a note, or for 10 s after he last scrolled, so it never moves the page while he reads. Folds he opened himself stay open.
 4. **The one loop exception.** The fleet rule against holding a turn open in a sleep or poll loop has one exception: this loop, only between "call started" and "call ended", and only through `next`. Never use a fixed sleep instead.
 5. **Who runs it.** Usually the owning PM writes the pack and starts a coaching worker, which runs the call. The worker messages no one during the call except the owning PM, for unknowns as above. The PM answers each question fast (aim under 5 minutes), in one line, by `paseo send --behavior steer` to the worker. If the PM runs the call itself, it starts one lookup worker for the unknowns instead of searching.
    - If the user asks for a separate coaching worker, resolve its route just before the call with `route.mjs --class plan` run as yourself (`PASEO_AGENT_ID` set). Start the worker only if the resolver returns a Pi route, using its exact model and effort. If it returns a non-Pi route, start no worker and run the call yourself. Use low thinking for the live loop below. Never use the native `claude` provider or a `[1m]` model variant.

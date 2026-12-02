@@ -876,7 +876,8 @@ function renderBody(src) {
   const item = (x) => {
     if (!x.more.length) return `<li>${inline(x.text)}</li>`;
     const more = x.more.map((m) => `<li${/^(\*\*)?say:/i.test(m) ? ' class="sayit"' : ""}>${inline(m)}</li>`).join("");
-    return `<li class="fold"><details><summary>${inline(x.text)}</summary><ul>${more}</ul></details></li>`;
+    // The point being discussed (marked ▶) opens by default.
+    return `<li class="fold"><details${/^\s*▶/.test(x.text) ? " open" : ""}><summary>${inline(x.text)}</summary><ul>${more}</ul></details></li>`;
   };
   const flush = () => {
     if (say) { out.push(`<div class="say">${say.map(inline).join("<br>")}</div>`); say = null; }
@@ -945,6 +946,14 @@ injf.onsubmit=async(e)=>{e.preventDefault();const v=injt.value.trim();if(!v)retu
   try{const r=await fetch('inject',{method:'POST',headers:{'Content-Type':'text/plain','X-Inject-Token':TOKEN},body:v,cache:'no-store'});if(!r.ok)throw Error(r.status);
     injt.value='';sessionStorage.removeItem('injDraft');injs.textContent='sent';}
   catch(x){injs.textContent='not sent ('+x.message+')';}};
+// A rewritten page opens at the top, where the current point is. The reload waits while the user reads:
+// within 10 s of his own scrolling (wheel, touch, keys or scrollbar), or while he types a note.
+history.scrollRestoration='manual';scrollTo(0,0);
+let userAt=0,selfScroll=Date.now();
+for(const ev of ['wheel','touchmove'])addEventListener(ev,()=>{userAt=Date.now();},{passive:true});
+addEventListener('keydown',(e)=>{if(e.target!==injt&&/^(Arrow|Page|Home|End| )/.test(e.key))userAt=Date.now();});
+addEventListener('scroll',()=>{if(Date.now()-selfScroll>800)userAt=Date.now();},{passive:true});
+const busy=()=>(document.activeElement===injt&&injt.value)||Date.now()-userAt<10000;
 let last='',shown=null,ok=Date.now();
 const get=async(f)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),2000);try{const r=await fetch(f+'?'+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return (await r.text()).trim();}finally{clearTimeout(t);}};
 // The bar always shows, since it holds the note box; only the line on its left changes.
@@ -953,8 +962,8 @@ const show=(h,off,vis)=>{if(shown===h+off+vis)return;shown=h+off+vis;document.ge
 // Every 0.5 s, one request at a time. OFFLINE only after 4 s without an answer, so one slow request never flaps it.
 async function tick(){
   try{last=await get('live.txt');ok=Date.now();show('<b>LIVE:</b> '+last,false,!!last);
-    // Never reload under a note being typed; the new page loads once it is sent or the box loses focus.
-    if(!(document.activeElement===injt&&injt.value)&&await get('rev.txt')!==REV)location.reload();}
+    // Never reload under a note being typed or a page being read; the new page loads once he is idle.
+    if(!busy()&&await get('rev.txt')!==REV)location.reload();}
   catch(x){if(Date.now()-ok>4000)show('<b>OFFLINE:</b> the coach page is not answering; this line may be stale.'+(last?' Last: '+last:''),true,true);}
   setTimeout(tick,500);
 }
