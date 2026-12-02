@@ -909,13 +909,13 @@ function pageHtml({ title, body }, rev, token) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 body{margin:0;font:16px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;color:#14212b}
-.w{max-width:900px;margin:0 auto;padding:18px 20px 140px}
+.w{max-width:900px;margin:0 auto;padding:140px 20px 40px}
 h1{font-size:20px;margin:0 0 8px}
 h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:#fff;background:#0f5d7a;margin:18px 0 6px;padding:5px 10px;border-radius:6px}
 .say{background:#fff3c4;padding:8px 12px;border-radius:8px;margin:6px 0}
 .stop{color:#8a2d0f;font-weight:700}
 li{margin:3px 0}
-#live{position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:10px 18px;font-size:17px;z-index:9;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#live{position:fixed;left:0;right:0;top:0;background:#8a2d0f;color:#fff;padding:10px 18px;font-size:17px;z-index:9;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 #live.off{background:#4a4a4a}
 #line{flex:1 1 420px;min-width:0}
 #line.idle{opacity:.75;font-style:italic}
@@ -967,8 +967,8 @@ async function tick(){
   catch(x){if(Date.now()-ok>4000)show('<b>OFFLINE:</b> the coach page is not answering; this line may be stale.'+(last?' Last: '+last:''),true,true);}
   setTimeout(tick,500);
 }
-// The bar grows when it wraps or holds a long line; keep the page's end above it.
-new ResizeObserver(()=>document.querySelector('.w').style.paddingBottom=document.getElementById('live').offsetHeight+20+'px').observe(document.getElementById('live'));
+// The bar grows when it wraps or holds a long line; keep the page's start below it.
+new ResizeObserver(()=>document.querySelector('.w').style.paddingTop=document.getElementById('live').offsetHeight+18+'px').observe(document.getElementById('live'));
 tick();
 </script></body></html>
 `;

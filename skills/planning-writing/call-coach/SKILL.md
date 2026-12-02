@@ -2,19 +2,19 @@
 name: call-coach
 description: 'Coach the user live during a phone or video call: a prep page he keeps open, plus one-line prompts as the transcript arrives. Use when he says "coach me on this call" or "live edit" a call page.'
 metadata:
-  version: "1.3.1"
+  version: "1.3.2"
 ---
 
 # Call coach
 
-Coach the user while he is on a call. He keeps a prep page open on the tailnet. You read the live transcript and put one coaching line at a time in a red bar at the bottom of that page.
+Coach the user while he is on a call. He keeps a prep page open on the tailnet. You read the live transcript and put one coaching line at a time in a red bar at the top of that page.
 
 Everything runs through one script, `scripts/call-coach.mjs`, with Node. Run it with `--help` for every option. Each command takes `--call <name>` (the folder `call-coach/<name>` under `$FLEET_SCRATCH`, else under `.cache` in your home folder) or `--dir <folder>`. Pick one name per call and use it every time. State stays in that folder, never in this skill folder or the project. The folder is owner-only; the script refuses a symlink, a folder another user owns, or one that group or others can write.
 
 | Command | What it does |
 |---|---|
 | `page <source.md>` | Writes the prep page. The live bar is part of the template, so a rewrite never drops it. Open pages reload within 1 s. |
-| `serve` | Serves the page on the host's tailnet address only (`tailscale ip -4`), on a free port, and prints the URL. It refuses to start without a tailnet address. The red live bar is fixed to the bottom of the screen and always visible without scrolling: the coach's line on the left, a small note box with Send on the right. The user types a silent note to the coach, the page shows "sent", and the server appends `{ts, text}` to `inject.jsonl` in the call folder. It takes plain text only (1,000 characters a note, 256 KB in all), only from that page, and never shows it on the page. |
+| `serve` | Serves the page on the host's tailnet address only (`tailscale ip -4`), on a free port, and prints the URL. It refuses to start without a tailnet address. The red live bar is fixed to the top of the screen and always visible without scrolling: the coach's line on the left, a small note box with Send on the right. The user types a silent note to the coach, the page shows "sent", and the server appends `{ts, text}` to `inject.jsonl` in the call folder. It takes plain text only (1,000 characters a note, 256 KB in all), only from that page, and never shows it on the page. |
 | `share --https <port> [--path /<name>]` | Also mounts the page under this host's own `tailscale serve` on that HTTPS port (default path `/coach-<call>`) and prints the `https://<host>.ts.net:<port>/<path>/` URL. Notes sent through that URL are accepted, because the server allows the origin of a serve entry that proxies to it. It refuses a port that has Funnel (public) on, or a path that serves something else. `stop` removes the mount. |
 | `live -` / `live --clear` | Sets the bar from stdin, or clears it. The page checks it every 0.5 s and turns the bar grey with "OFFLINE" after 4 s without an answer from the server. It prints the line back; check it before you move on. |
 | `poll --project <dir>` | Takes the live-share link from `link.txt` in the call folder, moves it into the private state, deletes `link.txt`, records session start metadata (requires `PASEO_AGENT_ID`) to `<dir>/calls/<date>/session.json` and `~/.local/state/call-coach/sessions.jsonl`, starts the transcript poller in the background, and waits up to 60 s for the first lines. |
