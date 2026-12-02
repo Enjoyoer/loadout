@@ -1043,7 +1043,8 @@ function receiveNote(p, req, res, fail, hostPort) {
   if (req.headers.origin && req.headers.origin !== `http://${hostPort}`) return fail(res, 403);
   const want = String(readJson(p.state, {})?.injectToken || "");
   const got = String(req.headers["x-inject-token"] || "");
-  if (!want || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return fail(res, 403);
+  const a = Buffer.from(got), b = Buffer.from(want);
+  if (!want || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return fail(res, 403);
   const chunks = [];
   let size = 0, over = false;
   req.on("data", (c) => { size += c.length; if (size > INJECT_MAX_BYTES) over = true; else chunks.push(c); });
@@ -1310,9 +1311,9 @@ async function cmdNext(values) {
   const settle = Number(values.settle ?? 1) * 1000;
   const sizeOf = () => { try { return fs.statSync(p.lines).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; } };
   // Notes the user sent from the page: whole new lines of inject.jsonl, read once each.
+  const noteSize = () => { try { return fs.statSync(p.inject).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; } };
   const takeNotes = () => {
-    let size = 0;
-    try { size = fs.statSync(p.inject).size; } catch (e) { if (e.code !== "ENOENT") throw e; }
+    const size = noteSize();
     if (size <= cursor.injectOffset) return [];
     const fd = fs.openSync(p.inject, "r");
     const buf = Buffer.alloc(size - cursor.injectOffset);
@@ -1328,20 +1329,22 @@ async function cmdNext(values) {
     return notes;
   };
   for (;;) {
-    const notes = takeNotes();
-    if (notes.length) writeJson(p.cursor, cursor);
+    let notes = takeNotes();
     let size = sizeOf();
     if (size > cursor.offset && settle > 0 && !notes.length) {
       // Let a growing line finish: wait until the file stops growing for `settle`, at most 3 s in all
       // and never past the --wait deadline.
       const cap = Math.min(Date.now() + 3000, deadline);
       let quietSince = Date.now();
-      while (Date.now() - quietSince < settle && Date.now() < cap) {
+      // A note from the page ends the settle at once.
+      while (Date.now() - quietSince < settle && Date.now() < cap && noteSize() <= cursor.injectOffset) {
         await sleep(100);
         const now = sizeOf();
         if (now !== size) { size = now; quietSince = Date.now(); }
       }
+      notes = takeNotes();
     }
+    if (notes.length) writeJson(p.cursor, cursor);
     if (size > cursor.offset) {
       const fd = fs.openSync(p.lines, "r");
       const buf = Buffer.alloc(size - cursor.offset);
