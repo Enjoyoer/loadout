@@ -29,7 +29,7 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 - Back every judgment with evidence: the agent id plus a short quote, or a file path.
 - If there's no evidence, write "unknown", not "same".
 
-## 4. Replay or measure (at most 3 replays)
+## 4. Replay or measure (at most 3 replays or measurements in total)
 - Pick the most informative cases and rerun each from its original state, in a scratch copy under `~/.cache/fleet-scratch/<project>/trial-<topic>/`.
 - Use the same model and prompt each time: once with the current text and once with the proposed text.
 - Count only what you saw happen in those runs. A reasoned prediction is not a result.
@@ -49,8 +49,8 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 - Write a table to the scratch folder with these columns: rule, help cases, harm cases, unknown, replay result, verdict.
 - Each verdict is one of Adopt, Adopt modified (say what changed), Drop or Untested (say which replay or measurement would settle it).
 - Every verdict needs a replay or a measurement. Without one, the verdict is Untested, never Drop.
-- Before any Drop, ask Fable ($ask-fable) with the table and the evidence. Drop only if Fable sees no case worth testing further; otherwise test what Fable names. Put Fable's view in the report.
-- A help case only shows that the symptom happened. Adopt and Adopt modified stay "provisional" until a replay shows the improvement. Report coverage gaps next to the verdicts.
+- Before any Drop, ask Fable ($ask-fable) with the table and the evidence. Drop only if Fable sees no case worth testing further; otherwise test what Fable names, within that budget; past it, the verdict is Untested (name the test). Put Fable's view in the report.
+- A help case only shows that the symptom happened. Adopt and Adopt modified need a replay or a measurement that shows the improvement; help cases alone give Untested. Report coverage gaps next to the verdicts.
 - Report to the owning PM in at most 6 lines. Include harms and unknowns plainly; never hide a rule that did harm.
 - End the report with: `Trial: N cases, R replays, verdicts: ...`.
 - The owning PM decides what to adopt. Skills belong to the skills owner.
