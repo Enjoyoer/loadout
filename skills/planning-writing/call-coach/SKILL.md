@@ -39,10 +39,10 @@ A small text file, one item per line:
 - `## Section` for each numbered part, for example `## 2. Price`. A section whose title starts with "Don't" shows its bullets in red.
 - `> "exact words"` is a yellow box with what to say. `**bold**` works in any line.
 - `- item` is a bullet. `! text` is a red line, for example `! Then stop talking.`
-- `### headline` starts a collapsed block that opens on a click. The lines under it, up to the next heading, go inside.
+- `~ text` lines right under a `- item` fold under it: the bullet becomes a headline that opens on a tap, and the `~ ` lines are its bullets. A `~ Say: ...` line shows yellow. Open folds stay open when the page reloads. Everything is still escaped; the page never takes raw HTML.
 - Any other line is a paragraph.
 
-Write every agenda point as a one-line `###` headline with 2 or 3 short bullets inside. Together the bullets cover:
+Write every agenda point as a one-line `- ` headline with 2 or 3 `~ ` bullets under it. Together the bullets cover:
 
 - why: how we found it, the evidence;
 - a sentence the user can say out loud;

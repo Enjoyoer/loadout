@@ -867,25 +867,34 @@ function renderBody(src) {
   const inline = (s) => escapeHtml(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
   let title = "Call";
   const out = [];
-  let list = null, say = null, dont = false, details = false;
+  let list = null, say = null, dont = false;
+  // A bullet with `~ ` lines under it becomes a fold: the bullet is the headline, the `~ ` lines open on a tap.
+  const item = (x) => {
+    if (!x.more.length) return `<li>${inline(x.text)}</li>`;
+    const more = x.more.map((m) => `<li${/^(\*\*)?say:/i.test(m) ? ' class="sayit"' : ""}>${inline(m)}</li>`).join("");
+    return `<li class="fold"><details><summary>${inline(x.text)}</summary><ul>${more}</ul></details></li>`;
+  };
   const flush = () => {
     if (say) { out.push(`<div class="say">${say.map(inline).join("<br>")}</div>`); say = null; }
-    if (list) { out.push(`<ul${dont ? ' class="stop"' : ""}>${list.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`); list = null; }
+    if (list) { out.push(`<ul${dont ? ' class="stop"' : ""}>${list.map(item).join("")}</ul>`); list = null; }
   };
-  // `### headline` opens a collapsed block; it holds the lines below it until the next heading.
-  const close = () => { flush(); if (details) { out.push("</details>"); details = false; } };
   for (const raw of src.split(/\r?\n/)) {
     const line = raw.trimEnd();
-    if (line.startsWith("# ")) { close(); title = line.slice(2).trim(); out.push(`<h1>${inline(title)}</h1>`); continue; }
-    if (line.startsWith("## ")) { close(); const h = line.slice(3).trim(); dont = /^don'?t\b/i.test(h); out.push(`<h2>${inline(h)}</h2>`); continue; }
-    if (line.startsWith("### ")) { close(); details = true; out.push(`<details><summary>${inline(line.slice(4).trim())}</summary>`); continue; }
+    if (line.startsWith("# ")) { flush(); title = line.slice(2).trim(); out.push(`<h1>${inline(title)}</h1>`); continue; }
+    if (line.startsWith("## ")) { flush(); const h = line.slice(3).trim(); dont = /^don'?t\b/i.test(h); out.push(`<h2>${inline(h)}</h2>`); continue; }
+    if (/^\s*~ /.test(line)) {
+      if (say) flush();
+      if (!list) list = [{ text: "More", more: [] }]; // a `~ ` line with no bullet above folds under "More"
+      list.at(-1).more.push(line.replace(/^\s*~ /, ""));
+      continue;
+    }
     if (line.startsWith(">")) { if (list) flush(); (say ??= []).push(line.replace(/^>\s?/, "")); continue; }
-    if (/^[-*] /.test(line)) { if (say) flush(); (list ??= []).push(line.slice(2)); continue; }
+    if (/^[-*] /.test(line)) { if (say) flush(); (list ??= []).push({ text: line.slice(2), more: [] }); continue; }
     flush();
     if (line.startsWith("! ")) out.push(`<p class="stop">${inline(line.slice(2))}</p>`);
     else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
   }
-  close();
+  flush();
   return { title, body: out.join("\n") };
 }
 
@@ -903,9 +912,10 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:#fff;backgr
 li{margin:3px 0}
 #live{display:none;position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:12px 18px;font-size:17px;z-index:9}
 #live.off{background:#4a4a4a}
-details{margin:4px 0 4px 6px}
-summary{cursor:pointer;font-weight:600}
-details>ul,details>p,details>.say{margin-left:14px}
+li.fold{list-style:none;margin-left:-18px}
+summary{cursor:pointer}
+details ul{margin:4px 0 6px;color:#2f404b;font-size:15px}
+li.sayit{background:#fff3c4;border-radius:6px;padding:2px 6px}
 #inj{position:fixed;top:8px;right:8px;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #c9d3da;border-radius:8px;padding:6px;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 #inj input{width:240px;font:inherit;padding:3px 6px}
 #injs{font-size:13px;color:#0f5d7a;min-width:3em}
@@ -919,6 +929,10 @@ ${body}
 <script>
 const REV=${JSON.stringify(rev)},TOKEN=${JSON.stringify(token)};
 // Notes go to the coach only. The page never shows them back, only "sent". A reload keeps the draft.
+// Open folds stay open across the 1 s reloads, keyed by their headline text.
+const OK='open:'+location.pathname;let opened=[];try{opened=JSON.parse(sessionStorage.getItem(OK)||'[]')}catch(x){}
+document.querySelectorAll('details').forEach(d=>{const k=d.querySelector('summary').textContent;if(opened.includes(k))d.open=true;
+  d.addEventListener('toggle',()=>sessionStorage.setItem(OK,JSON.stringify([...document.querySelectorAll('details[open]')].map(x=>x.querySelector('summary').textContent))));});
 const injf=document.getElementById('inj'),injt=document.getElementById('injt'),injs=document.getElementById('injs');
 injt.value=sessionStorage.getItem('injDraft')||'';
 injt.oninput=()=>sessionStorage.setItem('injDraft',injt.value);
