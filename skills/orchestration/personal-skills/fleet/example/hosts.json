@@ -5,7 +5,7 @@
   "notes": "Hosts are reached by SSH alias over a private network.",
   "hosts": [
     {
-      "name": "laptop", "os": "macos", "checkout": "~/src/loadout", "clients": ["codex", "claude"],
+      "name": "laptop", "os": "macos", "checkout": "~/src/loadout", "clients": ["codex", "claude", "cursor"],
       "exclude_skills": ["sample"], "paseo_home": "~/.paseo",
       "sync": ["skills", "plugins", "providers", "client-config"],
       "paseo": { "plugin_root": "~/.local/share/loadout/plugins", "stage": ["merged-worker-archiver"], "install": ["merged-worker-archiver"] }
@@ -24,6 +24,7 @@
   "global": {
     "codex": "$CODEX_HOME/AGENTS.md",
     "claude": "~/.claude/CLAUDE.md",
+    "cursor": "~/.cursor/rules/global.mdc",
     "opencode": "~/.config/opencode/AGENTS.md"
   }
 }

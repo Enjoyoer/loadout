@@ -128,7 +128,7 @@ class ValidateTest(unittest.TestCase):
     def test_skills_scope_needs_clients(self):
         bare = {"name": "b", "os": "linux", "sync": ["skills"]}
         self.check_error(fleet_doc(host("a"), bare), "clients")
-        self.check_error(fleet_doc(host("a"), host("b", clients=["cursor"])), "['cursor']")
+        self.check_error(fleet_doc(host("a"), host("b", clients=["vim"])), "['vim']")
 
     def test_plugins_scope_needs_paseo(self):
         self.check_error(fleet_doc(host("a"), host("b", sync=["plugins"])), "no paseo entry")
@@ -145,7 +145,7 @@ class ValidateTest(unittest.TestCase):
         self.check_error(fleet_doc(host("a"), host("-oProxyCommand=x")), "not start with '-'")
 
     def test_global_clients(self):
-        self.check_error(fleet_doc(**{"global": {"cursor": "~/x"}}), "unknown keys ['cursor']")
+        self.check_error(fleet_doc(**{"global": {"vim": "~/x"}}), "unknown keys ['vim']")
 
 
 class RunNodeEnvelopeTest(unittest.TestCase):
