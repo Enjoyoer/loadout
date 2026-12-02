@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // call-coach: prep page, live bar and transcript reader for coaching the owner during a call.
 // Node only; playwright-core is found at run time for `poll` and never vendored.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -1116,12 +1116,9 @@ let servedCache = { at: 0, target: "", value: { hosts: new Set(), origins: new S
 async function servedOrigins(target) {
   if (servedCache.target === target && Date.now() - servedCache.at < 5000) return servedCache.value;
   const status = await new Promise((resolve) => {
-    const c = spawn("tailscale", ["serve", "status", "--json"], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
-    let out = "";
-    const t = setTimeout(() => c.kill(), 10000);
-    c.stdout.on("data", (d) => { out += d; });
-    c.on("error", () => { clearTimeout(t); resolve(null); });
-    c.on("close", () => { clearTimeout(t); try { resolve(JSON.parse(out || "{}")); } catch { resolve(null); } });
+    execFile("tailscale", ["serve", "status", "--json"], { timeout: 10000, windowsHide: true }, (e, out) => {
+      try { resolve(e ? null : JSON.parse(out || "{}")); } catch { resolve(null); }
+    });
   });
   const hosts = new Set(), origins = new Set();
   for (const m of serveMounts(status, target)) {
@@ -1151,8 +1148,17 @@ async function cmdShare(values) {
   const mount = values.path || `/coach-${path.basename(p.dir)}`;
   if (!/^\/[\w.-]+$/.test(mount)) die("--path takes one plain segment such as /coach");
   const target = `http://${state.host}:${state.port}`;
-  const before = serveStatus();
+  let before = serveStatus();
   if (!before) die("cannot read `tailscale serve status --json`");
+  if (Object.entries(before.AllowFunnel || {}).some(([k, on]) => on && k.endsWith(`:${port}`))) die(`port ${port} is public through Tailscale Funnel; pick a tailnet-only port`);
+  // One mount per call: drop the earlier one (another port, or a dead server's port) before adding this one.
+  if (state.serveMount) {
+    const n = unshare(state);
+    if (n) console.error(n);
+    delete state.serveMount;
+    save(state);
+    before = serveStatus() || before;
+  }
   for (const [key, web] of Object.entries(before.Web || {})) {
     if (!key.endsWith(`:${port}`)) continue;
     if (before.AllowFunnel?.[key]) die(`${key} is public through Tailscale Funnel; pick a tailnet-only port`);
@@ -1163,7 +1169,7 @@ async function cmdShare(values) {
   if (r.error || r.status !== 0) die(`tailscale serve failed: ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
   const m = serveMounts(serveStatus(), target).find((x) => x.mount === mount && x.key.endsWith(`:${port}`));
   if (!m) die("the serve mount did not appear in `tailscale serve status`");
-  if (m.funnel) die(`${m.key} is public through Tailscale Funnel; remove the mount with stop`);
+  if (m.funnel) { console.error(unshare({ serveMount: { port, mount, target, url: m.key } })); die(`${m.key} is public through Tailscale Funnel; the mount was removed again`); }
   const url = `https://${m.key.replace(/:443$/, "")}${mount}/`;
   save({ ...readJson(p.state, state), serveMount: { port, mount, target, url } });
   console.log(url);
