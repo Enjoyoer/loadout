@@ -2,7 +2,7 @@
 name: call-coach
 description: 'Coach the user live during a phone or video call: a prep page he keeps open, plus one-line prompts as the transcript arrives. Use when he says "coach me on this call" or "live edit" a call page.'
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Call coach
@@ -14,10 +14,10 @@ Everything runs through one script, `scripts/call-coach.mjs`, with Node. Run it 
 | Command | What it does |
 |---|---|
 | `page <source.md>` | Writes the prep page. The live bar is part of the template, so a rewrite never drops it. Open pages reload within 1 s. |
-| `serve` | Serves the page on the host's tailnet address only (`tailscale ip -4`), on a free port, and prints the URL. It refuses to start without a tailnet address. |
+| `serve` | Serves the page on the host's tailnet address only (`tailscale ip -4`), on a free port, and prints the URL. It refuses to start without a tailnet address. The page has a small note box with Send: the user types a silent note to the coach, the page shows "sent", and the server appends `{ts, text}` to `inject.jsonl` in the call folder. It takes plain text only (1,000 characters a note, 256 KB in all), only from that page, and never shows it on the page. |
 | `live -` / `live --clear` | Sets the bar from stdin, or clears it. The page checks it every 0.5 s and turns the bar grey with "OFFLINE" after 4 s without an answer from the server. It prints the line back; check it before you move on. |
 | `poll --project <dir>` | Takes the live-share link from `link.txt` in the call folder, moves it into the private state, deletes `link.txt`, records session start metadata (requires `PASEO_AGENT_ID`) to `<dir>/calls/<date>/session.json` and `~/.local/state/call-coach/sessions.jsonl`, starts the transcript poller in the background, and waits up to 60 s for the first lines. |
-| `next` | Waits until new transcript lines exist or 20 s pass, then lets them settle: it returns once the text has not grown for 1 s (`--settle`), at most 3 s after the first new words and never past `--wait`. It prints only the new lines as `m:ss text`. Empty output means nothing new. A line that grew prints as `m:ss ... added words`. |
+| `next` | Waits until new transcript lines exist or 20 s pass, then lets them settle: it returns once the text has not grown for 1 s (`--settle`), at most 3 s after the first new words and never past `--wait`. It prints only the new lines as `m:ss text`. Empty output means nothing new. A line that grew prints as `m:ss ... added words`. A note the user sent from the page also ends the wait at once and prints first as `[from the user] text`. |
 | `stop --project <dir>` | Stops the poller and the server, saves `<dir>/calls/<date>/transcript.txt`, updates `<dir>/calls/<date>/session.json`, appends the stop row to `~/.local/state/call-coach/sessions.jsonl`, appends one intake row to `~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl` on the intake Mac (local on that Mac, or over existing `ssh` with `BatchMode=yes` and JSON on stdin from other hosts), and removes the share link from state and any leftover `link.txt`. It kills only processes whose command line names this call's folder and says so when a saved process ID now belongs to something else. |
 
 ## Context pack
@@ -39,13 +39,24 @@ A small text file, one item per line:
 - `## Section` for each numbered part, for example `## 2. Price`. A section whose title starts with "Don't" shows its bullets in red.
 - `> "exact words"` is a yellow box with what to say. `**bold**` works in any line.
 - `- item` is a bullet. `! text` is a red line, for example `! Then stop talking.`
+- `~ text` lines right under a `- item` fold under it: the bullet becomes a headline that opens on a tap, and the `~ ` lines are its bullets. A `~ Say: ...` line shows yellow. Open folds stay open when the page reloads. Everything is still escaped; the page never takes raw HTML.
 - Any other line is a paragraph.
+
+Write every agenda point as a one-line `- ` headline with 2 or 3 `~ ` bullets under it. Together the bullets cover:
+
+- why: how we found it, the evidence;
+- a sentence the user can say out loud;
+- the exact ask;
+- where the number comes from;
+- what happens if they say no.
+
+Write "unknown" for any fact the pack does not give; never invent one. The owning PM decides the order of the points.
 
 Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: done, ...`, `- ▶ 2. Kenworth: ...` for the current item, `- ○ 3. ...` for the rest. Rewrite it with `page` each time an item closes, so the user always sees where the call is.
 
 ## Steps
 
-1. **Before the call.** Read `pack.md` (see Context pack). Confirm the goal and limits in it with the user. Write the source file with the agenda steps and run `page`, then `serve`, and give him the URL. Run one full dry cycle: set a `live` test line, check it shows on the page, then `live --clear`. Tell him it worked. End your turn there and let his reply start the next one. That proves a turn completes on your current model route before the call depends on it.
+1. **Before the call.** Read `pack.md` (see Context pack). Confirm the goal and limits in it with the user. Write the source file with the agenda steps and run `page`, then `serve`, and give him the URL. Run one full dry cycle: set a `live` test line, check it shows on the page, then `live --clear`. Ask him to send a test note from the page's note box and check that `next` prints it. Tell him it worked. End your turn there and let his reply start the next one. That proves a turn completes on your current model route before the call depends on it.
 2. **Call started.** Ask for the live transcript link (an Otter live-share link). Write the link with your file-write tool to `link.txt` in the call folder, then run `poll --project <project dir>`. Never put the link in any shell command, heredoc or echo: the shell's own command line is visible to other users on the host. Confirm the first line arrived. If `poll` says the link went to a sign-in page, the share was revoked or is private: ask for a new link.
 3. **During the call.** Loop: run `next`, read the new lines, decide. Write a `live` line only when it changes what the user should say or do in the next 30 seconds. Format: the trigger in bold, then the exact words in quotes, about 30 words at most. Pass the line on stdin through a quoted heredoc, so `$`, quotes and apostrophes arrive unchanged, and run `next` in the same command, so writing a line costs no extra model step:
 
@@ -54,6 +65,8 @@ Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: do
    <b>He asked "what's your fixed price?" Say it now:</b> "$2,700 total."
    EOF
    ```
+
+   **Notes from the page.** A `[from the user]` line is the user talking to you without leaving the call. Treat it like a chat message from him: act on it in the next `live` line or page update, and never read it out or show it back on the page.
 
    **Follow, don't lead.** Coach only the item being discussed now. Move to the next item only when the transcript or the user shows the current one is done, then mark it ✓ on the page. Never put up a line for an item before the call reaches it, or for one already covered.
 
@@ -81,6 +94,7 @@ Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: do
 - No new service and nothing that starts at boot. The server and poller run only for the call; `stop` ends them, and they end on their own after 6 hours.
 - The page is reachable on the tailnet only.
 - Do not keep the live-share link after the call. `stop` removes it from state.
+- Notes from the page stay in `inject.jsonl` in the call folder, which is owner-only, and are not copied to the project.
 - Session metadata (`<project>/calls/<date>/session.json` and `~/.local/state/call-coach/sessions.jsonl`) records only `{paseo_agent_id, host, started_at, stopped_at, project_dir}` at `poll` and `stop`, never the share link, transcript, or call contents.
 - At `stop`, one intake row `{agentId, host, start, end}` (full originating `PASEO_AGENT_ID`, canonical fleet host name, integer UTC epoch seconds) is appended to `~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl` on the intake Mac. Supply the canonical fleet host via `--fleet-host` / `CALL_COACH_HOST` (or an unambiguous match in private fleet `hosts.json`) and the intake Mac via `--intake-host <ssh-alias|local>` / `CALL_COACH_INTAKE_HOST` (or a macOS `source_host` in `hosts.json`); optional `--intake-node` / `CALL_COACH_INTAKE_NODE` and `--ssh-identity` / `CALL_COACH_SSH_IDENTITY` tune non-interactive SSH. Non-metadata cleanup and local session metadata complete even if intake delivery fails.
 - No tests beyond the fleet rule. Verify with one live dry run: a short Otter recording. Without the model, a line written right after `next` shows on the page 1.5 to 3.5 s after Otter shows the words, the 1 s settle included (target: under 5 s). With the model step (Opus low, about 6 s median at a PM's context size), expect about 7 to 10 s from Otter to the page.

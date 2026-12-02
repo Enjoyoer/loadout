@@ -2,6 +2,7 @@
 // call-coach: prep page, live bar and transcript reader for coaching the owner during a call.
 // Node only; playwright-core is found at run time for `poll` and never vendored.
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -15,6 +16,9 @@ const SCRIPT = fileURLToPath(import.meta.url);
 const SKILL_DIR = path.resolve(path.dirname(SCRIPT), "..");
 const WIN = process.platform === "win32";
 const TTL_HOURS = 6; // a forgotten server or poller ends on its own after this long
+const INJECT_MAX_BYTES = 4096; // one note sent from the page
+const INJECT_MAX_CHARS = 1000;
+const INJECT_FILE_CAP = 256 * 1024; // inject.jsonl stops growing here
 const HELP = `call-coach: coach the owner live during a call.
 
 Usage: node call-coach.mjs <command> (--call <name> | --dir <folder>) [options]
@@ -41,8 +45,9 @@ Commands:
                           Test hook: feed one saved transcript response, or JSON lines of responses and
                           WebSocket messages, through the source (records session start metadata).
   poll --status           Print the poller state.
-  next [--wait <s>]       Wait until new transcript lines exist or <s> seconds pass (default 20);
-                          print only the new lines as "m:ss text". Empty output: nothing new.
+  next [--wait <s>]       Wait until new transcript lines or notes sent from the page exist, or <s>
+                          seconds pass (default 20); print only the new lines as "m:ss text", and
+                          each page note first as "[from the user] text". Empty output: nothing new.
       --settle <s>        Once new text arrives, wait until it stops growing for <s> seconds
                           (default 1) so one turn sees the whole sentence. The wait ends 3 s after
                           the new text at most, and never past --wait.
@@ -235,6 +240,7 @@ function callPaths(dir) {
     lines: path.join(dir, "transcript.jsonl"),
     link: path.join(dir, "link.txt"),
     cursor: path.join(dir, "next.json"),
+    inject: path.join(dir, "inject.jsonl"),
     site: path.join(dir, "site"),
     page: path.join(dir, "site", "index.html"),
     live: path.join(dir, "site", "live.txt"),
@@ -862,16 +868,28 @@ function renderBody(src) {
   let title = "Call";
   const out = [];
   let list = null, say = null, dont = false;
+  // A bullet with `~ ` lines under it becomes a fold: the bullet is the headline, the `~ ` lines open on a tap.
+  const item = (x) => {
+    if (!x.more.length) return `<li>${inline(x.text)}</li>`;
+    const more = x.more.map((m) => `<li${/^(\*\*)?say:/i.test(m) ? ' class="sayit"' : ""}>${inline(m)}</li>`).join("");
+    return `<li class="fold"><details><summary>${inline(x.text)}</summary><ul>${more}</ul></details></li>`;
+  };
   const flush = () => {
     if (say) { out.push(`<div class="say">${say.map(inline).join("<br>")}</div>`); say = null; }
-    if (list) { out.push(`<ul${dont ? ' class="stop"' : ""}>${list.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`); list = null; }
+    if (list) { out.push(`<ul${dont ? ' class="stop"' : ""}>${list.map(item).join("")}</ul>`); list = null; }
   };
   for (const raw of src.split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (line.startsWith("# ")) { flush(); title = line.slice(2).trim(); out.push(`<h1>${inline(title)}</h1>`); continue; }
     if (line.startsWith("## ")) { flush(); const h = line.slice(3).trim(); dont = /^don'?t\b/i.test(h); out.push(`<h2>${inline(h)}</h2>`); continue; }
+    if (/^\s*~ /.test(line)) {
+      if (say) flush();
+      if (!list) list = [{ text: "More", more: [] }]; // a `~ ` line with no bullet above folds under "More"
+      list.at(-1).more.push(line.replace(/^\s*~ /, ""));
+      continue;
+    }
     if (line.startsWith(">")) { if (list) flush(); (say ??= []).push(line.replace(/^>\s?/, "")); continue; }
-    if (/^[-*] /.test(line)) { if (say) flush(); (list ??= []).push(line.slice(2)); continue; }
+    if (/^[-*] /.test(line)) { if (say) flush(); (list ??= []).push({ text: line.slice(2), more: [] }); continue; }
     flush();
     if (line.startsWith("! ")) out.push(`<p class="stop">${inline(line.slice(2))}</p>`);
     else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
@@ -880,7 +898,7 @@ function renderBody(src) {
   return { title, body: out.join("\n") };
 }
 
-function pageHtml({ title, body }, rev) {
+function pageHtml({ title, body }, rev, token) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -894,12 +912,34 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:#fff;backgr
 li{margin:3px 0}
 #live{display:none;position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:12px 18px;font-size:17px;z-index:9}
 #live.off{background:#4a4a4a}
-</style></head><body><div class="w">
+li.fold{list-style:none;margin-left:-18px}
+summary{cursor:pointer}
+details ul{margin:4px 0 6px;color:#2f404b;font-size:15px}
+li.sayit{background:#fff3c4;border-radius:6px;padding:2px 6px}
+#inj{position:fixed;top:8px;right:8px;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #c9d3da;border-radius:8px;padding:6px;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+#inj input{width:240px;font:inherit;padding:3px 6px}
+#injs{font-size:13px;color:#0f5d7a;min-width:3em}
+@media(max-width:700px){#inj{position:static;margin:8px}}
+</style></head><body>
+<form id="inj" autocomplete="off"><input id="injt" maxlength="${INJECT_MAX_CHARS}" placeholder="Note to the coach (silent)"><button>Send</button><span id="injs"></span></form>
+<div class="w">
 ${body}
 </div>
 <div id="live"></div>
 <script>
-const REV=${JSON.stringify(rev)};
+const REV=${JSON.stringify(rev)},TOKEN=${JSON.stringify(token)};
+// Notes go to the coach only. The page never shows them back, only "sent". A reload keeps the draft.
+// Open folds stay open across the 1 s reloads, keyed by their headline text.
+const OK='open:'+location.pathname;let opened=[];try{opened=JSON.parse(sessionStorage.getItem(OK)||'[]')}catch(x){}
+document.querySelectorAll('details').forEach(d=>{const k=d.querySelector('summary').textContent;if(opened.includes(k))d.open=true;
+  d.addEventListener('toggle',()=>sessionStorage.setItem(OK,JSON.stringify([...document.querySelectorAll('details[open]')].map(x=>x.querySelector('summary').textContent))));});
+const injf=document.getElementById('inj'),injt=document.getElementById('injt'),injs=document.getElementById('injs');
+injt.value=sessionStorage.getItem('injDraft')||'';
+injt.oninput=()=>sessionStorage.setItem('injDraft',injt.value);
+injf.onsubmit=async(e)=>{e.preventDefault();const v=injt.value.trim();if(!v)return;injs.textContent='sending';
+  try{const r=await fetch('inject',{method:'POST',headers:{'Content-Type':'text/plain','X-Inject-Token':TOKEN},body:v,cache:'no-store'});if(!r.ok)throw Error(r.status);
+    injt.value='';sessionStorage.removeItem('injDraft');injs.textContent='sent';}
+  catch(x){injs.textContent='not sent ('+x.message+')';}};
 let last='',shown=null,ok=Date.now();
 const get=async(f)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),2000);try{const r=await fetch(f+'?'+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return (await r.text()).trim();}finally{clearTimeout(t);}};
 const show=(h,off,vis)=>{const e=document.getElementById('live');if(shown===h)return;shown=h;e.classList.toggle('off',off);e.style.display=vis?'block':'none';e.innerHTML=h;};
@@ -917,9 +957,11 @@ tick();
 function cmdPage(values, positionals) {
   const src = positionals[0];
   if (!src) die("page needs a source file: page <source.md>");
-  const { p, state } = openCall(values);
+  const { p, state, save } = openCall(values);
+  // The page sends this with each note; a page from another site cannot read it.
+  if (!state.injectToken) { state.injectToken = crypto.randomBytes(24).toString("hex"); save(state); }
   const rev = String(Date.now());
-  writeAtomic(p.page, pageHtml(renderBody(fs.readFileSync(src, "utf8")), rev));
+  writeAtomic(p.page, pageHtml(renderBody(fs.readFileSync(src, "utf8")), rev, state.injectToken));
   writeAtomic(p.rev, rev + "\n");
   if (!fs.existsSync(p.live)) writeAtomic(p.live, "");
   console.log(`page written: ${p.page}`);
@@ -968,6 +1010,7 @@ function runServer(values) {
   // No request may stop the server: every error becomes a 4xx or 5xx answer.
   const server = http.createServer((req, res) => {
     try {
+      if (req.method === "POST") return receiveNote(p, req, res, fail, `${values.host}:${server.address().port}`);
       if (req.method !== "GET" && req.method !== "HEAD") return fail(res, 405);
       let rel;
       try { rel = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return fail(res, 400); }
@@ -988,6 +1031,41 @@ function runServer(values) {
     writeJson(p.server, { pid: process.pid, host: values.host, port: server.address().port });
   });
   setTimeout(() => process.exit(0), TTL_HOURS * 3600e3).unref();
+}
+
+// A silent note from the page: POST /inject from this page only (same Host and Origin, the page's
+// token), plain text, appended as {ts,text} to inject.jsonl outside the served folder. Never rendered.
+function receiveNote(p, req, res, fail, hostPort) {
+  let rel;
+  try { rel = new URL(req.url, "http://x").pathname; } catch { return fail(res, 400); }
+  if (rel !== "/inject") return fail(res, 404);
+  if (req.headers.host !== hostPort) return fail(res, 403);
+  if (req.headers.origin && req.headers.origin !== `http://${hostPort}`) return fail(res, 403);
+  const want = String(readJson(p.state, {})?.injectToken || "");
+  const got = String(req.headers["x-inject-token"] || "");
+  const a = Buffer.from(got), b = Buffer.from(want);
+  if (!want || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return fail(res, 403);
+  const chunks = [];
+  let size = 0, over = false;
+  req.on("data", (c) => { size += c.length; if (size > INJECT_MAX_BYTES) over = true; else chunks.push(c); });
+  req.on("error", () => fail(res, 400));
+  req.on("end", () => {
+    try {
+      if (over) return fail(res, 413);
+      const text = Buffer.concat(chunks).toString("utf8")
+        .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s*\n\s*/g, " / ").trim().slice(0, INJECT_MAX_CHARS);
+      if (!text) return fail(res, 400);
+      const line = JSON.stringify({ ts: new Date().toISOString(), text }) + "\n";
+      let have = 0;
+      try { have = fs.statSync(p.inject).size; } catch (e) { if (e.code !== "ENOENT") throw e; }
+      if (have + Buffer.byteLength(line) > INJECT_FILE_CAP) return fail(res, 507);
+      fs.appendFileSync(p.inject, line, { mode: 0o600 });
+      res.writeHead(204, { "Cache-Control": "no-store" });
+      res.end();
+    } catch {
+      fail(res, 500);
+    }
+  });
 }
 
 // ---------- poller ----------
@@ -1228,22 +1306,45 @@ async function runPoller(values) {
 async function cmdNext(values) {
   const { p, state } = openCall(values);
   const cursor = readJson(p.cursor, { offset: 0, printed: {} });
+  cursor.injectOffset ??= 0;
   const deadline = Date.now() + (Number(values.wait ?? 20) || 20) * 1000;
   const settle = Number(values.settle ?? 1) * 1000;
   const sizeOf = () => { try { return fs.statSync(p.lines).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; } };
+  // Notes the user sent from the page: whole new lines of inject.jsonl, read once each.
+  const noteSize = () => { try { return fs.statSync(p.inject).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; } };
+  const takeNotes = () => {
+    const size = noteSize();
+    if (size <= cursor.injectOffset) return [];
+    const fd = fs.openSync(p.inject, "r");
+    const buf = Buffer.alloc(size - cursor.injectOffset);
+    fs.readSync(fd, buf, 0, buf.length, cursor.injectOffset);
+    fs.closeSync(fd);
+    const end = buf.lastIndexOf(0x0a) + 1;
+    cursor.injectOffset += end;
+    const notes = [];
+    for (const l of buf.subarray(0, end).toString("utf8").split("\n")) {
+      if (!l.trim()) continue;
+      try { notes.push(`[from the user] ${JSON.parse(l).text}`); } catch { /* a broken line is skipped */ }
+    }
+    return notes;
+  };
   for (;;) {
+    let notes = takeNotes();
     let size = sizeOf();
-    if (size > cursor.offset && settle > 0) {
+    if (size > cursor.offset && settle > 0 && !notes.length) {
       // Let a growing line finish: wait until the file stops growing for `settle`, at most 3 s in all
       // and never past the --wait deadline.
       const cap = Math.min(Date.now() + 3000, deadline);
       let quietSince = Date.now();
-      while (Date.now() - quietSince < settle && Date.now() < cap) {
+      // A note from the page ends the settle at once.
+      while (Date.now() - quietSince < settle && Date.now() < cap && noteSize() <= cursor.injectOffset) {
         await sleep(100);
         const now = sizeOf();
         if (now !== size) { size = now; quietSince = Date.now(); }
       }
+      notes = takeNotes();
     }
+    if (notes.length) writeJson(p.cursor, cursor);
     if (size > cursor.offset) {
       const fd = fs.openSync(p.lines, "r");
       const buf = Buffer.alloc(size - cursor.offset);
@@ -1262,8 +1363,9 @@ async function cmdNext(values) {
         cursor.printed[s.id] = s.text;
       }
       writeJson(p.cursor, cursor);
-      if (out.length) { console.log(out.join("\n")); return; }
+      if (out.length || notes.length) { console.log([...notes, ...out].join("\n")); return; }
     }
+    if (notes.length) { console.log(notes.join("\n")); return; }
     if (Date.now() >= deadline) break;
     await sleep(200);
   }
