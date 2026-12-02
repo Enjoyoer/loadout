@@ -62,7 +62,7 @@ OSES = {"macos", "windows", "linux"}
 DAEMON_VARS = ("PASEO_HOST", "PASEO_HOME", "PASEO_AGENT_ID", "PASEO_AGENT_CWD")
 # Host names are ssh aliases and reach ssh's argv, so a leading '-' would read as an option.
 HOST_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
-CLIENTS = {"codex", "claude", "opencode", "pi"}
+CLIENTS = {"codex", "claude", "cursor", "opencode", "pi"}
 TOP_KEYS = {"schema_version", "source_host", "transport", "notes", "hosts", "global", "skills_overlay"}
 HOST_KEYS = {"name", "os", "checkout", "clients", "paseo", "transport", "sync", "paseo_offer", "paseo_home",
              "exclude_skills", "include_skills", "bin", "global"}
@@ -229,6 +229,8 @@ def _global_targets(targets, where: str, allow_none: bool = False) -> None:
             raise FleetError(f"{where}.{client} must be a string path")
         if client == "claude" and target == MANAGED_CLAUDE_MD:
             continue
+        if client == "cursor" and not target.endswith(".mdc"):
+            raise FleetError(f"{where}.cursor {target!r} must be a Cursor rules file ending in .mdc")
         if not GLOBAL_PATH.match(target):
             token = f"{MANAGED_CLAUDE_MD} or " if client == "claude" else ""
             raise FleetError(f"{where}.{client} {target!r} must be {token}a path starting with ~, /, $VAR, "

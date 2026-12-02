@@ -30,7 +30,10 @@ function done(code) {
 const sha = buf => crypto.createHash("sha256").update(buf).digest("hex");
 const home = os.homedir();
 const codexHome = process.env.CODEX_HOME || path.join(home, ".codex");
-const CLIENT_HOMES = { codex: codexHome, claude: path.join(home, ".claude"), opencode: path.join(home, ".config", "opencode") };
+const CLIENT_HOMES = { codex: codexHome, claude: path.join(home, ".claude"), cursor: path.join(home, ".cursor"),
+  opencode: path.join(home, ".config", "opencode") };
+// Cursor applies a user rule to every session only with alwaysApply front matter (cursor-agent and its ACP mode).
+const CURSOR_RULE_HEAD = Buffer.from("---\nalwaysApply: true\n---\n");
 const SKILL_ROOTS = { codex: path.join(codexHome, "skills"), claude: path.join(home, ".claude", "skills") };
 // Claude Code invokes user skills directly as /name; it needs no duplicate command file.
 const PROMPT_ROOTS = { codex: path.join(codexHome, "prompts") };
@@ -330,12 +333,13 @@ try {
       }
     }
     if (p.global && p.global.targets[client]) {
-      const g = Buffer.from(p.global.data, "base64");
+      let g = Buffer.from(p.global.data, "base64");
       if (sha(g) !== p.global.sha256) throw new Error("hash mismatch in transfer: global instructions");
+      if (client === "cursor") g = Buffer.concat([CURSOR_RULE_HEAD, g]);
       const target = p.global.targets[client];
       if (target === MANAGED_CLAUDE_MD && client === "claude") { considerManaged(client + ":global", g); continue; }
       const file = globalFile(client, target);
-      consider(file, path.dirname(file), p.global.sha256, [...(record[file] ? [record[file]] : []), ...accepted(file)], client + ":global", g, true);
+      consider(file, path.dirname(file), sha(g), [...(record[file] ? [record[file]] : []), ...accepted(file)], client + ":global", g, true);
     }
   }
   checkPaths(Object.keys(binFiles));
