@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "b38e846fb6244f57826d78d602ec7a5c0791adc5",
+  "source_commit": "aa44c25195b828befd7f2e5f49ae8a2c7ececbc3",
   "skill_count": 25,
   "file_count": 156,
   "files": [
@@ -884,8 +884,8 @@
       "path": "skills/planning-writing/call-coach/SKILL.md",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 16727,
-      "sha256": "90985a262504e546c85d67c709a9ea9ba4d08f2cca6c5c483bdee36e88541ff7"
+      "bytes": 16721,
+      "sha256": "b4dc3e1b50f97487be75ff157eb5194a36abcecc1ea6dbbee1c2647754dafdb9"
     },
     {
       "path": "skills/planning-writing/call-coach/agents/openai.yaml",
@@ -898,8 +898,8 @@
       "path": "skills/planning-writing/call-coach/scripts/call-coach.mjs",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 80206,
-      "sha256": "af3685fdc3d789dcdd76a486ab27140a76f1cdb3d7453e200b63c02405274909"
+      "bytes": 80202,
+      "sha256": "0762892e59001223007d30fd11bffa63c31a29f9d143ef0584192d7e2e209b9b"
     },
     {
       "path": "skills/planning-writing/sample/SKILL.md",
