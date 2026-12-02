@@ -2,7 +2,7 @@
 name: call-coach
 description: 'Coach the user live during a phone or video call: a prep page he keeps open, plus one-line prompts as the transcript arrives. Use when he says "coach me on this call" or "live edit" a call page.'
 metadata:
-  version: "1.3.0"
+  version: "1.3.1"
 ---
 
 # Call coach
@@ -14,11 +14,12 @@ Everything runs through one script, `scripts/call-coach.mjs`, with Node. Run it 
 | Command | What it does |
 |---|---|
 | `page <source.md>` | Writes the prep page. The live bar is part of the template, so a rewrite never drops it. Open pages reload within 1 s. |
-| `serve` | Serves the page on the host's tailnet address only (`tailscale ip -4`), on a free port, and prints the URL. It refuses to start without a tailnet address. The page has a small note box with Send: the user types a silent note to the coach, the page shows "sent", and the server appends `{ts, text}` to `inject.jsonl` in the call folder. It takes plain text only (1,000 characters a note, 256 KB in all), only from that page, and never shows it on the page. |
+| `serve` | Serves the page on the host's tailnet address only (`tailscale ip -4`), on a free port, and prints the URL. It refuses to start without a tailnet address. The red live bar is fixed to the bottom of the screen and always visible without scrolling: the coach's line on the left, a small note box with Send on the right. The user types a silent note to the coach, the page shows "sent", and the server appends `{ts, text}` to `inject.jsonl` in the call folder. It takes plain text only (1,000 characters a note, 256 KB in all), only from that page, and never shows it on the page. |
+| `share --https <port> [--path /<name>]` | Also mounts the page under this host's own `tailscale serve` on that HTTPS port (default path `/coach-<call>`) and prints the `https://<host>.ts.net:<port>/<path>/` URL. Notes sent through that URL are accepted, because the server allows the origin of a serve entry that proxies to it. It refuses a port that has Funnel (public) on, or a path that serves something else. `stop` removes the mount. |
 | `live -` / `live --clear` | Sets the bar from stdin, or clears it. The page checks it every 0.5 s and turns the bar grey with "OFFLINE" after 4 s without an answer from the server. It prints the line back; check it before you move on. |
 | `poll --project <dir>` | Takes the live-share link from `link.txt` in the call folder, moves it into the private state, deletes `link.txt`, records session start metadata (requires `PASEO_AGENT_ID`) to `<dir>/calls/<date>/session.json` and `~/.local/state/call-coach/sessions.jsonl`, starts the transcript poller in the background, and waits up to 60 s for the first lines. |
 | `next` | Waits until new transcript lines exist or 20 s pass, then lets them settle: it returns once the text has not grown for 1 s (`--settle`), at most 3 s after the first new words and never past `--wait`. It prints only the new lines as `m:ss text`. Empty output means nothing new. A line that grew prints as `m:ss ... added words`. A note the user sent from the page also ends the wait at once and prints first as `[from the user] text`. |
-| `stop --project <dir>` | Stops the poller and the server, saves `<dir>/calls/<date>/transcript.txt`, updates `<dir>/calls/<date>/session.json`, appends the stop row to `~/.local/state/call-coach/sessions.jsonl`, appends one intake row to `~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl` on the intake Mac (local on that Mac, or over existing `ssh` with `BatchMode=yes` and JSON on stdin from other hosts), and removes the share link from state and any leftover `link.txt`. It kills only processes whose command line names this call's folder and says so when a saved process ID now belongs to something else. |
+| `stop --project <dir>` | Stops the poller and the server, removes any `share` mount, saves `<dir>/calls/<date>/transcript.txt`, updates `<dir>/calls/<date>/session.json`, appends the stop row to `~/.local/state/call-coach/sessions.jsonl`, appends one intake row to `~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl` on the intake Mac (local on that Mac, or over existing `ssh` with `BatchMode=yes` and JSON on stdin from other hosts), and removes the share link from state and any leftover `link.txt`. It kills only processes whose command line names this call's folder and says so when a saved process ID now belongs to something else. |
 
 ## Context pack
 
@@ -52,17 +53,17 @@ Write every agenda point as a one-line `- ` headline with 2 or 3 `~ ` bullets un
 
 Write "unknown" for any fact the pack does not give; never invent one. The owning PM decides the order of the points.
 
-Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: done, ...`, `- ▶ 2. Kenworth: ...` for the current item, `- ○ 3. ...` for the rest. Rewrite it with `page` each time an item closes, so the user always sees where the call is.
+Put the agenda first, with each point's status: `- ▶ 2. Kenworth: ...` for the point being discussed, `- ○ 3. ...` for the rest, `- ✓ 1. Truck 16: done, ...` for done points. A `▶` point renders open; the others stay closed unless the user opens them. Keep the agenda in live order (see step 3), so the user always sees where the call is.
 
 ## Steps
 
-1. **Before the call.** Read `pack.md` (see Context pack). Confirm the goal and limits in it with the user. Write the source file with the agenda steps and run `page`, then `serve`, and give him the URL. Run one full dry cycle: set a `live` test line, check it shows on the page, then `live --clear`. Ask him to send a test note from the page's note box and check that `next` prints it. Tell him it worked. End your turn there and let his reply start the next one. That proves a turn completes on your current model route before the call depends on it.
+1. **Before the call.** Read `pack.md` (see Context pack). Confirm the goal and limits in it with the user. Write the source file with the agenda steps and run `page`, then `serve`, and give him the URL. **Share:** if his device cannot reach that raw port (a phone limited by the tailnet ACL, for example), run `share --https <port>` with a tailnet-only serve port his device can reach, and give him that URL instead. Run one full dry cycle: set a `live` test line, check it shows on the page, then `live --clear`. Ask him to send a test note from the page's note box and check that `next` prints it. Tell him it worked. End your turn there and let his reply start the next one. That proves a turn completes on your current model route before the call depends on it.
 2. **Call started.** Ask for the live transcript link (an Otter live-share link). Write the link with your file-write tool to `link.txt` in the call folder, then run `poll --project <project dir>`. Never put the link in any shell command, heredoc or echo: the shell's own command line is visible to other users on the host. Confirm the first line arrived. If `poll` says the link went to a sign-in page, the share was revoked or is private: ask for a new link.
-3. **During the call.** Loop: run `next`, read the new lines, decide. Write a `live` line only when it changes what the user should say or do in the next 30 seconds. Format: the trigger in bold, then the exact words in quotes, about 30 words at most. Pass the line on stdin through a quoted heredoc, so `$`, quotes and apostrophes arrive unchanged, and run `next` in the same command, so writing a line costs no extra model step:
+3. **During the call.** Loop: run `next`, read the new lines, decide. The live bar always shows the user's next move. Every line starts with what to say or do next: `Say: "..."`, `Ask: "..."`, `Wait, let him finish.` or `Move to point 3.`. Never write a bare observation such as "He sounds hesitant". Write a new line when the next move changes; when nothing new happens, leave the last next move in place. Never clear the bar during the call (`live --clear` is for the dry run and after `stop`). Format: the move first, with the trigger in bold if it helps, then the exact words in quotes, about 30 words at most. Pass the line on stdin through a quoted heredoc, so `$`, quotes and apostrophes arrive unchanged, and run `next` in the same command, so writing a line costs no extra model step:
 
    ```bash
    node call-coach.mjs live --call <name> - <<'EOF' && node call-coach.mjs next --call <name>
-   <b>He asked "what's your fixed price?" Say it now:</b> "$2,700 total."
+   <b>Say:</b> "$2,700 total." (he asked for your fixed price)
    EOF
    ```
 
@@ -70,9 +71,17 @@ Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: do
 
    **Follow, don't lead.** Coach only the item being discussed now. Move to the next item only when the transcript or the user shows the current one is done, then mark it ✓ on the page. Never put up a line for an item before the call reaches it, or for one already covered.
 
-   **Unknowns go to the PM, not to a search.** Never search Drive, mail, chats or the web during the call. When a question comes up that the pack does not answer, send it as one line to the owning PM (`paseo send --behavior steer --no-wait <pm-id> "<call>: <question>"`), show `Sent to PM: <question>` in the live bar, and keep coaching. When the PM's answer arrives (it interrupts your turn), put it in the live bar and on the page under that item, then go straight back to `next`.
+   **Unknowns go to the PM, not to a search.** Never search Drive, mail, chats or the web during the call. When a question comes up that the pack does not answer, send it as one line to the owning PM (`paseo send --behavior steer --no-wait <pm-id> "<call>: <question>"`), put up a next move such as `Say: "Let me check that and come back to you." (sent to PM: <question>)`, and keep coaching. When the PM's answer arrives (it interrupts your turn), turn it into a `Say: "..."` line in the live bar, add it as a `~ ` bullet under that point, then go straight back to `next`.
 
-   Say when to stop talking and when to let the deal go. Answer what the other side is doing, not only what they said. Never invent a fact, a price or a concession the user did not give you, and never put his floor or limits in the words he says; if unsure, write the question he should ask. Keep each turn short: no reasoning in the chat, only the line. When the deal changes, rewrite the page sections and run `page` again. Put each line in the chat too.
+   Say when to stop talking and when to let the deal go. Answer what the other side is doing, not only what they said. Never invent a fact, a price or a concession the user did not give you, and never put his floor or limits in the words he says; if unsure, write the question he should ask. Keep each turn short: no reasoning in the chat, only the line. Put each line in the chat too.
+
+   **Live-edit the page.** Keep the source file current during the call, and run `page` after each point changes:
+
+   - live order: the point being discussed goes FIRST, marked ▶; the next points follow, marked ○, in the planned order; done points go to the bottom, marked ✓. When the topic changes, move the points to match;
+   - a new `~ ` bullet under the current point for what was learned or agreed, with facts from the call or the PM's answers only;
+   - a new topic becomes a new ▶ point at the top, and the old ▶ point becomes ○ or ✓.
+
+   After `page`, the open page jumps to the top with the ▶ point open. It waits while the user is typing a note, or for 10 s after he last scrolled, so it never moves the page while he reads. Folds he opened himself stay open.
 4. **The one loop exception.** The fleet rule against holding a turn open in a sleep or poll loop has one exception: this loop, only between "call started" and "call ended", and only through `next`. Never use a fixed sleep instead.
 5. **Who runs it.** Usually the owning PM writes the pack and starts a coaching worker, which runs the call. The worker messages no one during the call except the owning PM, for unknowns as above. The PM answers each question fast (aim under 5 minutes), in one line, by `paseo send --behavior steer` to the worker. If the PM runs the call itself, it starts one lookup worker for the unknowns instead of searching.
    - If the user asks for a separate coaching worker, resolve its route just before the call with `route.mjs --class plan` run as yourself (`PASEO_AGENT_ID` set). Start the worker only if the resolver returns a Pi route, using its exact model and effort. If it returns a non-Pi route, start no worker and run the call yourself. Use low thinking for the live loop below. Never use the native `claude` provider or a `[1m]` model variant.
@@ -92,8 +101,9 @@ Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: do
 ## Limits
 
 - No new service and nothing that starts at boot. The server and poller run only for the call; `stop` ends them, and they end on their own after 6 hours.
-- The page is reachable on the tailnet only.
+- The page is reachable on the tailnet only, also through `share`, which refuses Funnel ports.
 - Do not keep the live-share link after the call. `stop` removes it from state.
+- A call that is already running keeps its old page layout until you run `page` again with the updated script. The server needs no restart for a layout change, but a server started before 1.3.0 has no note endpoint until it is restarted; do not restart a server during a call.
 - Notes from the page stay in `inject.jsonl` in the call folder, which is owner-only, and are not copied to the project.
 - Session metadata (`<project>/calls/<date>/session.json` and `~/.local/state/call-coach/sessions.jsonl`) records only `{paseo_agent_id, host, started_at, stopped_at, project_dir}` at `poll` and `stop`, never the share link, transcript, or call contents.
 - At `stop`, one intake row `{agentId, host, start, end}` (full originating `PASEO_AGENT_ID`, canonical fleet host name, integer UTC epoch seconds) is appended to `~/Library/Application Support/calls-pipeline/inbox/coach-sessions.jsonl` on the intake Mac. Supply the canonical fleet host via `--fleet-host` / `CALL_COACH_HOST` (or an unambiguous match in private fleet `hosts.json`) and the intake Mac via `--intake-host <ssh-alias|local>` / `CALL_COACH_INTAKE_HOST` (or a macOS `source_host` in `hosts.json`); optional `--intake-node` / `CALL_COACH_INTAKE_NODE` and `--ssh-identity` / `CALL_COACH_SSH_IDENTITY` tune non-interactive SSH. Non-metadata cleanup and local session metadata complete even if intake delivery fails.

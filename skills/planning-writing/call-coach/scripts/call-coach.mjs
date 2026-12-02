@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // call-coach: prep page, live bar and transcript reader for coaching the owner during a call.
 // Node only; playwright-core is found at run time for `poll` and never vendored.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -29,6 +29,10 @@ is $FLEET_SCRATCH if set, else the OS temp folder. --dir <folder> names it direc
 Commands:
   page <source.md>        Write the prep page from a source file (see SKILL.md for the format).
   serve                   Serve the page on the tailnet address only, on a free port; print the URL.
+  share --https <port> [--path /<name>]
+                          Also mount the page under this host's tailnet-only "tailscale serve" on <port>
+                          (default path /coach-<call>), for a device that cannot reach the raw port; print
+                          the https URL. Refuses a Funnel (public) port. stop removes the mount.
   live - | live --clear   Set the one-line live bar from stdin (or live "<html>"), or clear it.
   poll --project <dir>    Take the live-share link from <call folder>/link.txt (written with a file-write
                           tool, never a shell command), delete that file, record session start metadata
@@ -872,7 +876,8 @@ function renderBody(src) {
   const item = (x) => {
     if (!x.more.length) return `<li>${inline(x.text)}</li>`;
     const more = x.more.map((m) => `<li${/^(\*\*)?say:/i.test(m) ? ' class="sayit"' : ""}>${inline(m)}</li>`).join("");
-    return `<li class="fold"><details><summary>${inline(x.text)}</summary><ul>${more}</ul></details></li>`;
+    // The point being discussed (marked ▶) opens by default.
+    return `<li class="fold"><details${/^\s*▶/.test(x.text) ? " open" : ""}><summary>${inline(x.text)}</summary><ul>${more}</ul></details></li>`;
   };
   const flush = () => {
     if (say) { out.push(`<div class="say">${say.map(inline).join("<br>")}</div>`); say = null; }
@@ -910,22 +915,23 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:#fff;backgr
 .say{background:#fff3c4;padding:8px 12px;border-radius:8px;margin:6px 0}
 .stop{color:#8a2d0f;font-weight:700}
 li{margin:3px 0}
-#live{display:none;position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:12px 18px;font-size:17px;z-index:9}
+#live{position:fixed;left:0;right:0;bottom:0;background:#8a2d0f;color:#fff;padding:10px 18px;font-size:17px;z-index:9;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 #live.off{background:#4a4a4a}
+#line{flex:1 1 420px;min-width:0}
+#line.idle{opacity:.75;font-style:italic}
 li.fold{list-style:none;margin-left:-18px}
 summary{cursor:pointer}
 details ul{margin:4px 0 6px;color:#2f404b;font-size:15px}
 li.sayit{background:#fff3c4;border-radius:6px;padding:2px 6px}
-#inj{position:fixed;top:8px;right:8px;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #c9d3da;border-radius:8px;padding:6px;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.12)}
-#inj input{width:240px;font:inherit;padding:3px 6px}
-#injs{font-size:13px;color:#0f5d7a;min-width:3em}
-@media(max-width:700px){#inj{position:static;margin:8px}}
+#inj{display:flex;gap:6px;align-items:center;flex:0 1 auto;margin-left:auto}
+#inj input{width:240px;max-width:52vw;font:inherit;font-size:15px;padding:4px 6px;border:0;border-radius:6px}
+#inj button{font:inherit;font-size:15px;padding:4px 10px;border:0;border-radius:6px;cursor:pointer}
+#injs{font-size:13px;min-width:3.5em}
 </style></head><body>
-<form id="inj" autocomplete="off"><input id="injt" maxlength="${INJECT_MAX_CHARS}" placeholder="Note to the coach (silent)"><button>Send</button><span id="injs"></span></form>
 <div class="w">
 ${body}
 </div>
-<div id="live"></div>
+<div id="live"><div id="line" class="idle">Waiting for the coach's first line.</div><form id="inj" autocomplete="off"><input id="injt" maxlength="${INJECT_MAX_CHARS}" placeholder="Note to the coach (silent)"><button>Send</button><span id="injs"></span></form></div>
 <script>
 const REV=${JSON.stringify(rev)},TOKEN=${JSON.stringify(token)};
 // Notes go to the coach only. The page never shows them back, only "sent". A reload keeps the draft.
@@ -940,15 +946,29 @@ injf.onsubmit=async(e)=>{e.preventDefault();const v=injt.value.trim();if(!v)retu
   try{const r=await fetch('inject',{method:'POST',headers:{'Content-Type':'text/plain','X-Inject-Token':TOKEN},body:v,cache:'no-store'});if(!r.ok)throw Error(r.status);
     injt.value='';sessionStorage.removeItem('injDraft');injs.textContent='sent';}
   catch(x){injs.textContent='not sent ('+x.message+')';}};
+// A rewritten page opens at the top, where the current point is. The reload waits while the user reads:
+// within 10 s of his own scrolling (wheel, touch, keys or scrollbar), or while he types a note.
+history.scrollRestoration='manual';scrollTo(0,0);
+let userAt=0,selfScroll=Date.now();
+for(const ev of ['wheel','touchmove'])addEventListener(ev,()=>{userAt=Date.now();},{passive:true});
+addEventListener('keydown',(e)=>{if(e.target!==injt&&/^(Arrow|Page|Home|End| )/.test(e.key))userAt=Date.now();});
+addEventListener('scroll',()=>{if(Date.now()-selfScroll>800)userAt=Date.now();},{passive:true});
+const busy=()=>(document.activeElement===injt&&injt.value)||Date.now()-userAt<10000;
 let last='',shown=null,ok=Date.now();
 const get=async(f)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),2000);try{const r=await fetch(f+'?'+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return (await r.text()).trim();}finally{clearTimeout(t);}};
-const show=(h,off,vis)=>{const e=document.getElementById('live');if(shown===h)return;shown=h;e.classList.toggle('off',off);e.style.display=vis?'block':'none';e.innerHTML=h;};
+// The bar always shows, since it holds the note box; only the line on its left changes.
+const show=(h,off,vis)=>{if(shown===h+off+vis)return;shown=h+off+vis;document.getElementById('live').classList.toggle('off',off);
+  const e=document.getElementById('line');e.classList.toggle('idle',!vis);e.innerHTML=vis?h:"Waiting for the coach's first line.";};
 // Every 0.5 s, one request at a time. OFFLINE only after 4 s without an answer, so one slow request never flaps it.
 async function tick(){
-  try{last=await get('live.txt');ok=Date.now();show('<b>LIVE:</b> '+last,false,!!last);if(await get('rev.txt')!==REV)location.reload();}
+  try{last=await get('live.txt');ok=Date.now();show('<b>LIVE:</b> '+last,false,!!last);
+    // Never reload under a note being typed or a page being read; the new page loads once he is idle.
+    if(!busy()&&await get('rev.txt')!==REV)location.reload();}
   catch(x){if(Date.now()-ok>4000)show('<b>OFFLINE:</b> the coach page is not answering; this line may be stale.'+(last?' Last: '+last:''),true,true);}
   setTimeout(tick,500);
 }
+// The bar grows when it wraps or holds a long line; keep the page's end above it.
+new ResizeObserver(()=>document.querySelector('.w').style.paddingBottom=document.getElementById('live').offsetHeight+20+'px').observe(document.getElementById('live'));
 tick();
 </script></body></html>
 `;
@@ -1010,7 +1030,7 @@ function runServer(values) {
   // No request may stop the server: every error becomes a 4xx or 5xx answer.
   const server = http.createServer((req, res) => {
     try {
-      if (req.method === "POST") return receiveNote(p, req, res, fail, `${values.host}:${server.address().port}`);
+      if (req.method === "POST") return void receiveNote(p, req, res, fail, `${values.host}:${server.address().port}`).catch(() => fail(res, 500));
       if (req.method !== "GET" && req.method !== "HEAD") return fail(res, 405);
       let rel;
       try { rel = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return fail(res, 400); }
@@ -1035,12 +1055,17 @@ function runServer(values) {
 
 // A silent note from the page: POST /inject from this page only (same Host and Origin, the page's
 // token), plain text, appended as {ts,text} to inject.jsonl outside the served folder. Never rendered.
-function receiveNote(p, req, res, fail, hostPort) {
+async function receiveNote(p, req, res, fail, hostPort) {
   let rel;
   try { rel = new URL(req.url, "http://x").pathname; } catch { return fail(res, 400); }
   if (rel !== "/inject") return fail(res, 404);
-  if (req.headers.host !== hostPort) return fail(res, 403);
-  if (req.headers.origin && req.headers.origin !== `http://${hostPort}`) return fail(res, 403);
+  const host = req.headers.host, origin = req.headers.origin;
+  if (host !== hostPort || (origin && origin !== `http://${hostPort}`)) {
+    // Through the host's own `tailscale serve` (see `share`), the page's origin is https://<name>.ts.net[:port].
+    // Accept that only for a serve entry that proxies to this server, so other sites still get 403.
+    const served = await servedOrigins(`http://${hostPort}`);
+    if (!served.hosts.has(host) || (origin && !served.origins.has(origin))) return fail(res, 403);
+  }
   const want = String(readJson(p.state, {})?.injectToken || "");
   const got = String(req.headers["x-inject-token"] || "");
   const a = Buffer.from(got), b = Buffer.from(want);
@@ -1066,6 +1091,97 @@ function receiveNote(p, req, res, fail, hostPort) {
       fail(res, 500);
     }
   });
+}
+
+// ---------- tailscale serve ----------
+function serveStatus() {
+  const r = spawnSync("tailscale", ["serve", "status", "--json"], { encoding: "utf8", windowsHide: true, timeout: 10000 });
+  if (r.error || r.status !== 0) return null;
+  try { return JSON.parse(r.stdout || "{}"); } catch { return null; }
+}
+
+// Serve entries ("name.ts.net:port" -> path -> handler) that proxy to `target`.
+function serveMounts(status, target) {
+  const out = [];
+  for (const [key, web] of Object.entries(status?.Web || {})) {
+    for (const [mount, h] of Object.entries(web?.Handlers || {})) {
+      if (typeof h?.Proxy === "string" && h.Proxy.replace(/\/+$/, "") === target) out.push({ key, mount, funnel: Boolean(status?.AllowFunnel?.[key]) });
+    }
+  }
+  return out;
+}
+
+// Cached for 5 s, read only when a note does not come straight to the tailnet address.
+let servedCache = { at: 0, target: "", value: { hosts: new Set(), origins: new Set() } };
+async function servedOrigins(target) {
+  if (servedCache.target === target && Date.now() - servedCache.at < 5000) return servedCache.value;
+  const status = await new Promise((resolve) => {
+    execFile("tailscale", ["serve", "status", "--json"], { timeout: 10000, windowsHide: true }, (e, out) => {
+      try { resolve(e ? null : JSON.parse(out || "{}")); } catch { resolve(null); }
+    });
+  });
+  const hosts = new Set(), origins = new Set();
+  for (const m of serveMounts(status, target)) {
+    if (m.funnel) continue; // a public Funnel mount never counts as the page's own origin
+    const bare = m.key.replace(/:443$/, "");
+    for (const h of new Set([m.key, bare])) { hosts.add(h); origins.add(`https://${h}`); }
+  }
+  servedCache = { at: Date.now(), target, value: { hosts, origins } };
+  return servedCache.value;
+}
+
+// Changing the serve config needs the Tailscale operator; where this user is not it, try `sudo -n` (never prompts).
+function serveChange(args) {
+  const opts = { encoding: "utf8", windowsHide: true, timeout: 20000 };
+  let r = spawnSync("tailscale", ["serve", ...args], opts);
+  if ((r.status !== 0 || r.error) && process.platform !== "win32" && /access denied|sudo/i.test(`${r.stderr}${r.stdout}`)) {
+    r = spawnSync("sudo", ["-n", "tailscale", "serve", ...args], opts);
+  }
+  return r;
+}
+
+async function cmdShare(values) {
+  const { p, state, save } = openCall(values);
+  if (!state.url || !ours(state.serverPid, "_server", p.dir)) die("share needs a running page server; run `serve` first");
+  const port = Number(values.https);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) die("share needs --https <port>: a port of this host's tailscale serve that the user's device can reach");
+  const mount = values.path || `/coach-${path.basename(p.dir)}`;
+  if (!/^\/[\w.-]+$/.test(mount)) die("--path takes one plain segment such as /coach");
+  const target = `http://${state.host}:${state.port}`;
+  let before = serveStatus();
+  if (!before) die("cannot read `tailscale serve status --json`");
+  if (Object.entries(before.AllowFunnel || {}).some(([k, on]) => on && k.endsWith(`:${port}`))) die(`port ${port} is public through Tailscale Funnel; pick a tailnet-only port`);
+  // One mount per call: drop the earlier one (another port, or a dead server's port) before adding this one.
+  if (state.serveMount) {
+    const n = unshare(state);
+    if (n) console.error(n);
+    delete state.serveMount;
+    save(state);
+    before = serveStatus() || before;
+  }
+  for (const [key, web] of Object.entries(before.Web || {})) {
+    if (!key.endsWith(`:${port}`)) continue;
+    if (before.AllowFunnel?.[key]) die(`${key} is public through Tailscale Funnel; pick a tailnet-only port`);
+    const h = web?.Handlers?.[mount];
+    if (h && h.Proxy?.replace(/\/+$/, "") !== target) die(`${key}${mount} already serves something else; pick another --path`);
+  }
+  const r = serveChange(["--bg", `--https=${port}`, `--set-path=${mount}`, target]);
+  if (r.error || r.status !== 0) die(`tailscale serve failed: ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
+  const m = serveMounts(serveStatus(), target).find((x) => x.mount === mount && x.key.endsWith(`:${port}`));
+  if (!m) die("the serve mount did not appear in `tailscale serve status`");
+  if (m.funnel) { console.error(unshare({ serveMount: { port, mount, target, url: m.key } })); die(`${m.key} is public through Tailscale Funnel; the mount was removed again`); }
+  const url = `https://${m.key.replace(/:443$/, "")}${mount}/`;
+  save({ ...readJson(p.state, state), serveMount: { port, mount, target, url } });
+  console.log(url);
+}
+
+function unshare(state) {
+  const m = state.serveMount;
+  if (!m) return null;
+  const r = serveChange([`--https=${m.port}`, `--set-path=${m.mount}`, "off"]);
+  const left = serveMounts(serveStatus(), m.target).some((x) => x.mount === m.mount && x.key.endsWith(`:${m.port}`));
+  if (left) return `WARNING: ${m.url} is still mounted (${(r.stderr || r.stdout || "").trim()}); remove it with: tailscale serve --https=${m.port} --set-path=${m.mount} off`;
+  return `removed the serve mount ${m.url}`;
 }
 
 // ---------- poller ----------
@@ -1413,7 +1529,9 @@ async function cmdStop(values) {
   } else {
     notes.push("no transcript lines; nothing saved");
   }
-  const { shareUrl, pollerPid, serverPid, ...rest } = state;
+  const unmounted = unshare(state);
+  if (unmounted) notes.push(unmounted);
+  const { shareUrl, pollerPid, serverPid, serveMount, ...rest } = state;
   save({ ...rest, stopped: new Date().toISOString() });
   if (shareUrl) {
     // Belt and braces: drop any stray copy of the link from the poller's files.
@@ -1440,14 +1558,14 @@ const { values, positionals } = parseArgs({
     clear: { type: "boolean" }, wrap: { type: "string" }, playwright: { type: "string" },
     browser: { type: "string" }, stale: { type: "string" }, replay: { type: "string" },
     status: { type: "boolean" }, source: { type: "string" }, wait: { type: "string" }, settle: { type: "string" },
-    project: { type: "string" },
+    project: { type: "string" }, https: { type: "string" }, path: { type: "string" },
     "fleet-host": { type: "string" }, "intake-host": { type: "string" },
     "intake-node": { type: "string" }, "ssh-identity": { type: "string" },
   },
 });
 const [command, ...rest] = positionals;
 const commands = {
-  page: cmdPage, serve: cmdServe, live: cmdLive, poll: cmdPoll, next: cmdNext, stop: cmdStop,
+  page: cmdPage, serve: cmdServe, share: cmdShare, live: cmdLive, poll: cmdPoll, next: cmdNext, stop: cmdStop,
   _server: runServer, _poller: runPoller,
 };
 if (values.help || !command) { process.stdout.write(HELP); process.exit(0); }
