@@ -948,7 +948,9 @@ const show=(h,off,vis)=>{if(shown===h+off+vis)return;shown=h+off+vis;document.ge
   const e=document.getElementById('line');e.classList.toggle('idle',!vis);e.innerHTML=vis?h:"Waiting for the coach's first line.";};
 // Every 0.5 s, one request at a time. OFFLINE only after 4 s without an answer, so one slow request never flaps it.
 async function tick(){
-  try{last=await get('live.txt');ok=Date.now();show('<b>LIVE:</b> '+last,false,!!last);if(await get('rev.txt')!==REV)location.reload();}
+  try{last=await get('live.txt');ok=Date.now();show('<b>LIVE:</b> '+last,false,!!last);
+    // Never reload under a note being typed; the new page loads once it is sent or the box loses focus.
+    if(!(document.activeElement===injt&&injt.value)&&await get('rev.txt')!==REV)location.reload();}
   catch(x){if(Date.now()-ok>4000)show('<b>OFFLINE:</b> the coach page is not answering; this line may be stale.'+(last?' Last: '+last:''),true,true);}
   setTimeout(tick,500);
 }

@@ -77,7 +77,7 @@ Put the agenda first, as ordered steps with their status: `- ✓ 1. Truck 16: do
    **Live-edit the page.** Keep the source file current during the call, and run `page` after each point changes:
 
    - the agenda status: ✓ for done, ▶ for the current point, ○ for the rest;
-   - a new `~ ` bullet under the current point for what was learned or agreed, with facts from the call only;
+   - a new `~ ` bullet under the current point for what was learned or agreed, with facts from the call or the PM's answers only;
    - a new `- ` point when a new topic comes up.
 4. **The one loop exception.** The fleet rule against holding a turn open in a sleep or poll loop has one exception: this loop, only between "call started" and "call ended", and only through `next`. Never use a fixed sleep instead.
 5. **Who runs it.** Usually the owning PM writes the pack and starts a coaching worker, which runs the call. The worker messages no one during the call except the owning PM, for unknowns as above. The PM answers each question fast (aim under 5 minutes), in one line, by `paseo send --behavior steer` to the worker. If the PM runs the call itself, it starts one lookup worker for the unknowns instead of searching.
