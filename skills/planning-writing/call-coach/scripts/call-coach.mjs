@@ -952,6 +952,8 @@ async function tick(){
   catch(x){if(Date.now()-ok>4000)show('<b>OFFLINE:</b> the coach page is not answering; this line may be stale.'+(last?' Last: '+last:''),true,true);}
   setTimeout(tick,500);
 }
+// The bar grows when it wraps or holds a long line; keep the page's end above it.
+new ResizeObserver(()=>document.querySelector('.w').style.paddingBottom=document.getElementById('live').offsetHeight+20+'px').observe(document.getElementById('live'));
 tick();
 </script></body></html>
 `;
