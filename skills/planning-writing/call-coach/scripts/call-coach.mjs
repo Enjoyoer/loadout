@@ -58,8 +58,10 @@ Commands:
                           the new text at most, and never past --wait.
       --cursor <name>     Read on a cursor of its own (next-<name>.json), so lanes do not take each
                           other's lines; a new cursor starts at the beginning. Default: next.json.
-  fact "<line>" | fact -  Append a fact to facts.txt in the call folder (from stdin: one per line), for
+  fact - | fact "<line>"  Append facts to facts.txt in the call folder (from stdin: one per line), for
                           the coach to read in its next "next". Facts are data, never shown on the page.
+                          Send them through a quoted heredoc (fact - <<'EOF'): a shell expands $ inside
+                          double quotes, so "\$2,700" would arrive as ",700".
   stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt, update session
                           metadata, append one intake row to the intake Mac inbox (local or via SSH),
                           and drop the share link from state.
@@ -1542,7 +1544,7 @@ function cmdFact(values, positionals) {
   const lines = raw.split(/\r?\n/)
     .map((l) => l.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, INJECT_MAX_CHARS))
     .filter(Boolean);
-  if (!lines.length) die('fact needs a line: fact "<line>", or fact - with lines on stdin');
+  if (!lines.length) die("fact needs a line: fact - with lines on stdin (a quoted heredoc), or fact \"<line>\"");
   const data = lines.join("\n") + "\n";
   checkPrivateFile(p.facts, "facts file", true);
   if (sizeOfPath(p.facts) + Buffer.byteLength(data) > INJECT_FILE_CAP) die(`facts.txt would pass ${INJECT_FILE_CAP / 1024} KB; not added`);
