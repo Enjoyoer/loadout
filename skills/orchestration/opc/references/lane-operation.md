@@ -20,6 +20,10 @@
 
 PMs delegate the work above and keep only the small work OPC and OPN permit. A PM's model never passes to its workers. An owner-named or burn route ends with its task. The scout is a fixed role; the web reviewer is a separate fixed role only for owner-enabled browser review. The default review is read-only on the exact PR head, with the [Simplifier remit](simplifier-review.md "runtime").
 
+## Local-only repositories
+
+A repository with no `origin` remote (local-only by design) gets a task with `remote: null` from `createTask`; it supports only `delivery: 'local'` (the default). Adding or removing `origin` later is drift: create a fresh task.
+
 ## UI work
 
 1. Create a UI task with `createTask({..., ui: true})` and pass `ui: true` to `selectTopology`. UI tasks run no scouts and no web reviewer. Its lanes take only `ui-design` (default) or `ui-check`.
