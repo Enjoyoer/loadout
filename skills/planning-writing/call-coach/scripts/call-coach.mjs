@@ -230,6 +230,17 @@ function portOpen(host, port) {
   });
 }
 
+// True only when the host actively refuses the connection; a timeout or any other error is not proof that nothing listens.
+function portRefused(host, port) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host, port });
+    s.setTimeout(5000);
+    s.once("connect", () => { s.destroy(); resolve(false); });
+    s.once("timeout", () => { s.destroy(); resolve(false); });
+    s.once("error", (e) => resolve(e.code === "ECONNREFUSED"));
+  });
+}
+
 const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -729,7 +740,8 @@ function appendIntakeRowSsh(alias, row, values) {
   const identity = resolveSshIdentity(values);
   const sshArgs = [...SSH_BASE_OPTIONS];
   if (identity) sshArgs.push("-i", identity, "-o", "IdentitiesOnly=yes");
-  sshArgs.push("--", alias, `${nodeBin} -e '${REMOTE_INTAKE_APPEND_JS}'`);
+  // Through a login shell: a non-interactive SSH session often lacks the PATH entry where node lives.
+  sshArgs.push("--", alias, `exec "$SHELL" -lc 'exec "$0" -e "$1"' ${nodeBin} '${REMOTE_INTAKE_APPEND_JS}'`);
   const payload = JSON.stringify(row) + "\n";
   const r = spawnSync("ssh", sshArgs, { input: payload, encoding: "utf8", timeout: 30_000, windowsHide: true });
   if (r.error) {
@@ -1163,7 +1175,14 @@ async function cmdShare(values) {
     if (!key.endsWith(`:${port}`)) continue;
     if (before.AllowFunnel?.[key]) die(`${key} is public through Tailscale Funnel; pick a tailnet-only port`);
     const h = web?.Handlers?.[mount];
-    if (h && h.Proxy?.replace(/\/+$/, "") !== target) die(`${key}${mount} already serves something else; pick another --path`);
+    if (!h || h.Proxy?.replace(/\/+$/, "") === target) continue;
+    // A mount left by an earlier call (stopped, or added by hand) that proxies to a dead port on this host is stale: replace it.
+    const old = /^http:\/\/([^/:]+):(\d+)\/?$/.exec(h.Proxy || "");
+    const stale = old && [state.host, "127.0.0.1", "localhost"].includes(old[1]) && (await portRefused(old[1], Number(old[2])));
+    if (!stale) die(`${key}${mount} already serves something else; pick another --path`);
+    const r = serveChange([`--https=${port}`, `--set-path=${mount}`, "off"]);
+    if (r.error || r.status !== 0) die(`could not remove the stale mount ${key}${mount} -> ${h.Proxy}: ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
+    console.error(`removed the stale mount ${key}${mount} -> ${h.Proxy} (nothing listens there)`);
   }
   const r = serveChange(["--bg", `--https=${port}`, `--set-path=${mount}`, target]);
   if (r.error || r.status !== 0) die(`tailscale serve failed: ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
