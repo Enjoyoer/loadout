@@ -18,7 +18,8 @@ const WIN = process.platform === "win32";
 const TTL_HOURS = 6; // a forgotten server or poller ends on its own after this long
 const INJECT_MAX_BYTES = 4096; // one note sent from the page
 const INJECT_MAX_CHARS = 1000;
-const INJECT_FILE_CAP = 256 * 1024; // inject.jsonl stops growing here
+const INJECT_FILE_CAP = 256 * 1024; // inject.jsonl stops growing here; facts.txt too
+const SWAP_WARN_BYTES = 1024 ** 3; // poll and serve warn when this host has more than 1 GiB in swap
 const HELP = `call-coach: coach the owner live during a call.
 
 Usage: node call-coach.mjs <command> (--call <name> | --dir <folder>) [options]
@@ -49,12 +50,18 @@ Commands:
                           Test hook: feed one saved transcript response, or JSON lines of responses and
                           WebSocket messages, through the source (records session start metadata).
   poll --status           Print the poller state.
-  next [--wait <s>]       Wait until new transcript lines or notes sent from the page exist, or <s>
-                          seconds pass (default 20); print only the new lines as "m:ss text", and
-                          each page note first as "[from the user] text". Empty output: nothing new.
+  next [--wait <s>]       Wait until new transcript lines, page notes or facts exist, or <s> seconds
+                          pass (default 20); print each page note as "[from the user] text", each fact
+                          as "[fact] text", then only the new lines as "m:ss text". Empty: nothing new.
       --settle <s>        Once new text arrives, wait until it stops growing for <s> seconds
                           (default 1) so one turn sees the whole sentence. The wait ends 3 s after
                           the new text at most, and never past --wait.
+      --cursor <name>     Read on a cursor of its own (next-<name>.json), so lanes do not take each
+                          other's lines; a new cursor starts at the beginning. Default: next.json.
+  fact - | fact "<line>"  Append facts to facts.txt in the call folder (from stdin: one per line), for
+                          the coach to read in its next "next". Facts are data, never shown on the page.
+                          Send them through a quoted heredoc (fact - <<'EOF'): a shell expands $ inside
+                          double quotes, so "\$2,700" would arrive as ",700".
   stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt, update session
                           metadata, append one intake row to the intake Mac inbox (local or via SSH),
                           and drop the share link from state.
@@ -256,6 +263,7 @@ function callPaths(dir) {
     link: path.join(dir, "link.txt"),
     cursor: path.join(dir, "next.json"),
     inject: path.join(dir, "inject.jsonl"),
+    facts: path.join(dir, "facts.txt"),
     site: path.join(dir, "site"),
     page: path.join(dir, "site", "index.html"),
     live: path.join(dir, "site", "live.txt"),
@@ -1015,6 +1023,7 @@ function cmdLive(values, positionals) {
 async function cmdServe(values) {
   const { p, state, save } = openCall(values);
   if (state.url && ours(state.serverPid, "_server", p.dir)) { console.log(state.url); return; }
+  warnIfSwapping();
   const host = tailnetAddress();
   if (!fs.existsSync(p.page)) console.error("call-coach: no page yet; run `page` before giving out the URL");
   if (!fs.existsSync(p.live)) writeAtomic(p.live, "");
@@ -1325,6 +1334,7 @@ async function cmdPoll(values, positionals) {
   // can read process arguments. The agent writes it with its file-write tool to link.txt.
   if (positionals.length) die(`never pass the live-share link in a command; write it with your file-write tool to ${p.link}, then run poll`);
   if (ours(state.pollerPid, "_poller", p.dir)) die(`a poller is already running (pid ${state.pollerPid}); run stop first`);
+  warnIfSwapping();
   const prep = prepareSessionStart(values, state);
   const url = takeLink(p);
   const named = Object.entries(SOURCES).find(([, s]) => s.match(url));
@@ -1438,30 +1448,47 @@ async function runPoller(values) {
 }
 
 // ---------- next ----------
+// The file a `next` cursor lives in: next.json by default, next-<name>.json for a lane of its own.
+function cursorFile(p, name) {
+  if (name === undefined) return p.cursor;
+  if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(name)) die("--cursor takes a plain name such as live or editor");
+  return path.join(p.dir, `next-${name}.json`);
+}
+
+// New whole lines of an append-only file from byte `offset`; returns them and the new offset.
+function newLines(file, offset) {
+  let size;
+  try { size = fs.statSync(file).size; } catch (e) { if (e.code !== "ENOENT") throw e; return { lines: [], offset }; }
+  if (size <= offset) return { lines: [], offset };
+  const fd = fs.openSync(file, "r");
+  const buf = Buffer.alloc(size - offset);
+  try { fs.readSync(fd, buf, 0, buf.length, offset); } finally { fs.closeSync(fd); }
+  const end = buf.lastIndexOf(0x0a) + 1;
+  return { lines: buf.subarray(0, end).toString("utf8").split("\n").filter((l) => l.trim()), offset: offset + end };
+}
+
 async function cmdNext(values) {
   const { p, state } = openCall(values);
-  const cursor = readJson(p.cursor, { offset: 0, printed: {} });
+  const cursorPath = cursorFile(p, values.cursor);
+  const cursor = readJson(cursorPath, { offset: 0, printed: {} });
   cursor.injectOffset ??= 0;
+  cursor.factsOffset ??= 0;
   const deadline = Date.now() + (Number(values.wait ?? 20) || 20) * 1000;
   const settle = Number(values.settle ?? 1) * 1000;
-  const sizeOf = () => { try { return fs.statSync(p.lines).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; } };
-  // Notes the user sent from the page: whole new lines of inject.jsonl, read once each.
-  const noteSize = () => { try { return fs.statSync(p.inject).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; } };
+  const sizeOf = () => sizeOfPath(p.lines);
+  // Notes the user sent from the page (inject.jsonl) and facts from PMs or the editor (facts.txt):
+  // whole new lines, read once each per cursor. Either ends the wait at once.
+  const pending = () => sizeOfPath(p.inject) > cursor.injectOffset || sizeOfPath(p.facts) > cursor.factsOffset;
   const takeNotes = () => {
-    const size = noteSize();
-    if (size <= cursor.injectOffset) return [];
-    const fd = fs.openSync(p.inject, "r");
-    const buf = Buffer.alloc(size - cursor.injectOffset);
-    fs.readSync(fd, buf, 0, buf.length, cursor.injectOffset);
-    fs.closeSync(fd);
-    const end = buf.lastIndexOf(0x0a) + 1;
-    cursor.injectOffset += end;
+    const inj = newLines(p.inject, cursor.injectOffset);
+    cursor.injectOffset = inj.offset;
     const notes = [];
-    for (const l of buf.subarray(0, end).toString("utf8").split("\n")) {
-      if (!l.trim()) continue;
+    for (const l of inj.lines) {
       try { notes.push(`[from the user] ${JSON.parse(l).text}`); } catch { /* a broken line is skipped */ }
     }
-    return notes;
+    const facts = newLines(p.facts, cursor.factsOffset);
+    cursor.factsOffset = facts.offset;
+    return [...notes, ...facts.lines.map((l) => `[fact] ${l.trim()}`)];
   };
   for (;;) {
     let notes = takeNotes();
@@ -1472,14 +1499,14 @@ async function cmdNext(values) {
       const cap = Math.min(Date.now() + 3000, deadline);
       let quietSince = Date.now();
       // A note from the page ends the settle at once.
-      while (Date.now() - quietSince < settle && Date.now() < cap && noteSize() <= cursor.injectOffset) {
+      while (Date.now() - quietSince < settle && Date.now() < cap && !pending()) {
         await sleep(100);
         const now = sizeOf();
         if (now !== size) { size = now; quietSince = Date.now(); }
       }
       notes = takeNotes();
     }
-    if (notes.length) writeJson(p.cursor, cursor);
+    if (notes.length) writeJson(cursorPath, cursor);
     if (size > cursor.offset) {
       const fd = fs.openSync(p.lines, "r");
       const buf = Buffer.alloc(size - cursor.offset);
@@ -1497,7 +1524,7 @@ async function cmdNext(values) {
         out.push(`${mmss(s.start)} ${grown}`);
         cursor.printed[s.id] = s.text;
       }
-      writeJson(p.cursor, cursor);
+      writeJson(cursorPath, cursor);
       if (out.length || notes.length) { console.log([...notes, ...out].join("\n")); return; }
     }
     if (notes.length) { console.log(notes.join("\n")); return; }
@@ -1507,6 +1534,56 @@ async function cmdNext(values) {
   const s = readJson(p.poll, null);
   if (s && (s.state === "revoked" || s.state === "error")) die(`poller ${s.state}: ${s.message}`, 3);
   if (state.pollerPid && !ours(state.pollerPid, "_poller", p.dir)) die("the poller is not running; see poll.log, then run poll again", 3);
+}
+
+// ---------- facts ----------
+// PMs and the editor lane append facts here instead of messaging the live lane; `next` prints them.
+function cmdFact(values, positionals) {
+  const { p } = openCall(values);
+  const raw = positionals[0] === "-" ? fs.readFileSync(0, "utf8") : positionals.join(" ");
+  const lines = raw.split(/\r?\n/)
+    .map((l) => l.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, INJECT_MAX_CHARS))
+    .filter(Boolean);
+  if (!lines.length) die("fact needs a line: fact - with lines on stdin (a quoted heredoc), or fact \"<line>\"");
+  const data = lines.join("\n") + "\n";
+  checkPrivateFile(p.facts, "facts file", true);
+  if (sizeOfPath(p.facts) + Buffer.byteLength(data) > INJECT_FILE_CAP) die(`facts.txt would pass ${INJECT_FILE_CAP / 1024} KB; not added`);
+  appendPrivateLine(p.facts, data);
+  console.log(`added ${lines.length} fact${lines.length > 1 ? "s" : ""}`);
+}
+
+function sizeOfPath(file) {
+  try { return fs.statSync(file).size; } catch (e) { if (e.code !== "ENOENT") throw e; return 0; }
+}
+
+// ---------- host memory ----------
+// Bytes of swap in use on this host, or null when it cannot be read cheaply.
+function swapUsed() {
+  if (process.platform === "linux") {
+    const m = fs.readFileSync("/proc/meminfo", "utf8");
+    const kb = (k) => Number(new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(m)?.[1]);
+    const used = kb("SwapTotal") - kb("SwapFree");
+    return Number.isFinite(used) ? used * 1024 : null;
+  }
+  if (process.platform === "darwin") {
+    const r = spawnSync("sysctl", ["-n", "vm.swapusage"], { encoding: "utf8", timeout: 5000 });
+    const m = /used\s*=\s*([\d.]+)([KMG])/.exec(r.stdout || "");
+    return m ? Number(m[1]) * 1024 ** " KMG".indexOf(m[2]) : null;
+  }
+  if (WIN) {
+    const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_PageFileUsage | Measure-Object CurrentUsage -Sum).Sum"], { encoding: "utf8", windowsHide: true, timeout: 10000 });
+    const mb = Number(r.stdout.trim());
+    return r.status === 0 && r.stdout.trim() && Number.isFinite(mb) ? mb * 1024 ** 2 : null;
+  }
+  return null;
+}
+
+// The live loop waits on this host for every line: a host that swaps adds seconds to each one.
+function warnIfSwapping() {
+  let used;
+  try { used = swapUsed(); } catch (e) { console.error(`call-coach: could not read swap use: ${e.message}`); return; }
+  if (used === null || used <= SWAP_WARN_BYTES) return;
+  console.error(`call-coach: WARNING: this host has ${(used / 1024 ** 3).toFixed(1)} GiB in swap. The live loop lags on a swapping host; run the call from another fleet host that reaches the tailnet and is not swapping (see SKILL.md, Host).`);
 }
 
 // ---------- stop ----------
@@ -1577,6 +1654,7 @@ const { values, positionals } = parseArgs({
     clear: { type: "boolean" }, wrap: { type: "string" }, playwright: { type: "string" },
     browser: { type: "string" }, stale: { type: "string" }, replay: { type: "string" },
     status: { type: "boolean" }, source: { type: "string" }, wait: { type: "string" }, settle: { type: "string" },
+    cursor: { type: "string" },
     project: { type: "string" }, https: { type: "string" }, path: { type: "string" },
     "fleet-host": { type: "string" }, "intake-host": { type: "string" },
     "intake-node": { type: "string" }, "ssh-identity": { type: "string" },
@@ -1584,7 +1662,7 @@ const { values, positionals } = parseArgs({
 });
 const [command, ...rest] = positionals;
 const commands = {
-  page: cmdPage, serve: cmdServe, share: cmdShare, live: cmdLive, poll: cmdPoll, next: cmdNext, stop: cmdStop,
+  page: cmdPage, serve: cmdServe, share: cmdShare, live: cmdLive, poll: cmdPoll, next: cmdNext, fact: cmdFact, stop: cmdStop,
   _server: runServer, _poller: runPoller,
 };
 if (values.help || !command) { process.stdout.write(HELP); process.exit(0); }
