@@ -236,6 +236,12 @@ function validate(task, path) {
   return task;
 }
 
+// The checkout's origin URL, or null when it has no remote named origin (a local-only repository). An origin that
+// exists but cannot be read still throws.
+export function originUrl(cwd) {
+  return git(cwd, 'remote').split('\n').includes('origin') ? git(cwd, 'remote', 'get-url', 'origin') : null;
+}
+
 export function assertRepository(task) {
   const repository = task.repository;
   const cwd = repository.working_directory;
@@ -243,8 +249,8 @@ export function assertRepository(task) {
   // Compared as the file system resolves them: on Windows git can spell the same top level differently (an 8.3 short
   // name expanded, a different case).
   if (realpathSync.native(resolve(git(cwd, 'rev-parse', '--show-toplevel'))) !== realpathSync.native(cwd) ||
-      git(cwd, 'remote', 'get-url', 'origin') !== repository.remote ||
-      git(cwd, 'remote', 'get-url', '--push', 'origin') !== repository.remote ||
+      originUrl(cwd) !== repository.remote ||
+      (repository.remote !== null && git(cwd, 'remote', 'get-url', '--push', 'origin') !== repository.remote) ||
       git(cwd, 'branch', '--show-current') !== repository.branch) {
     throw Error('repository ownership/configuration drift; create a fresh task');
   }
@@ -279,7 +285,8 @@ export function createTask({ workingDirectory, runDirectory, owner, baseRef = 'H
     ...(paymentData !== undefined ? { payment_data: paymentData } : {}),
     repository: {
       working_directory: workingDirectory,
-      remote: git(workingDirectory, 'remote', 'get-url', 'origin'),
+      // null for a local-only repository (no origin remote); such a task delivers only locally.
+      remote: originUrl(workingDirectory),
       branch: git(workingDirectory, 'branch', '--show-current'),
       base_sha: git(workingDirectory, 'rev-parse', `${baseRef}^{commit}`),
       base_branch: baseBranch,
@@ -292,6 +299,7 @@ export function createTask({ workingDirectory, runDirectory, owner, baseRef = 'H
     reviewer: null,
   };
   if (!task.repository.branch) throw Error('detached worktree cannot own a task');
+  if (task.repository.remote === null && delivery !== 'local') throw Error('a repository without an origin remote supports only local delivery');
   const taskPath = join(runDirectory, 'task.json');
   validate(task, taskPath);
   assertRepository(task);
