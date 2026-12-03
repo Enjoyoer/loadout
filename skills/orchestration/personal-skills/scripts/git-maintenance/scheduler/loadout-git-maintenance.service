@@ -1,0 +1,11 @@
+# INERT TEMPLATE (systemd --user). Not installed by any sync. Replace @NODE@, @RUNNER@, @ROOT@, @PASEO@ and
+# @LABEL_PROJECT@ (and add --notify-host ssh://<host> when this host's PM is reached through another host).
+# Undo: systemctl --user disable --now loadout-git-maintenance.timer, delete both files, daemon-reload.
+[Unit]
+Description=Loadout gated git maintenance (weekly)
+
+[Service]
+Type=oneshot
+ExecStart=@NODE@ @RUNNER@ run --root @ROOT@ --notify @PASEO@ --notify-label role=pm --notify-label project=@LABEL_PROJECT@
+Nice=10
+IOSchedulingClass=idle
