@@ -34,8 +34,12 @@ const FORMER_FIXED_ROLE_ROUTES = retiredOutputs('role');
 export const WORKER_DEFAULT_ROUTES = Object.freeze({
   code: rowOutput('CP'), review: rowOutput('REV'), 'review-security': rowOutput('RSEC'), plan: rowOutput('PLAN'),
   research: rowOutput('RESEARCH'), browser: rowOutput('BROWSER'), 'computer-use': rowOutput('CUSE'), 'browser-hard': rowOutput('BROWSER-HARD'),
-  smoke: rowOutput('SMOKE'), watcher: rowOutput('WATCHER'), sites: rowOutput('SITES'),
+  smoke: rowOutput('SMOKE'), watcher: rowOutput('WATCHER'), sites: rowOutput('SITES'), 'call-coach': rowOutput('CC-SONNET'),
 });
+// The call-coach live lane's fallback (owner 2026-12-03): Pi Terra high when Sonnet high is not served or Claude is capped.
+export const CALL_COACH_FALLBACK_ROUTE = rowOutput('CC-TERRA');
+const callCoachFallback = route => route?.source === 'task-default' && canonicalWorkerClass(route.kind) === 'call-coach' &&
+  route.model === CALL_COACH_FALLBACK_ROUTE.model;
 // Decision 448: a review or review-security lane of a task whose recorded code lanes ran an Anthropic model takes the
 // exact Pi Sol row of its class (REV-SOL, RSEC-SOL), recorded as a task default like the ordinary code row.
 export const SOL_REVIEW_ROUTES = Object.freeze({ review: rowOutput('REV-SOL'), 'review-security': rowOutput('RSEC-SOL') });
@@ -74,7 +78,8 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
   route.model === SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model &&
   [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]));
 const defaultRule = route => ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE : ORDINARY_OPUS_ROUTE)
-  : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)] : workerRule(route?.kind);
+  : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
+    : callCoachFallback(route) ? CALL_COACH_FALLBACK_ROUTE : workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
 // model and whose label is the row's, for any other rule the one row with its label.
 function ruleRow(rows, rule) {
@@ -1058,6 +1063,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     effort, fastMode: rule.fastMode, reason: id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
+          : id === 'CC-TERRA' ? classReason(taskKind, rule) + ' (fallback: Sonnet high not served or Claude capped, owner 2026-12-03)'
           : classReason(taskKind, rule) +
           (browserClass(taskKind) ? `, native Codex authorized by ${NATIVE_CLASS_AUTHORIZATION[canonicalWorkerClass(taskKind)]}` : '') });
 }
@@ -1066,6 +1072,7 @@ const CLASS_ROW_IDS = Object.freeze({
   'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
   BROWSER: ['browser'], CUSE: ['computer-use'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
+  'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
 });
 // The table input of a canonical class name.
 export const classInput = kind => kind == null ? 'none' : INPUTS.class.includes(kind) && kind !== 'none' ? kind : 'other';
@@ -1090,6 +1097,7 @@ export function deriveRowId(route, reason = route?.reason) {
       if (ordinaryCodeRoute(route)) return model === ORDINARY_CODE_MODEL ? 'CODE-ORD' : 'CODE-ORD-OPUS';
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
+      if (kind === 'call-coach') return callCoachFallback(route) ? 'CC-TERRA' : 'CC-SONNET';
       const sol = SOL_REVIEW_ROUTES[kind];
       if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode &&
           (kind !== 'review' || solReviewRoute(route))) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';

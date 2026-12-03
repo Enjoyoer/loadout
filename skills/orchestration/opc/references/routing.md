@@ -22,6 +22,17 @@ Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalatio
 
 Use --class pm for a project or child PM, --class main-pm for Config, Work or Personal, or --class pm --named unstuck. Read the profile and, for main-pm, fallbackChain; do not record or pass a PM decision to a Worker builder. For the named OPN code start use --class code --scope preserved --named opn-code. Its Sol High fallback is a profile only, not a code Worker authorization.
 
+## Call-coach live lane
+
+`node scripts/route.mjs --class call-coach`, run by the PM that starts the call, resolves the `call-coach` live lane (the agent that only runs `next --cursor live`, one decision, `live`). It writes through shell commands, so it is not a read-only class.
+
+| Class | Model | Effort | Fast | Fallback |
+|---|---|---|---|---|
+| `call-coach` | Pi Sonnet (`fleet/claude-sonnet-5-5`), row CC-SONNET | high | off | Pi Terra (`fleet/gpt-6.1-terra`) high, Fast off, row CC-TERRA |
+
+- Terra takes over when the catalog does not serve Sonnet high, Claude is off pace (`pace` forced), or Claude is weekly-stopped. If Codex is also stopped the resolver refuses (`call-coach-stopped`) and the PM runs the live lane itself.
+- Owner decision 2026-12-03, after a live call on Pi Sonnet high: "make it a perma change i think, sonnet high first, then terra high as a fallback". It replaces call-coach 1.4.0's Pi Opus low.
+
 ## Terminal Pi review fallback
 
 Pass `--head SHA` (API: `head` on both `resolveWorkerRoute` and `recordWorkerRoute`; spreading the resolved decision carries it) on a primary review to bind the exact candidate commit and allow a later fallback. A task-bound security review requires it. Pass the task path to validateManagedWorkerLaunch so OPC records the primary agent and workspace. For a confirmed provider stop only, the PM uses --class review (or review-security), --task TASK --head SHA --lane ORIGINAL-fallback --fallback-of ORIGINAL --fallback-agent ID. API: `fallback: {of, agentId}`. The resolver checks the latest launch against the authenticated local daemon, its terminal error, and the candidate commit recorded on both the failed route and its launch, and refuses if the other family is weekly-stopped. It reuses the original security evidence. Missing launch evidence, network errors, RSEC-ESC, and fallback chains do not qualify. To resume an already recorded fallback, omit the fallback flags and replay it normally. No fallback is approval.

@@ -20,7 +20,7 @@ import {
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
-  staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
+  staticInputs, trustedPaseo, UI_CLASSES, WORKER_DEFAULT_ROUTES, CALL_COACH_FALLBACK_ROUTE, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   liveResolutionMeta, deriveRowId,
 } from './agent-routing.mjs';
 import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
@@ -36,7 +36,7 @@ import {
 import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser> [--scope ordinary|preserved] [--catalog FILE] ' +
+const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser|call-coach> [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
@@ -93,7 +93,7 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
   const mainPm = MAIN_PM_POLICY.fallbackChain.map(step => Boolean(step.standIn && holdTarget && holdsOk &&
     activeModelHold(holds, holdTarget, step.model, now) != null));
   return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm,
-    ['review', 'review-security'].includes(taskClass) ? publishedWeeklyStop(now) : null]);
+    ['review', 'review-security', 'call-coach'].includes(taskClass) ? publishedWeeklyStop(now) : null]);
 }
 // The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
 const liveCheck = (taskClass, snapshot) => () =>
@@ -495,6 +495,7 @@ const REFUSALS = Object.freeze({
   'fable-closed': () => 'fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable',
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
+  'call-coach-stopped': () => 'call-coach live lane: Sonnet high is not served or Claude is capped, and Codex is weekly-stopped for the Terra fallback; the PM runs the live lane itself',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
   'escalation-outcome-unverified': () => 'recorded Sol-first route has no verified terminal failure or blocker verdict for this head and brief; escalation refused',
@@ -578,6 +579,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     ['REV', 'REV-SOL', 'RSEC', 'RSEC-SOL'].includes(rowId);
   const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch, pinnedReview: rev.startsWith('pinned-') });
   return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
+    nextFallback: rowId === 'CC-SONNET' ? `pi/${CALL_COACH_FALLBACK_ROUTE.model}` : null,
     parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
 }
 
@@ -597,6 +599,11 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.sol = piServesRow(catalog, PACE_BACKUP_RUNTIME) ? 'served' : 'no';
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
+    } else if (kind === 'call-coach') {
+      // Owner 2026-12-03: Sonnet high while served and Claude on pace and not weekly-stopped, else the Terra high row.
+      inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
+      inputs.weekly = publishedWeeklyStop(now);
+      inputs.sonnet = piServesRow(catalog, WORKER_DEFAULT_ROUTES['call-coach']) ? 'served' : 'no';
     } else if (kind === 'review' || kind === 'review-security') {
       inputs.rev = reviewInput(task);
       inputs.weekly = publishedWeeklyStop(now);
