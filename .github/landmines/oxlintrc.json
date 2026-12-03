@@ -1,0 +1,21 @@
+{
+  "jsPlugins": [
+    {
+      "name": "landmines",
+      "specifier": "./node_modules/@interfere/landmines/dist/plugin.mjs"
+    }
+  ],
+  "rules": {
+    "landmines/no-fixed-sleep": "warn"
+  },
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "style": "off",
+    "restriction": "off",
+    "perf": "off",
+    "nursery": "off"
+  },
+  "plugins": []
+}

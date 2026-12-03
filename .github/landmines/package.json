@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Pinned test-sleep lint for CI (see oxlintrc.json).",
+  "devDependencies": {
+    "@interfere/landmines": "0.4.0",
+    "oxlint": "1.81.0"
+  }
+}
