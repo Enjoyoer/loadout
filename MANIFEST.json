@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "058aaf179af7091177d169b43d95295c087ee4ab",
+  "source_commit": "13ec2a2b4204bd09f6692d93961dbdfe0347d99e",
   "skill_count": 25,
   "file_count": 162,
   "files": [
@@ -199,7 +199,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 4578,
-      "sha256": "c2c94eee33833f6e203eb9638e9f61b453cf522d82f07887ef733769fc0bbfcf"
+      "sha256": "2d9819ec68ce38219f49c2e7e944f12b75de6acc833eec8ae56382e69b5913ba"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -226,8 +226,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 11652,
-      "sha256": "3f61f52ec8cc61ca7a654a272161d6a4f8c8c269209dd69eebb29d4b4dd1555f"
+      "bytes": 11909,
+      "sha256": "fd035cd6b8e820646d104d293035d787d15e10ba4dd4278531a55134792aebd2"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -338,8 +338,8 @@
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 24497,
-      "sha256": "caf55b9ea79500bf670b4040e1c7d9630958da84c2539db9a2c7e8f876402399"
+      "bytes": 25025,
+      "sha256": "9ae5027fe715d5d705cb199f8a18803d9cec200311ec92f2676ee2e2ff537b6f"
     },
     {
       "path": "skills/orchestration/opc/scripts/validate-opc.mjs",
