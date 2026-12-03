@@ -19,6 +19,7 @@ You need Python 3, Node 24 or newer, and Git.
 
 ```bash
 python3 -m unittest discover -s tests          # repo tests, offline (fake ssh, paseo, npm)
+python3 scripts/test_shard.py --shard 0 --of 4  # one of CI's 4 duration-balanced shards; --record refreshes tests/test_durations.json
 node skills/orchestration/opc/scripts/validate-opc.mjs skills/orchestration/opc
 (cd plugins/<id> && npm ci && npm run check)   # or npm run typecheck where there is no check
 python3 examples/fleet_demo.py                 # end-to-end fleet sync against simulated hosts
