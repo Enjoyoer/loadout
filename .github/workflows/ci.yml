@@ -101,6 +101,26 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check_daemon_env.py
 
+  test-sleeps:
+    # Warns (never fails) on a fixed sleep in a plugin test: await a signal or use fake timers instead.
+    # Only landmines' no-fixed-sleep rule, pinned in .github/landmines; it caught a later-fixed flake in a replay.
+    name: Test sleep lint
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .github/landmines
+      - name: Lint plugin tests
+        run: |
+          find plugins -name '*.test.ts' -not -path '*/node_modules/*' -print0 \
+            | xargs -0 .github/landmines/node_modules/.bin/oxlint -c .github/landmines/oxlintrc.json --format=github
+
   plugins:
     # Ubuntu legs keep their original check names, which branch protection may require.
     name: Plugin ${{ matrix.plugin }}${{ matrix.os != 'ubuntu-latest' && format(' ({0})', matrix.os) || '' }}
