@@ -11,18 +11,59 @@ permissions:
   contents: read
 
 jobs:
-  repo:
-    name: Repo tests (${{ matrix.os }})
+  # The repo tests run in 4 duration-balanced shards per OS (scripts/test_shard.py); "Repo tests (<os>)" below
+  # keeps the required check name and passes only when all 4 shards of its OS passed.
+  repo-shard:
+    name: Repo tests (${{ matrix.os }}, shard ${{ matrix.shard }})
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # manifest verification and sync tests read committed history
+          fetch-depth: 0 # sync tests read committed history
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+      - name: Repo tests
+        run: python3 scripts/test_shard.py --shard ${{ matrix.shard }} --of 4
+
+  repo:
+    name: Repo tests (${{ matrix.os }})
+    # always(): on a cancelled run this check fails (fewer than 4 shards passed) instead of skipping, and a skipped
+    # required check would count as passed.
+    if: ${{ always() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}
+    needs: repo-shard
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read # to read the shard jobs' results (the latest attempt of each)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: All 4 shards passed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OS: ${{ matrix.os }}
+        run: |
+          passed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
+            --jq ".jobs[] | select(.name | startswith(\"Repo tests ($OS, shard \")) | select(.conclusion == \"success\") | .name" | sort -u | wc -l)
+          echo "$passed of 4 shards passed on $OS"
+          test "$passed" -eq 4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # manifest verification reads committed history
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -36,8 +77,6 @@ jobs:
         run: node skills/orchestration/opc/scripts/validate-opc.mjs skills/orchestration/opc
       - name: Validate the opn package
         run: python3 skills/orchestration/opn/scripts/validate-opn.py
-      - name: Repo tests
-        run: python3 -m unittest discover -s tests
 
   secrets:
     name: Secret scan
