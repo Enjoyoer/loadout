@@ -114,6 +114,10 @@ After a successful preflight, write verified bytes, verify every installed hash,
 
 `scripts/auto-update/` holds a fixed-rule runner that a host scheduler starts to apply leaf-tool updates from the private fleet's `auto-update/registry.json`, behind `auto-update/switch.json` (missing means stopped). The sync never installs or schedules it. See `scripts/auto-update/README.md`.
 
+## Git maintenance
+
+`scripts/git-maintenance/` holds a gated weekly runner: per git checkout under the given folders it skips busy repos, checks fsck and every ref before and after `git gc` (reflogs and worktree records kept), and stops on any difference. A host scheduler starts it; the sync never installs or schedules it. See `scripts/git-maintenance/README.md`.
+
 ## Publishing a package change
 
 This covers skills and plugins. Commit package content first. Generate the manifest from that committed tree with `source_commit` equal to the content commit, then commit the manifest separately. Verify that the complete active `skills/` and `plugins/` trees match manifest paths, byte counts, and SHA256 values. Review the diff before publishing. The public repository has its own clean history; do not import another repository's history or machine-local state.

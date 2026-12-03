@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- INERT TEMPLATE. Not installed by any sync. Replace @NODE@, @RUNNER@ (git-maintenance.mjs), @ROOT@, @PASEO@,
+     @LABEL_PROJECT@ and @HOME@, save to ~/Library/LaunchAgents and load it. Weekly, Sunday 04:30 local time.
+     launchd runs a missed run on wake; the busy check still skips a repo in use. Undo: bootout, delete the file. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.loadout.git-maintenance</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@NODE@</string><string>@RUNNER@</string><string>run</string>
+    <string>--root</string><string>@ROOT@</string>
+    <string>--notify</string><string>@NODE@</string><string>--notify</string><string>@PASEO@</string>
+    <string>--notify-label</string><string>role=pm</string>
+    <string>--notify-label</string><string>project=@LABEL_PROJECT@</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>4</integer><key>Minute</key><integer>30</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>@HOME@/.local/state/loadout/git-maintenance/launchd.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/.local/state/loadout/git-maintenance/launchd.log</string>
+</dict>
+</plist>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!-- INERT TEMPLATE (Task Scheduler). Not registered by any sync. Replace @USER@ (DOMAIN\user) and @ARGS@ (the runner
+     path and its options, see README.md), save as UTF-16 and register it. Weekly, Sunday 04:30 local time, only while
+     the user is logged on (InteractiveToken, so an idle gate can see the session); it never wakes the PC, never
+     catches up a missed run and never starts at logon. conhost headless keeps a console window from appearing.
+     Undo: Unregister-ScheduledTask. -->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Loadout gated git maintenance (weekly)</Description></RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-01-04T04:30:00</StartBoundary>
+      <ScheduleByWeek><DaysOfWeek><Sunday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author"><UserId>@USER@</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>true</StopIfGoingOnBatteries>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT3H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec><Command>%SystemRoot%\System32\conhost.exe</Command><Arguments>--headless @ARGS@</Arguments></Exec>
+  </Actions>
+</Task>

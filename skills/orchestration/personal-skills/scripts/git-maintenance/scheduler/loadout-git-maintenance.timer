@@ -1,0 +1,11 @@
+# INERT TEMPLATE (systemd --user). Weekly, Sunday 04:30 local time. Persistent=false: a missed run waits a week.
+[Unit]
+Description=Loadout gated git maintenance (weekly)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
