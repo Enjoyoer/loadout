@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f1cf30f89cbd5d9638340274cac78fa24c8133e6",
+  "source_commit": "058aaf179af7091177d169b43d95295c087ee4ab",
   "skill_count": 25,
-  "file_count": 156,
+  "file_count": 162,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -401,8 +401,8 @@
       "path": "skills/orchestration/personal-skills/SKILL.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 22971,
-      "sha256": "29c897fd168a648664ed4e9fc1613fbc480c8c2efab225b7ac9f6e5cbad12ca9"
+      "bytes": 23338,
+      "sha256": "f86036bcd8c4ba03ab8638df748b5fd9b819884d4892830dcc94190381713663"
     },
     {
       "path": "skills/orchestration/personal-skills/agents/openai.yaml",
@@ -627,6 +627,48 @@
       "skill": "personal-skills",
       "bytes": 6705,
       "sha256": "6b4aad16837b35b631053057a9907901e2525fbd27329e5515897ef7bc4edac0"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/git-maintenance/README.md",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 3906,
+      "sha256": "6c4cfa88fb0796ac05a0e9e24489168a0dd4623615c9e2afed1209a4f6549c05"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/git-maintenance/git-maintenance.mjs",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 12289,
+      "sha256": "57c3141c7281a01aefa0e7c00ddefa14ac1ddba3045a70d7ff804efc293afcce"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/git-maintenance/scheduler/com.loadout.git-maintenance.plist",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 1527,
+      "sha256": "1dda1061acd59cf5eb23edb4faefcd5b16f84abe527363f120a32f342c7ee21d"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/git-maintenance/scheduler/loadout-git-maintenance.service",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 556,
+      "sha256": "a19715d1e2897b41e472744effb851ab11c41919d6e94cbcc19f988ec35ee33c"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/git-maintenance/scheduler/loadout-git-maintenance.timer",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 278,
+      "sha256": "0c89bb3758db66ebf50c312e4b4054233f38312582836d61b4842f31b63ce654"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/git-maintenance/scheduler/loadout-git-maintenance.xml",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 1700,
+      "sha256": "a3f594e05b0e176ceedd82e17b73f8ea46c7898671dcfeb7344782a03907e00e"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/mcp_config.py",
