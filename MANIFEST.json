@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f2be55bbac0f2e3a3fd84a08cc1bb2d559478236",
+  "source_commit": "5ab0ca385aa47e7f8eefa72dab126484b3f87125",
   "skill_count": 25,
   "file_count": 162,
   "files": [
@@ -499,8 +499,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 23485,
-      "sha256": "b02c6df0cc5712c1f133ed6ffe5ad3488066b85be43ca0d00e8710e0e7c1ab59"
+      "bytes": 24040,
+      "sha256": "014dd89ad9557b9ea68355763baaaed37eefd34bea9f5560676a6f3e8001e15e"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/adapters/access-health.sh",
@@ -541,8 +541,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/adapters/interactive-idle.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 4412,
-      "sha256": "d5989cacbc00c16eeded34a2516236032859f701ec6ce0b3665a955ec8beef00"
+      "bytes": 7654,
+      "sha256": "f12453b4506b96ff0ffee4f07b5e7978a5d5b5daf162df46419c82dd7978c415"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/auto-update.mjs",
