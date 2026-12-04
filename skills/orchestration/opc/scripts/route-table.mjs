@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
   class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'browser', 'computer-use', 'browser-hard', 'sites', 'smoke',
-    'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'other'],
+    'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'call-coach', 'other'],
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
@@ -17,6 +17,7 @@ export const INPUTS = Object.freeze({
   devin: ['no', 'ready'],
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
+  sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach live lane)
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
@@ -38,6 +39,8 @@ for (const values of Object.values(INPUTS)) Object.freeze(values);
 
 const PI_OPUS = 'fleet/claude-opus-5-5';
 const PI_SOL = 'fleet/gpt-6.2-sol';
+const PI_SONNET = 'fleet/claude-sonnet-5-5';
+const PI_TERRA = 'fleet/gpt-6.1-terra';
 const worker = (label, effort, { ceiling = null, fastMode = false, model = undefined } = {}) =>
   Object.freeze({ label, effort, ceiling, fastMode, ...(model ? { model } : {}) });
 // Runtimes keep the exact shapes the launch validators compare against.
@@ -138,6 +141,12 @@ const ROWS = [
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }) },
   { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low') },
+  // Owner 2026-12-03: the call-coach live lane runs Pi Sonnet high, Fast off, with Pi Terra high as the fallback when
+  // Sonnet high is not served or Claude is capped (off pace or weekly-stopped). Terra refuses when Codex is stopped too.
+  { order: 460, id: 'CC-SONNET', when: { class: ['call-coach'], sonnet: ['served'], pace: ['unknown', 'parity'],
+    weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
+  { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }),
+    refuses: [{ when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
   { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
 ];
 // Fixed roles, outside Worker selection: the scout (owner decision 277a, adopted by decision 429a) and the one web reviewer,

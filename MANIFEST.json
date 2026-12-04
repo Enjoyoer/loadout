@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "25010215cdc918eebf869fd302e66b5d2c1af887",
+  "source_commit": "0d3400883826fc5c3150f57d284929575d801250",
   "skill_count": 25,
   "file_count": 162,
   "files": [
@@ -199,7 +199,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 4578,
-      "sha256": "2d9819ec68ce38219f49c2e7e944f12b75de6acc833eec8ae56382e69b5913ba"
+      "sha256": "19518842e177c8c93f497170d333983383badc5069c601b6012e29a8884006c8"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -226,8 +226,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 11909,
-      "sha256": "fd035cd6b8e820646d104d293035d787d15e10ba4dd4278531a55134792aebd2"
+      "bytes": 12020,
+      "sha256": "48b48fbeb8e36353e1489f2a7941bef54301dfab179b724bb4a65703e7338ef7"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -247,8 +247,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 7894,
-      "sha256": "1c61186e74201be10228366193bfb0557dd5a93251e83670ceb3c8af23832494"
+      "bytes": 8822,
+      "sha256": "df94251979ae9d8e6b5ac7446485e9c972286d7eae9f929f28d2a315a5d11710"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 108396,
-      "sha256": "4b7c9769367c83c6b69c1b8dc1a43cc4fd7ef925d7e65b00a239acbf4864ec04"
+      "bytes": 109144,
+      "sha256": "9cfbcf7847dd48a860ca7354f841ff006f39a9ba5c9220b7ea4ecc1bdc0d852d"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -324,15 +324,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 19974,
-      "sha256": "a4913b2108317328268eb979e315ce7c492dae478ce661720c3cc10fdd93baf4"
+      "bytes": 20908,
+      "sha256": "1ab7a93f728a8933389a0bd08cccc9d3a02ef9d52bac54df054217e1dcc7020b"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 68861,
-      "sha256": "071a50c594d195d148e4d02b557118ff863030c0557dcb58dea027752fb37251"
+      "bytes": 69593,
+      "sha256": "c5fc41affa1390f4b09c30cca435c7e3118f40bcc5e49c9bf0b8e0c79a7948b1"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
@@ -926,8 +926,8 @@
       "path": "skills/planning-writing/call-coach/SKILL.md",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 20364,
-      "sha256": "654ecd9b8eace7d3f28e2266351632b4cdc89620553c1e3453adfdb3c916a1fd"
+      "bytes": 21040,
+      "sha256": "f6da8e247712bbb23a7aba5a7392e57a5a1be50549ab860866dd4a4d0d420cf8"
     },
     {
       "path": "skills/planning-writing/call-coach/agents/openai.yaml",

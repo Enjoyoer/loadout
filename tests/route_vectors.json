@@ -1403,5 +1403,10 @@
    "refusal": "unresolved",
    "preview": false
   }
- }
+ },
+ {"name":"call-coach default","inputs":{"class":"call-coach","sonnet":"served"},"expect":{"rowId":"CC-SONNET","refusal":null,"preview":false}},
+ {"name":"call-coach claude weekly-stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"claude"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
+ {"name":"call-coach claude off pace","inputs":{"class":"call-coach","sonnet":"served","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
+ {"name":"call-coach sonnet not served","inputs":{"class":"call-coach","sonnet":"no"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
+ {"name":"call-coach claude capped and codex stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"both"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}}
 ]
