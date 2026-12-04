@@ -177,8 +177,6 @@ const PROJECT_PM = [
   { id: 'PM-P-LOCAL-AI', class: 'pm', project: 'local-ai',
     output: Object.freeze({ provider: 'agy-opc', model: NEON_HIGH.model, effort: 'high', fastMode: false }),
     next: 'cursor/gemini-4-neon', source: 'owner 597a (2026-12-03, "LAI should be nh")' },
-  { id: 'PM-P-WORK', class: 'main-pm', project: 'work', output: Object.freeze({ provider: 'pi', ...OPUS_HIGH }),
-    source: 'owner 618f (2026-12-04): Work PM Opus high, Fast off' },
 ];
 
 const deepFreeze = value => {
