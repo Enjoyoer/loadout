@@ -1749,7 +1749,7 @@ const historyText = message => {
   return message?.role === 'toolResult' ? `[result ${message.toolName ?? ''}] ${text}` : text;
 };
 // Hits for `query` (every whitespace-separated term, case-insensitive) in the branch, newest first. Its own earlier
-// results and calls are skipped, so a search never finds itself.
+// calls and results are skipped, also a codemode script's that ran a search, so a search never finds itself.
 export function searchHistory(branch, { query, before, limit } = {}) {
   const terms = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) throw Error('query needs at least one term');
@@ -1758,7 +1758,10 @@ export function searchHistory(branch, { query, before, limit } = {}) {
   const max = Math.min(Math.max(Number(limit) || 8, 1), 20);
   // Entries before the latest compaction's kept boundary are no longer in the model's context.
   let boundary = -1;
+  const searches = new Set();
   branch.forEach((entry, i) => {
+    for (const part of Array.isArray(entry?.message?.content) ? entry.message.content : [])
+      if (part?.type === 'toolCall' && JSON.stringify(part.arguments ?? {}).includes(HISTORY_SEARCH)) searches.add(part.id);
     if (entry?.type !== 'compaction') return;
     const kept = branch.findIndex(e => e?.id === entry.firstKeptEntryId);
     boundary = kept >= 0 ? kept : i;
@@ -1767,7 +1770,7 @@ export function searchHistory(branch, { query, before, limit } = {}) {
   for (let i = branch.length - 1; i >= 0 && hits.length < max; i--) {
     const entry = branch[i];
     if (entry?.type !== 'message' || !['user', 'assistant', 'toolResult'].includes(entry.message?.role)) continue;
-    if (entry.message.role === 'toolResult' && entry.message.toolName === HISTORY_SEARCH) continue;
+    if (entry.message.role === 'toolResult' && (entry.message.toolName === HISTORY_SEARCH || searches.has(entry.message.toolCallId))) continue;
     if (!Number.isNaN(until) && !(Date.parse(entry.timestamp) < until)) continue;
     const text = historyText(entry.message), lower = text.toLowerCase();
     if (!terms.every(term => lower.includes(term))) continue;
