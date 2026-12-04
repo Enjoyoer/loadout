@@ -2,7 +2,7 @@
 name: opn
 description: Run durable non-code work as its PM, with one outcome-scoped worker per outcome and fresh-readback proof. Use for explicit OPN workflows or when a PM owns a non-code workstream or folder.
 metadata:
-  version: "2.8.1"
+  version: "2.8.2"
 ---
 
 # OPN Non-Code PM
@@ -26,7 +26,7 @@ OPN is how a PM runs durable non-code work (operations, configuration, research,
 - Models live only in OPC's shared [model map](../opc/references/routing.md#pms). Always consult `node ../opc/scripts/route.mjs --class <class>` (or `resolveWorkerRoute`) live before launching any fresh or replayed worker (`code`, `plan`, `ui-design`, `ui-check`, `research`, `review`, `review-security`, `watcher`, `smoke`, `opn-browser`, `computer-use`); keep ordinary Fable/read-only defaults in the PM's workspace, and use `recordWorkerRoute` + `create_workspace` + `buildManagedWorkerRequest` for admitted `code` off-pace/parity or Devin-first managed placement. Do not ask the user to pick a model.
 - OPN worker kinds map to classes: research and investigation to `research`, a read-only class whose brief tells the worker to use `$ask-fable` (`python3 ~/.local/bin/fable-ask <question-file>`; the skill has the Windows form) for judgment calls; an OPN brief is hand-written, so the PM puts that line in it; website work to `opn-browser` through the map's OPN browser exception; native desktop applications, OS dialogs and remote GUI sessions to `computer-use`; writing, edits, operations and configuration to `code`, the class for work that changes files, always on the map's preserved code scope (`--scope preserved`, or `scope: 'preserved'`); review to `review` (`review-security` for security, credential or data-loss results); watchers and heartbeats to `watcher`. A task-type exception the project or the user records, such as a 3D-capable model for 3D work, wins, and so does a model the user names.
 - Pace and quota information lives only with Config PM. Other PMs and workers keep no pace or quota notes, never read `pq` or usage to pick a model, and ask Config PM in one line when they think quota matters.
-- A browser task of more than a few clicks goes to one `opn-browser` worker started in the PM's own workspace, so it shares the Paseo browser and its signed-in tabs, on the map's OPN browser exception; the user does not have to name the model. The PM keeps single clicks and read-only looks.
+- For browser work, read `$browser` for the task and host decision and the visible worker recipe.
 - The brief is the outcome, the acceptance checks and the rules, pointing to source paths. Workers do not start workers of their own.
 - The worker reports to the PM in at most 5 lines, plus a `report.md` in its scratch folder.
 - When a worker's result changes a live system or goes to an outside party, the PM starts one separate reviewer agent on it, on the `review` class, under OPC's [review rules](../opc/references/web-reviewer.md#review-rules): one review round, then one fix check. The PM sends the findings to the same worker, has the fixes checked once, then archives the reviewer. Read-only research gets no reviewer.
