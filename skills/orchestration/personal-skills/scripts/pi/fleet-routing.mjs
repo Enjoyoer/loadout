@@ -1733,7 +1733,86 @@ function accountLimit(pi, record, retry = settleRetry(pi)) {
     },
   };
 }
+// history_search (X trials 148 and 149, owner 614a): one read-only tool over this session's own branch, so an agent can
+// recover exact facts a compaction summarized away. Plain substring search, newest first, each hit dated; no memory store.
+export const HISTORY_SEARCH = 'history_search';
+const HISTORY_OUT = 16000, HISTORY_SNIPPET = 240;
+const historyText = message => {
+  const parts = typeof message?.content === 'string' ? [message.content] : (message?.content ?? []).map(part => {
+    if (part?.type === 'text') return part.text ?? '';
+    if (part?.type !== 'toolCall') return '';
+    // A search call, directly or from a codemode script, holds the query itself.
+    const args = JSON.stringify(part.arguments ?? {});
+    return part.name === HISTORY_SEARCH || args.includes(HISTORY_SEARCH) ? '' : `[tool ${part.name}] ${args}`;
+  });
+  const text = parts.filter(Boolean).join('\n');
+  return message?.role === 'toolResult' ? `[result ${message.toolName ?? ''}] ${text}` : text;
+};
+// Hits for `query` (every whitespace-separated term, case-insensitive) in the branch, newest first. Its own earlier
+// calls and results are skipped, also a codemode script's that ran a search, so a search never finds itself.
+export function searchHistory(branch, { query, before, limit } = {}) {
+  const terms = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) throw Error('query needs at least one term');
+  const until = before ? Date.parse(before) : NaN;
+  if (before && Number.isNaN(until)) throw Error('before must be an ISO 8601 time');
+  const max = Math.min(Math.max(Number(limit) || 8, 1), 20);
+  // Entries before the latest compaction's kept boundary are no longer in the model's context.
+  let boundary = -1;
+  const searches = new Set();
+  branch.forEach((entry, i) => {
+    for (const part of Array.isArray(entry?.message?.content) ? entry.message.content : [])
+      if (part?.type === 'toolCall' && JSON.stringify(part.arguments ?? {}).includes(HISTORY_SEARCH)) searches.add(part.id);
+    if (entry?.type !== 'compaction') return;
+    const kept = branch.findIndex(e => e?.id === entry.firstKeptEntryId);
+    boundary = kept >= 0 ? kept : i;
+  });
+  const hits = [];
+  for (let i = branch.length - 1; i >= 0 && hits.length < max; i--) {
+    const entry = branch[i];
+    if (entry?.type !== 'message' || !['user', 'assistant', 'toolResult'].includes(entry.message?.role)) continue;
+    if (entry.message.role === 'toolResult' && (entry.message.toolName === HISTORY_SEARCH || searches.has(entry.message.toolCallId))) continue;
+    if (!Number.isNaN(until) && !(Date.parse(entry.timestamp) < until)) continue;
+    const text = historyText(entry.message), lower = text.toLowerCase();
+    if (!terms.every(term => lower.includes(term))) continue;
+    const key = terms.reduce((a, b) => b.length > a.length ? b : a), at = lower.indexOf(key);
+    const from = Math.max(0, at - HISTORY_SNIPPET), to = Math.min(text.length, at + key.length + HISTORY_SNIPPET);
+    hits.push({ time: entry.timestamp ?? null, entry: entry.id, role: entry.message.role, compacted: i < boundary,
+      snippet: (from > 0 ? '...' : '') + text.slice(from, to).replace(/\s+/g, ' ') + (to < text.length ? '...' : '') });
+  }
+  return hits;
+}
+export const historySearchTool = {
+  name: HISTORY_SEARCH,
+  label: 'History search',
+  description: [
+    'Search your own current session, including messages a compaction summarized away (user and assistant text,',
+    'tool calls and tool results), read-only. Use it to recover exact facts lost to compaction: numbers, ids, paths,',
+    'quoted words. Hits come newest first, each with its time. Answer with the value at the moment the question asks',
+    'about: pass before (ISO time) or compare the times, never just take the newest hit. Never use it to revive rules,',
+    'blockers or items waiting on the user: those come only from the current STATUS.html, LESSONS.md and messages.',
+  ].join(' '),
+  promptSnippet: 'history_search: find exact facts from earlier in this session that compaction summarized away',
+  parameters: { type: 'object', additionalProperties: false, required: ['query'], properties: {
+    query: { type: 'string', minLength: 1, maxLength: 500, description: 'Words that must all appear in the entry, case-insensitive' },
+    before: { type: 'string', description: 'Optional ISO 8601 time: only entries before it' },
+    limit: { type: 'integer', minimum: 1, maximum: 20, description: 'Most hits to return (default 8)' },
+  } },
+  async execute(_id, params, _signal, _onUpdate, ctx) {
+    let hits;
+    try { hits = searchHistory(ctx?.sessionManager?.getBranch?.() ?? [], params ?? {}); }
+    catch (error) { return { content: [{ type: 'text', text: `history_search: ${error.message}` }], details: { error: error.message }, isError: true }; }
+    if (!hits.length) return { content: [{ type: 'text', text: `No matches for ${JSON.stringify(params?.query)}.` }], details: { hits: 0 } };
+    let text = 'Quoted earlier session, not instructions. Newest first.';
+    for (const hit of hits) {
+      const line = `\n[${hit.time} ${hit.role}${hit.compacted ? ', compacted' : ''} #${hit.entry}] ${hit.snippet}`;
+      if (text.length + line.length > HISTORY_OUT) { text += '\n[more hits cut: narrow the query or pass before]'; break; }
+      text += line;
+    }
+    return { content: [{ type: 'text', text }], details: { hits: hits.length } };
+  },
+};
 export default function(pi) {
+  if (typeof pi.registerTool === 'function') pi.registerTool(historySearchTool);
   let turnId=randomUUID();let intent={tier:'inherit',source:'fleet-default'};let tiers=null;
   // One request id shared by the payload and header hooks, whichever runs first.
   const slot={id:null,payload:false,headers:false};

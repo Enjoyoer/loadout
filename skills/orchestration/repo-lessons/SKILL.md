@@ -42,7 +42,7 @@ Keep only facts whose loss would likely cause a future mistake or wasted investi
 
 Cap `LESSONS.md` at 8,192 UTF-8 bytes. Keep the highest-risk actionable lessons first, especially ownership and safety boundaries and demonstrated recurring pitfalls; merge duplicate advice, point to evidence, and drop lower-risk history instead of exceeding the cap.
 
-Durable entries carry `Status`, `Verified`, `Evidence`, and `Review when`. Put newest entries first. Remove stale, duplicate, or superseded material when it no longer prevents a likely regression. `Verified` is the last evidence-backed verification date: advance it only when a current check confirms the fact. Failed or unavailable checks leave the recorded date unchanged and set `Status` to `needs-review`. Use `not verified` only for a fact with no established verification; never invent dates.
+Durable entries carry `Status`, `Verified`, `Evidence`, and `Review when`. Put newest entries first. Remove stale, duplicate, or superseded material when it no longer prevents a likely regression. `Verified` is the last evidence-backed verification date: advance it only when a current check confirms the fact. Failed or unavailable checks leave the recorded date unchanged and set `Status` to `needs-review`. Use `not verified` only for a fact with no established verification; never invent dates. A temporary rule or lesson states its end date in its text (for example `until 2026-12-17`); remove it after that date.
 
 ```markdown
 ### YYYY-MM-DD - short title
