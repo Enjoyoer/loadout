@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "0d3400883826fc5c3150f57d284929575d801250",
-  "skill_count": 25,
-  "file_count": 162,
+  "source_commit": "99685ee722dc741651cad5c8509ac48e91dda045",
+  "skill_count": 26,
+  "file_count": 163,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -199,7 +199,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 4578,
-      "sha256": "19518842e177c8c93f497170d333983383badc5069c601b6012e29a8884006c8"
+      "sha256": "b4fc017794bc7a0e4b647c87a319933b469630e8733359843812f3af1556e5dd"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -247,8 +247,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 8822,
-      "sha256": "df94251979ae9d8e6b5ac7446485e9c972286d7eae9f929f28d2a315a5d11710"
+      "bytes": 8235,
+      "sha256": "e609884fe8da012d90181c623f6d09f6765a2f377102018664e854b4c847bde7"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 109144,
-      "sha256": "9cfbcf7847dd48a860ca7354f841ff006f39a9ba5c9220b7ea4ecc1bdc0d852d"
+      "bytes": 106920,
+      "sha256": "a40b22b30850173162f482bd586b2476b34660cb5df83c1fd83f072a5f6da95c"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8678,
-      "sha256": "fdeaf2b0c7ead3b4d26d57d1279e72beb09c85a6b32bb9bfc4c34f0cdae5eeb7"
+      "bytes": 8484,
+      "sha256": "e8d3d76c78a0eb0146003b987cf71bc8c5d5ea12992dc91dc16a6c3584e981ec"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
@@ -1033,6 +1033,13 @@
       "skill": "browse-x",
       "bytes": 4928,
       "sha256": "ab0a36bb908cbb90606eb1dc9b96c048920b6e9372afde8d91e384bd42856ce3"
+    },
+    {
+      "path": "skills/web-browser/browser/SKILL.md",
+      "category": "web-browser",
+      "skill": "browser",
+      "bytes": 4239,
+      "sha256": "681d86f0f8a905ae6ccdbc5c25a77d077cb554664c9c1ab0b37abc594870b6dd"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",

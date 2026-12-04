@@ -2,7 +2,7 @@
 name: opc
 description: "Run a code project as its PM: workers, review and verified delivery. Use when a PM owns a code repository or the user names OPC."
 metadata:
-  version: "7.69.0"
+  version: "7.69.1"
 ---
 
 # OPC

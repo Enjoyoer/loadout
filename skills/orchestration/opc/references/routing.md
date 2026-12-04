@@ -45,7 +45,7 @@ Use --class review-security --escalation --task T --head SHA --lane security-esc
 
 ## OPN browser workers
 
-`node scripts/route.mjs --class opn-browser` resolves a fresh PM-started OPN browser worker, started in the PM's own workspace so it shares the Paseo browser and its signed-in tabs. It reads the native Codex catalog; a Pi row never authorizes it. Pass native Codex `inspect_provider` (with `list_models` rows as `models`) as `capabilities` to `buildInPlaceWorkerRequest` with `taskClass: 'opn-browser'`. The catalog and capabilities must serve the row's model exactly once, with exactly one `full-access` mode and no other unattended mode. It takes no `--owner-*`, `ownerRoute`, `surface`, `nativeAuthorization`, remote target or placement override, and it is never recorded.
+For the `opn-browser` route and launch recipe, read `$browser` (Start the Paseo worker).
 
 ## Antigravity replacement
 

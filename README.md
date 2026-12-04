@@ -8,7 +8,7 @@ New here and want to copy a few skills? Read [START-HERE.md](START-HERE.md) firs
 
 Agent skills for Claude Code and Codex, a fleet sync that keeps them identical across machines, and plugins for the [Paseo](https://paseo.sh) agent daemon. Together they run coding agents as a small team: you give a project manager (PM) agent an outcome; it delegates bounded work to workers, reviews their changes, lands approved work, and syncs the fleet. You remain the owner who sets scope and approves decisions.
 
-- **25 skills** for multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, live call coaching, and interactive setup wizards.
+- **26 skills** for multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, live call coaching, and interactive setup wizards.
 - **Fleet sync**: one command installs verified skills (every file checked against a SHA256 manifest) on every host over SSH, and never overwrites a local edit.
 - **7 Paseo plugins**: four server plugins that resume agents after usage limits, archive merged worker workspaces, compact idle agents to save prompt-cache cost, and clean up orphaned projects, each only logging what it would do until you arm it; plus `workspace-folder-title`, which titles new workspaces with their folder name, `history-cwd-fallback`, which opens the history of archived agents whose Paseo worktree was deleted, and `pi-fast-toggle`, composer Fast shortcuts and a per-agent thinking level menu.
 
@@ -114,7 +114,7 @@ Keep secrets in a secrets manager and authenticate locally. Never commit credent
 
 ## Skills
 
-All 25 active packages. Install them flat under the target client's `skills` directory, or through the Claude Code plugin that groups them. There are no archived packages in this public repository.
+All 26 active packages. Install them flat under the target client's `skills` directory, or through the Claude Code plugin that groups them. There are no archived packages in this public repository.
 
 | Category (`skills/<category>`) | Packages | Claude Code plugin |
 |---|---|---|
@@ -124,7 +124,7 @@ All 25 active packages. Install them flat under the target client's `skills` dir
 | Orchestration (`orchestration`) | `personal-skills` | none; install from a clone |
 | Planning and writing (`planning-writing`) | `call-coach`, `sample` | `loadout-writing` |
 | Research and documentation (`research-docs`) | `find-docs`, `liteparse`, `tco-search` | `loadout-research` |
-| Web and browser (`web-browser`) | `browse-x`, `frontend-design`, `playwright` | `loadout-web` |
+| Web and browser (`web-browser`) | `browse-x`, `browser`, `frontend-design`, `playwright` | `loadout-web` |
 
 Some packages need an external CLI, connected service, or local credential. Read each `SKILL.md` before using it. Personal, account-bound, or credential-bearing skills are not published here; keep them in your private skill overlay (see [step 2](#2-make-a-private-fleet-then-sync)).
 

@@ -81,6 +81,7 @@
       "repository": "https://github.com/Enjoyoer/loadout",
       "strict": false,
       "skills": [
+        "./skills/web-browser/browser",
         "./skills/web-browser/frontend-design",
         "./skills/web-browser/playwright",
         "./skills/web-browser/browse-x"

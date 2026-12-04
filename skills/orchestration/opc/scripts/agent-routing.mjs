@@ -1189,24 +1189,7 @@ const READ_ONLY_BRIEFS = Object.freeze({
 
 // Every browser Worker brief carries this (browser and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
-export const BROWSER_BRIEF = 'Pick the browser by page. Public pages with no login: the Paseo MCP server\'s browser_* tools (discover them if deferred). ' +
-  'Pages that need the owner\'s logins, on a Codex worker: the Codex chrome plugin through node_repl, not cua_repl, computer use or the browser plugin. ' +
-  'In node_repl: const { pathToFileURL } = await import(\'node:url\'); const { join } = await import(\'node:path\'); const { homedir } = await import(\'node:os\'); ' +
-  'const { setupBrowserRuntime } = await import(pathToFileURL(join(homedir(), \'.codex/plugins/cache/openai-bundled/chrome/latest/scripts/browser-client.mjs\')).href); ' +
-  'const rt = await setupBrowserRuntime(); const b = await rt.browsers.get(\'chrome\'); const t = await b.tabs.new(); await t.goto(url); ' +
-  '(if get(\'chrome\') throws, check await rt.browsers.list()). ' +
-  'Helium is listed as "Chrome". The plugin uses no keyboard or mouse, so it is safe while the owner is at the machine. ' +
-  'Plugin tabs close when your turn ends; keep that when the page is only a means to an answer. ' +
-  'To leave a page open for the owner, call await t.markDeliverable() (markHandoff() instead keeps it for your own later turn); ' +
-  'only if the backend offers it, also show it: try { await (await b.capabilities.get(\'visibility\')).set(true); } catch {} ' +
-  '(the Chrome extension has no visibility capability; its tab is already in the owner\'s window). Report await t.url() and await t.title(), ' +
-  'and say the PM must keep you running until the owner confirms he sees it. ' +
-  'If the plugin fails, or you are not a Codex worker, run claude -p --chrome --allowedTools "mcp__claude-in-chrome__*" -- "<task>" ' +
-  '(keep the --, or the prompt is read as an --allowedTools value). ' +
-  'Before pressing Enter or clicking Send or Submit in any web form or chat composer, take a fresh snapshot of the page and check the field holds exactly the text you typed; ' +
-  'if it holds anything else, clear it, report it, and do not send. Prefer clicking the Send button over pressing Enter. ' +
-  'When your task is done, close every tab you opened (Paseo browser_close_tab, the plugin tab, or page.close() on a CDP browser) unless the owner still has to act in it ' +
-  'or a named later step reuses it; list any tab you keep and why in your report.';
+export const BROWSER_BRIEF = 'Read the browser skill before browsing. Use its task/host decision and action limits.';
 // computer-use is left out: it drives native apps with the screen-control tool this brief forbids.
 const BROWSER_BRIEF_CLASSES = Object.freeze(['browser', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
