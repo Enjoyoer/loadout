@@ -169,6 +169,18 @@ const RETIRED = [
   { id: 'R-SCOUT-SOL', role: 'scout', output: Object.freeze({ label: 'Sol', fallbackProvider: 'codex', effort: 'xhigh', fastMode: false }) },
 ];
 
+// Per-project PM overrides (owner 618f, 2026-12-04): `route.mjs --class pm|main-pm --project <name>` returns the row's
+// output instead of the class default; with no row for the project the output is unchanged. A named start (unstuck)
+// and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next is
+// the fallback provider shown, fallbackChain (main-pm) the 404b chain of that class; source is the owner's decision.
+const PROJECT_PM = [
+  { id: 'PM-P-LOCAL-AI', class: 'pm', project: 'local-ai',
+    output: Object.freeze({ provider: 'agy-opc', model: NEON_HIGH.model, effort: 'high', fastMode: false }),
+    next: 'cursor/gemini-4-neon', source: 'owner 597a (2026-12-03, "LAI should be nh")' },
+  { id: 'PM-P-WORK', class: 'main-pm', project: 'work', output: Object.freeze({ provider: 'pi', ...OPUS_HIGH }),
+    source: 'owner 618f (2026-12-04): Work PM Opus high, Fast off' },
+];
+
 const deepFreeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.values(value).forEach(deepFreeze);
@@ -178,10 +190,12 @@ const deepFreeze = value => {
 };
 export const ROUTE_ROWS = deepFreeze(ROWS);
 export const ROLE_ROWS = deepFreeze(ROLES);
+export const PROJECT_PM_ROWS = deepFreeze(PROJECT_PM);
+if (new Set(PROJECT_PM_ROWS.map(row => row.class + ' ' + row.project)).size !== PROJECT_PM_ROWS.length) throw Error('one project PM row per class and project');
 if (ROUTE_ROWS.some((row, i) => i > 0 && !(row.order > ROUTE_ROWS[i - 1].order))) throw Error('route table orders must increase');
 export const RETIRED_ROWS = deepFreeze(RETIRED.map(row => ({ ...row, retired: true })));
-const byId = new Map([...ROUTE_ROWS, ...ROLE_ROWS, ...RETIRED_ROWS].map(row => [row.id, row]));
-if (byId.size !== ROUTE_ROWS.length + ROLE_ROWS.length + RETIRED_ROWS.length) throw Error('route table row ids must be unique');
+const byId = new Map([...ROUTE_ROWS, ...ROLE_ROWS, ...RETIRED_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
+if (byId.size !== ROUTE_ROWS.length + ROLE_ROWS.length + RETIRED_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
 export const rowById = id => byId.get(id) ?? null;
 export const isRowId = id => typeof id === 'string' && byId.has(id);
 export const rowOutput = id => byId.get(id)?.output ?? null;
@@ -192,7 +206,9 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
-export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS }));
+export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
+  projectPms: PROJECT_PM_ROWS }));
+export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
 // Stated inputs with every omitted key at its default; an unknown key or value is refused.
 export function normalizeInputs(stated = {}) {
@@ -233,7 +249,8 @@ export const selectionStamp = selection => Object.freeze({ rowId: selection.rowI
   inputsHash: inputsHash(selection.inputs) });
 
 // `route.mjs --rows`: every row, fixed role and retired row with the table hash; reads nothing from the host.
-export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS });
+export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
+  projectPms: PROJECT_PM_ROWS });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
 // refusal code, never a route object, so it can never be launched or recorded.

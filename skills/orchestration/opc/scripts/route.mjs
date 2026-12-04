@@ -33,10 +33,10 @@ import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
   lastRouteInputsRead, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
-import { evaluateStatedInputs, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
+import { evaluateStatedInputs, projectPmRow, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser|call-coach> [--scope ordinary|preserved] [--catalog FILE] ' +
+const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
@@ -649,8 +649,11 @@ export async function resolveWorkerRoute(options = {}) {
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' });
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
-  scope = null, named = null, escalation = false, security = null, fallback = null, head = null } = {}) {
+  scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null } = {}) {
   const now = Date.now();
+  if (project != null && (!['pm', 'main-pm'].includes(taskClass) || typeof project !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(project))) {
+    throw Error('--project takes a Paseo project label (lowercase letters, digits, hyphens) and only for --class pm or main-pm');
+  }
   requireCodeScope(scope, taskClass);
   const kind = canonicalWorkerClass(taskClass);
   if (named != null && (!Object.hasOwn(NAMED_STARTS, named) || NAMED_STARTS[named] !== kind ||
@@ -720,6 +723,18 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
       ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane, sealedAt: Date.now(), verifyLive }));
     }
     return decision;
+  }
+  const override = project != null && named == null && ['PM', 'PM-SOL', 'PM-MAIN'].includes(selection.rowId)
+    ? projectPmRow(kind, project) : null;
+  if (override) {
+    // Owner 618f: a per-project PM row replaces the class default; host and the class's fallback chain stay.
+    const { provider, model, effort, fastMode } = override.output;
+    const pmRoute = Object.freeze({ role: kind === 'main-pm' ? 'main-pm' : 'pm', source: 'project-override', model, effort, fastMode,
+      reason: `${kind} ${project}: ${provider}/${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} (project row ${override.id}, ${override.source})` });
+    const env = decisionEnvelope({ route: pmRoute, reason: pmRoute.reason, provider: `${provider}/${model}`, host,
+      nextFallback: override.next ?? built.nextFallback ?? null, fallbackChain: built.fallbackChain ?? null, taskClass: kind,
+      launchable: selection.launchable, selection });
+    return Object.freeze({ ...env, rowId: override.id, project });
   }
   const opnBrowser = selection.rowId === 'OPNB';
   return decisionEnvelope({
@@ -934,7 +949,7 @@ async function main(argv) {
       (flags.security ??= []).push({ file, line: Number(line), boundary });
     } else flags[key] = value;
   }
-  const known = ['class', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
+  const known = ['class', 'project', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
     'rows', 'inputs', 'head', 'security', 'fallback-of', 'fallback-agent'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
@@ -975,7 +990,8 @@ async function main(argv) {
   const catalog = (ownerRoute && !flags.catalog) || flags.class === 'main-pm' ? null
     : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
-    fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true });
+    fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
+    project: flags.project ?? null });
   if (flags.task) {
     if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source) || liveResolutionMeta(resolved.route) == null) {
       throw Error(`live policy selected ${resolved.provider}, which requires exact bound target/workspace admission via resolveWorkerRoute before recording`);
