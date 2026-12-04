@@ -1811,8 +1811,23 @@ export const historySearchTool = {
     return { content: [{ type: 'text', text }], details: { hits: hits.length } };
   },
 };
+// The line appended to the compaction summary in every request's context (614a follow-up): agents did not use
+// history_search unprompted. Request-local only; the stored summary is unchanged.
+export const HISTORY_HINT = 'Exact facts from before this point (numbers, ids, paths, quoted words): look them up with history_search '
+  + 'instead of guessing, and take the value at the moment asked, not just the newest. Rules, blockers and items waiting on '
+  + 'the user come only from the current STATUS.html, LESSONS.md and messages, never from history_search.';
+export function withHistoryHint(messages) {
+  let changed = false;
+  const out = (messages ?? []).map(message => {
+    if (message?.role !== 'compactionSummary' || typeof message.summary !== 'string' || message.summary.includes(HISTORY_HINT)) return message;
+    changed = true;
+    return { ...message, summary: `${message.summary}\n\n${HISTORY_HINT}` };
+  });
+  return changed ? { messages: out } : undefined;
+}
 export default function(pi) {
   if (typeof pi.registerTool === 'function') pi.registerTool(historySearchTool);
+  pi.on('context', event => withHistoryHint(event?.messages));
   let turnId=randomUUID();let intent={tier:'inherit',source:'fleet-default'};let tiers=null;
   // One request id shared by the payload and header hooks, whichever runs first.
   const slot={id:null,payload:false,headers:false};
