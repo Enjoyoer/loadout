@@ -171,12 +171,13 @@ const RETIRED = [
 
 // Per-project PM overrides (owner 618f, 2026-12-04): `route.mjs --class pm|main-pm --project <name>` returns the row's
 // output instead of the class default; with no row for the project the output is unchanged. A named start (unstuck)
-// and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next is
-// the fallback provider shown, fallbackChain (main-pm) the 404b chain of that class; source is the owner's decision.
+// and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next, when
+// set, is the fallback provider shown, else nextFallback is the class default (the same class without --project);
+// fallbackChain (main-pm) is the 404b chain of that class; source is the owner's decision.
 const PROJECT_PM = [
   { id: 'PM-P-LOCAL-AI', class: 'pm', project: 'local-ai',
     output: Object.freeze({ provider: 'agy-opc', model: NEON_HIGH.model, effort: 'high', fastMode: false }),
-    next: 'cursor/gemini-4-neon', source: 'owner 597a (2026-12-03, "LAI should be nh")' },
+    source: 'owner 597a (2026-12-03, "LAI should be nh"); fallback class default (Tri 12/05)' },
 ];
 
 const deepFreeze = value => {
