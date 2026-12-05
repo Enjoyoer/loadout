@@ -732,7 +732,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     const pmRoute = Object.freeze({ role: kind === 'main-pm' ? 'main-pm' : 'pm', source: 'project-override', model, effort, fastMode,
       reason: `${kind} ${project}: ${provider}/${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} (project row ${override.id}, ${override.source})` });
     const env = decisionEnvelope({ route: pmRoute, reason: pmRoute.reason, provider: `${provider}/${model}`, host,
-      nextFallback: override.next ?? built.nextFallback ?? null, fallbackChain: built.fallbackChain ?? null, taskClass: kind,
+      nextFallback: override.next ?? built.provider ?? null, fallbackChain: built.fallbackChain ?? null, taskClass: kind,
       launchable: selection.launchable, selection });
     return Object.freeze({ ...env, rowId: override.id, project });
   }

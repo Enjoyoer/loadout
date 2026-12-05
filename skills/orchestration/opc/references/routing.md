@@ -20,7 +20,7 @@ Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalatio
 
 ## PMs
 
-Use --class pm for a project or child PM, --class main-pm for Config, Work or Personal, or --class pm --named unstuck. Add --project <name> for a PM: a per-project row in route-table.mjs (PROJECT_PM) replaces the class default and names its source; with no row the output is unchanged. Read the profile and, for main-pm, fallbackChain; do not record or pass a PM decision to a Worker builder. For the named OPN code start use --class code --scope preserved --named opn-code. Its Sol High fallback is a profile only, not a code Worker authorization.
+Use --class pm for a project or child PM, --class main-pm for Config, Work or Personal, or --class pm --named unstuck. Add --project <name> for a PM: a per-project row in route-table.mjs (PROJECT_PM) replaces the class default and names its source; with no row the output is unchanged. A row with no next of its own has nextFallback = the class default (the same command without --project, for the effort too): when the row's model is out of quota, the owning PM moves the PM there and back after the reset. Nothing moves it automatically: the usage-limit plugin swaps only Pi agents in place, and a provider change needs a new agent. Read the profile and, for main-pm, fallbackChain; do not record or pass a PM decision to a Worker builder. For the named OPN code start use --class code --scope preserved --named opn-code. Its Sol High fallback is a profile only, not a code Worker authorization.
 
 ## Call-coach live lane
 

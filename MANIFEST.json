@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "daed35078e8a5fa5c1544744ccc5c76cfafc162b",
+  "source_commit": "dcbf690309a3841cab29543fd8c6f46518b68780",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -247,8 +247,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 8402,
-      "sha256": "d21b7843a1e66373e984fe132b8995faddc684f5c1c41585d1cc5f57465ac54e"
+      "bytes": 8751,
+      "sha256": "01bbd8b7daa1fb784d45c60c37f155da2bf166debbe981d41c82fbc23b63f939"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -324,15 +324,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 22122,
-      "sha256": "e209483b49173eb13bbcb25ba96342cbe6859092dc707b0b30efacda63b04abf"
+      "bytes": 22294,
+      "sha256": "5ceac39c29b8c8c069cfeeb24a89930287f8caf35cf28c5fc9df44a987828311"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 70980,
-      "sha256": "2770fd38e077784c99aa7110cdeb058a851842ba9ae8db1a12005d5ba8b8d946"
+      "bytes": 70976,
+      "sha256": "d3c805566f588a6f7fee287dc5bfc3b3cc8b7f2b70e5b06d7dab25ec6e992bf1"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
