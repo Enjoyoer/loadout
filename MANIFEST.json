@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f4fc87ed64731e44a0a76e630236e8f901ce86a7",
+  "source_commit": "daed35078e8a5fa5c1544744ccc5c76cfafc162b",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -184,8 +184,8 @@
       "path": "skills/orchestration/hill-climb/SKILL.md",
       "category": "orchestration",
       "skill": "hill-climb",
-      "bytes": 6729,
-      "sha256": "2502e637df144b97ea7aec2b09b03beae0c8922dcaa941f321265130dc267589"
+      "bytes": 7334,
+      "sha256": "35ee664b057ec631d76732933144ac0e9c60dbab46378aa2671d83b6f6bcee93"
     },
     {
       "path": "skills/orchestration/hill-climb/agents/openai.yaml",
