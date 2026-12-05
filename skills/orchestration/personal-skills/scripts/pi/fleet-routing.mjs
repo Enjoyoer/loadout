@@ -1785,8 +1785,9 @@ export function searchHistory(branch, { query, before, limit } = {}) {
 // holds a `predecessor` file with that agent's full id (reassign-pm writes it). Only that one sibling agent dir is read.
 const PREDECESSOR_MAX = 256 * 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// Only lines that can match are parsed: a term with no quote or backslash appears in a JSONL line exactly as in its
-// decoded text (terms hold no whitespace), so a line lacking one is skipped. Lines naming history_search are kept, so
+// Only lines that can match are parsed: a term with no quote, backslash or bracket appears in a JSONL line exactly as in
+// its decoded text (terms hold no whitespace; brackets can come from the [tool ...] and [result ...] markers), so a line
+// lacking one is skipped. Lines naming history_search are kept, so
 // searchHistory still skips the predecessor's own searches.
 export function predecessorEntries(agentDir = process.env.PI_CODING_AGENT_DIR, query = '') {
   if (!agentDir) throw Error('no agent dir, so no predecessor is recorded');
@@ -1799,8 +1800,8 @@ export function predecessorEntries(agentDir = process.env.PI_CODING_AGENT_DIR, q
   } };
   try { walk(dir); } catch { throw Error(`predecessor ${id.slice(0, 8)} has no sessions on this host`); }
   // Case-insensitive regexes, not toLowerCase: lowercasing a large session costs several times the read.
-  const plain = String(query).split(/\s+/).filter(term => term && !/["\\]/.test(term))
-    .map(term => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+  const plain = String(query).split(/\s+/).filter(term => term && !/["\\[\]]/.test(term))
+    .map(term => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu'));
   let total = 0;
   const entries = [];
   // Session files start with their creation time, so the basename orders them oldest first.
