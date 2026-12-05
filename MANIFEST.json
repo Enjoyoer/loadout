@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "b85677d74e1d2060ad7a6085e68e288f0cf0cd63",
+  "source_commit": "e7e272022c9acf37c57becae1d0b41afb52a5d8f",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -765,8 +765,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 134322,
-      "sha256": "73a553557803bd1e53bc8a5394dc8aa88059ddba64d13aaf2ef8dfcbd7f12e27"
+      "bytes": 134402,
+      "sha256": "ecc1df43ce0cf0b82a6119954ac714b87561ad6766fcfebe4cf8172d497715ad"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
