@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "dcbf690309a3841cab29543fd8c6f46518b68780",
+  "source_commit": "f7d2c8a7135ed70a2475459d26908d9dfdf8b591",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -415,8 +415,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 106084,
-      "sha256": "c5d99d4cb015e9c8c2ee89fed9dbde61a651e6298060957c24423aba193cfb2a"
+      "bytes": 106342,
+      "sha256": "5b07f1619cc4a7cae13db1f424fab6b84d6d404bd5a073aac780593e3063e582"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -765,8 +765,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 131404,
-      "sha256": "17dbb788ec4e118363da8904c0d2791564094777d613a7b1c1ed520ff8546dcf"
+      "bytes": 133474,
+      "sha256": "f8bb6f77d345a5c21d8e3c51501ed8f8998b1f3a57c535d4a6d57f0769e42288"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
@@ -849,8 +849,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 10880,
-      "sha256": "8fa735b9cc37d119da6ff9c67dca92f014bbf581ff324b1432c1a2856519ddbc"
+      "bytes": 11100,
+      "sha256": "a5f5147d01b729c6b3439e8fb3e1258b542736b07fc9812b478d9c03096a2805"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
