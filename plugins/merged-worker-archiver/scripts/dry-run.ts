@@ -12,6 +12,7 @@ import { Sweeper, type ArchiverApi } from "../server/sweeper.ts";
 // forceDryRun, and the API and state store it gets refuse every write as a second guard.
 //   npm run dry-run -- [--host <host:port>] [--config <values.json>] [--grace <minutes>] [--cleanup-only] [--stale]
 // --stale previews the stale sweep (as if staleSweep were on) and prints only its lines.
+// --finished previews the finished-worker archive (even when finishedWorkerArchive is off) and prints only its lines.
 
 function argValue(name: string): string | null {
   const index = process.argv.indexOf(name);
@@ -48,6 +49,7 @@ async function run(): Promise<void> {
   if (grace !== null && (!Number.isFinite(grace) || grace < 0)) throw new Error("--grace must be a non-negative number");
   const cleanupOnly = process.argv.includes("--cleanup-only");
   const staleOnly = process.argv.includes("--stale");
+  const finishedOnly = process.argv.includes("--finished");
   const config = await readConfig(argValue("--config"), grace);
   const connection = await openDaemonClient();
   const store = new NotifyStore();
@@ -57,6 +59,10 @@ async function run(): Promise<void> {
   const sweeper = new Sweeper({
     acquireApi: async () => ({ api: readOnly(connection.api), release: async () => undefined }),
     log: (line) => {
+      if (finishedOnly) {
+        if (/"kind":"finished-worker"|finished-skipped|sweep-done|sweep-aborted|notify-peer-error/.test(line)) console.log(line);
+        return;
+      }
       if (staleOnly) {
         if (/"kind":"(agent|workspace)"|"action":"(would-notify|notify-unrouted)"|stale-skipped|sweep-done|sweep-aborted|notify-peer-error/.test(line)) console.log(line);
         return;
@@ -70,6 +76,8 @@ async function run(): Promise<void> {
     notifyStore,
     flagStore,
     resumeState: new ResumeStateFile(),
+    // Finished workers: previewed only (forceDryRun), so the notice state is never read or written.
+    noticeStore: { read: async () => new Map(), write: async () => { throw new Error("dry-run never writes state"); } },
     deliveries: new ReceiptReader(),
     // Peers (peerHosts) are only looked up: their sessions refuse to send.
     peerConnector: async (host, timeoutMs, lifetimeMs) => {
@@ -78,7 +86,7 @@ async function run(): Promise<void> {
     },
   });
   try {
-    const result = await sweeper.sweep({ ...config, armed: false, armWorkspaceCleanup: false, ...(staleOnly ? { staleSweep: true } : {}) }, { trigger: "cli-dry-run", forceDryRun: true });
+    const result = await sweeper.sweep({ ...config, armed: false, armWorkspaceCleanup: false, ...(staleOnly ? { staleSweep: true } : {}), ...(finishedOnly ? { finishedWorkerArchive: "dry-run" as const } : {}) }, { trigger: "cli-dry-run", forceDryRun: true });
     if (result.error) {
       console.error(`dry-run failed: ${result.error}`);
       process.exitCode = 1;

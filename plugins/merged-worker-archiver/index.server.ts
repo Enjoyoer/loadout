@@ -6,6 +6,7 @@ import { createCommonDirResolver, nodeFileSystem, runCommand } from "./server/io
 import { NotifyStore } from "./server/notify-store.ts";
 import { openPeerSession } from "./server/peer-session.ts";
 import { ReceiptReader } from "./server/receipts.ts";
+import { NoticeStore } from "./server/finished.ts";
 import { EventScheduler, realTimers } from "./server/scheduler.ts";
 import { FlagStore, ResumeStateFile } from "./server/stale.ts";
 import { Sweeper, type ApiLease } from "./server/sweeper.ts";
@@ -19,6 +20,7 @@ import { Sweeper, type ApiLease } from "./server/sweeper.ts";
 // backstop for merges made outside Paseo. Workspace cleanup (stale agentless workspaces)
 // runs in the full sweeps only, and acts only when armed and armWorkspaceCleanup are both true. The stale sweep
 // (staleSweep, off by default) also runs in full sweeps and flags stale agents and workspaces to their PM once a day.
+// Finished workers (finishedWorkerArchive, on by default, independent of armed) are archived in full sweeps too.
 
 const STARTUP_DELAY_MS = 30_000;
 
@@ -51,6 +53,8 @@ export default function contribute(server: PluginServerContext) {
     flagStore: new FlagStore(),
     // usage-limit-auto-resume's resume records, read only: an agent owed a resume is never archived, by either path.
     resumeState: new ResumeStateFile(),
+    // Finished workers (finishedWorkerArchive): PMs owed a daily notice of the workers archived for them.
+    noticeStore: new NoticeStore(),
   });
 
   const loadConfig = async (): Promise<ArchiverConfig | null> => {
@@ -140,6 +144,7 @@ export default function contribute(server: PluginServerContext) {
         mode: config ? (config.armed ? "armed" : "dry-run") : "config-invalid",
         cleanupMode: config ? (config.armed && config.armWorkspaceCleanup ? "armed" : "dry-run") : "config-invalid",
         staleSweep: config ? (config.staleSweep ? "on" : "off") : "config-invalid",
+        finishedWorkerArchive: config ? config.finishedWorkerArchive : "config-invalid",
         config,
         daemon: target,
       })}`,

@@ -5,7 +5,8 @@ and through Paseo's own workspace archive the agents in them, once the worker br
 is merged into its base. It is **event-driven**: every finished agent turn (PM or
 worker) evaluates the worktrees of that agent's project and repository within seconds.
 It is **dry-run by default**: it only logs what it would do until `armed` is set in its
-settings.
+settings. One path is the exception: the **finished-worker archive** (see Finished workers) is on by
+default and does not need `armed`.
 
 Full sweeps run two more paths, each with its own switch:
 
@@ -16,6 +17,9 @@ Full sweeps run two more paths, each with its own switch:
 - **Stale sweep** (`staleSweep`, off by default): tells each PM once a day about its non-PM
   agents idle for 3 days and its worktree or scratch workspaces with no live agent, and
   archives them instead for PMs or projects that opt in (`staleArchiveAll` opts in all).
+
+- **Finished workers** (`finishedWorkerArchive`, on by default): archives each worker agent that is
+  closed for 60 minutes or idle for 24 hours, the agent only, and tells its PM once a day.
 
 No workspace is archived while one of its live agents has an active or paused heartbeat or
 is owed a usage-limit-auto-resume resume (see Skip rules, `heartbeat` and `auto-resume`).
@@ -407,6 +411,65 @@ only asked who the PM is.
 `reported`, `reportDeferred`, `reportUnrouted`, `wouldNotify`, ...); its `reports` lists the
 kept worktrees reported.
 
+## Finished workers
+
+On by default (`finishedWorkerArchive`: `on`, `dry-run` or `off`), and independent of `armed`.
+Every full sweep archives each **finished worker** on this daemon, so a PM no longer has to archive
+finished workers by hand (it still may, at once). A live agent is a finished worker when all of
+these hold, on a fresh read and again right before the archive:
+
+1. **Not a PM or long-lived agent.** No `role=pm` or `role=relay` label; with no `role` label at
+   all, no standalone `PM` in its title (a `role=worker` agent titled "... PM ..." is a worker); no
+   `tier=program` or `tier=project` label; no `keep=1` label; no `noarchive` label; not a background
+   agent. Set `keep=1` (`paseo agent update <id> --label keep=1`) to hold one.
+2. **Done.** Status `closed` with no activity for 60 minutes, or `idle` with none for 24 hours.
+   Activity is the stale sweep's agent activity: the newest of `createdAt`, `updatedAt`,
+   `lastUserMessageAt`, `attentionTimestamp` and its newest delivered message (receipts, see
+   Activity). Paseo has no status-change time for an agent; `updatedAt` moves with every turn,
+   message, permission and status the daemon records, so the test can only read an agent as more
+   recent than it is, never as older. A closed agent that went quiet long before it closed counts
+   from its last activity. With the daemon's `agents.idleRuntimeCleanup` on (Paseo's default on
+   0.18.1 and 0.19.2), Paseo closes an agent's runtime after 60 minutes idle without touching
+   `updatedAt`, so there an idle worker is archived after about 60 minutes, not 24 hours: Paseo
+   records nothing that tells a finished closed agent from one closed for being idle. A message to an
+   archived agent unarchives it.
+3. **Nothing still needs it.** Any status other than `closed` or `idle`, a pending permission, or
+   attention other than `finished` skips it, as does any unarchived agent naming it as parent
+   (`paseo.parent-agent-id`, or `parent` as an id prefix), closed children included: those are
+   archived first, one sweep earlier, so Paseo's archive cascade never takes a child the rules would
+   keep. So do an active or paused heartbeat or schedule targeting it and a resume
+   usage-limit-auto-resume still owes it, with the same unreadable-state rules as in Skip rules
+   (`heartbeats-unknown(...)`, `auto-resume-unknown(...)`).
+
+**What it archives.** The agent only, with the normal agent archive (`archive_agent_request`, as
+`paseo archive <id>`). On Paseo 0.18.1 and 0.19.2 that marks the agent's record archived, closes its
+runtime, archives its provider session, archives its children labelled with its id, and completes
+its schedules. It never touches a workspace, worktree, branch or file (checked in both versions'
+`archiveAgentUnlocked` and the daemon's archive callback), so no worktree check is needed; an
+agentless worktree left behind goes through the paths above.
+
+At most `maxArchivesPerSweep` archives per sweep (counted apart from the other passes); the rest log
+`finished-deferred` and go next sweep. A failed archive or re-check backs off as in Back-off
+(`finished-backoff`). Each archive logs `finished-archived` with the reason, for example
+`finished(closed >= 60m)`, and the PM; a gate that blocks a finished agent logs `finished-skip` with
+`blocked`.
+
+**The PM's notice.** The PM is the first PM up the agent's parent labels (the agent that started
+it), on this daemon, else on the `peerHosts` daemons as in the stale sweep, never a project PM
+found by name; with none, the archive is logged with `owner: null` and nobody is told. Each PM gets
+one line a day from each daemon, `[merged-worker-archiver] archived N finished workers: <id8, ...>`,
+under the send rule (Messages to the PM), sent with `activeTurnBehavior: "steer"`. Ids wait in
+`<PASEO_HOME>/plugin-state/merged-worker-archiver/finished-notices.json` (owner-only), recorded as
+told before the send; a busy PM is retried at the next full sweep, a PM gone or archived (or busy for
+a week) drops them (`finished-notice-dropped`). A file that cannot be read stops this pass
+(`finished-skipped`) until fixed or removed.
+
+`dry-run` logs `would-archive` lines (`kind: "finished-worker"`) and archives, sends and writes
+nothing; `npm run dry-run -- --finished` previews it. `sweep-done` adds `finished` with counts
+(`finished`, `archived`, `wouldArchive`, `blocked`, `deferred`, `backoff`, `failed`, `notices`, and
+per exclusion `pm`, `relay`, `tier`, `keep`, `noarchive`, `background`). Each daemon sweeps only its
+own agents, so the pass runs on every host whose daemon loads the plugin.
+
 ## Triggers
 
 Paseo has no git, PR, or merge hook; a merge is almost always made inside a Paseo turn, so
@@ -492,6 +555,7 @@ every sweep, so edits take effect without a reload.
 | `staleArchiveProjects` | `[]` | Project names (case-insensitive), likewise (at most 100). |
 | `staleArchiveAll` | `false` | `true` opts every stale item in to that archive, unrouted ones included. |
 | `staleExclude` | `[]` | Agent ids, workspace ids, or labels as `key` or `key=value` the stale sweep never touches (at most 200, non-empty). |
+| `finishedWorkerArchive` | `"on"` | Finished workers: `on` archives them (no `armed` needed), `dry-run` only logs, `off` skips the pass. |
 
 ## Logs
 
@@ -509,8 +573,12 @@ and `notify-failed`, with `path`, `lastCommit` and `owner` (and `host` for a pee
 `notify-peer-error`. The stale sweep logs `stale-flagged`, `stale-flag-deferred`,
 `stale-flag-failed`, `stale-unrouted`, `stale-archived`, `stale-archive-skipped`,
 `stale-backoff`, `stale-deferred`, and in a preview `would-flag`, `would-flag-unrouted` and
-`would-archive`, each with `kind` (`agent` or `workspace`), `id`, `name`, `where`, `status`,
-`idle`, `owner` and, when known, `blocked`; it logs `stale-skipped` when it cannot run. Each
+`would-archive`, each with `kind` (`agent`, `workspace`, or `finished-worker` for the finished-worker
+lines `finished-archived`, `finished-skip`, `finished-deferred`, `finished-backoff`,
+`finished-archive-failed`), `id`, `name`, `where`, `status`,
+`idle`, `owner` and, when known, `blocked`; it logs `stale-skipped` when it cannot run. Finished-worker
+notices log `finished-notified`, `finished-notice-deferred`, `finished-notice-failed` and
+`finished-notice-dropped` with `owner` and `ids`, and the pass logs `finished-skipped` when it cannot run. Each
 evaluation ends with `sweep-done`; failures log `sweep-aborted`; invalid settings log
 `config-invalid`. Non-worktree workspaces are only counted unless `logNonCandidates` is on.
 
@@ -543,6 +611,7 @@ npm run dry-run -- --host 127.0.0.1:6767          # read-only table against a li
 npm run dry-run -- --grace 0 --config <settings.json>
 npm run dry-run -- --cleanup-only --config <settings.json>   # workspace cleanup lines only
 npm run dry-run -- --stale --config <settings.json>          # stale sweep preview (as if staleSweep were on)
+npm run dry-run -- --finished --config <settings.json>       # finished-worker preview (even when it is off)
 ```
 
 `scripts/dry-run.ts` sweeps with `armed: false`, `armWorkspaceCleanup: false` and `forceDryRun: true`, so every decision stops at its `would-archive`, `would-notify` or `deferred` line. As a second guard, its client refuses to archive (workspaces and agents) or send, and its state stores refuse to write. It reads the notify and stale-flag state of `PASEO_HOME` (default `~/.paseo`), so already reported worktrees show as skipped and items flagged within a day are held. `--stale` previews the stale sweep (`would-flag`, `would-archive`) even when `staleSweep` is off.
