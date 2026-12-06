@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "9b88fb988cb1b0bf7ba220ef2e691d51f2c5a65d",
+  "source_commit": "0808765b9d3c0cb8efc6e47c87c2fb9cf3df0680",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -3797,8 +3797,8 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 46595,
-      "sha256": "b743b593b613e46c1bf78776bce86962e084c7f8b626faecae96e274934c2a11"
+      "bytes": 47400,
+      "sha256": "0c126cb6042f4ec653d2dd60eb1d7d2eef96127b99240b7e901c9313d827ed79"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
@@ -3857,8 +3857,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/finished.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 6319,
-      "sha256": "7846d439e1f60d53d76d1f2701d8dd8412d0094f4a02bcfa97e2f188ffd4c258"
+      "bytes": 6451,
+      "sha256": "09ea47cd5e677527d73fc43f8e93cd510ec629253cd49adff6e75c62e06f5a9c"
     },
     {
       "path": "plugins/merged-worker-archiver/server/io.ts",
@@ -3887,8 +3887,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/peers.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 13162,
-      "sha256": "1291895200197f4a3a6060a6fe02534b63536704b060f23e590c550679f3f718"
+      "bytes": 14388,
+      "sha256": "89ef4e6ed6a6fcdba4c4a2ec4f6474ad131ebee756dd993c709d318afdaa19bb"
     },
     {
       "path": "plugins/merged-worker-archiver/server/receipts.ts",
@@ -3911,14 +3911,14 @@
     {
       "path": "plugins/merged-worker-archiver/server/sweeper.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 85021,
-      "sha256": "c825e2a03083a442041b1fa8097a6b5f4084ced3db4de1198c4afa77f7f371e4"
+      "bytes": 87496,
+      "sha256": "d64449fdc25746c3047d3938e9e9becbecdc6a427a7652b12e30c5ab775788fd"
     },
     {
       "path": "plugins/merged-worker-archiver/server/types.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 3782,
-      "sha256": "191aaf4ea98f9e8dd76c2f51d9299d6d4f4e5bfd561d2e7e18ba528afa374949"
+      "bytes": 3951,
+      "sha256": "4d8f9c9833a550b71d5dc0e17b2de87c34592a5743dcbc948582e40de59ef28a"
     },
     {
       "path": "plugins/merged-worker-archiver/server/vendor/atomic-json.ts",
