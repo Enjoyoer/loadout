@@ -10,13 +10,13 @@ import { readStoredProfiles, readStoredUserMessageAt } from "./server/stored-age
 import { daemonRun, sameDaemonRun } from "./server/daemon-run.ts";
 import { createFallbackRunner } from "./server/fallback-runner.ts";
 import { agentPool, QuotaReader, RemotePaceReader, type Pace, type PoolQuota, type QuotaPool } from "./server/quota.ts";
-import { afterTransientFailure, applyClaimTurn, attemptCount, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
+import { afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
 
 const log = (line: string) => console.log(`[usage-limit-auto-resume] ${line}`);
 // Logged once at startup so a deploy can confirm what is running. Keep equal to package.json "version".
-const VERSION = "0.9.3";
+const VERSION = "0.9.4";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Thrown before anything reaches the socket, so the message was never delivered.
 const isTransportNotConnected = (error: unknown) => /^Transport not connected\b/.test(errorMessage(error));
@@ -56,6 +56,8 @@ export default function contribute(server: PluginServerContext, openClient: () =
   const turns = new TurnLedger();
   // The turn of each agent whose end this process last settled, so a start note still in flight never brings it back.
   const lastEnded = new Map<string, string>();
+  // When each agent last finished a turn with a normal reply, so a new failure does not carry an old backoff past it.
+  const lastSuccess = new Map<string, number>();
   let timer: NodeJS.Timeout | null = null;
   let startupInspectionTimer: NodeJS.Timeout | null = null;
   let running = false;
@@ -1268,6 +1270,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
           }
           if (event.outcome.kind === "completed") {
             await store.remove(active.recordId);
+            lastSuccess.set(event.agent.id, Date.now());
             log(`retry-succeeded agentId=${event.agent.id} turnId=${event.turnId}`);
           } else {
             await store.update(active.recordId, (value) => !owns(value) ? value : ({ ...value, state: "uncertain", terminalReason: `retry-turn-${event.outcome.kind}`, updatedAt: new Date().toISOString() }));
@@ -1338,6 +1341,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
           : buildTransientRecord(agent, items, currentConfig, Date.now(), event.turnId);
       const scheduledRecord = built && await scheduled(built, currentConfig);
       if (!scheduledRecord) {
+        if (event.outcome.kind === "completed") lastSuccess.set(event.agent.id, Date.now());
         log(`not-resumable agentId=${event.agent.id} outcome=${event.outcome.kind} reason=${event.outcome.kind === "failed" ? JSON.stringify(event.outcome.error) : "unrecognized-final"}`);
         return;
       }
@@ -1350,7 +1354,12 @@ export default function contribute(server: PluginServerContext, openClient: () =
         return;
       }
       const input = await eventUser;
-      const record: ResumeRecord = { ...named(scheduledRecord, input), originUserMessageAt: binding.at };
+      const fresh: ResumeRecord = { ...named(scheduledRecord, input), originUserMessageAt: binding.at };
+      // The same failure still holds: keep the previous record's place on the backoff (carryBackoff).
+      const previous = (await store.read()).filter((value) => value.agentId === fresh.agentId && value.recordId !== fresh.recordId)
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0] ?? null;
+      const record = carryBackoff(fresh, previous, lastSuccess.get(fresh.agentId) ?? null, currentConfig);
+      if (record !== fresh) log(`backoff-carried agentId=${record.agentId} recordId=${record.recordId} from=${previous!.recordId} attempts=${attemptCount(record)} notBefore=${record.notBefore}`);
       // A record for this turn, or the guard a pruned one left, means the event was handled already.
       // A turn the plugin started is its record's to settle, never a new failure, however often its end is delivered.
       const sentBy = lastInput(items);

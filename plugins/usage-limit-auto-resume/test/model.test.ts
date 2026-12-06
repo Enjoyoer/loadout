@@ -156,7 +156,7 @@ describe("completed-turn transient classification", () => {
     const value = transient();
     assert.equal(Date.parse(value.notBefore) - NOW, 0);
     assert.deepEqual([0, 1, 2, 3, 4, 5, 50].map((attempts) => transientDelaySeconds(config, attempts)), [0, 120, 300, 900, 1800, 1800, 1800]);
-    assert.deepEqual([0, 1, 2, 3, 4, 5].map((attempts) => transientDelaySeconds({ ...config, transientBackoffSeconds: undefined }, attempts)), [0, 120, 300, 900, 1800, 1800]);
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map((attempts) => transientDelaySeconds({ ...config, transientBackoffSeconds: undefined }, attempts)), [0, 120, 300, 900, 1800, 3600]);
     assert.equal(value.retryPrompt, "Fix the bug exactly.");
     assert.equal(buildRecord(agent(), "usage_limit_exceeded", undefined, config, NOW, "turn-1")?.notBefore, new Date(NOW + 18_000_000).toISOString());
     const third = { ...value, state: "parked" as const, attempts: [1, 2, 3].map((n) => ({ at: value.createdAt, messageId: `retry-${n}`, result: "sent" as const })) };
