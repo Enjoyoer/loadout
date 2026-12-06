@@ -98,7 +98,6 @@
       "strict": false,
       "skills": [
         "./skills/operations-integrations/bw-login",
-        "./skills/operations-integrations/project-icon",
         "./skills/operations-integrations/recover-mouse-input",
         "./skills/operations-integrations/wizard"
       ]

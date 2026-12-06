@@ -119,7 +119,7 @@ All 26 active packages. Install them flat under the target client's `skills` dir
 | Category (`skills/<category>`) | Packages | Claude Code plugin |
 |---|---|---|
 | Engineering (`engineering`) | `codebase-design`, `improve-codebase-architecture`, `uv-python` | `loadout-engineering` |
-| Operations and integrations (`operations-integrations`) | `bw-login`, `project-icon`, `recover-mouse-input`, `wizard` | `loadout-ops` |
+| Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` | `loadout-ops` |
 | Orchestration (`orchestration`) | `handoff`, `hill-climb`, `opc`, `opn`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` | `loadout-orchestration` |
 | Orchestration (`orchestration`) | `personal-skills` | none; install from a clone |
 | Planning and writing (`planning-writing`) | `call-coach`, `sample` | `loadout-writing` |
