@@ -37,7 +37,7 @@ import { ROUTE_BENCH } from './route-bench.mjs';
 import { evaluateStatedInputs, projectPmRow, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
+const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] [--bench] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
@@ -300,7 +300,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') return `${route.receipt?.provider ?? REPLACEMENT_RUNTIME.provider}/${route.model}`;
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
-  if (['browser', 'computer-use', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind))) return `codex/${route.model}`;
+  if (['screen', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind))) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
 
