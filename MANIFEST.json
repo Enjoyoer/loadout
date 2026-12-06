@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f803d809e8a0a16ce196ea39ab6dc7e0ed8e3fea",
+  "source_commit": "bf09d4f06709bbdc70726535672fbac5cdeefb52",
   "skill_count": 25,
   "file_count": 160,
   "files": [
@@ -380,8 +380,8 @@
       "path": "skills/orchestration/personal-skills/SKILL.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 23338,
-      "sha256": "f86036bcd8c4ba03ab8638df748b5fd9b819884d4892830dcc94190381713663"
+      "bytes": 23356,
+      "sha256": "c485f35a9b646de4aa3d133933bbcbe382c898b5a5be684e5b459a2ad14245e1"
     },
     {
       "path": "skills/orchestration/personal-skills/agents/openai.yaml",
@@ -793,8 +793,8 @@
       "path": "skills/orchestration/personal-skills/scripts/publication.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 3130,
-      "sha256": "1b6da2a7e4850091cc81bc5225d77d218bd186ed2beccb442a436862689c7093"
+      "bytes": 5263,
+      "sha256": "181b0894d6deea2cc475a25c7e6169e45ac70c2f24702ccc9f38208efd23626d"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/remote_common.js",
