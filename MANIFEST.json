@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f178f6dcec19ee0045b1d6e4f8020fb939971ac8",
-  "skill_count": 26,
-  "file_count": 165,
+  "source_commit": "f803d809e8a0a16ce196ea39ab6dc7e0ed8e3fea",
+  "skill_count": 25,
+  "file_count": 160,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -88,41 +88,6 @@
       "skill": "bw-login",
       "bytes": 199,
       "sha256": "2443e21bc940b65e36ca38665da403f990d5557f6efe8fd00dab52cc0a2b1fb3"
-    },
-    {
-      "path": "skills/operations-integrations/project-icon/SKILL.md",
-      "category": "operations-integrations",
-      "skill": "project-icon",
-      "bytes": 4796,
-      "sha256": "26c159de3404a0f490da5db89619ef4f21487dc2e84090511bb40cd8e1733e3e"
-    },
-    {
-      "path": "skills/operations-integrations/project-icon/agents/openai.yaml",
-      "category": "operations-integrations",
-      "skill": "project-icon",
-      "bytes": 304,
-      "sha256": "d6e50eade07a458e03748d2be2795cfd9bb0d9d8bac060186511f71b8be804b5"
-    },
-    {
-      "path": "skills/operations-integrations/project-icon/assets/template.svg",
-      "category": "operations-integrations",
-      "skill": "project-icon",
-      "bytes": 997,
-      "sha256": "8e2877a8bc29c3500635526c100db80ddfbaf5fd27f00e5b2825a929e06ba073"
-    },
-    {
-      "path": "skills/operations-integrations/project-icon/scripts/apply-icon.mjs",
-      "category": "operations-integrations",
-      "skill": "project-icon",
-      "bytes": 4851,
-      "sha256": "068fc4107c5312ee68f64b1b355ddcb5c09b140be90a3ac3d13501190dd3fb62"
-    },
-    {
-      "path": "skills/operations-integrations/project-icon/scripts/render.py",
-      "category": "operations-integrations",
-      "skill": "project-icon",
-      "bytes": 1680,
-      "sha256": "127c45c1236f6dc4bb789feb0b6c83644e0d023a55b292d50730b03b1088124c"
     },
     {
       "path": "skills/operations-integrations/recover-mouse-input/SKILL.md",
