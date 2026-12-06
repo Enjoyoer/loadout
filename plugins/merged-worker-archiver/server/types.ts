@@ -41,6 +41,10 @@ export interface AgentView {
   updatedAt?: string;
   lastUserMessageAt?: string | null;
   archivedAt?: string | null;
+  /** A background agent (hidden from the agent list unless asked for). */
+  background?: boolean;
+  /** Daemon-tracked background work (for example a pull request watch); runningCount defaults to count. */
+  backgroundWork?: { count: number; runningCount?: number };
 }
 
 /** A live terminal as `list_terminals` reports it. */

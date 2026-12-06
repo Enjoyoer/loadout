@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "b985f2c837b53206b28cda414211b8669115b8a6",
+  "source_commit": "0808765b9d3c0cb8efc6e47c87c2fb9cf3df0680",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -199,7 +199,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 4578,
-      "sha256": "b4fc017794bc7a0e4b647c87a319933b469630e8733359843812f3af1556e5dd"
+      "sha256": "16232ef18661542ff8bfad82c3b8faf4c25ee1da28cd51d27aaac423dbbbde7c"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -219,8 +219,8 @@
       "path": "skills/orchestration/opc/references/imp-execution.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5964,
-      "sha256": "d28d8d0af47ac5f69a9204c4fd09e1ec181e497d24b87c39fb195cdbfbee85dc"
+      "bytes": 5951,
+      "sha256": "2fc9be98c9a0ec19d66fb27727b60f21df6e9d9a1cdab65c066e32e04978d45a"
     },
     {
       "path": "skills/orchestration/opc/references/lane-operation.md",
@@ -275,8 +275,8 @@
       "path": "skills/orchestration/opc/references/worktree-lifecycle.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 1034,
-      "sha256": "4cbc3c64b95e10a4e862997f223c8462903a45ae16f0887eaa62a4b84994c864"
+      "bytes": 1070,
+      "sha256": "117862c4a087dc7c77006fa22ea7d483fc54cd894b1f590d3a2f5a351e34d36b"
     },
     {
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8475,
-      "sha256": "1988340c8ba8e4500c0178d8650183528de69fa82bdc8dbfb3d825d9e802bc09"
+      "bytes": 8549,
+      "sha256": "cd0e3855d893a3f500e186cd05eafe4b8efc7cadd4fe4b135670d4ab4b393a85"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
@@ -1148,7 +1148,7 @@
     }
   ],
   "plugin_count": 8,
-  "plugin_file_count": 538,
+  "plugin_file_count": 539,
   "plugins": [
     {
       "id": "cache-aware-autocompact",
@@ -3797,26 +3797,26 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 41051,
-      "sha256": "d5f9bff060147e31fc2ad7edf51da377bc01f4fc19698080268924b53e621ac2"
+      "bytes": 47400,
+      "sha256": "0c126cb6042f4ec653d2dd60eb1d7d2eef96127b99240b7e901c9313d827ed79"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 6680,
-      "sha256": "428a5baa8324d68f4338493a347e5f3c050eb49ddba7d210347be5658cae1a2f"
+      "bytes": 7078,
+      "sha256": "026dcec074624b7d25aba8c46804961d40675c6bbaa2ef2ea66bd7e7a0e5cab0"
     },
     {
       "path": "plugins/merged-worker-archiver/package-lock.json",
       "plugin": "merged-worker-archiver",
       "bytes": 23597,
-      "sha256": "7a3d79b555bcf6f863a0d074626479e1d055609b5c839f9b26084ab7eeba77a5"
+      "sha256": "8b5a71a7090aad8a877ee3a8938b032e38f62580744e3bb65eeb8149673e6ac5"
     },
     {
       "path": "plugins/merged-worker-archiver/package.json",
       "plugin": "merged-worker-archiver",
       "bytes": 1132,
-      "sha256": "330a081f6ba701347a8d7bec12169d7cf7153e9cf21e9ee38cd5a2ddee95b73f"
+      "sha256": "651bbb65146e1d3aaffff4c495c28cd47c3d1e45f3e50fe63d0c8b84df06d66e"
     },
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
@@ -3827,8 +3827,8 @@
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 4825,
-      "sha256": "2994175f5b3361757736b0d968bdd16b665f8f45e657947e895defc477920686"
+      "bytes": 5478,
+      "sha256": "b1281cbdda948afa28bad5048333fa79cf3431f5fa99a54f7d87bdca31f93c7b"
     },
     {
       "path": "plugins/merged-worker-archiver/server/cleanup.ts",
@@ -3839,8 +3839,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/config.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 4824,
-      "sha256": "5640db48ac3f43896e58d396ba230b6afc24710b6dba373fb3fe0b4bc74c691b"
+      "bytes": 5156,
+      "sha256": "030229d269cb49228cdbbfcbc58f3ead0848b42a7bccf2624042a02257225df6"
     },
     {
       "path": "plugins/merged-worker-archiver/server/daemon.ts",
@@ -3853,6 +3853,12 @@
       "plugin": "merged-worker-archiver",
       "bytes": 9648,
       "sha256": "c43944f144ed7e1e1e239ddafcc4c2f019baadea54c93234a1094bccd8d7277b"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/finished.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 6451,
+      "sha256": "09ea47cd5e677527d73fc43f8e93cd510ec629253cd49adff6e75c62e06f5a9c"
     },
     {
       "path": "plugins/merged-worker-archiver/server/io.ts",
@@ -3881,8 +3887,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/peers.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 13162,
-      "sha256": "1291895200197f4a3a6060a6fe02534b63536704b060f23e590c550679f3f718"
+      "bytes": 14388,
+      "sha256": "89ef4e6ed6a6fcdba4c4a2ec4f6474ad131ebee756dd993c709d318afdaa19bb"
     },
     {
       "path": "plugins/merged-worker-archiver/server/receipts.ts",
@@ -3905,14 +3911,14 @@
     {
       "path": "plugins/merged-worker-archiver/server/sweeper.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 72302,
-      "sha256": "8bc83a9b9b3bc5f5009883426fbb36f43478a7d765d7e7c922df7967a0d9bd6a"
+      "bytes": 87496,
+      "sha256": "d64449fdc25746c3047d3938e9e9becbecdc6a427a7652b12e30c5ab775788fd"
     },
     {
       "path": "plugins/merged-worker-archiver/server/types.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 3683,
-      "sha256": "56ee1b275833eaef2817bc113530ae77769b1a97ad1266d775e163559a723685"
+      "bytes": 3951,
+      "sha256": "4d8f9c9833a550b71d5dc0e17b2de87c34592a5743dcbc948582e40de59ef28a"
     },
     {
       "path": "plugins/merged-worker-archiver/server/vendor/atomic-json.ts",

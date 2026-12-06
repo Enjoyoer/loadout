@@ -1,6 +1,6 @@
 # Workspace cleanup
 
-Record raw worktrees at creation (host/path/branch or HEAD). At close reconcile raw paths and workspace IDs against `git worktree list --porcelain` and Paseo’s workspace list. Transfer/delete heartbeats and check-backs, then archive the idle agent.
+Record raw worktrees at creation (host/path/branch or HEAD). At close reconcile raw paths and workspace IDs with `git worktree list --porcelain` and Paseo. Transfer/delete heartbeats and check-backs; merged-worker-archiver archives finished agents (not `keep=1`) unless archived sooner.
 
 Retain managed worktrees with named PM and reason: Paseo 0.18.1 archive can destroy changes after inspection. Do not archive until the backend preserves changed trees.
 

@@ -145,6 +145,11 @@ export class PeerDirectory {
     }
   }
 
+  /** Drop cached answers of one query kind (for example "list"), so the next call asks the peer again. */
+  forget(query: string): void {
+    for (const key of [...this.answers.keys()]) if (key.split("\n")[1] === query) this.answers.delete(key);
+  }
+
   private async cached<T>(host: string, query: string, key: string, run: (session: PeerSession, ms: number) => Promise<T>): Promise<T | Failure> {
     const cacheKey = `${host}\n${query}\n${key}`;
     if (this.answers.has(cacheKey)) return this.answers.get(cacheKey) as T;
@@ -220,6 +225,28 @@ export class PeerDirectory {
       agent = next ? findLive(live, next) : null;
     }
     return { pm: null, names };
+  }
+
+  /**
+   * Live agents on the peers that name `parentId` as parent (`paseo.parent-agent-id`, or `parent` as an id prefix), and
+   * the peers that could not be asked. Peers list agents without background ones.
+   */
+  async liveChildren(parentId: string): Promise<{ children: string[]; unreachable: string[] }> {
+    const children: string[] = [];
+    const unreachable: string[] = [];
+    for (const host of this.hosts) {
+      const live = await this.cached(host, "list", "", (session, ms) => session.listAgents(ms));
+      if (isFailure(live)) {
+        unreachable.push(host);
+        continue;
+      }
+      for (const agent of live) {
+        const full = agent.labels?.["paseo.parent-agent-id"]?.trim();
+        const prefix = agent.labels?.parent?.trim();
+        if (agent.id !== parentId && (full ? full === parentId : Boolean(prefix) && parentId.startsWith(prefix!))) children.push(`${host} ${agent.id}`);
+      }
+    }
+    return { children, unreachable };
   }
 
   /** A fresh read of one agent on a peer, right before a send: null when it has none; throws when the peer fails. */
