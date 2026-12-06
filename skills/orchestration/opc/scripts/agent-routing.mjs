@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, delimiter } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -602,12 +602,13 @@ export function readOwnerJson(path) {
 // the local daemon, at most 16 agents, must all be readable and none may match. A missing or malformed list, or a chain
 // that cannot be read in full, allows no off-pace route.
 const MAX_LAUNCHER_CHAIN = 16;
-// The deployed Paseo CLI (owner rollout 436a): exactly @getpaseo/cli 0.18.1. On Windows it is the release package under
-// %USERPROFILE%\AppData\Local\paseo-0.18.1, run with this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it
-// is the first `paseo` in an absolute PATH directory outside the working checkout, run by absolute path; a relative PATH
-// entry or a checkout-local command is never run. Returns {bin, root} (root: the @getpaseo/cli package, or null when the
-// POSIX command is not a package bin) or throws.
-export const PASEO_CLI_VERSION = '0.18.1';
+// The deployed Paseo CLI (owner rollouts 436a and 0.19.2): exactly @getpaseo/cli 0.18.1 or 0.19.2 while hosts switch one
+// by one. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> (0.19.2 first), run with
+// this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it is the first `paseo` in an absolute PATH directory
+// outside the working checkout, run by absolute path; a relative PATH entry or a checkout-local command is never run.
+// Returns {bin, root, version} (root and version: the @getpaseo/cli package, or null when the POSIX command is not a
+// package bin) or throws.
+export const PASEO_CLI_VERSIONS = Object.freeze(['0.19.2', '0.18.1']);
 function posixCheckoutRoot() {
   // Discover the checkout containing cwd, not an ambient GIT_DIR or a Git executable chosen by PATH.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -629,13 +630,17 @@ function insideCheckout(root, path) {
 }
 function cliPackage(root) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  return pkg?.name === '@getpaseo/cli' && pkg.version === PASEO_CLI_VERSION;
+  return pkg?.name === '@getpaseo/cli' && PASEO_CLI_VERSIONS.includes(pkg.version) ? pkg.version : null;
 }
 export function trustedPaseo() {
   if (process.platform === 'win32') {
-    const root = join(homedir(), 'AppData', 'Local', `paseo-${PASEO_CLI_VERSION}`, 'release', 'node_modules', '@getpaseo', 'cli');
-    if (!cliPackage(root)) throw Error(`the deployed Paseo CLI is not @getpaseo/cli ${PASEO_CLI_VERSION}`);
-    return Object.freeze({ bin: join(root, 'bin', 'paseo'), root, node: true });
+    for (const want of PASEO_CLI_VERSIONS) {
+      const root = join(homedir(), 'AppData', 'Local', `paseo-${want}`, 'release', 'node_modules', '@getpaseo', 'cli');
+      if (!existsSync(join(root, 'package.json'))) continue;
+      if (cliPackage(root) !== want) throw Error(`the deployed Paseo CLI under paseo-${want} is not @getpaseo/cli ${want}`);
+      return Object.freeze({ bin: join(root, 'bin', 'paseo'), root, node: true, version: want });
+    }
+    throw Error(`no deployed Paseo CLI @getpaseo/cli ${PASEO_CLI_VERSIONS.join(' or ')}`);
   }
   const checkout = posixCheckoutRoot();
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
@@ -646,9 +651,9 @@ export function trustedPaseo() {
     catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue; throw error; }
     if (insideCheckout(checkout, real)) continue;
     const root = dirname(dirname(real));
-    let isPackage = false;
-    try { isPackage = real === join(root, 'bin', 'paseo') && cliPackage(root); } catch { isPackage = false; } // probe-ok: a plain command is no SDK package, so the SDK refuses it; expires 2027-05-22
-    return Object.freeze({ bin, root: isPackage ? root : null, node: false });
+    let version = null;
+    try { version = real === join(root, 'bin', 'paseo') ? cliPackage(root) : null; } catch { version = null; } // probe-ok: a plain command is no SDK package, so the SDK refuses it; expires 2027-05-22
+    return Object.freeze({ bin, root: version ? root : null, node: false, version });
   }
   throw Error('no installed paseo CLI in an absolute PATH directory');
 }
@@ -700,7 +705,7 @@ export function localServerId() {
   } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no parity lane; expires 2027-05-22
 }
 // The authenticated local daemon id for route policy, admission and launch on every host (decision 443a): the trusted
-// installed CLI's Paseo 0.18.1 status of the local home, only when that daemon is running and its live authenticated
+// installed CLI's Paseo status (0.18.1 or 0.19.2) of the local home, only when that daemon is running and its live authenticated
 // connection is reachable (its serverId is then the daemon's own server_info); auth_failed, auth_required, unreachable or
 // not probed reads as unknown. localServerId stays the raw producer and hold-writer reader.
 export function localDaemonId() {
