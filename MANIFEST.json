@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "65ed077d5f1ceec6e314211c1ba9b0270310b3b6",
+  "source_commit": "283b9443f2a68774c15af60ac706156d32538ec3",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -4199,14 +4199,14 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 60115,
-      "sha256": "6c3e5c586a698f06ea3432242def40fa220f31d297c4f39c7fa75a95561e1c7f"
+      "bytes": 60460,
+      "sha256": "fd0f0659e11abfc700e114d7ae2eb70558f23614be1b141b3b1ed3fc5a0351a5"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 110189,
-      "sha256": "6ace969366ec0a48dd28117edf2c9e8d7a1215d757e46ff7486f7964e6cab521"
+      "bytes": 110389,
+      "sha256": "edbe6db360475059e3186d1ddb450ea9fb72608540a9ccf34fb4d06552bbbdb9"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
@@ -4259,8 +4259,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/model.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 62284,
-      "sha256": "a8ed4f6d9ce580372765c469cba836ba6b11bc46ab531cb74c5c3f44dab93183"
+      "bytes": 63127,
+      "sha256": "48401427cb715062322c19137c9a3a10ae3495e63a421989428773e0a0be625b"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/pace-read.ts",
