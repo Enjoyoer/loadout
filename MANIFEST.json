@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "e7e272022c9acf37c57becae1d0b41afb52a5d8f",
+  "source_commit": "283b9443f2a68774c15af60ac706156d32538ec3",
   "skill_count": 26,
   "file_count": 163,
   "files": [
@@ -4199,26 +4199,26 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 59280,
-      "sha256": "370225f4532df8cc0cd1464bf1c99dee859128789f765a511c21fec4c81098f1"
+      "bytes": 60460,
+      "sha256": "fd0f0659e11abfc700e114d7ae2eb70558f23614be1b141b3b1ed3fc5a0351a5"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 109233,
-      "sha256": "effd1e64f9d793a50586a8a735a527cdb9197d1fe9363917f81aade6966408d0"
+      "bytes": 110389,
+      "sha256": "edbe6db360475059e3186d1ddb450ea9fb72608540a9ccf34fb4d06552bbbdb9"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 23597,
-      "sha256": "caa05451a605b79c285213f8d63708a79252289c925ba06d0b4f131aea034668"
+      "sha256": "58f66f540b8d22cda23213586dd98255068c35e8dad320d9b325f3aeac2359eb"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 1101,
-      "sha256": "5817cee8ec86512d6b7625cf680c8b29c605cbccef1a5078e2e0d52dac7eb37d"
+      "sha256": "02d3dde21c7e3206fac88b543b8d69e94257b0fe671d590cdf331b5a2cef3ae5"
     },
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
@@ -4259,8 +4259,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/model.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 60274,
-      "sha256": "0d78b4c3db3118aa42250c9030e788647c5dd66acf081d56ec13517e161d1588"
+      "bytes": 63127,
+      "sha256": "48401427cb715062322c19137c9a3a10ae3495e63a421989428773e0a0be625b"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/pace-read.ts",
@@ -4338,13 +4338,13 @@
       "path": "plugins/usage-limit-auto-resume/test/model.test.ts",
       "plugin": "usage-limit-auto-resume",
       "bytes": 58968,
-      "sha256": "b9e87a0f8563f9efb535364984bf76fc86286fa078f5b5bf00211874b282af37"
+      "sha256": "83bf7831e676e21f1b199103d62607133e3f39c8df8e3e7cd261983d65686e93"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
       "bytes": 108964,
-      "sha256": "5ec9ffdec5369c79234b6537cfc8900409db9c54c2dd319e2a3f1498594ca07b"
+      "sha256": "f867e81f96df19140521bac0b9faa8fadec7fc32bcdcdfe9d3266f80198f4ff1"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",

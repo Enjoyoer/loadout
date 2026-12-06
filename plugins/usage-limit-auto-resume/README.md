@@ -26,13 +26,15 @@ A completed turn qualifies when its final assistant text starts with `API Error:
 
 Every turn that ends as `failed` is resumed, whatever the error, unless it is an explicit usage limit (five-hour path) or the agent is opted out. The resume is a pure `continue` to the same session, never a replay ([Pi prompt timeouts](#pi-prompt-timeouts) are the exception), and may be sent while the agent is in `error` status.
 
-No retry is given up for its attempt count or for failing the same way again. Every retry follows one schedule, `transientBackoffSeconds` (default `[0, 120, 300, 900, 1800]`; the last step repeats), measured from the failure it retries. If the agent has not settled yet, the immediate retry waits for the next sweep (30 seconds). A repeated 429 or 402 keeps retrying; while pq shows the whole pool out it is held until the reset instead ([Quota awareness](#quota-awareness)). A record ends only when:
+No retry is given up for its attempt count or for failing the same way again. Every retry follows one schedule, `transientBackoffSeconds` (default `[0, 120, 300, 900, 1800, 3600]`; the last step repeats), measured from the failure it retries. If the agent has not settled yet, the immediate retry waits for the next sweep (30 seconds). A repeated 429 or 402 keeps retrying; while pq shows the whole pool out it is held until the reset instead ([Quota awareness](#quota-awareness)). A record ends only when:
 
 - a retry succeeds;
 - a newer user message arrives (`superseded`, `newer-user-message`), or the user cancels the retry turn (a daemon stop or crash does not count);
 - the agent is opted out (`noresume=true` or an excluded provider);
 - the agent is archived (`agent-archived`) or deleted (`agent-missing`, on the second sweep that finds no agent);
 - the agent is explicitly closed or killed (`superseded agent-closed`). A park by the idle collector is not a close ([Closes](#closes)).
+
+Since 0.9.4 a new failed turn does not restart the schedule while the same failure holds. Before, every message that reached a failing agent (an alert, an agent report) failed too, superseded the waiting record and got an immediate `continue` of its own: Config PM got 39 on 12/05 while its Claude route was down. Now a new failed-turn record keeps the previous record's place on the backoff (`backoff-carried agentId=<id> recordId=<new> from=<old> attempts=<n> notBefore=<time>`) when all of these hold: the new turn's input came from an agent, schedule or system message, never a human row; the previous record was a failed-turn retry of the same agent and model, superseded by a newer message (`newer-user-message`) within the last 90 minutes; both failures have the same class (error text with digits collapsed, first 120 characters); and no normal reply from the agent was seen since the previous record's last send (kept in memory, so a plugin reload forgets it). It waits from the previous record's last send, or until the previous record's own due time when that record never sent (it had carried too). Prompt-timeout resends and usage-limit records are unchanged.
 
 ### Closes
 

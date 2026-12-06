@@ -192,9 +192,43 @@ export function staleFailure(bound: BoundUser | null, entries: readonly Timeline
   return { stale: Date.parse(latest.timestamp) >= Date.parse(row.timestamp), at: row.timestamp };
 }
 
-// Retry immediately, then after 2, 5 and 15 minutes, then every 30 minutes: the last step repeats for as long as the
-// record lives. No attempt count ends a record.
-export const DEFAULT_BACKOFF_SECONDS: readonly number[] = [0, 120, 300, 900, 1800];
+// Retry immediately, then after 2, 5, 15 and 30 minutes, then every 60 minutes: the last step repeats for as long as
+// the record lives. No attempt count ends a record.
+export const DEFAULT_BACKOFF_SECONDS: readonly number[] = [0, 120, 300, 900, 1800, 3600];
+
+// How recently the agent's previous failed-turn record must have ended for a new one to keep its backoff (carryBackoff).
+export const CARRY_WINDOW_MS = 90 * 60_000;
+
+/** The failure's class for carryBackoff: its text with digit runs collapsed, first 120 characters (ids and counts vary). */
+export function failureClass(text: string): string {
+  return text.replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+/**
+ * A new failed turn while the agent's last failed turn is still unresolved keeps that record's place on the backoff,
+ * instead of retrying at once. Without this, every message that reaches a failing agent (an alert, an agent report)
+ * fails too, supersedes the waiting record and starts the schedule again at 0, so the agent got a fresh "continue"
+ * after each one (39 on 12/05 while the Claude route was down). Applies only when: the new turn's input came from an
+ * agent, schedule or system (`fromAgent`), never a human row; the previous record is a failed-turn retry of the same
+ * agent and model that a newer message superseded within CARRY_WINDOW_MS; both failures have the same failureClass; and
+ * no normal reply was seen since the previous record's last send (`lastSuccessAt`, in memory). The new record counts
+ * the carried attempts in `attemptsDropped` and waits from the previous record's last send, or, when the previous
+ * record never sent itself (it carried too), until the previous record's own due time. Prompt-timeout records are never
+ * delayed.
+ */
+export function carryBackoff(record: ResumeRecord, previous: ResumeRecord | null, fromAgent: boolean, lastSuccessAt: number | null, config: ResumeConfig, now = Date.now()): ResumeRecord {
+  if (!previous || !fromAgent || record.kind !== "transient" || !record.failedOutcome || record.rpcTimeout || attemptCount(record) > 0) return record;
+  if (previous.kind !== "transient" || !previous.failedOutcome || previous.agentId !== record.agentId || previous.model !== record.model) return record;
+  if (previous.state !== "superseded" || previous.terminalReason !== "newer-user-message" || now - Date.parse(previous.updatedAt) > CARRY_WINDOW_MS) return record;
+  if (failureClass(previous.failedAssistantText ?? "") !== failureClass(record.failedAssistantText ?? "")) return record;
+  const carried = attemptCount(previous);
+  if (!carried) return record;
+  const lastSend = previous.attempts.at(-1)?.at;
+  const sentAt = lastSend ? Date.parse(lastSend) : Date.parse(previous.createdAt);
+  if (!Number.isFinite(sentAt) || (lastSuccessAt !== null && lastSuccessAt > sentAt)) return record;
+  const due = lastSend ? sentAt + transientDelaySeconds(config, carried) * 1000 : Date.parse(previous.notBefore);
+  return { ...record, attemptsDropped: carried, notBefore: new Date(Math.max(now, Number.isFinite(due) ? due : now)).toISOString() };
+}
 
 export type ResumeConfig = {
   transientBackoffSeconds?: readonly number[];

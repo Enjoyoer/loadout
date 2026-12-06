@@ -658,7 +658,7 @@ it("a repeated 429 rate_limit_error with pool capacity keeps retrying on the bac
       const gaps: number[] = [];
       let failedAt = Date.now();
       const sent = async (count: number) => {
-        for (let n = 0; n < 100 && f.calls.sends.length < count; n++) await f.tick();
+        for (let n = 0; n < 200 && f.calls.sends.length < count; n++) await f.tick();
         assert.equal(f.calls.sends.length, count, label);
         gaps.push((Date.now() - failedAt) / 1000);
       };
@@ -669,7 +669,7 @@ it("a repeated 429 rate_limit_error with pool capacity keeps retrying on the bac
         assert.equal((await f.records.read())[0]!.state, "parked", `${label}: retry ${retry} failed and is parked again`);
         await sent(retry + 1);
       }
-      assert.deepEqual(gaps, [0, 120, 300, 900, 1800, 1800, 1800], label);
+      assert.deepEqual(gaps, [0, 120, 300, 900, 1800, 3600, 3600], label);
       assert.ok(f.calls.sends.every((s) => s === `agent:${OPUS}:continue`), label);
       if (end === "success") {
         await f.endTurn("agent", { kind: "completed" }, "resume-7", "Work completed.");
