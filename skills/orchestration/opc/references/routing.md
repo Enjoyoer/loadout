@@ -4,7 +4,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 
 ## Resolve
 
-`node scripts/route.mjs --class CLASS [--scope ordinary|preserved] [--named unstuck|opn-code] [--escalation] [--catalog FILE] [--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG]`
+`node scripts/route.mjs --class CLASS [--scope ordinary|preserved] [--named unstuck|opn-code] [--escalation] [--catalog FILE] [--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG] [--bench]`
 
 - Ordinary `code` uses Pi Opus medium, Fast off, when pace is unknown or parity, Opus medium is served, and Claude is not weekly-stopped. Otherwise it uses Pi Astra medium, Fast off. During a fresh published Codex override window, skip the on-pace Opus row only when the catalog serves Astra medium and Codex is not stopped. The spawn recheck refuses a changed row. This affects new ordinary workers only, not recorded lanes, running agents, PMs, reviews or preserved work. Both routes require managed placement and ignore Devin and parity turns.
 - Pass scope only for code (including aliases). Name preserved explicitly for a UI build or OPN code worker.
@@ -13,6 +13,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 - With task and lane, the CLI records the decision or replays the existing lane. Resume with no route flags or matching flags. Replay does not authorize a rebuild. The record stores route, reason, recorded_at and rowId. Older records derive their row from the route and reason. Use the effective fast field, not historical reason text.
 - JSON goes to stdout, summary to stderr. Compare rowId, tableHash and inputsHash; host identifies transport. For REC, recordedRowId identifies the original row. proofRequired indicates a preview still needs target proof.
 - Print the table, fixed roles and retired rows with `node scripts/route.mjs --rows`. Evaluate normalized inputs without host reads with `node scripts/route.mjs --inputs ../../../tests/route_vectors.json`. Compare tableHash and resultsHash. No result of --inputs can record or launch.
+- Add `--bench` to print, after the route line, the selected row's bench role results: the top 3 rows and the `(cheapest within 1 SE)` row of each role's table (with JSON output, a `bench` key). `scripts/route-bench.mjs` links each row id to its bench role and evidence table, a path under the root that `~/.config/opc/bench.json` `{"root": "<dir>"}` names. A row whose provider, model or effort changes must change its bench evidence or carry `bench: 'none (<reason>)'`; CI enforces it with `node scripts/check-route-bench.mjs --base <ref>`.
 
 ## Launch
 

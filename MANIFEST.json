@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "15cf9ca2e43480434f779ebe0ca19db389aea7b1",
+  "source_commit": "f178f6dcec19ee0045b1d6e4f8020fb939971ac8",
   "skill_count": 26,
-  "file_count": 163,
+  "file_count": 165,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -247,8 +247,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 8761,
-      "sha256": "d9c12767d370b17a8da3bea96e3ad41c48371919eb6f49e2dc202fec600bb323"
+      "bytes": 9314,
+      "sha256": "274862cfb1bf9ac0fca1cebe1f377b480f0dc0f03a7bf75a4cfaa66dc4e5752f"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -293,6 +293,13 @@
       "sha256": "27989adf688002a5152e80c1b4f859d899e79666f3f4a1052e01df5240632b86"
     },
     {
+      "path": "skills/orchestration/opc/scripts/check-route-bench.mjs",
+      "category": "orchestration",
+      "skill": "opc",
+      "bytes": 5755,
+      "sha256": "fea32ee7e06e5b70fc20c9cddb0f0840d307a29c74608d3d5c1a38dbee19ce2f"
+    },
+    {
       "path": "skills/orchestration/opc/scripts/delivery.mjs",
       "category": "orchestration",
       "skill": "opc",
@@ -314,6 +321,13 @@
       "sha256": "5c2aa075270ca305ec2b6de0f5c2ced52f6bb42836c206881916fa1cb2f4a5d0"
     },
     {
+      "path": "skills/orchestration/opc/scripts/route-bench.mjs",
+      "category": "orchestration",
+      "skill": "opc",
+      "bytes": 2385,
+      "sha256": "f6cd047522e6607793f054c7fb3d087da5aca851dcc01df0271c5b8525eff150"
+    },
+    {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "opc",
@@ -331,8 +345,8 @@
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 70976,
-      "sha256": "d3c805566f588a6f7fee287dc5bfc3b3cc8b7f2b70e5b06d7dab25ec6e992bf1"
+      "bytes": 73691,
+      "sha256": "9c957b2e90670cd2f4da6a16ab2ad4bf8858c0d11973e95c5c7948fbd3c5dc5b"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",

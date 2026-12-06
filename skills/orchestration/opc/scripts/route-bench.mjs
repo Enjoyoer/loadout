@@ -1,0 +1,61 @@
+// Links each route-table row to the bench role results it was chosen from (plain data, keyed by row id). Kept out of
+// route-table.mjs so TABLE_HASH and recorded lanes do not change. evidence is relative to the bench root, which
+// ~/.config/opc/bench.json {"root": "<abs dir>"} names on each host. A row whose provider, model or effort changes must
+// change its evidence or carry bench: 'none (<reason>)'; check-route-bench.mjs enforces it in CI.
+export const BENCH_ROLES = Object.freeze(['opc-implementer', 'opc-planner', 'review-general', 'review-security', '3d-visual',
+  'pm', 'pm-judgment', 'opn-worker']);
+
+// Provisional table; a later change replaces it.
+const V22 = 'model-evals-v2.2-20261201/tables-1206T0817Z/all-original.md';
+const role = name => Object.freeze({ role: Array.isArray(name) ? Object.freeze([...name]) : name, evidence: V22 });
+const none = reason => Object.freeze({ bench: `none (${reason})` });
+const CODE = role('opc-implementer');
+const PLAN = role('opc-planner');
+const UI = role('3d-visual');
+const PM = role(['pm', 'pm-judgment']);
+const NO_ROLE = none('no bench role yet');
+const NO_ROUTE = none('no fixed route');
+const ladder = (prefix, entry, { cursor = true } = {}) =>
+  Object.fromEntries(['NH', 'OH', ...(cursor ? ['CUR'] : []), 'SOL'].map(step => [`${prefix}-${step}`, entry]));
+
+export const ROUTE_BENCH = Object.freeze({
+  REC: NO_ROUTE,
+  'OWNER-PM': NO_ROUTE,
+  OWNER: NO_ROUTE,
+  'PM-MAIN': PM,
+  'PM-UNSTUCK': PM,
+  'PM-UNSTUCK-SOL': PM,
+  'PM-SOL': PM,
+  PM,
+  OPNB: role('opn-worker'),
+  'CODE-ORD-OPUS': CODE,
+  'CODE-ORD': CODE,
+  // Devin-first serves code, plan and UI classes.
+  DEVIN: role(['opc-implementer', 'opc-planner', '3d-visual']),
+  // The Fable-down ladder serves plan and UI classes.
+  ...ladder('FBL', role(['opc-planner', '3d-visual']), { cursor: false }),
+  UI,
+  PLAN,
+  ...ladder('CP-F', CODE),
+  ...ladder('CP-P', CODE),
+  'CP-OPN-SOL': CODE,
+  'CP-P-OPUS': CODE,
+  CP: CODE,
+  'REV-SOL': role('review-general'),
+  REV: role('review-general'),
+  'RSEC-ESC': role('review-security'),
+  'RSEC-SOL': role('review-security'),
+  RSEC: role('review-security'),
+  RESEARCH: NO_ROLE,
+  BROWSER: NO_ROLE,
+  CUSE: NO_ROLE,
+  'BROWSER-HARD': NO_ROLE,
+  SITES: NO_ROLE,
+  SMOKE: NO_ROLE,
+  WATCHER: NO_ROLE,
+  'CC-SONNET': NO_ROLE,
+  'CC-TERRA': NO_ROLE,
+  SCOUT: NO_ROLE,
+  REVIEWER: NO_ROLE,
+  'PM-P-LOCAL-AI': PM,
+});
