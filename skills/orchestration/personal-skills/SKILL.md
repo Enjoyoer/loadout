@@ -24,7 +24,7 @@ To sync the fleet, run `python3 scripts/sync.py --dry-run` beside this `SKILL.md
 - Resolve an ordinary local Git checkout of this repository. Read `MANIFEST.json` from one immutable commit and its `source_commit` once. Require the documented schema (`schema_version: 2`) and `hash_basis: git-blob`.
 - Select package names from the manifest. Source files live at `skills/<category>/<skill-name>/<file>` and install flat at `<client-home>/skills/<skill-name>/<file>`.
 - Private skills come from the fleet directory's `skills/<skill-name>/` overlay (see [Private skills](fleet/README.md#private-skills)). They are selected and installed like published packages, never committed, and a name clash with a published package stops the run.
-- Read every selected file from the recorded `source_commit` with `git cat-file blob`. Verify the manifest byte count and SHA256 before considering a destination.
+- Read every selected file from the recorded `source_commit` through one `git cat-file --batch` per run. Verify the manifest byte count and SHA256 before considering a destination.
 
 ## Destinations
 

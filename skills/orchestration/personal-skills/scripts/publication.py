@@ -1,6 +1,6 @@
 """Read the verified Loadout publication from a Git checkout.
 
-Files are read from the manifest's source_commit with `git cat-file` and
+Files are read from the manifest's source_commit through one `git cat-file --batch` and
 checked against the manifest byte counts and SHA256 before use. Prior
 published hashes come from every committed version of MANIFEST.json.
 """
@@ -26,6 +26,7 @@ class Publication:
             raise fleet.FleetError("unsupported manifest schema or hash basis")
         self.source = self.manifest["source_commit"]
         self._prior: Optional[dict] = None
+        self._batch: Optional[subprocess.Popen] = None
 
     def git(self, *args: str) -> bytes:
         try:
@@ -33,8 +34,57 @@ class Publication:
         except subprocess.CalledProcessError as error:
             raise fleet.FleetError(f"git {' '.join(args[:2])} failed: {error.stderr.decode().strip()}") from error
 
+    def _stop(self) -> None:
+        if self._batch is not None:
+            batch, self._batch = self._batch, None
+            for pipe in (batch.stdin, batch.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+            batch.kill()
+            batch.wait()
+
+    def _ask(self, spec: str) -> tuple[list, bytes]:
+        if self._batch is None or self._batch.poll() is not None:
+            self._stop()
+            self._batch = subprocess.Popen(["git", "-C", str(self.root), "cat-file", "--batch"],
+                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        batch = self._batch
+        batch.stdin.write(spec.encode() + b"\n")
+        batch.stdin.flush()
+        header = batch.stdout.readline().split()
+        if not header:
+            raise OSError("no answer")
+        if len(header) != 3:
+            return header, b""
+        size = int(header[2])
+        data = batch.stdout.read(size)
+        if len(data) != size or batch.stdout.read(1) != b"\n":
+            raise OSError("short read")
+        return header, data
+
+    def read(self, spec: str) -> bytes:
+        """One blob (`<rev>:<path>`) through a single long-lived `git cat-file --batch`, not a git per file.
+        A batch process that died or broke off is replaced and the request retried once."""
+        if "\n" in spec:
+            raise fleet.FleetError(f"bad object name: {spec!r}")
+        for attempt in (1, 2):
+            try:
+                header, data = self._ask(spec)
+                break
+            except (OSError, ValueError) as error:
+                self._stop()
+                if attempt == 2:
+                    raise fleet.FleetError(f"git cat-file failed: {spec}: {error}") from error
+        if len(header) != 3:
+            raise fleet.FleetError(f"git cat-file failed: {b' '.join(header).decode(errors='replace')}")
+        if header[1] != b"blob":
+            raise fleet.FleetError(f"git cat-file failed: {spec}: not a blob")
+        return data
+
     def blob(self, entry: dict) -> bytes:
-        data = self.git("cat-file", "blob", f"{self.source}:{entry['path']}")
+        data = self.read(f"{self.source}:{entry['path']}")
         if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise fleet.FleetError(f"committed blob does not match the manifest: {entry['path']}")
         return data
@@ -45,7 +95,7 @@ class Publication:
             seen: dict = {}
             for commit in self.git("log", "--format=%H", "--", "MANIFEST.json").decode().split():
                 try:
-                    old = json.loads(self.git("show", f"{commit}:MANIFEST.json"))
+                    old = json.loads(self.read(f"{commit}:MANIFEST.json"))
                 except (fleet.FleetError, ValueError):
                     continue
                 for entry in old.get("files", []) + old.get("plugin_files", []):
