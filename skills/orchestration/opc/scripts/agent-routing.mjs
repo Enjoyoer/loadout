@@ -602,13 +602,13 @@ export function readOwnerJson(path) {
 // the local daemon, at most 16 agents, must all be readable and none may match. A missing or malformed list, or a chain
 // that cannot be read in full, allows no off-pace route.
 const MAX_LAUNCHER_CHAIN = 16;
-// The deployed Paseo CLI (owner rollouts 436a and 0.19.2): exactly @getpaseo/cli 0.18.1 or 0.19.2 while hosts switch one
-// by one. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> (0.19.2 first), run with
+// The deployed Paseo CLI (owner rollouts 436a, 0.19.2 and 0.19.3): exactly @getpaseo/cli 0.18.1, 0.19.2 or 0.19.3 while hosts
+// switch one by one. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> (0.19.3 first), run with
 // this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it is the first `paseo` in an absolute PATH directory
 // outside the working checkout, run by absolute path; a relative PATH entry or a checkout-local command is never run.
 // Returns {bin, root, version} (root and version: the @getpaseo/cli package, or null when the POSIX command is not a
 // package bin) or throws.
-export const PASEO_CLI_VERSIONS = Object.freeze(['0.19.2', '0.18.1']);
+export const PASEO_CLI_VERSIONS = Object.freeze(['0.19.3', '0.19.2', '0.18.1']);
 function posixCheckoutRoot() {
   // Discover the checkout containing cwd, not an ambient GIT_DIR or a Git executable chosen by PATH.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -706,7 +706,7 @@ export function localServerId() {
   } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no parity lane; expires 2027-05-22
 }
 // The authenticated local daemon id for route policy, admission and launch on every host (decision 443a): the trusted
-// installed CLI's Paseo status (0.18.1 or 0.19.2) of the local home, only when that daemon is running and its live authenticated
+// installed CLI's Paseo status (0.18.1, 0.19.2 or 0.19.3) of the local home, only when that daemon is running and its live authenticated
 // connection is reachable (its serverId is then the daemon's own server_info); auth_failed, auth_required, unreachable or
 // not probed reads as unknown. localServerId stays the raw producer and hold-writer reader.
 export function localDaemonId() {
