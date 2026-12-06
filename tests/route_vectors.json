@@ -1324,20 +1324,15 @@
   }
  },
  {
-  "name": "browser",
+  "name": "screen",
   "inputs": {
-   "class": "browser"
+   "class": "screen"
   },
   "expect": {
-   "rowId": "BROWSER",
+   "rowId": "SCREEN",
    "refusal": null,
    "preview": false
   }
- },
- {
-  "name": "computer-use",
-  "inputs": {"class": "computer-use"},
-  "expect": {"rowId": "CUSE", "refusal": null, "preview": false}
  },
  {
   "name": "browser-hard",

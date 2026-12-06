@@ -2,7 +2,7 @@
 name: opc
 description: "Run a code project as its PM: workers, review and verified delivery. Use when a PM owns a code repository or the user names OPC."
 metadata:
-  version: "7.69.2"
+  version: "7.70.0"
 ---
 
 # OPC
@@ -25,7 +25,7 @@ Default to one scout; add another only for an independent question expected to t
 
 ## 3. Worker
 
-Resolve PMs via [routing](references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only when required by class (`opn-browser`) or user-named.
+Resolve PMs via [routing](references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only for native classes or user-named; browser, website, clicking, settings, app or computer-use tasks are `screen`.
 
 One sequential implementer by default, across server, UI and docs; never split by type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes contracts first. Fresh agents only for fresh-context review, user-flow checks or context-free research. One lineage per lane; serialize only live checks sharing resources.
 
@@ -35,7 +35,7 @@ When no Worker holds the checkout, the PM does work under about 20 tool calls it
 
 ## 4. Yield
 
-Every hand-off to a Worker must either carry a finish notification or queue a one-shot check-back in the same step; never wait on a Worker without one.
+Every hand-off to a Worker carries a finish notification or queues a one-shot check-back in the same step.
 While running: no babysitting, CLI waits, terminal inspection, status narration, retries, or replacements.
 
 Keep Neon turns short; stop and resume instead of steering to change course mid-turn.

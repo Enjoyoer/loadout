@@ -15,6 +15,7 @@ const UI = role('3d-visual');
 const PM = role(['pm', 'pm-judgment']);
 const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
+const NO_SCREEN = none('no bench role for screen tasks');
 const ladder = (prefix, entry, { cursor = true } = {}) =>
   Object.fromEntries(['NH', 'OH', ...(cursor ? ['CUR'] : []), 'SOL'].map(step => [`${prefix}-${step}`, entry]));
 
@@ -27,7 +28,7 @@ export const ROUTE_BENCH = Object.freeze({
   'PM-UNSTUCK-SOL': PM,
   'PM-SOL': PM,
   PM,
-  OPNB: role('opn-worker'),
+  OPNB: NO_SCREEN,
   'CODE-ORD-OPUS': CODE,
   'CODE-ORD': CODE,
   // Devin-first serves code, plan and UI classes.
@@ -47,8 +48,7 @@ export const ROUTE_BENCH = Object.freeze({
   'RSEC-SOL': role('review-security'),
   RSEC: role('review-security'),
   RESEARCH: NO_ROLE,
-  BROWSER: NO_ROLE,
-  CUSE: NO_ROLE,
+  SCREEN: NO_SCREEN,
   'BROWSER-HARD': NO_ROLE,
   SITES: NO_ROLE,
   SMOKE: NO_ROLE,

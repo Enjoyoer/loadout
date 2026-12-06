@@ -33,7 +33,7 @@ const FORMER_FIXED_ROLE_ROUTES = retiredOutputs('role');
 // at; null means the default. Routes are the minimum (owner rule): nothing lowers a route.
 export const WORKER_DEFAULT_ROUTES = Object.freeze({
   code: rowOutput('CP'), review: rowOutput('REV'), 'review-security': rowOutput('RSEC'), plan: rowOutput('PLAN'),
-  research: rowOutput('RESEARCH'), browser: rowOutput('BROWSER'), 'computer-use': rowOutput('CUSE'), 'browser-hard': rowOutput('BROWSER-HARD'),
+  research: rowOutput('RESEARCH'), screen: rowOutput('SCREEN'), 'browser-hard': rowOutput('BROWSER-HARD'),
   smoke: rowOutput('SMOKE'), watcher: rowOutput('WATCHER'), sites: rowOutput('SITES'), 'call-coach': rowOutput('CC-SONNET'),
 });
 // The call-coach live lane's fallback (owner 2026-12-03): Pi Terra high when Sonnet high is not served or Claude is capped.
@@ -60,7 +60,9 @@ const weeklyReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule
 const solReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (recorded Anthropic code lanes, decision 448)`;
 export const WORKER_CLASS_ALIASES = Object.freeze({
   'code-bounded': 'code', 'test-fix': 'code', automation: 'code', mechanical: 'code',
-  'review-critical': 'review', 'review-general': 'review', security: 'review-security', cuse: 'computer-use',
+  'review-critical': 'review', 'review-general': 'review', security: 'review-security',
+  // Owner 2026-12-06: browser and computer use are one screen class.
+  browser: 'screen', 'computer-use': 'screen', cuse: 'screen',
 });
 // The pre-7.53 ui class name, kept as a compatibility alias of ui-design.
 const OWNER_RULE_ALIASES = Object.freeze({ ui: 'ui-design' });
@@ -268,10 +270,10 @@ const classReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort
 // The one-line reason recorded with a Worker route and shown in its brief.
 export const routeReason = route => route.reason ?? (legacySolReviewShape(route) ? OWNER_FAST_REASON : 'owner-named, never adjusted');
 
-// Browser and Sites classes have standing native Codex authorization; other native Workers need a task owner decision.
+// Screen, browser-hard and Sites classes have standing native Codex authorization; other native Workers need a task owner decision.
 export const BROWSER_NATIVE_AUTHORIZATION = 'owner 2026-10-14';
-export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ browser: BROWSER_NATIVE_AUTHORIZATION,
-  'computer-use': 'owner 2026-11-30', 'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
+export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ screen: 'owner 2026-12-06',
+  'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
 const browserClass = kind => Object.hasOwn(NATIVE_CLASS_AUTHORIZATION, canonicalWorkerClass(kind) ?? '');
 const nativeModelId = id => id.slice(id.indexOf('/') + 1);
 const classModelId = (kind, id) => browserClass(kind) ? nativeModelId(id) : id;
@@ -501,8 +503,8 @@ export function assertLiveResolution(route, { task = null, lane = null, taskClas
   }
   return live;
 }
-// Resolver-only policies outside the worker table: main-pm (read-only policy ladder) and opn-browser (the named
-// OPN native Codex browser exception, keeping the browser class unchanged and never admitting a code GPT route).
+// Resolver-only policies outside the worker table: main-pm (read-only policy ladder) and opn-browser (the in-place mode
+// of the screen class, keeping the screen class unchanged and never admitting a code GPT route).
 // Owner decision 445a, restored by the user 2026-11-30 after a same-day Sonnet High trial: main PMs default to Pi Opus
 // medium, Fast off, even off pace; the 404b chain is the row's.
 const pmRow = rowById('PM-MAIN');
@@ -513,11 +515,11 @@ export const MAIN_PM_POLICY = Object.freeze({
   }),
   fallbackChain: pmRow.fallbackChain,
 });
-// Owner decision 412a: a fresh PM-started OPN browser worker runs the OPNB row in the PM's own workspace, so it shares
-// the Paseo browser. No caller override changes the model, thinking, Fast, or workspace.
+// Owner decision 412a: a fresh PM-started screen worker in place runs the OPNB row in the PM's own workspace, so it shares
+// the Paseo browser; its model settings match the screen class (owner 2026-12-06). No caller override changes the model, thinking, Fast, or workspace.
 export const OPN_BROWSER_EXCEPTION = Object.freeze({
   ...rowOutput('OPNB'),
-  reason: 'opn-browser named exception: native Codex gpt-6.2-sol low, Fast off (PM workspace, owner 412a, decision 452)',
+  reason: 'opn-browser in-place screen worker: native Codex gpt-6.2-sol medium, Fast off, full-access (PM workspace, owner 412a, 2026-12-06)',
 });
 // The one native Codex catalog row (`paseo provider models codex`, unprefixed ids) serving the opn-browser model at its
 // thinking; a Pi row such as fleet/gpt-6.2-sol never authorizes it.
@@ -1077,7 +1079,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
 const CLASS_ROW_IDS = Object.freeze({
   'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
-  BROWSER: ['browser'], CUSE: ['computer-use'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
+  SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
   'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
 });
 // The table input of a canonical class name.
@@ -1193,11 +1195,11 @@ const READ_ONLY_BRIEFS = Object.freeze({
   'ui-check': 'Compare the after-screenshots to the mockup once and return a fix list for the code lane. No repository edits, no PR. ',
 });
 
-// Every browser Worker brief carries this (browser and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
+// Every screen Worker brief carries this (screen and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
-export const BROWSER_BRIEF = 'Read the browser skill before browsing. Use its task/host decision and action limits.';
-// computer-use is left out: it drives native apps with the screen-control tool this brief forbids.
-const BROWSER_BRIEF_CLASSES = Object.freeze(['browser', 'browser-hard']);
+export const BROWSER_BRIEF = 'Read the browser skill first. Web pages: use the browser path it picks. Desktop apps or OS settings: ' +
+  'use computer use under its computer-use rules. Keep its action limits.';
+const BROWSER_BRIEF_CLASSES = Object.freeze(['screen', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
 
 // For a Worker, task, lane, and taskClass bind the brief to its destination (see validateLaunchedWorkerRoute); catalog,

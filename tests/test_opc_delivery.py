@@ -2561,7 +2561,7 @@ class OpcDeliveryTest(unittest.TestCase):
             writeFileSync(taskPath, JSON.stringify(forged));
             assert.equal(readTask(taskPath).routes['sec-legacy'].rowId, 'OWNER');
 
-            // Browser brief from code for browser and browser-hard, not sites.
+            // Screen brief from code for screen (alias browser) and browser-hard, not sites.
             const browserRoute = r => selectWorkerRoute({{ taskKind: r, catalog: full }});
             assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser', catalog: full }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
             assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser-hard', catalog: full }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
@@ -2795,7 +2795,7 @@ class OpcDeliveryTest(unittest.TestCase):
             "fi\n"
             # Default catalogs: native Codex rows are unprefixed; the Pi one serves only fleet/gpt-6.2-sol.
             "if [ \"$1 $2 $3 $4\" = 'provider models codex --json' ]; then\n"
-            "  printf '[{\"id\":\"gpt-6.2-sol\",\"label\":\"Sol\",\"thinkingOptionIds\":[\"low\",\"high\"]}]\\n'\n"
+            "  printf '[{\"id\":\"gpt-6.2-sol\",\"label\":\"Sol\",\"thinkingOptionIds\":[\"low\",\"medium\",\"high\"]}]\\n'\n"
             "  exit 0\n"
             "fi\n"
             "if [ \"$1 $2 $3 $4\" = 'provider models pi --json' ]; then\n"
@@ -2976,34 +2976,34 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(mainPm2.fallbackChain.map(s => [s.step, s.skipped]), [['agy-neon', true], ['cursor-neon', false], ['agy-opus', false]]);
             assert.equal(mainPm2.nextFallback, 'cursor/gemini-4-neon');
 
-            // 3. opn-browser resolves deterministically to native Codex gpt-6.2-sol low Fast off (owner 412a, decision 452); browser
-            // stays native Codex Sol low, now Fast off (decision 452). opn-browser reads the native Codex catalog (unprefixed ids), never the Pi one.
+            // 3. opn-browser, the in-place mode of screen, resolves deterministically to native Codex gpt-6.2-sol medium Fast off (owner 412a,
+            // 2026-12-06); browser is an alias of screen, native Codex Sol medium, Fast off. opn-browser reads the native Codex catalog (unprefixed ids), never the Pi one.
             const codexCatalog = [
-              {{ id: 'gpt-6.2-sol', label: 'Sol', thinkingOptions: [{{ id: 'low' }}, {{ id: 'high' }}] }},
+              {{ id: 'gpt-6.2-sol', label: 'Sol', thinkingOptions: [{{ id: 'low' }}, {{ id: 'medium' }}, {{ id: 'high' }}] }},
               {{ id: 'gpt-6.1-terra', label: 'Terra', thinkingOptions: [{{ id: 'low' }}] }},
             ];
             const codexCatalogPath = {json.dumps(str(root / 'live-codex-catalog.json'))};
             writeFileSync(codexCatalogPath, JSON.stringify(codexCatalog));
             const piOnly = runCli(['--class', 'opn-browser', '--catalog', catalogPath]);
             assert.notEqual(piOnly.status, 0);
-            assert.match(piOnly.stderr, /exactly one native Codex gpt-6.2-sol at low thinking/);
+            assert.match(piOnly.stderr, /exactly one native Codex gpt-6.2-sol at medium thinking/);
             // With no --catalog the CLI reads `paseo provider models codex --json`, never the Pi catalog.
             const opnDefault = runCli(['--class', 'opn-browser']);
             assert.equal(opnDefault.status, 0, opnDefault.stderr);
             assert.equal(JSON.parse(opnDefault.stdout).provider, 'codex/gpt-6.2-sol');
             const opnBr = runCli(['--class', 'opn-browser', '--catalog', codexCatalogPath]);
             assert.equal(opnBr.status, 0, opnBr.stderr);
-            assert.match(opnBr.stderr, /route opn-browser: codex\\/gpt-6.2-sol effort=low fast=off host=srv-live-local next=none/);
+            assert.match(opnBr.stderr, /route opn-browser: codex\\/gpt-6.2-sol effort=medium fast=off host=srv-live-local next=none/);
             const opnBrJson = JSON.parse(opnBr.stdout);
             assert.equal(opnBrJson.provider, 'codex/gpt-6.2-sol');
             assert.equal(opnBrJson.model, 'gpt-6.2-sol');
-            assert.equal(opnBrJson.effort, 'low');
+            assert.equal(opnBrJson.effort, 'medium');
             assert.equal(opnBrJson.fast, false);
-            assert.deepEqual(opnBrJson.route, {{ role: 'worker', source: 'owner-explicit', model: 'gpt-6.2-sol', effort: 'low', fastMode: false,
+            assert.deepEqual(opnBrJson.route, {{ role: 'worker', source: 'owner-explicit', model: 'gpt-6.2-sol', effort: 'medium', fastMode: false,
               policy: 'opn-browser' }});
             const codexBr = JSON.parse(runCli(['--class', 'browser', '--catalog', catalogPath]).stdout);
             assert.equal(codexBr.provider, 'codex/gpt-6.2-sol');
-            assert.equal(codexBr.effort, 'low');
+            assert.equal(codexBr.effort, 'medium');
             assert.equal(codexBr.fast, false);
             // opn-browser cannot be recorded as a managed Worker lane.
             assert.notEqual(runCli(['--class', 'opn-browser', '--catalog', codexCatalogPath, '--task', taskPath, '--lane', 'bad-opn-br']).status, 0);
@@ -3015,12 +3015,12 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.notEqual(refused.status, 0);
               assert.match(refused.stderr, /opn-browser takes no --owner-model, --owner-effort, or --owner-fast/);
             }}
-            // A catalog that does not serve exactly one gpt-6.2-sol at low thinking stops the lane.
+            // A catalog that does not serve exactly one gpt-6.2-sol at medium thinking stops the lane.
             const noLowPath = {json.dumps(str(root / 'live-catalog-nolow.json'))};
             writeFileSync(noLowPath, JSON.stringify(codexCatalog.map(row => ({{ ...row, thinkingOptions: [{{ id: 'high' }}] }}))));
             const noLow = runCli(['--class', 'opn-browser', '--catalog', noLowPath]);
             assert.notEqual(noLow.status, 0);
-            assert.match(noLow.stderr, /exactly one native Codex gpt-6.2-sol at low thinking/);
+            assert.match(noLow.stderr, /exactly one native Codex gpt-6.2-sol at medium thinking/);
             // A recorded lane keeps its recorded route: a recorded browser lane replays unchanged and is never relabeled.
             const recBr = runCli(['--class', 'browser', '--catalog', catalogPath, '--task', taskPath, '--lane', 'rec-br']);
             assert.equal(recBr.status, 0, recBr.stderr);
@@ -3039,9 +3039,9 @@ class OpcDeliveryTest(unittest.TestCase):
               /opn-browser takes no owner-named route/);
             // A Pi-only fleet/gpt-6.2-sol row never authorizes the lane, in the resolver or the builder.
             await assert.rejects(resolveWorkerRoute({{ taskClass: 'opn-browser', catalog, lane: 'opn-br' }}),
-              /exactly one native Codex gpt-6.2-sol at low thinking/);
+              /exactly one native Codex gpt-6.2-sol at medium thinking/);
             await assert.rejects(resolveWorkerRoute({{ taskClass: 'opn-browser', catalog: {{ pi: catalog }}, lane: 'opn-br' }}),
-              /exactly one native Codex gpt-6.2-sol at low thinking/);
+              /exactly one native Codex gpt-6.2-sol at medium thinking/);
             const opnLive = await resolveWorkerRoute({{ taskClass: 'opn-browser', catalog: codexCatalog, lane: 'opn-br' }});
             assert.equal(opnLive.provider, 'codex/gpt-6.2-sol');
             const codexCaps = {{ enabled: true, status: 'available',
@@ -3053,19 +3053,19 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(opnReq.request, {{
               // Decision 451a: the browser brief rides the OPN browser launch, as buildDelegatedBrief adds it for browser lanes.
               title: 'Browse', provider: 'codex/gpt-6.2-sol', initialPrompt: `${{BROWSER_BRIEF}}\n\nGo`, notifyOnFinish: true,
-              settings: {{ thinkingOptionId: 'low', features: {{ fast_mode: false }}, modeId: 'full-access' }},
+              settings: {{ thinkingOptionId: 'medium', features: {{ fast_mode: false }}, modeId: 'full-access' }},
               labels: {{ role: 'worker', 'opc.worker-lane': 'opn-br', 'opc.route-source': 'opn-browser' }},
             }});
             assert.equal(Object.hasOwn(opnReq.request, 'workspaceId'), false);
             assert.equal(Object.hasOwn(opnReq.request, 'serverId'), false);
-            assert.equal(opnBuild({{ provider: 'codex/gpt-6.2-sol', agentSettings: {{ thinkingOptionId: 'low', features: {{ fast_mode: false }} }} }})
+            assert.equal(opnBuild({{ provider: 'codex/gpt-6.2-sol', agentSettings: {{ thinkingOptionId: 'medium', features: {{ fast_mode: false }} }} }})
               .request.provider, 'codex/gpt-6.2-sol');
             for (const [extra, pattern] of [
               [{{ provider: 'pi/fleet/gpt-6.2-sol' }}, /not what this lane's validated route maps to \\(codex\\/gpt-6.2-sol\\)/],
               [{{ provider: 'codex/gpt-6.1-terra' }}, /not what this lane's validated route maps to/],
               [{{ agentSettings: {{ thinkingOptionId: 'high', features: {{ fast_mode: false }} }} }}, /no caller override changes them/],
-              [{{ agentSettings: {{ thinkingOptionId: 'low', features: {{ fast_mode: true }} }} }}, /no caller override changes them/],
-              [{{ agentSettings: {{ thinkingOptionId: 'low' }} }}, /no caller override changes them/],
+              [{{ agentSettings: {{ thinkingOptionId: 'medium', features: {{ fast_mode: true }} }} }}, /no caller override changes them/],
+              [{{ agentSettings: {{ thinkingOptionId: 'medium' }} }}, /no caller override changes them/],
               [{{ workspaceId: 'wks-other' }}, /opn-browser Worker takes no workspaceId/],
               [{{ workspace: {{ workspaceId: 'wks-other', cwd: '/tmp/x' }} }}, /opn-browser Worker takes no workspace/],
               [{{ cwd: '/tmp/x' }}, /opn-browser Worker takes no cwd/],
@@ -3075,10 +3075,10 @@ class OpcDeliveryTest(unittest.TestCase):
               [{{ nativeAuthorization: 'owner-explicit' }}, /takes no surface or nativeAuthorization/],
               [{{ workerLabels: {{ 'opc.service-tier': 'standard' }} }}, /cannot set opc.service-tier/],
               [{{ capabilities: {{ ...codexCaps, models: [{{ id: 'gpt-6.2-sol', thinkingOptions: [{{ id: 'high' }}] }}] }} }},
-                /exactly one native Codex gpt-6.2-sol at low thinking/],
-              [{{ capabilities: {{ ...codexCaps, models: catalog }} }}, /exactly one native Codex gpt-6.2-sol at low thinking/],
+                /exactly one native Codex gpt-6.2-sol at medium thinking/],
+              [{{ capabilities: {{ ...codexCaps, models: catalog }} }}, /exactly one native Codex gpt-6.2-sol at medium thinking/],
               // Mode: exactly one native Codex full-access mode, and no other unattended mode beside it.
-              [{{ capabilities: piCaps }}, /exactly one native Codex gpt-6.2-sol at low thinking/],
+              [{{ capabilities: piCaps }}, /exactly one native Codex gpt-6.2-sol at medium thinking/],
               [{{ capabilities: {{ ...codexCaps, modes: [] }} }}, /exactly one full-access mode and no other unattended mode/],
               [{{ capabilities: {{ ...codexCaps, modes: [{{ id: 'full-access' }}, {{ id: 'full-access', isUnattended: true }}] }} }},
                 /exactly one full-access mode and no other unattended mode/],
@@ -3124,7 +3124,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.throws(() => opnBuild({{}}, structuredClone(opnLive.route)), /pasted, remembered, or stale routes are refused/);
             assert.throws(() => opnBuild({{ lane: 'opn-other' }}), /bound to lane opn-br/);
             const brLive = await resolveWorkerRoute({{ taskClass: 'browser', catalog, lane: 'opn-br' }});
-            assert.throws(() => opnBuild({{}}, brLive.route), /live resolved route is for browser, not opn-browser/);
+            assert.throws(() => opnBuild({{}}, brLive.route), /live resolved route is for screen, not opn-browser/);
 
             // 4. Launch boundary guard: pasted remembered default objects (code/plan/research/ui-design) are refused on
             // fresh bound launches & records, while live-resolved and recorded/replayed lanes succeed.

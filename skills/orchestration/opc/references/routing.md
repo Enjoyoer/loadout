@@ -17,7 +17,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 
 ## Launch
 
-Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. A fresh default or UI route must be at most 60 seconds old and bound to this task, lane, class, target and unchanged policy. Omit provider and agentSettings unless they match the resolved surface. For placement see [IMP execution](imp-execution.md "runtime"). Native browser, computer-use, browser-hard and sites have standing authorization; any other native Worker requires nativeAuthorization: 'owner-explicit'.
+Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. A fresh default or UI route must be at most 60 seconds old and bound to this task, lane, class, target and unchanged policy. Omit provider and agentSettings unless they match the resolved surface. For placement see [IMP execution](imp-execution.md "runtime"). Native screen (aliases browser, computer-use, cuse), browser-hard and sites have standing authorization; any other native Worker requires nativeAuthorization: 'owner-explicit'.
 
 ## PMs
 
@@ -44,9 +44,9 @@ R1 defines a fix check but had no Worker lane identifier. Name it `ORIGINAL-fix-
 
 Use --class review-security --escalation --task T --head SHA --lane security-escalation (suffix -2, -3 for later candidates). A route record alone never authorizes escalation. The CLI refuses when the Sol-first selection or its qualifying terminal outcome cannot be verified. See [R1](web-reviewer.md#review-rules "branch:review"). Schema 2 and 3 review routing reads provider weekly stops only from the published route-inputs bundle. When the selected provider is stopped and the other is explicitly available, OPC takes the other review row. Both stopped refuses, unknown keeps the default, and Opus escalation cannot switch providers. For primary reviews pass --task and --lane: records without a code class, including historical owner-named routes, cannot establish Anthropic code authorship.
 
-## OPN browser workers
+## Screen workers
 
-For the `opn-browser` route and launch recipe, read `$browser` (Start the Paseo worker).
+A task that mentions a browser, website, screen, clicking, a settings UI, an app window or "computer use" gets a `screen` Worker (`route.mjs --class screen`), never a plain `code` Worker. `opn-browser` is its in-place mode with the same model settings; for its launch recipe read `$browser` (Start the Paseo worker).
 
 ## Antigravity replacement
 

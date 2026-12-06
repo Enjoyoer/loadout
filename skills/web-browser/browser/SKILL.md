@@ -1,29 +1,30 @@
 ---
 name: browser
-description: "Choose the right path for browser work: Paseo browser, Helium, Chrome, Codex in-app browser, Claude Code, or a logged-in site."
+description: "Choose the right path for browser and computer-use work: Paseo browser, Helium, Chrome, Codex in-app browser, Claude Code, a logged-in site, or a desktop app."
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Browser
 
 | Task | Host or session | Path |
 |---|---|---|
-| Browse a public site or an available signed-in Paseo tab | PM workspace with Paseo browser | Use Paseo `browser_*` tools. The PM keeps single clicks and read-only looks; delegate longer flows to one visible `opn-browser` worker sharing those tabs. |
-| Use an existing desktop browser profile | Mac with Chrome or Helium, or Windows with Helium and the Codex extension | Visible Paseo `opn-browser` worker, Codex **chrome** plugin through `node_repl`. |
+| Browse a public site or an available signed-in Paseo tab | PM workspace with Paseo browser | Use Paseo `browser_*` tools. The PM keeps single clicks and read-only looks; delegate longer flows to one visible `screen` worker in place (`opn-browser`) sharing those tabs. |
+| Use an existing desktop browser profile | Mac with Chrome or Helium, or Windows with Helium and the Codex extension | Visible Paseo `screen` worker, Codex **chrome** plugin through `node_repl`. |
 | Use Codex's **browser** plugin / in-app browser | Codex app thread only | Use the app's browser tools. Never use this plugin in Paseo or CLI; it fails with “browser access host is unavailable”. |
 | Desktop **chrome** plugin fails | Host with Claude Code Chrome integration and valid OAuth | Same visible worker runs the Claude Code fallback below. |
 | Script a headless flow without a person's browser profile | Approved test host | `$playwright`. |
-| Sign in | Supported browser and host | `$bw-login`, only when the task authorizes sign-in. |
+| Sign in | Supported browser and host | `$bw-login`, only when the task authorizes sign-in. For its CDP path, launch your own automation Chromium or Chrome profile in scratch, never the user's profiles. |
+| Desktop app, OS settings or dialog, remote GUI session | Host with Computer Use | `screen` worker with Computer Use, under the rules below. |
 | Read public X material | Supported host | `$browse-x`, only for X. |
 
-Do not use computer-use, `cua_repl`, or a hidden shell job to browse. Keep Paseo browsing visible. Do not start or close the user's Windows PC browsers without permission. Stop before buying, submitting, posting, or signing in unless the task authorizes that step. Before an authorized Send or Submit, take a fresh snapshot and verify the field contains exactly the intended text. If not, clear it, report it, and do not submit. Prefer clicking Send to pressing Enter.
+Use the browser for web pages. Use computer use for desktop apps or OS settings when the user asks or the task needs it: cover the screen first; stop at passwords, 2FA, UAC prompts and purchases; on family Macs only when idle, per the fleet runbook; on the user's PC only with the user's OK in that task. Never start or close the user's browsers without the user's OK. Never use a hidden shell job to browse. Keep browsing visible. Stop before buying, submitting, posting, or signing in unless the task authorizes that step. Before an authorized Send or Submit, take a fresh snapshot and verify the field contains exactly the intended text. If not, clear it, report it, and do not submit. Prefer clicking Send to pressing Enter.
 
 A desktop worker drives only its own host’s browser. Route a cross-host task through the PM on the host with the needed profile. Check `references/local.md`, if installed beside this skill, for fleet profile availability.
 
 ## Start the Paseo worker
 
-From the installed OPC skill, `node scripts/route.mjs --class opn-browser` shows the current native Codex route. At launch, call `resolveWorkerRoute` and `buildInPlaceWorkerRequest` in the same process with `taskClass: 'opn-browser'` and the same lane. Pass native Codex `inspect_provider` with `list_models` rows as `capabilities.models` to the builder. Start the worker in the PM's workspace. The chosen model must appear exactly once and offer exactly one `full-access` mode and no other unattended mode. No Pi, owner override, surface override, native authorization override, target override, placement override, or route recording.
+Browser and computer-use tasks run on a `screen` worker: from the installed OPC skill, `node scripts/route.mjs --class screen` shows its native Codex route. Its in-place mode, sharing the PM's Paseo tabs, is `--class opn-browser`, with the same model settings. For the in-place mode, call `resolveWorkerRoute` and `buildInPlaceWorkerRequest` in the same process with `taskClass: 'opn-browser'` and the same lane. Pass native Codex `inspect_provider` with `list_models` rows as `capabilities.models` to the builder. Start the worker in the PM's workspace. The chosen model must appear exactly once and offer exactly one `full-access` mode and no other unattended mode. No Pi, owner override, surface override, native authorization override, target override, placement override, or route recording.
 
 ## Codex chrome plugin
 

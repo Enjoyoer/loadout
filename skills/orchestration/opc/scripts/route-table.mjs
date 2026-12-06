@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
-  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'browser', 'computer-use', 'browser-hard', 'sites', 'smoke',
+  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'browser-hard', 'sites', 'smoke',
     'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'call-coach', 'other'],
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
@@ -100,8 +100,9 @@ const ROWS = [
   { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
+  // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
-    output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'low', fastMode: false, modeId: 'full-access' }) },
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'medium', fastMode: false, modeId: 'full-access' }) },
   { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], pace: ['unknown', 'parity'],
     opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] },
     anyOf: [{ codexOverride: ['off'] }, { weekly: ['codex', 'codex-other-unknown'] }], source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
@@ -135,8 +136,9 @@ const ROWS = [
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
-  { order: 410, id: 'BROWSER', when: { class: ['browser'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'low', { ceiling: 'high' }) },
-  { order: 415, id: 'CUSE', when: { class: ['computer-use'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'medium', { ceiling: 'high' }) },
+  // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
+  // full-access; browser-hard is its high-effort escalation.
+  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'medium', { ceiling: 'high' }) },
   { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }) },
@@ -156,7 +158,8 @@ const ROLES = [
   { order: 920, id: 'REVIEWER', role: 'reviewer', output: Object.freeze({ label: 'Web Pro', fallbackProvider: 'codex', effort: null, fastMode: false }),
     note: 'browser review opt-in only' },
 ];
-// Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one.
+// Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one. Exception: a
+// lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.
 const RETIRED = [
   { id: 'R-WATCHER-LUNA', class: 'watcher', output: Object.freeze({ label: 'Luna', effort: 'xhigh', fastMode: true }) },
   { id: 'R-PLAN-SOL', class: 'plan', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },

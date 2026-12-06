@@ -234,7 +234,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   }
   assertLiveResolution(route, { lane: laneSlug, taskClass, target, inPlace: true });
   if (taskClass === 'opn-browser') {
-    // Owner decision 412a: native Codex gpt-6.2-sol, thinking low, Fast off (decision 452), in the PM's own workspace (no workspaceId, so
+    // Owner decision 412a: native Codex gpt-6.2-sol, Fast off (decision 452), at the screen class thinking (medium, owner 2026-12-06), in the PM's own workspace (no workspaceId, so
     // create_agent starts it beside the PM and its Paseo browser). capabilities is native Codex inspect_provider's result
     // with list_models rows as models. No caller provider, settings, or placement changes it.
     const unknown = Object.keys(extra);
