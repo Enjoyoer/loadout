@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, delimiter } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -636,7 +636,8 @@ export function trustedPaseo() {
   if (process.platform === 'win32') {
     for (const want of PASEO_CLI_VERSIONS) {
       const root = join(homedir(), 'AppData', 'Local', `paseo-${want}`, 'release', 'node_modules', '@getpaseo', 'cli');
-      if (!existsSync(join(root, 'package.json'))) continue;
+      try { lstatSync(join(root, 'package.json')); }
+      catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue; throw error; }
       if (cliPackage(root) !== want) throw Error(`the deployed Paseo CLI under paseo-${want} is not @getpaseo/cli ${want}`);
       return Object.freeze({ bin: join(root, 'bin', 'paseo'), root, node: true, version: want });
     }
