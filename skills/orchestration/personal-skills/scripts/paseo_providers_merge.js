@@ -246,8 +246,8 @@ try {
         : spawnSync('paseo',['daemon','status','--json'],{env,encoding:'utf8'});
       const daemon=status.status===0 ? JSON.parse(status.stdout) : {};
       // Only the reviewed stock release lines, not prereleases or intervening versions.
-      const supported=/^0\.(?:15|18)\.\d+$/.test(typeof daemon.daemonVersion==='string'?daemon.daemonVersion:'');
-      if(!supported||daemon.connectedDaemon!=='reachable') throw Error('reachable stock Paseo >=0.15.0 <0.16.0 or >=0.18.0 <0.19.0 required for Pi sync');
+      const supported=/^0\.(?:15|18|19)\.\d+$/.test(typeof daemon.daemonVersion==='string'?daemon.daemonVersion:'');
+      if(!supported||daemon.connectedDaemon!=='reachable') throw Error('reachable stock Paseo >=0.15.0 <0.16.0 or >=0.18.0 <0.20.0 required for Pi sync');
     }
     const pkg = path.join(runtimeRoot, 'app/node_modules/@earendil-works/pi-coding-agent/package.json');
     if (!p.dry_run && (!fs.existsSync(pkg) || JSON.parse(fs.readFileSync(pkg)).version !== '1.0.0'))
