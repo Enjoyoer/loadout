@@ -617,7 +617,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       : item?.type === "error" ? item.message
       : item?.type === "assistant_message" && /^\[System Error\]/.test(item.text) ? item.text.replace(/^\[System Error\]\s*/, "") : null;
     if (!failure) {
-      if (fresh.status === "idle" && item?.type === "assistant_message" && !isTransientAssistantText(item.text)) await settle("done", "retry-succeeded-on-reverify");
+      if (fresh.status === "idle" && item?.type === "assistant_message" && !isTransientAssistantText(item.text)) { lastSuccess.set(record.agentId, Date.now()); await settle("done", "retry-succeeded-on-reverify"); }
       return null;
     }
     if (isUsageLimitError(failure)) {
@@ -955,6 +955,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       return;
     }
     const terminalState: ResumeState = decision.state;
+    if (terminalState === "done") lastSuccess.set(record.agentId, Date.now());
     let written = false;
     await store.update(record.recordId, (value) => !sameBinding(current)(value) ? value : (written = true, {
       ...value,
@@ -1279,6 +1280,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
           return;
         }
         if (event.outcome.kind === "completed") {
+          lastSuccess.set(event.agent.id, Date.now());
           await store.update(active.recordId, (value) => !owns(value) ? value : ({ ...value, state: "done", resumeFinishedAt: new Date().toISOString(), terminalReason: "resumed-turn-completed", updatedAt: new Date().toISOString() }));
           log(`resume-completed agentId=${event.agent.id} turnId=${event.turnId}`);
         } else if (event.outcome.kind === "failed") {
@@ -1358,7 +1360,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       // The same failure still holds: keep the previous record's place on the backoff (carryBackoff).
       const previous = (await store.read()).filter((value) => value.agentId === fresh.agentId && value.recordId !== fresh.recordId)
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0] ?? null;
-      const record = carryBackoff(fresh, previous, lastSuccess.get(fresh.agentId) ?? null, currentConfig);
+      const record = carryBackoff(fresh, previous, !!input?.source, lastSuccess.get(fresh.agentId) ?? null, currentConfig);
       if (record !== fresh) log(`backoff-carried agentId=${record.agentId} recordId=${record.recordId} from=${previous!.recordId} attempts=${attemptCount(record)} notBefore=${record.notBefore}`);
       // A record for this turn, or the guard a pruned one left, means the event was handled already.
       // A turn the plugin started is its record's to settle, never a new failure, however often its end is delivered.
