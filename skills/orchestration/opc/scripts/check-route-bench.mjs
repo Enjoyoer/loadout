@@ -13,8 +13,10 @@ const TABLE = 'route-table.mjs', BENCH = 'route-bench.mjs';
 
 // Rows that select an output (null included): refuse-only rows and retired rows need no entry.
 const selecting = table => [...table.ROUTE_ROWS.filter(row => Object.hasOwn(row, 'output')), ...table.ROLE_ROWS, ...table.PROJECT_PM_ROWS];
-const routeKey = row => JSON.stringify([row.provider ?? null,
-  ...['provider', 'model', 'label', 'effort'].map(key => row.output?.[key] ?? null)]);
+// Everything a row routes to: any change here needs new evidence or bench: 'none (...)'.
+const routeKey = row => JSON.stringify([row.provider ?? null, row.output ?? null, row.fallbackChain ?? null, row.next ?? null]);
+// A row's place in the table apart from its id, so a renamed row is still compared with its base row.
+const slot = row => row.order != null && !row.role ? `order ${row.order}` : row.role ? `role ${row.role}` : `project ${row.class} ${row.project}`;
 
 function entryProblem(entry, roles) {
   if (entry == null || typeof entry !== 'object') return 'no entry';
@@ -72,11 +74,12 @@ async function main(argv) {
     const base = await loadBase(argv[1]);
     if (!base.bench) console.log(`route-bench: ${BENCH} absent at ${base.ref}; route-change check skipped`);
     else {
-      const before = new Map(selecting(base.table).map(row => [row.id, row]));
+      const baseRows = selecting(base.table);
+      const byId = new Map(baseRows.map(row => [row.id, row])), bySlot = new Map(baseRows.map(row => [slot(row), row]));
       for (const row of rows) {
-        const old = before.get(row.id), entry = ROUTE_BENCH[row.id];
+        const old = byId.get(row.id) ?? bySlot.get(slot(row)), entry = ROUTE_BENCH[row.id];
         if (!old || routeKey(old) === routeKey(row) || !entry || Object.hasOwn(entry, 'bench')) continue;
-        if (base.bench[row.id]?.evidence !== entry.evidence) continue;
+        if (base.bench[old.id]?.evidence !== entry.evidence) continue;
         problems.push(`${row.id}: route changed ${routeKey(old)} -> ${routeKey(row)}; change its bench evidence or set bench: 'none (<reason>)'`);
       }
     }

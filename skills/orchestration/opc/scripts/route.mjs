@@ -1033,7 +1033,7 @@ async function main(argv) {
 
 function withBench(flags, result) {
   if (!flags.bench) return result;
-  const { lines, bench } = benchReport(result.out.rowId ?? null);
+  const { lines, bench } = benchReport(result.out.recordedRowId ?? result.out.rowId ?? null);
   return { out: { ...result.out, bench }, summary: [result.summary, ...lines].join('\n') };
 }
 
