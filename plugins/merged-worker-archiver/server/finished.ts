@@ -10,11 +10,12 @@ import { isAbsent } from "./vendor/fs-probe.ts";
 // Finished-worker archive (setting finishedWorkerArchive, full sweeps only). A worker agent that is done is archived on
 // its own, with the normal agent archive (no workspace, worktree or file is touched), when all of these hold:
 //
-// - it is not a PM or long-lived agent: no role=pm or role=relay label (with no role label, no standalone "PM" in its
+// - it is not a PM or long-lived agent: no role=pm, role=pm-* or role=relay label (with no role label, no standalone "PM" in its
 //   title), no tier=program or tier=project label, no keep=1 or noarchive label, and it is not a background agent;
 // - it is `closed` with no activity for CLOSED_AFTER_MS, or `idle` with none for IDLE_AFTER_MS;
-// - no pending permission or attention other than `finished`, no unarchived agent names it as parent, no active or paused
-//   heartbeat targets it, and usage-limit-auto-resume owes it no resume (the stale sweep's agent gates).
+// - no pending permission or attention other than `finished`, no daemon background work (a pull request watch), no
+//   unarchived agent names it as parent (on this daemon or a peerHosts daemon), no active or paused heartbeat targets
+//   it, and usage-limit-auto-resume owes it no resume (the stale sweep's agent gates).
 //
 // Each archive is logged; the PM up its parent labels is told once a day per daemon: "archived N finished workers: ids".
 
@@ -29,7 +30,7 @@ export function finishedWorkerExclusion(agent: AgentView): string | null {
   const value = (key: string) => labels.find(([labelKey]) => labelKey === key)?.[1]?.toLowerCase() ?? null;
   const role = value("role");
   // A role label decides (a worker titled "... PM pace mode" is still a worker); without one a standalone "PM" in the title keeps it.
-  if (role === "pm" || (role === null && isPmAgent(agent))) return "pm";
+  if (role === "pm" || role?.startsWith("pm-") || (role === null && isPmAgent(agent))) return "pm";
   if (role === "relay") return "relay";
   const tier = value("tier");
   if (tier === "program" || tier === "project") return "tier";

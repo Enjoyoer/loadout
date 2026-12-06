@@ -522,6 +522,9 @@ function agentArchiveBlock(agent: AgentView, gates: AgentGates, children: number
   if ((agent.pendingPermissions?.length ?? 0) > 0) return "pending-permission";
   if (agent.requiresAttention && agent.attentionReason !== "finished") return `attention-${agent.attentionReason ?? "unknown"}`;
   if (children > 0) return `live-children(${children})`;
+  // Archiving removes the agent's pull request watches and closes its runtime; idle runtime cleanup does not count them.
+  const work = agent.backgroundWork?.count ?? 0;
+  if (work > 0) return `background-work(${work})`;
   return agentGateBlock(agent, gates);
 }
 
@@ -1280,12 +1283,20 @@ export class Sweeper {
     };
     const noticeStore = this.deps.noticeStore;
     if (!noticeStore) return counts;
-    const deliverySource: DeliverySource = { reader: this.deps.deliveries, sinceMs: now - IDLE_AFTER_MS - LAST_TURN_ALLOWANCE_MS };
     let state: Snapshot;
     try {
-      state = await snapshot(api, deliverySource, this.deps.resumeState);
+      // No archived history: only live agents, workspaces (for the log) and the gates are needed.
+      state = await snapshot(api, null, this.deps.resumeState);
     } catch (error) {
       return skipped(`listing failed: ${errorText(error)}`);
+    }
+    // Delivered messages, read once per pass. Unreadable receipts drop a second source of the same time: a delivered
+    // message also moves the live agent's updatedAt (its turn).
+    let deliveries: Map<string, number> | null = null;
+    try {
+      deliveries = (await this.deps.deliveries?.newestDeliveries(now - IDLE_AFTER_MS - LAST_TURN_ALLOWANCE_MS)) ?? null;
+    } catch {
+      deliveries = null;
     }
     let notices = new Map<string, NoticeEntry>();
     if (!dryRun) {
@@ -1314,7 +1325,7 @@ export class Sweeper {
         bump(excluded);
         continue;
       }
-      const finished = finishedFor(agent, state.cleanup?.deliveries ?? null, now);
+      const finished = finishedFor(agent, deliveries, now);
       if (!finished) continue;
       bump("finished");
       const block = agentArchiveBlock(agent, state.gates, childCount(state.liveAgents, agent), false);
@@ -1352,6 +1363,12 @@ export class Sweeper {
         const route = routes[index]!;
         const owned = route.owner ? { owner: route.owner, ...(route.host ? { host: route.host } : {}), via: route.via } : { owner: null, notice: route.detail };
         const facts = { idle: formatAge(idleMs), reason, ...owned };
+        const peerBlock = await this.peerChildrenBlock(agent.id, peerHosts, peerDirectory);
+        if (peerBlock) {
+          log(line("finished-skip", agent, { ...facts, blocked: peerBlock }));
+          bump("blocked");
+          continue;
+        }
         const backoff = this.finishedBackoffs.get(agent.id);
         if (backoff && backoff.skipsLeft > 0) {
           if (!dryRun) backoff.skipsLeft -= 1;
@@ -1370,7 +1387,7 @@ export class Sweeper {
           bump("wouldArchive");
           continue;
         }
-        const failure = await this.archiveFinished(api, agent.id, deliverySource);
+        const failure = await this.archiveFinished(api, agent.id, deliveries, () => this.peerChildrenBlock(agent.id, peerHosts, peerDirectory, true));
         if (failure !== null) {
           const { sweeps } = this.noteArchiveFailure(agent.id, this.finishedBackoffs);
           log(line("finished-archive-failed", agent, { ...facts, why: `${failure}; back-off ${sweeps} sweep(s)` }));
@@ -1404,7 +1421,10 @@ export class Sweeper {
     return counts;
   }
 
-  /** Each PM owed a notice gets one line, at most once per NOTICE_INTERVAL_MS, only while it is quiet (the send rule). */
+  /**
+   * Each PM owed a notice gets one line, at most once per NOTICE_INTERVAL_MS, with steer, also while it runs; it waits
+   * while the PM is in error or has a pending permission, and is dropped when the PM is gone or archived, or after a week.
+   */
   private async sendNotices(
     api: ArchiverApi,
     notices: Map<string, NoticeEntry>,
@@ -1444,6 +1464,8 @@ export class Sweeper {
       } catch (error) {
         busy = `status unreadable (${errorText(error)})`;
       }
+      // A running or starting PM gets the line with steer; only an error, a pending permission or an unreadable status waits.
+      if (busy === "running" || busy === "initializing") busy = null;
       const since = Date.parse(entry.since);
       if (busy && (busy === "gone" || busy === "archived" || !Number.isFinite(since) || now - since >= NOTICE_MAX_AGE_MS)) {
         log(noticeLine("finished-notice-dropped", { why: `PM ${busy}${busy === "gone" || busy === "archived" ? "" : ", pending a week"}` }));
@@ -1480,22 +1502,48 @@ export class Sweeper {
     }
   }
 
-  /** Archive one finished worker after re-reading live state and re-running every gate. Null when archived, else why not. */
-  private async archiveFinished(api: ArchiverApi, agentId: string, deliverySource: DeliverySource): Promise<string | null> {
+  /**
+   * Why a peer daemon still has a live child of this agent, or null. Only the configured peerHosts are asked; a peer that
+   * cannot be asked blocks. `fresh` asks again instead of using this pass's cached listing.
+   */
+  private async peerChildrenBlock(agentId: string, peerHosts: readonly string[], peers: () => PeerDirectory, fresh = false): Promise<string | null> {
+    if (peerHosts.length === 0) return null;
+    const directory = peers();
+    if (fresh) directory.forget("list");
+    const { children, unreachable } = await directory.liveChildren(agentId);
+    if (children.length > 0) return `live-children-on-peers(${children.join(",")})`;
+    if (unreachable.length > 0) return `peer-children-unknown(${unreachable.join(",")})`;
+    return null;
+  }
+
+  /**
+   * Archive one finished worker after re-reading its live state, the live agent list (children) and the gates, and asking
+   * the peers again. Null when archived, else why not. Deliveries are this pass's.
+   */
+  private async archiveFinished(
+    api: ArchiverApi,
+    agentId: string,
+    deliveries: ReadonlyMap<string, number> | null,
+    peerBlock: () => Promise<string | null>,
+  ): Promise<string | null> {
     if (typeof api.agents.archive !== "function") return "agent archive unavailable";
-    let fresh: Snapshot;
+    let live: AgentView[];
+    let gates: AgentGates;
     try {
-      fresh = await snapshot(api, deliverySource, this.deps.resumeState);
+      const page = (cursor?: string) => ({ page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) } });
+      const entries = await listAll((cursor) => api.agents.list({ filter: { includeBackground: true }, ...page(cursor) }), "agents");
+      live = entries.map(({ agent }) => agent).filter((agent) => !agent.archivedAt);
+      gates = await readAgentGates(api, this.deps.resumeState);
     } catch (error) {
       return `recheck: listing failed: ${errorText(error)}`;
     }
-    const agent = fresh.liveAgents.find((entry) => entry.id === agentId);
+    const agent = live.find((entry) => entry.id === agentId);
     if (!agent) return "recheck: agent gone or archived";
     const excluded = finishedWorkerExclusion(agent);
     if (excluded) return `recheck: ${excluded}`;
-    if (!finishedFor(agent, fresh.cleanup?.deliveries ?? null, this.deps.now())) return "recheck: active again";
-    const children = fresh.liveAgents.filter((other) => other.id !== agent.id && isChildOf(other, agent.id)).length;
-    const block = agentArchiveBlock(agent, fresh.gates, children, false);
+    if (!finishedFor(agent, deliveries, this.deps.now())) return "recheck: active again";
+    const children = live.filter((other) => other.id !== agent.id && isChildOf(other, agent.id)).length;
+    const block = agentArchiveBlock(agent, gates, children, false) ?? (await peerBlock());
     if (block) return `recheck: ${block}`;
     try {
       await api.agents.archive(agent.id);

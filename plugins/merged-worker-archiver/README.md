@@ -387,7 +387,7 @@ nobody is told. Every gate, `staleExclude`, pinned and `noarchive` is re-checked
 read right before the archive:
 
 - An agent must be idle or closed, with no pending permission, no attention other than
-  `finished`, no live agent naming it as parent, no active or paused heartbeat (an unreadable
+  `finished`, no daemon background work (`background-work(n)`), no live agent naming it as parent, no active or paused heartbeat (an unreadable
   schedule list blocks), and no unsettled usage-limit-auto-resume record
   (`auto-resume(<record>)`, `auto-resume-unknown(...)`, as in Skip rules). It is archived
   alone (`paseo archive <id>`); no workspace or file is touched.
@@ -418,7 +418,8 @@ Every full sweep archives each **finished worker** on this daemon, so a PM no lo
 finished workers by hand (it still may, at once). A live agent is a finished worker when all of
 these hold, on a fresh read and again right before the archive:
 
-1. **Not a PM or long-lived agent.** No `role=pm` or `role=relay` label; with no `role` label at
+1. **Not a PM or long-lived agent.** No `role=pm`, `role=pm-*` (for example `pm-backup`) or
+   `role=relay` label; with no `role` label at
    all, no standalone `PM` in its title (a `role=worker` agent titled "... PM ..." is a worker); no
    `tier=program` or `tier=project` label; no `keep=1` label; no `noarchive` label; not a background
    agent. Set `keep=1` (`paseo agent update <id> --label keep=1`) to hold one.
@@ -431,20 +432,25 @@ these hold, on a fresh read and again right before the archive:
    from its last activity. With the daemon's `agents.idleRuntimeCleanup` on (Paseo's default on
    0.18.1 and 0.19.2), Paseo closes an agent's runtime after 60 minutes idle without touching
    `updatedAt`, so there an idle worker is archived after about 60 minutes, not 24 hours: Paseo
-   records nothing that tells a finished closed agent from one closed for being idle. A message to an
-   archived agent unarchives it.
-3. **Nothing still needs it.** Any status other than `closed` or `idle`, a pending permission, or
-   attention other than `finished` skips it, as does any unarchived agent naming it as parent
-   (`paseo.parent-agent-id`, or `parent` as an id prefix), closed children included: those are
-   archived first, one sweep earlier, so Paseo's archive cascade never takes a child the rules would
-   keep. So do an active or paused heartbeat or schedule targeting it and a resume
+   records nothing that tells a finished closed agent from one closed for being idle. A prompt sent
+   to an archived agent (`paseo send`) unarchives it; finish notices and pull request updates do not.
+3. **Nothing still needs it.** Any status other than `closed` or `idle`, a pending permission,
+   attention other than `finished`, or daemon background work (`backgroundWork.count` above 0, for
+   example a pull request watch: `background-work(n)`) skips it, as does any unarchived agent naming it
+   as parent (`paseo.parent-agent-id`, or `parent` as an id prefix), closed children included: those
+   are archived first, one sweep earlier, so Paseo's archive cascade never takes a child the rules
+   would keep. Children are looked for on this daemon and on the `peerHosts` daemons
+   (`live-children-on-peers(...)`); a peer that cannot be asked blocks (`peer-children-unknown(...)`).
+   A child on a daemon not listed in `peerHosts`, or a background child on a peer (peers list agents
+   without background ones), is not seen. So do an active or paused heartbeat or schedule targeting it and a resume
    usage-limit-auto-resume still owes it, with the same unreadable-state rules as in Skip rules
    (`heartbeats-unknown(...)`, `auto-resume-unknown(...)`).
 
 **What it archives.** The agent only, with the normal agent archive (`archive_agent_request`, as
 `paseo archive <id>`). On Paseo 0.18.1 and 0.19.2 that marks the agent's record archived, closes its
-runtime, archives its provider session, archives its children labelled with its id, and completes
-its schedules. It never touches a workspace, worktree, branch or file (checked in both versions'
+runtime, archives its provider session, archives its children labelled with its id, removes its
+pull request watches, and completes its schedules; on 0.19.2 it also clears messages still queued
+for it. It never touches a workspace, worktree, branch or file (checked in both versions'
 `archiveAgentUnlocked` and the daemon's archive callback), so no worktree check is needed; an
 agentless worktree left behind goes through the paths above.
 
@@ -458,10 +464,11 @@ At most `maxArchivesPerSweep` archives per sweep (counted apart from the other p
 it), on this daemon, else on the `peerHosts` daemons as in the stale sweep, never a project PM
 found by name; with none, the archive is logged with `owner: null` and nobody is told. Each PM gets
 one line a day from each daemon, `[merged-worker-archiver] archived N finished workers: <id8, ...>`,
-under the send rule (Messages to the PM), sent with `activeTurnBehavior: "steer"`. Ids wait in
+sent with `activeTurnBehavior: "steer"`, also to a running PM (an exception to the send rule in
+Messages to the PM): it waits only while the PM is in error, has a pending permission, or cannot be read. Ids wait in
 `<PASEO_HOME>/plugin-state/merged-worker-archiver/finished-notices.json` (owner-only), recorded as
-told before the send; a busy PM is retried at the next full sweep, a PM gone or archived (or busy for
-a week) drops them (`finished-notice-dropped`). A file that cannot be read stops this pass
+told before the send; a waiting PM is retried at the next full sweep, a PM gone or archived (or
+waiting for a week) drops them (`finished-notice-dropped`). A file that cannot be read stops this pass
 (`finished-skipped`) until fixed or removed.
 
 `dry-run` logs `would-archive` lines (`kind: "finished-worker"`) and archives, sends and writes
