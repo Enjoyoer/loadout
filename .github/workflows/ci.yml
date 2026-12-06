@@ -137,6 +137,11 @@ jobs:
           # origin/main for a new branch or tag (all-zero before) or a tip that was not fetched.
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/check_io.py fail-open-probe --base "$BASE"
+      - name: Check route rows link bench results
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: node skills/orchestration/opc/scripts/check-route-bench.mjs --base "$BASE"
       - name: Check plugin daemon home and address owner
         if: ${{ !cancelled() }}
         run: python3 scripts/check_daemon_env.py

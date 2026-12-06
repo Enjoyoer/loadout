@@ -33,13 +33,14 @@ import {
   publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
   lastRouteInputsRead, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
+import { ROUTE_BENCH } from './route-bench.mjs';
 import { evaluateStatedInputs, projectPmRow, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
-  '[--task TASK_JSON --lane SLUG] | --rows | --inputs FILE';
-const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation']);
+  '[--task TASK_JSON --lane SLUG] [--bench] | --rows | --inputs FILE';
+const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
 export { PARITY_OPUS_REASON };
 
@@ -938,6 +939,34 @@ function humanSummaryLine(label, resolved, recorded = false) {
   return `route ${label}${tag}: ${resolved.provider} effort=${resolved.effort ?? 'model-fixed'} fast=${resolved.fast ? 'on' : 'off'} host=${resolved.host} next=${resolved.nextFallback ?? 'none'}${suffix} inputsHash=${resolved.inputsHash} row=${resolved.rowId}`;
 }
 
+// `--bench`: the selected row's bench link (route-bench.mjs) and, per role, the top 3 rows and the row marked
+// `(cheapest within 1 SE)` of that role's `## <role>` table, verbatim, from <root>/<evidence>. The root comes from
+// ~/.config/opc/bench.json {"root": "<abs dir>"}; a missing file or table is reported, never an error.
+function benchReport(rowId) {
+  const entry = rowId ? ROUTE_BENCH[rowId] : null;
+  if (!entry) return { lines: [`bench: no entry for row ${rowId ?? '(none)'}`], bench: { row: rowId ?? null, entry: null } };
+  if (entry.bench) return { lines: [`bench: ${entry.bench}`], bench: { row: rowId, ...entry } };
+  const roles = Array.isArray(entry.role) ? entry.role : [entry.role], configPath = join(homedir(), '.config', 'opc', 'bench.json');
+  const result = { row: rowId, role: entry.role, evidence: entry.evidence, roles: {} };
+  let root = null, text = null;
+  try { root = JSON.parse(readFileSync(configPath, 'utf8')).root; } catch { /* reported below */ }
+  if (typeof root !== 'string' || !root) return { lines: [`bench: ${roles.join(', ')} (${entry.evidence}); no bench root: ${configPath} missing or has no "root"`], bench: { ...result, problem: 'no bench root' } };
+  const file = join(root, entry.evidence);
+  try { text = readFileSync(file, 'utf8'); } catch { return { lines: [`bench: ${roles.join(', ')}; table not found: ${file}`], bench: { ...result, problem: 'table not found' } }; }
+  const lines = [`bench: ${roles.join(', ')} from ${file}`], sectionLines = text.split(/\r?\n/);
+  for (const role of roles) {
+    const start = sectionLines.findIndex(line => line.trim() === `## ${role}`);
+    const section = [];
+    for (let i = start + 1; start >= 0 && i < sectionLines.length && !sectionLines[i].startsWith('## '); i++) section.push(sectionLines[i]);
+    const table = section.filter(line => line.trim().startsWith('|'));
+    const body = table.slice(2), top = body.slice(0, 3), cheapest = body.find(line => line.includes('(cheapest within 1 SE)')) ?? null;
+    if (!body.length) { lines.push(`bench ${role}: no table section`); result.roles[role] = null; continue; }
+    lines.push(`bench ${role}:`, ...table.slice(0, 1), ...top, ...(cheapest && !top.includes(cheapest) ? [cheapest] : []));
+    result.roles[role] = { header: table[0], top, cheapest };
+  }
+  return { lines, bench: result };
+}
+
 async function main(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
@@ -950,7 +979,7 @@ async function main(argv) {
     } else flags[key] = value;
   }
   const known = ['class', 'project', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
-    'rows', 'inputs', 'head', 'security', 'fallback-of', 'fallback-agent'];
+    'rows', 'inputs', 'head', 'security', 'fallback-of', 'fallback-agent', 'bench'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
   // The table itself, and stated normalized inputs, read nothing from the host and never mint a launchable route.
@@ -980,7 +1009,7 @@ async function main(argv) {
     const catalog = flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null;
     const out = replayLane(task.routes[flags.lane], flags.lane, flags, ownerRoute, catalog);
     const note = out.reasonHistorical ? ' (recorded reason; launches Fast off, decision 452)' : '';
-    return { out, summary: humanSummaryLine(flags.lane, out, true) + note };
+    return withBench(flags, { out, summary: humanSummaryLine(flags.lane, out, true) + note });
   }
   if (!ownerRoute && !flags.class) throw Error(usage);
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(flags.class)) {
@@ -999,7 +1028,13 @@ async function main(argv) {
     recordWorkerRoute(resolve(flags.task), { lane: flags.lane, ...resolved, taskClass: flags.class ?? null, catalog });
   }
   const label = flags.class ?? 'owner';
-  return { out: resolved, summary: humanSummaryLine(label, resolved, false) };
+  return withBench(flags, { out: resolved, summary: humanSummaryLine(label, resolved, false) });
+}
+
+function withBench(flags, result) {
+  if (!flags.bench) return result;
+  const { lines, bench } = benchReport(result.out.rowId ?? null);
+  return { out: { ...result.out, bench }, summary: [result.summary, ...lines].join('\n') };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
