@@ -2,7 +2,7 @@
 // check-route-bench.mjs [--base <git ref>]: every route-table row that selects an output has one route-bench.mjs entry
 // with a known role and a relative .md evidence path. With --base, a row whose provider, model/label or effort changed
 // since the base must also have changed its evidence, or carry bench: 'none (<reason>)'.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -36,17 +36,18 @@ async function loadBase(ref) {
   const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' }).trim();
   const rel = relative(top, here).split('\\').join('/');
   // Like check_io.py: origin/main stands in for an empty, all-zero or unfetched base.
-  const known = candidate => {
-    try { execFileSync('git', ['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`], { cwd: top, stdio: 'ignore' }); return true; } catch { return false; }
-  };
+  const known = candidate =>
+    spawnSync('git', ['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`], { cwd: top, stdio: 'ignore' }).status === 0;
   if (!ref || /^0+$/.test(ref) || !known(ref)) {
     console.log(`route-bench: base ${ref || '(empty)'} unknown; using origin/main`);
     ref = 'origin/main';
   }
+  // Only a path missing at the base reads as absent; any other git failure stops the check.
   const show = name => {
-    try {
-      return execFileSync('git', ['show', `${ref}:${rel}/${name}`], { cwd: top, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch { return null; }
+    const r = spawnSync('git', ['show', `${ref}:${rel}/${name}`], { cwd: top, encoding: 'utf8' });
+    if (r.status === 0) return r.stdout;
+    if (/does not exist in|exists on disk, but not in/.test(r.stderr ?? '')) return null;
+    throw Error(`route-bench: git show ${ref}:${rel}/${name} failed: ${(r.stderr || r.error?.message || '').trim()}`);
   };
   const dir = mkdtempSync(join(tmpdir(), 'route-bench-'));
   try {
