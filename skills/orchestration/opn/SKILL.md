@@ -37,7 +37,7 @@ OPN is how a PM runs durable non-code work (operations, configuration, research,
 
 ## Owner decisions
 
-Ask with `$wo`: one numbered list at the end, each item with a recommendation. Do not ask about what is already safe or known; act on reversible changes and report them.
+Ask with `$wo`: one list at the end, each item with a recommendation. Do not ask about what is already safe or known; act on reversible changes and report them.
 
 An outbound action for the user (email, call, order, payment, post or quote to an outside party) needs the user's OK each time, unless the project's `STATUS.html` records a standing approval.
 
