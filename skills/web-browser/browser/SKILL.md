@@ -2,7 +2,7 @@
 name: browser
 description: "Choose the right path for browser and computer-use work: Paseo browser, Helium, Chrome, Codex in-app browser, Claude Code, a logged-in site, or a desktop app."
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Browser
@@ -40,6 +40,8 @@ await tab.goto(url);
 ```
 
 Check Helium's own profile and native messaging registration if discovery fails. The desktop app need not stay open once the extension and native host are installed. A browser started before installation may need one authorized restart for discovery. Do not restart the Windows PC browser yourself.
+
+In a user profile with a password manager extension, focusing a username or password field can open the manager's inline autofill menu, and the plugin then refuses every read, click and close with "another extension UI is open on this page". After focusing such a field, press Escape once before the next read. If the guard still fires, switch to your own automation profile (the `$bw-login` CDP path) instead.
 
 Tabs close at turn end. To leave a page for the user, call `await tab.markDeliverable()`, report the title and URL, and keep the worker until the user confirms. The extension cannot activate a tab for the user. Use `markHandoff()` instead to keep a tab for your own later turn. Close any other tabs you opened unless a named later step needs them; report tabs kept and why.
 
