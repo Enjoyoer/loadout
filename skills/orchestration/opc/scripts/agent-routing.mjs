@@ -36,7 +36,7 @@ export const WORKER_DEFAULT_ROUTES = Object.freeze({
   research: rowOutput('RESEARCH'), screen: rowOutput('SCREEN'), 'browser-hard': rowOutput('BROWSER-HARD'),
   smoke: rowOutput('SMOKE'), watcher: rowOutput('WATCHER'), sites: rowOutput('SITES'), 'call-coach': rowOutput('CC-SONNET'),
 });
-// The call-coach live lane's fallback (owner 2026-12-03): Pi Terra high when Sonnet high is not served or Claude is capped.
+// The call-coach worker's fallback (owner 2026-12-03): Pi Terra high when Sonnet high is not served or Claude is capped.
 export const CALL_COACH_FALLBACK_ROUTE = rowOutput('CC-TERRA');
 const callCoachFallback = route => route?.source === 'task-default' && canonicalWorkerClass(route.kind) === 'call-coach' &&
   route.model === CALL_COACH_FALLBACK_ROUTE.model;

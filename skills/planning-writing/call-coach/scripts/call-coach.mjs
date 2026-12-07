@@ -38,6 +38,7 @@ Commands:
   poll --project <dir>    Take the live-share link from <call folder>/link.txt (written with a file-write
                           tool, never a shell command), delete that file, record session start metadata
                           (requires PASEO_AGENT_ID), and start the poller.
+      --standalone        Poll outside Paseo without an agent ID; keep the transcript, skip Paseo metadata and intake.
       --fleet-host <name> Canonical fleet host name (or CALL_COACH_HOST, else unambiguous hosts.json match).
       --intake-host <x>   Intake Mac SSH alias, or "local" (or CALL_COACH_INTAKE_HOST, else macOS source_host
                           from private fleet hosts.json).
@@ -48,7 +49,7 @@ Commands:
                           arrive as the page's own WebSocket updates; the reload is a fallback.
   poll --project <dir> --replay <file>
                           Test hook: feed one saved transcript response, or JSON lines of responses and
-                          WebSocket messages, through the source (records session start metadata).
+                          WebSocket messages, through the source (Paseo mode records session metadata).
   poll --status           Print the poller state.
   next [--wait <s>]       Wait until new transcript lines, page notes or facts exist, or <s> seconds
                           pass (default 20); print each page note as "[from the user] text", each fact
@@ -56,14 +57,14 @@ Commands:
       --settle <s>        Once new text arrives, wait until it stops growing for <s> seconds
                           (default 1) so one turn sees the whole sentence. The wait ends 3 s after
                           the new text at most, and never past --wait.
-      --cursor <name>     Read on a cursor of its own (next-<name>.json), so lanes do not take each
-                          other's lines; a new cursor starts at the beginning. Default: next.json.
+      --cursor <name>     Keep using the same named cursor (next-<name>.json); a new cursor
+                          starts at the beginning. Default: next.json.
   fact - | fact "<line>"  Append facts to facts.txt in the call folder (from stdin: one per line), for
                           the coach to read in its next "next". Facts are data, never shown on the page.
                           Send them through a quoted heredoc (fact - <<'EOF'): a shell expands $ inside
                           double quotes, so "\$2,700" would arrive as ",700".
   stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt, update session
-                          metadata, append one intake row to the intake Mac inbox (local or via SSH),
+                          metadata and append one intake row (Paseo mode only),
                           and drop the share link from state.
       --fleet-host <name> Canonical fleet host name if not already captured at poll (or CALL_COACH_HOST).
       --intake-host <x>   Intake Mac SSH alias, or "local" (or CALL_COACH_INTAKE_HOST, else hosts.json).
@@ -763,6 +764,14 @@ function appendIntakeRowSsh(alias, row, values) {
 
 function prepareSessionStart(values, state) {
   const projectDir = resolveProjectDir(values.project, "poll");
+  if (values.standalone) {
+    if (process.env.PASEO_AGENT_ID || state.session) die("--standalone cannot be used with a Paseo identity or session");
+    if (state.stopped || (state.standaloneProject && !samePath(projectDir, state.standaloneProject))) {
+      die("standalone call is stopped or belongs to another project; use a new call folder");
+    }
+    return { standaloneProject: projectDir };
+  }
+  if (state.standaloneProject) die("active standalone call requires poll --standalone");
   const fleet = loadFleetHosts();
   const explicitFleetHost = validateHostAlias(values["fleet-host"], "fleet host");
   const fleetHost = explicitFleetHost || resolveCanonicalFleetHost(values, fleet);
@@ -790,6 +799,10 @@ function prepareSessionStart(values, state) {
 }
 
 function startSessionMetadata(p, state, save, prep) {
+  if (prep.standaloneProject) {
+    save({ ...state, standaloneProject: prep.standaloneProject });
+    return;
+  }
   let sess;
   if (prep.existing) {
     sess = { ...state.session };
@@ -1537,7 +1550,7 @@ async function cmdNext(values) {
 }
 
 // ---------- facts ----------
-// PMs and the editor lane append facts here instead of messaging the live lane; `next` prints them.
+// Optional private fact input for the coach; `next` prints newly appended lines.
 function cmdFact(values, positionals) {
   const { p } = openCall(values);
   const raw = positionals[0] === "-" ? fs.readFileSync(0, "utf8") : positionals.join(" ");
@@ -1617,7 +1630,15 @@ async function cmdStop(values) {
       ? state.session.date
       : localDate(new Date(state.created || Date.now()));
     const dayDir = path.join(path.resolve(values.project), "calls", callDate);
-    fs.mkdirSync(dayDir, { recursive: true });
+    if (state.standaloneProject) {
+      if (!samePath(resolveProjectDir(values.project, "stop"), state.standaloneProject)) die("standalone stop must use the original project");
+      for (const dir of [path.dirname(dayDir), dayDir]) {
+        mkdirPrivate(dir);
+        checkPrivate(dir, "transcript folder");
+      }
+    } else {
+      fs.mkdirSync(dayDir, { recursive: true });
+    }
     let file = path.join(dayDir, "transcript.txt");
     for (let n = 2; fs.existsSync(file); n++) file = path.join(dayDir, `transcript-${n}.txt`);
     fs.writeFileSync(file, lines.join("\n") + "\n", { flag: "wx" });
@@ -1642,7 +1663,7 @@ async function cmdStop(values) {
   try { fs.rmSync(p.link); } catch (e) { if (e.code !== "ENOENT") throw e; linkLeft = false; }
   if (linkLeft) notes.push("leftover link.txt deleted");
   console.log(notes.join("\n"));
-  stopSessionMetadata(p, readJson(p.state, rest), save, values, hadPoll);
+  if (!state.standaloneProject || state.session) stopSessionMetadata(p, readJson(p.state, rest), save, values, hadPoll);
 }
 
 // ---------- main ----------
@@ -1654,7 +1675,7 @@ const { values, positionals } = parseArgs({
     clear: { type: "boolean" }, wrap: { type: "string" }, playwright: { type: "string" },
     browser: { type: "string" }, stale: { type: "string" }, replay: { type: "string" },
     status: { type: "boolean" }, source: { type: "string" }, wait: { type: "string" }, settle: { type: "string" },
-    cursor: { type: "string" },
+    cursor: { type: "string" }, standalone: { type: "boolean" },
     project: { type: "string" }, https: { type: "string" }, path: { type: "string" },
     "fleet-host": { type: "string" }, "intake-host": { type: "string" },
     "intake-node": { type: "string" }, "ssh-identity": { type: "string" },
@@ -1667,4 +1688,5 @@ const commands = {
 };
 if (values.help || !command) { process.stdout.write(HELP); process.exit(0); }
 if (!commands[command]) die(`unknown command ${command}; run --help`);
+if (values.standalone && command !== "poll") die("--standalone is a poll option; stop uses the saved session mode");
 await commands[command](values, rest);

@@ -18,7 +18,7 @@ export const INPUTS = Object.freeze({
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
-  sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach live lane)
+  sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach worker)
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
@@ -147,7 +147,7 @@ const ROWS = [
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }) },
   { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low') },
-  // Owner 2026-12-03: the call-coach live lane runs Pi Sonnet high, Fast off, with Pi Terra high as the fallback when
+  // Owner 2026-12-03: the call-coach worker runs Pi Sonnet high, Fast off, with Pi Terra high as the fallback when
   // Sonnet high is not served or Claude is capped (off pace or weekly-stopped). Terra refuses when Codex is stopped too.
   { order: 460, id: 'CC-SONNET', when: { class: ['call-coach'], sonnet: ['served'], pace: ['unknown', 'parity'],
     weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
