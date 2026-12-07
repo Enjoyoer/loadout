@@ -15,10 +15,31 @@ Before launch, identify the actual owning project Paseo PM and its daemon, not j
 
 - **Paseo Pi, Codex or Claude:** use agent-scoped Paseo creation in the PM's workspace (OPN's Paseo in-place adapter). The caller's provider does not select the coach. The child conversation is the direct user endpoint.
 - **Native Codex app or Claude Code with authenticated Paseo CLI:** use the user's existing reachable Paseo workspace on the authenticated target. Launch once with `paseo run --no-wait --workspace <workspace-id> --provider pi --model <exact-model> --thinking <effort> --title <call-title> <brief>`. The CLI has no Fast switch: use it only if the target’s effective Fast setting is verified to match. Use the worker conversation, not a native named task or background subagent. Do not invent a Paseo parent ID for a standalone caller.
-- **Codex app with only the fleet bridge:** use the installed paseo-bridge skill's SPAWN REQUEST via `fleet msg pm:config --body-file <file>` with the full originating `CODEX_THREAD_ID`. The launch PM verifies the user's original request in that thread, resolves the class fresh on target, creates just the coach and returns its host and ID via `fleet read pm:config --result`. The launch PM does not participate in the call. The bridge cannot launch directly or send to worker IDs. Do not use this request for Claude CLI: the bridge authenticates a Codex thread.
+- **Codex app with only the fleet bridge:** follow the Codex bridge procedure below. It authenticates a Codex thread, not a Claude CLI session.
 - **Standalone Claude Code without this launch/return path:** refuse. Native OPN `Agent`/`SendMessage` cannot select a Paseo Pi worker. A Claude Remote Control delivery receipt is not a return adapter for an arbitrary CLI session. Likewise a native Codex subagent, a send-only app ACK or a session ID is not evidence of two-way reachability. No routine `codex-send --steer` or test turns into real threads.
 
 On **every** path the launcher runs `node <opc>/scripts/route.mjs --class call-coach` against the authenticated target and checks its Pi catalog. Use exactly the returned model, effort and Fast setting; for agent-scoped creation use OPN's same-class/lane resolver-to-in-place request handoff. Check `paseo agent inspect <worker-id> --json` for the worker ID, provider, model, thinking and (when scoped) parent. The worker must have its own real `PASEO_AGENT_ID` for poll/stop metadata. If the route refuses, the launch settings or workspace cannot be verified, the user cannot open the worker, or the owning PM cannot exchange timely steers with it, report that missing capability before serving. No alternate model, PM coaching or second worker.
+
+### Codex bridge: fill the existing request, then verify it again
+
+The bridge carries a fixed-model SPAWN REQUEST, not a route-class RPC. The caller needs a preview to fill it. Use a fresh call-coach resolver result for the intended host; if only `fleet` is available, first ask Config PM via `fleet msg pm:config --body-file <file>` to run the resolver on that target and return its provider, model and effort **without launching**. Read the matching result with `fleet read pm:config --result`. If the target or result is ambiguous or refuses, stop.
+
+Send the bridge's existing UTF-8 block with the same `fleet msg` command. Fill every field; put the launch check in the ordinary `brief`, not a new field:
+
+```text
+SPAWN REQUEST
+host: <selected bridge host>
+provider: pi
+model: <preview.model verbatim, including its catalog prefix>
+thinking: <preview.effort verbatim>
+cwd: <absolute project directory on the target>
+title: Call coach: <call name>
+labels: none
+thread: <full originating CODEX_THREAD_ID>
+brief: Apply call-coach's Codex bridge launch check before creation. One coach for <call name>; pack at <private target path>; project PM <verified ID and daemon>. Worker follows call-coach from prep through stop.
+```
+
+**Config PM:** use paseo-bridge's source authentication first: read the latest user turn in that exact thread and confirm the user, not a bridge sender, requested this coach. The brief is not authorization. On the selected target rerun `node <opc>/scripts/route.mjs --class call-coach` immediately before creation. Match the fresh Pi provider, exact catalog model and effort against the fixed fields; enforce the fresh Fast setting. On refusal, drift, unreadable pack or unverifiable target, create nothing and return the reason (and fresh selection on drift). Do not silently replace the requested model. Only on a match, create one worker with the bridge's `origin=bridge` label, inspect it, and return its host and ID with the verified settings. The caller reads that result and points the user to the worker. If Config cannot perform this check, this path is unavailable; an ordinary fixed-model spawn is not a substitute.
 
 Everything runs through one script, `scripts/call-coach.mjs`, with Node. Run it with `--help` for every option. Each command takes `--call <name>` (the folder `call-coach/<name>` under `$FLEET_SCRATCH`, else under `.cache` in your home folder) or `--dir <folder>`. Pick one name per call and use it every time. State stays in that folder, never in this skill folder or the project. The folder is owner-only; the script refuses a symlink, a folder another user owns, or one that group or others can write.
 
@@ -35,7 +56,7 @@ Everything runs through one script, `scripts/call-coach.mjs`, with Node. Run it 
 
 ## Context pack
 
-The coach can only help with facts it already holds; it has no time to search during the call. So the owning PM (the agent that holds the project's context) writes `pack.md` in the call folder before the coach starts, and the coach uses it plus the transcript, notes and confirmed PM answers during the call. The pack holds facts, not paths:
+The coach can only help with facts it already holds; it has no time to search during the call. So the owning PM (the agent that holds the project's context) writes `pack.md` in the call folder before the coach starts, and the coach uses it plus the transcript, notes and confirmed PM answers during the call. On another host, stage the pack through an existing authorized private file path in **the worker's** owner-only call folder before launch. Verify the target copy is readable and matches the source (compare hashes without printing contents), and that the target project directory is the intended writable destination for the transcript and notes. A caller-local path, an empty checkout or a project name is not a handoff. If private staging or the project destination is unavailable, choose a reachable host and resolve again, or refuse. Keep private call details out of CLI arguments, bridge messages and labels. Pass only the target-local pack path and launch coordinates. The pack holds facts, not pointers to research:
 
 - **Goal and limits**, from the user before the worker starts: what a good outcome is, his floor, what he will not agree to.
 - **Numbered agenda.** Each item: one line of background, then the current answer, number or status (amounts, dates, who owes what).
