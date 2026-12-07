@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "31032b6a632d53d216d1fc97c762b7923a0b84bd",
+  "source_commit": "f7fe1e05ab8889b62cdfb31393751c9b897d220f",
   "skill_count": 25,
   "file_count": 161,
   "files": [
@@ -191,8 +191,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 13320,
-      "sha256": "c429b9cb3744fc31af1636dc16b68a553e9698aa89fc0748bb9f14dabe34e921"
+      "bytes": 13336,
+      "sha256": "9ad2273bce0151f8cfc8b42daeb0ce878f7690762dcee124a25ba14ddab2fa32"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -212,8 +212,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 9568,
-      "sha256": "b40b808377624f9fe0e574d2c9d74e657aece6add6077dcf992b89aac70f3cfc"
+      "bytes": 9576,
+      "sha256": "2858dcb79dbeede48aa39eac42b36966357c228135f4541f1498d14086a3efb3"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -247,8 +247,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 107788,
-      "sha256": "de96112dee43c3209a97a1c8e320200ed73918973edf7e4011f251610976bfa4"
+      "bytes": 107773,
+      "sha256": "ec9b989282ea052ea05aba5b11c4478e2de1e83f5a4ee69386e0cfc4e4c6b1f7"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -282,8 +282,8 @@
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 34153,
-      "sha256": "7aca77aba508d25c5c173874f9cd6edf72f14bdc5fd1caab2a010860699de52b"
+      "bytes": 34274,
+      "sha256": "a25f05c65ee1d23528673fb6fafed5a60b006006fbe115f19b19700858386743"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
@@ -394,8 +394,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 107715,
-      "sha256": "f953480917ea6c19db8d353b3ff9523337f266490a9881c9fd6ec7c9fc635890"
+      "bytes": 107740,
+      "sha256": "38ecaa232b232fe52f281db024965aa8c0e0fe5c24fe3cb4ac08f1f4425bc7ac"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -688,8 +688,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 22148,
-      "sha256": "fbdf8c30bfeef3379e7d66f67aac4e8031fd9c1de36a7e87cefc705e8784676a"
+      "bytes": 22168,
+      "sha256": "f882d10d09917611ed70b3834079afb1c1517717cd443e6ff4e2cc29a6650608"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",
@@ -744,8 +744,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 13879,
-      "sha256": "d45a88ba203a920a2e64d1a01521944edf8e8800d1cb62717f462d12bd0893de"
+      "bytes": 13907,
+      "sha256": "e5d3efdf8cc905e24fbd7494cc90d2745e1b132a3f29142a4d747805fd3c60f2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
@@ -1138,7 +1138,7 @@
   "plugins": [
     {
       "id": "cache-aware-autocompact",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "genui",
@@ -1146,27 +1146,27 @@
     },
     {
       "id": "history-cwd-fallback",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "merged-worker-archiver",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "orphan-project-sweeper",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "pi-fast-toggle",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "usage-limit-auto-resume",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "workspace-folder-title",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     }
   ],
   "plugin_files": [
@@ -1197,8 +1197,8 @@
     {
       "path": "plugins/cache-aware-autocompact/paseo-plugin.json",
       "plugin": "cache-aware-autocompact",
-      "bytes": 210,
-      "sha256": "adbf05720101e98c2887e726556047f40e08abf3b57ae687f2107dc17bb6e5e3"
+      "bytes": 221,
+      "sha256": "79054a82c9347a74db3e6601c162d7bb33afe981e32f6b7c5f7cc9ad791baae5"
     },
     {
       "path": "plugins/cache-aware-autocompact/server/compaction.ts",
@@ -3747,8 +3747,8 @@
     {
       "path": "plugins/history-cwd-fallback/paseo-plugin.json",
       "plugin": "history-cwd-fallback",
-      "bytes": 279,
-      "sha256": "874abf1556e6cd6509be6d479660a4c2b363d2229f08ccd4267bd3e932c1c8e3"
+      "bytes": 290,
+      "sha256": "0e160f3de94a0517a28b521ccf745ce55e9e8bedbd737ee1397e44f83a8770e6"
     },
     {
       "path": "plugins/history-cwd-fallback/server/bridge.ts",
@@ -3807,8 +3807,8 @@
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 458,
-      "sha256": "2a141da6d3ee578691f843f0fd0f7d20501f685536f8863e626c84c128b52c46"
+      "bytes": 469,
+      "sha256": "ff269d4ed8f52c9ec1c46a6e9cffa374dd49c18c3406e68a0d57076e9f419931"
     },
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
@@ -4005,8 +4005,8 @@
     {
       "path": "plugins/orphan-project-sweeper/paseo-plugin.json",
       "plugin": "orphan-project-sweeper",
-      "bytes": 114,
-      "sha256": "6d2fea5f7571b3ed648ebe5d3701c4190b459b9789635f1ba47e496b0999381b"
+      "bytes": 125,
+      "sha256": "9370e20561b034c04d1813cb0e1686ab70e88ff33e03975bbb73d6677abc7531"
     },
     {
       "path": "plugins/orphan-project-sweeper/scripts/dry-run.ts",
@@ -4119,8 +4119,8 @@
     {
       "path": "plugins/pi-fast-toggle/paseo-plugin.json",
       "plugin": "pi-fast-toggle",
-      "bytes": 184,
-      "sha256": "2b73eaf2aa6f1a1a62ec75497b32aa19ceeba9f23075509da351418520f315ca"
+      "bytes": 195,
+      "sha256": "152530069b05c3f256b0e195cb30993c05f934ca39d6bf7914508bb67ad6582e"
     },
     {
       "path": "plugins/pi-fast-toggle/server/daemon.ts",
@@ -4215,8 +4215,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 291,
-      "sha256": "3cd4a5c2ca6f8c09cdc73fa7e351835add79f36c5d678f9827062ae9aae2718e"
+      "bytes": 302,
+      "sha256": "8a25560e6c7ea0504b0ea07ebbed168e0b330e011ea00aef66f47c9029fa100d"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/config.ts",
@@ -4395,8 +4395,8 @@
     {
       "path": "plugins/workspace-folder-title/paseo-plugin.json",
       "plugin": "workspace-folder-title",
-      "bytes": 236,
-      "sha256": "a81ce3f8b2f89296d54c1755fd6d8461cd8b8fd628a36e96723bc4f1e6fbb4df"
+      "bytes": 247,
+      "sha256": "e43f6e0a5c3fd96dc1c59df957e32e2fc1237d02d8a049c095a60a0aa42c5d6b"
     },
     {
       "path": "plugins/workspace-folder-title/tsconfig.json",

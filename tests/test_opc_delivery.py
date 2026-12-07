@@ -2762,7 +2762,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(out.status, 0, out.stderr);
               const read = JSON.parse(out.stdout);
               assert.deepEqual([read.root, read.daemon], [null, daemon]);
-              assert.match(read.sdk, /is not @getpaseo\\/cli 0\\.19\\.3 or 0\\.19\\.2 or 0\\.18\\.1;/);
+              assert.match(read.sdk, /is not @getpaseo\\/cli 0\\.20\\.1 or 0\\.19\\.3 or 0\\.19\\.2 or 0\\.18\\.1;/);
             }}
             assert.equal(child(['tools/bin', {json.dumps(str(decoy))}, sys], probe).status, 1);
 

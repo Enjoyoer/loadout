@@ -299,9 +299,9 @@ class RemotePluginTest(Fixture):
         script = fn + "console.log(JSON.stringify(%s.map(v=>satisfies(v,'>=0.9.2 <0.11.0'))))" % json.dumps([c[0] for c in cases])
         out = subprocess.run(["node", "-e", script], capture_output=True, text=True).stdout
         self.assertEqual(json.loads(out), [c[1] for c in cases])
-        either = [("0.15.3", True), ("0.18.1", True), ("0.19.0", True), ("0.19.2", True), ("0.16.0", False), ("0.20.0", False),
+        either = [("0.15.3", True), ("0.18.1", True), ("0.19.0", True), ("0.19.2", True), ("0.16.0", False), ("0.20.0", False), ("0.20.1", True), ("0.20.2", False),
                   ("0.18.1-rc.1", False)]
-        script = fn + "console.log(JSON.stringify(%s.map(v=>satisfies(v,'>=0.15.0 <0.16.0 || >=0.18.0 <0.20.0'))))" % json.dumps([c[0] for c in either])
+        script = fn + "console.log(JSON.stringify(%s.map(v=>satisfies(v,'>=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1'))))" % json.dumps([c[0] for c in either])
         out = subprocess.run(["node", "-e", script], capture_output=True, text=True).stdout
         self.assertEqual(json.loads(out), [c[1] for c in either])
 

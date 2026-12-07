@@ -1,4 +1,4 @@
-// Authenticated stock Paseo SDK (0.18.1, 0.19.2 or 0.19.3) reader for remote targets (resolve, launch, and remote Sol backup), the local
+// Authenticated stock Paseo SDK (0.18.1, 0.19.2, 0.19.3 or 0.20.1) reader for remote targets (resolve, launch, and remote Sol backup), the local
 // managed workspace a local launch runs in, and authenticated terminal agent error snapshots (local Mac and armed remote).
 // Every attestation is frozen and verified via module-private WeakSets/WeakMaps so callers cannot forge remote state,
 // capability subsets, or self-labelled provider terminal events.
@@ -15,13 +15,14 @@ import { publishedRemoteTargets } from './route-inputs.mjs';
 
 // The same exact versions as agent-routing's PASEO_CLI_VERSIONS (a literal: the two modules import each other). A daemon
 // must report one of them; during the rollout the local SDK and a remote daemon may differ.
-export const REMOTE_SDK_VERSIONS = Object.freeze(['0.19.3', '0.19.2', '0.18.1']);
+export const REMOTE_SDK_VERSIONS = Object.freeze(['0.20.1', '0.19.3', '0.19.2', '0.18.1']);
 const SDK_VERSION_TEXT = REMOTE_SDK_VERSIONS.join(' or ');
-// Where each accepted CLI version keeps connectToDaemon: 0.18.1 as dist/utils/client.js; 0.19.2 and 0.19.3 bundle it into a
+// Where each accepted CLI version keeps connectToDaemon: 0.18.1 as dist/utils/client.js; later accepted releases bundle it into a
 // content-hashed chunk (0.18.2 removed dist/utils), exported under a minified name, fixed for that exact release.
 const SDK_ENTRY = Object.freeze({
   '0.18.1': Object.freeze({ path: ['dist', 'utils', 'client.js'], name: 'connectToDaemon' }),
   '0.19.2': Object.freeze({ path: ['dist', 'chunks', 'chunk-KVTYVXVX.js'], name: 'c' }),
+  '0.20.1': Object.freeze({ path: ['dist', 'chunks', 'chunk-3S7GOCEE.js'], name: 'e' }),
   '0.19.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-ZVZESREN.js'], name: 'c' }),
 });
 export const REMOTE_ATTESTATION_MAX_AGE_MS = 2 * 60 * 1000;
@@ -73,7 +74,7 @@ export const cursorHostServerId = () => cursorHostIn(policyTargets());
 const rawCursorHostServerId = () => cursorHostIn(readRemoteTargets()?.targets);
 export const isCursorHostServer = serverId => typeof serverId === 'string' && serverId === cursorHostServerId();
 
-// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, 0.19.2 or 0.19.3, by
+// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3 or 0.20.1, by
 // absolute path).
 async function loadSdk() {
   const { root, version } = trustedPaseo();
