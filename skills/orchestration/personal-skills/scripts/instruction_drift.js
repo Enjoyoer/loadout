@@ -29,15 +29,7 @@ function inspect(dir) {
     if (!st || seen.has(file)) return;
     seen.add(file);
     if (!st.isFile() || st.size > 256 * 1024) { report.partial.push([file, 'not regular or too large']); return; }
-    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
-    let text;
-    try {
-      const opened = fs.fstatSync(fd);
-      if (!opened.isFile() || opened.dev !== st.dev || opened.ino !== st.ino) throw new Error('changed');
-      const bytes = Buffer.alloc(st.size);
-      if (fs.readSync(fd, bytes, 0, bytes.length, 0) !== st.size || fs.fstatSync(fd).size !== st.size) throw new Error('changed');
-      text = bytes.toString('utf8');
-    } finally { fs.closeSync(fd); }
+    const text = readVerifiedText(fs, file, st);
     const lines = text.split(/\r?\n/);
     for (const [i, line] of lines.entries()) {
       if (Date.now() >= deadline || report.candidates.length >= 500) throw limit;
