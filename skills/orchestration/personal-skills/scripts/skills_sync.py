@@ -330,7 +330,8 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
         emit(f"{name}: instruction coverage partial: skipped after failed skills sync")
     elif host.get("instruction_roots"):
         report, _ = fleet.run_node(name, name == state["fleet_doc"]["source_host"],
-                                   REMOTE_JS.with_name("instruction_drift.js"), {"roots": host["instruction_roots"]}, 15)
+                                   REMOTE_JS.with_name("instruction_drift.js"),
+                                   {"roots": host["instruction_roots"], "excludes": host.get("instruction_excludes", [])}, 15)
         if report is None:
             emit(f"{name}: instruction coverage partial: host check unavailable or timed out")
         else:
