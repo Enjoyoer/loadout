@@ -35,7 +35,7 @@ When no Worker holds the checkout, the PM does work under about 20 tool calls it
 
 ## 4. Yield
 
-Every hand-off to a Worker carries a finish notification or queues a one-shot check-back in the same step.
+Require a finish report; use one check-back only when no notification is possible. Never poll.
 While running: no babysitting, CLI waits, terminal inspection, status narration, retries, or replacements.
 
 Keep Neon turns short; stop and resume instead of steering to change course mid-turn.
