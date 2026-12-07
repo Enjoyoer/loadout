@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "a8f99b47924b133deb034ad4cdb8680c435596c6",
+  "source_commit": "f7fe1e05ab8889b62cdfb31393751c9b897d220f",
   "skill_count": 25,
   "file_count": 161,
   "files": [
@@ -192,7 +192,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 13336,
-      "sha256": "f31171e13be6c37b11add2faa587b9c08c64a3f9a96371024c32dadbc2914a0e"
+      "sha256": "9ad2273bce0151f8cfc8b42daeb0ce878f7690762dcee124a25ba14ddab2fa32"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -213,7 +213,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 9576,
-      "sha256": "d2762bfd560c1647e86e1832c7fd6d213dcbd227e64765b5cb087d891837f6fd"
+      "sha256": "2858dcb79dbeede48aa39eac42b36966357c228135f4541f1498d14086a3efb3"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -248,7 +248,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 107773,
-      "sha256": "b0135a958593f99141ea7822c0ed80b43b8a2fa8fcadf413e5b2057cb55d3861"
+      "sha256": "ec9b989282ea052ea05aba5b11c4478e2de1e83f5a4ee69386e0cfc4e4c6b1f7"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -283,7 +283,7 @@
       "category": "orchestration",
       "skill": "opc",
       "bytes": 34274,
-      "sha256": "67c839c42f48d1a18303c4b665e4c7ff2d7aeb5fc7f5209cbf85d2328c65c1de"
+      "sha256": "a25f05c65ee1d23528673fb6fafed5a60b006006fbe115f19b19700858386743"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
@@ -394,8 +394,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 107725,
-      "sha256": "dc62f63496658f5f528c0664e9089a3862abc90264f2d552d761292d1024e7e5"
+      "bytes": 107740,
+      "sha256": "38ecaa232b232fe52f281db024965aa8c0e0fe5c24fe3cb4ac08f1f4425bc7ac"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -689,7 +689,7 @@
       "category": "orchestration",
       "skill": "personal-skills",
       "bytes": 22168,
-      "sha256": "9274478fe4493bbbcad17f0f0bd08ea3a82422ed2885b8cbc2bc91dde6f972e6"
+      "sha256": "f882d10d09917611ed70b3834079afb1c1517717cd443e6ff4e2cc29a6650608"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",
@@ -745,7 +745,7 @@
       "category": "orchestration",
       "skill": "personal-skills",
       "bytes": 13907,
-      "sha256": "d17e14951b9c942f84133e071ccaa80fd5ac671b1b08894ba41e7414e943a056"
+      "sha256": "e5d3efdf8cc905e24fbd7494cc90d2745e1b132a3f29142a4d747805fd3c60f2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
@@ -1138,7 +1138,7 @@
   "plugins": [
     {
       "id": "cache-aware-autocompact",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "genui",
@@ -1146,27 +1146,27 @@
     },
     {
       "id": "history-cwd-fallback",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "merged-worker-archiver",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "orphan-project-sweeper",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "pi-fast-toggle",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "usage-limit-auto-resume",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     },
     {
       "id": "workspace-folder-title",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.0"
+      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1"
     }
   ],
   "plugin_files": [
@@ -1198,7 +1198,7 @@
       "path": "plugins/cache-aware-autocompact/paseo-plugin.json",
       "plugin": "cache-aware-autocompact",
       "bytes": 221,
-      "sha256": "ffc880b8619c19df72312aa25d4802cc3838846869e164a865d579e0d6bdeb90"
+      "sha256": "79054a82c9347a74db3e6601c162d7bb33afe981e32f6b7c5f7cc9ad791baae5"
     },
     {
       "path": "plugins/cache-aware-autocompact/server/compaction.ts",
@@ -3748,7 +3748,7 @@
       "path": "plugins/history-cwd-fallback/paseo-plugin.json",
       "plugin": "history-cwd-fallback",
       "bytes": 290,
-      "sha256": "7f9510cd3251f796aa40274af4ce7bef90ef79b9bd014392023b58e6cd33a610"
+      "sha256": "0e160f3de94a0517a28b521ccf745ce55e9e8bedbd737ee1397e44f83a8770e6"
     },
     {
       "path": "plugins/history-cwd-fallback/server/bridge.ts",
@@ -3808,7 +3808,7 @@
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
       "plugin": "merged-worker-archiver",
       "bytes": 469,
-      "sha256": "005c1f901639370e4a8e0fe8b66057a336ebb470ef6392826aed7158fd365e9f"
+      "sha256": "ff269d4ed8f52c9ec1c46a6e9cffa374dd49c18c3406e68a0d57076e9f419931"
     },
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
@@ -4006,7 +4006,7 @@
       "path": "plugins/orphan-project-sweeper/paseo-plugin.json",
       "plugin": "orphan-project-sweeper",
       "bytes": 125,
-      "sha256": "9bfc2979f20cd39769baf30c7765a3215d6c37e210397fbe12ed34adea651c9b"
+      "sha256": "9370e20561b034c04d1813cb0e1686ab70e88ff33e03975bbb73d6677abc7531"
     },
     {
       "path": "plugins/orphan-project-sweeper/scripts/dry-run.ts",
@@ -4120,7 +4120,7 @@
       "path": "plugins/pi-fast-toggle/paseo-plugin.json",
       "plugin": "pi-fast-toggle",
       "bytes": 195,
-      "sha256": "0913322faf4c1c8411949233f952b423b7c5efe2ef2e4505136a6a0bfe5b45d9"
+      "sha256": "152530069b05c3f256b0e195cb30993c05f934ca39d6bf7914508bb67ad6582e"
     },
     {
       "path": "plugins/pi-fast-toggle/server/daemon.ts",
@@ -4216,7 +4216,7 @@
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 302,
-      "sha256": "04065a7abab9221a835da18c92ac2ba4ce0dfea2a12969c0b12248bde53c2ed8"
+      "sha256": "8a25560e6c7ea0504b0ea07ebbed168e0b330e011ea00aef66f47c9029fa100d"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/config.ts",
@@ -4396,7 +4396,7 @@
       "path": "plugins/workspace-folder-title/paseo-plugin.json",
       "plugin": "workspace-folder-title",
       "bytes": 247,
-      "sha256": "fc131f77127a20f8eded0ada8aa0248db9bca9c0281dba682009b65b4a745820"
+      "sha256": "e43f6e0a5c3fd96dc1c59df957e32e2fc1237d02d8a049c095a60a0aa42c5d6b"
     },
     {
       "path": "plugins/workspace-folder-title/tsconfig.json",
