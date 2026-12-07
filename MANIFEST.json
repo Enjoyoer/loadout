@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "93ea24ed7de4075d4e3739a9b791d4a7281e55fe",
+  "source_commit": "117c27f5b5a57fc8775686c7b7752b6a35b32cc4",
   "skill_count": 25,
   "file_count": 160,
   "files": [
@@ -163,8 +163,8 @@
       "path": "skills/orchestration/opc/SKILL.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 4591,
-      "sha256": "17474df6b4621a238acb6a868a56b81673f9be5176d6c852f0a85347c4208ced"
+      "bytes": 4579,
+      "sha256": "3388b780af1edcf0be53250b0a99129a25a0741292cc8db12ebd07dac59c3264"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -184,8 +184,8 @@
       "path": "skills/orchestration/opc/references/imp-execution.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5951,
-      "sha256": "2fc9be98c9a0ec19d66fb27727b60f21df6e9d9a1cdab65c066e32e04978d45a"
+      "bytes": 5924,
+      "sha256": "9417c5036242e689da736fe9efa72a6dc551ef829a3f02437adfc3a71a66558f"
     },
     {
       "path": "skills/orchestration/opc/references/lane-operation.md",
@@ -338,8 +338,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8661,
-      "sha256": "88ed9bcd8de7d7e6bf05e3a96a3310580f933d7e6778a498cd2a263e3705c608"
+      "bytes": 8622,
+      "sha256": "acd4d37e4eff53a6290353d817c3613822396ca6d1be266753939855a2a75720"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/references/host-adapters.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 5979,
-      "sha256": "cc53f26828a97b380bc72ee3453da751011bc4c581e94a217f173434478f5ca2"
+      "bytes": 5942,
+      "sha256": "3f7902556b07952b84328bf461f80108f2cbc07027c7d63b3256ab91f5b3d511"
     },
     {
       "path": "skills/orchestration/opn/scripts/test_validate_opn.py",
