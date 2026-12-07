@@ -65,7 +65,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
 CLIENTS = {"codex", "claude", "cursor", "opencode", "pi"}
 TOP_KEYS = {"schema_version", "source_host", "transport", "notes", "hosts", "global", "skills_overlay"}
 HOST_KEYS = {"name", "os", "checkout", "clients", "paseo", "transport", "sync", "paseo_offer", "paseo_home",
-             "exclude_skills", "include_skills", "bin", "global", "instruction_roots"}
+             "exclude_skills", "include_skills", "bin", "global", "instruction_roots", "instruction_excludes"}
 PASEO_KEYS = {"plugin_root", "stage", "install"}
 # global.claude may name the claudeMd field of Claude Code's managed settings instead of a file.
 MANAGED_CLAUDE_MD = "managed-settings:claudeMd"
@@ -199,7 +199,8 @@ def validate(data: Any) -> dict:
         if "plugins" in sync and paseo is None:
             raise FleetError(f"{where}: sync includes plugins but the host has no paseo entry")
         _strings(host.get("exclude_skills", []), f"{where}.exclude_skills")
-        _strings(host.get("instruction_roots", []), f"{where}.instruction_roots")
+        for key in ("instruction_roots", "instruction_excludes"):
+            _strings(host.get(key, []), f"{where}.{key}")
         if "include_skills" in host:
             if "exclude_skills" in host:
                 raise FleetError(f"{where}: include_skills and exclude_skills cannot be used together")

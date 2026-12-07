@@ -1,6 +1,6 @@
 // Report-only host check shipped with remote_common.js via fleet.run_node.
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
-const { roots } = JSON.parse(zlib.gunzipSync(Buffer.from(process.argv[2], 'base64')));
+const { roots, excludes = [] } = JSON.parse(zlib.gunzipSync(Buffer.from(process.argv[2], 'base64')));
 const report = { checked: 0, candidates: [], partial: [] };
 const cloud = /[\\/](CloudStorage|Mobile Documents|My Drive|Google Drive|OneDrive[^\\/]*|Dropbox|iCloud[^\\/]*)([\\/]|$)/i;
 const rules = [{
@@ -16,6 +16,14 @@ const rules = [{
   exception: text => /\b(?:current|matching|this|same) (?:site['’]s )?(?:verification )?(?:prompt|challenge|sign[- ]in)\b/i.test(text)
     && /\b(?:code (?:that |which )?(?:(?:the )?(?:user|owner)|\w+) (?:explicitly )?(?:sends?|sent|provides?|supplies|pastes?)|(?:sends?|sent|provides?|supplies|pastes?) (?:an? |the )?(?:one[- ]time )?code|(?:user[- ](?:supplied|provided)|relayed verbatim) code)\b/i.test(text),
 }];
+function expand(dir) { return /^~[\\/]/.test(dir) ? path.join(os.homedir(), dir.slice(2)) : dir; }
+const excludedDirs = excludes.map(expand);
+function excluded(dir) {
+  return excludedDirs.some(base => {
+    const rel = path.relative(base, dir);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+  });
+}
 const deadline = Date.now() + 8000, seen = new Set();
 let entries = 0;
 const limit = new Error('scan limit');
@@ -55,16 +63,19 @@ function visit(dir, depth) {
       while ((ent = handle.readSync())) {
         budget();
         const child = path.join(dir, ent.name);
-        if (ent.isDirectory() && !ent.name.startsWith('.') && !cloud.test(child)) visit(child, depth + 1);
+        if (ent.isDirectory() && !ent.name.startsWith('.') && !cloud.test(child) && !excluded(child)) visit(child, depth + 1);
       }
     } finally { handle.closeSync(); }
   } catch (e) { if (e === limit) throw e; report.partial.push([dir, 'unreadable']); }
 }
 try {
-  for (const root of roots) {
+  const invalidExclude = excludedDirs.some(dir => !path.isAbsolute(dir));
+  if (invalidExclude) report.partial.push(['(configured scope)', 'invalid exclusion; scan skipped']);
+  for (const root of invalidExclude ? [] : roots) {
     budget();
-    const dir = /^~[\\/]/.test(root) ? path.join(os.homedir(), root.slice(2)) : root;
+    const dir = expand(root);
     if (!path.isAbsolute(dir) || path.resolve(dir) === path.parse(dir).root) { report.partial.push([root, 'invalid root']); continue; }
+    if (excluded(dir)) continue;
     try {
       if (!fs.lstatSync(path.resolve(dir)).isDirectory() || cloud.test(fs.realpathSync(dir))) { report.partial.push([root, 'excluded root']); continue; }
     } catch { report.partial.push([root, 'unavailable root']); continue; }

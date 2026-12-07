@@ -6,7 +6,7 @@
   "hosts": [
     {
       "name": "laptop", "os": "macos", "checkout": "~/src/loadout", "clients": ["codex", "claude", "cursor"],
-      "instruction_roots": ["~/src"], "exclude_skills": ["sample"], "paseo_home": "~/.paseo",
+      "instruction_roots": ["~/src"], "instruction_excludes": ["~/src/generated-jobs"], "exclude_skills": ["sample"], "paseo_home": "~/.paseo",
       "sync": ["skills", "plugins", "providers", "client-config"],
       "paseo": { "plugin_root": "~/.local/share/loadout/plugins", "stage": ["merged-worker-archiver"], "install": ["merged-worker-archiver"] }
     },
