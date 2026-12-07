@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "ee05ecae460e6ce77befc803f4d5b0dfaa76dd5f",
+  "source_commit": "22f61910ccd2f8e56c1c92f57cbcc3342176ecd2",
   "skill_count": 25,
   "file_count": 160,
   "files": [
@@ -114,8 +114,8 @@
       "path": "skills/operations-integrations/wizard/SKILL.md",
       "category": "operations-integrations",
       "skill": "wizard",
-      "bytes": 6453,
-      "sha256": "1468bc00c425103b0da8c11ed7853b81bddcee4f6b83f46c910d925a192e0d82"
+      "bytes": 6599,
+      "sha256": "bbbe5507e6225e823efcf414dd17df55a1d4865319df656f17686f23b9182a05"
     },
     {
       "path": "skills/operations-integrations/wizard/agents/openai.yaml",
