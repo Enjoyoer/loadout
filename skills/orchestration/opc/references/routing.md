@@ -23,15 +23,15 @@ Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalatio
 
 Use --class pm for a project or child PM, --class main-pm for Config, Work or Personal, or --class pm --named unstuck. Add --project <name> for a PM: a per-project row in route-table.mjs (PROJECT_PM) replaces the class default and names its source; with no row the output is unchanged. A row with no next of its own has nextFallback = the class default (the same command without --project, for the effort too): when the row's model is out of quota, the owning PM moves the PM there and back after the reset. Nothing moves it automatically: the usage-limit plugin swaps only Pi agents in place, and a provider change needs a new agent. Read the profile and, for main-pm, fallbackChain; do not record or pass a PM decision to a Worker builder. For the named OPN code start use --class code --scope preserved --named opn-code. Its Sol High fallback is a profile only, not a code Worker authorization.
 
-## Call-coach live lane
+## Call-coach worker
 
-`node scripts/route.mjs --class call-coach`, run by the PM that starts the call, resolves the `call-coach` live lane (the agent that only runs `next --cursor live`, one decision, `live`). It writes through shell commands, so it is not a read-only class.
+`node scripts/route.mjs --class call-coach`, run by the PM that starts the call, resolves the single `call-coach` worker (prep through stop, including coaching and live page edits). It writes through shell commands, so it is not a read-only class.
 
 | Class | Model | Effort | Fast | Fallback |
 |---|---|---|---|---|
 | `call-coach` | Pi Sonnet (`fleet/claude-sonnet-5-5`), row CC-SONNET | high | off | Pi Terra (`fleet/gpt-6.1-terra`) high, Fast off, row CC-TERRA |
 
-- Terra takes over when the catalog does not serve Sonnet high, Claude is off pace (`pace` forced), or Claude is weekly-stopped. If Codex is also stopped the resolver refuses (`call-coach-stopped`) and the PM runs the live lane itself.
+- Terra takes over when the catalog does not serve Sonnet high, Claude is off pace (`pace` forced), or Claude is weekly-stopped. If Codex is also stopped the resolver refuses (`call-coach-stopped`) and the call does not start; the PM never substitutes.
 - Owner decision 2026-12-03, after a live call on Pi Sonnet high: "make it a perma change i think, sonnet high first, then terra high as a fallback". It replaces call-coach 1.4.0's Pi Opus low.
 
 ## Terminal Pi review fallback

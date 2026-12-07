@@ -16,7 +16,7 @@
 | `sites` | hosted Codex Sites interaction ([Sites](codex-sites.md "branch:sites")) |
 | `smoke` | smokes, canaries |
 | `watcher` | watchers, heartbeats, scheduled jobs |
-| `call-coach` | the call-coach live lane only ([routing](routing.md#call-coach-live-lane "branch:routing")) |
+| `call-coach` | the one call-coach worker, prep through stop ([routing](routing.md#call-coach-worker "branch:routing")) |
 
 PMs delegate the work above and keep only the small work OPC and OPN permit. A PM's model never passes to its workers. An owner-named or burn route ends with its task. The scout is a fixed role; the web reviewer is a separate fixed role only for owner-enabled browser review. The default review is read-only on the exact PR head, with the [Simplifier remit](simplifier-review.md "runtime").
 
