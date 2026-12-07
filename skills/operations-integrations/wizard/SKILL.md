@@ -1,6 +1,6 @@
 ---
 name: wizard
-description: "Write an interactive bash wizard for steps only a human can do: provisioning, credentials or CI secrets, an unfamiliar dashboard, a one-off cutover. Not for steps the agent can do itself."
+description: "Use whenever you would ask the user to run a command or terminal steps. Write a wizard script and give one copy-paste line to run it. Also use for human-only setup, credentials or cutovers. Not for steps the agent can do itself."
 ---
 
 # Wizard
@@ -43,4 +43,4 @@ Hold the bar the template sets: open the URL before asking for its value, use `a
 - `bash -n <script>`; run `shellcheck` if available.
 - `chmod +x <script>`.
 - Don't run it end-to-end yourself: it opens browsers and blocks on human input. Trace it statically instead: every value from step 1 is captured and lands where step 1 said, and every `set_secret` name exactly matches a `secrets.*` reference in CI.
-- Tell the user how to run it: from inside the project root, since it refuses to run anywhere else. If a run is ever killed outright (`kill -9`, power loss), remove the env file's `.lock` directory and any `.env.XXXXXX` temp file beside it before the next run. If it's a repeatable setup path, commit it and link it from the README so the next person runs the script instead of asking an AI.
+- Give one copy-paste line that runs the script from its required project root. Check each command before advancing; apart from necessary prompts, print only success or a clear error. Never print secrets. If a run is ever killed outright (`kill -9`, power loss), remove the env file's `.lock` directory and any `.env.XXXXXX` temp file beside it before the next run. If it's a repeatable setup path, commit it and link it from the README so the next person runs the script instead of asking an AI.
