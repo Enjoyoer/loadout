@@ -139,7 +139,12 @@ When the task is done, close every tab you opened unless the user still has to a
 ## 5. CAPTCHA, 2FA, locked vault
 
 - CAPTCHA: solve it yourself, whether it is a checkbox, an image grid, an audio challenge or a slider puzzle. If it expires or fails, reload and try again. Ask the user only after 3 real attempts fail, or when it needs something you cannot do (a phone call or a hardware key). Then leave the page visible and say what blocked you.
-- 2FA: If the user explicitly sends a one-time code for this sign-in in chat, directly or relayed verbatim by their PM, enter it only in the current site's matching verification prompt. Do not repeat the code in messages, save it, or reuse it. Otherwise, stop, leave the page visible, and ask the user to complete 2FA. Push approvals, passkeys, and hardware keys stay with the user.
+- 2FA: The user interacts only with main PMs. For a sign-in that needs their one-time code:
+  1. The main PM waits for the user to say they are ready, then tells the signing-in agent `STAGE NOW`.
+  2. The agent opens the sign-in, reaches the code field, and replies to the main PM `CODE NEEDED <site>`.
+  3. The main PM asks the user for the code and immediately steers the user's reply verbatim to the agent. The agent enters it at once, only in the current site's matching prompt.
+  4. If the code or prompt expires, wait for the next `STAGE NOW` and start again. Do not save, echo, or reuse the code. Never ask the user to type a code in a non-main-PM chat.
+  Push approvals, passkeys, and hardware keys stay with the user.
 - Passkey prompt (the browser or system passkey dialog, "Use a passkey", "Sign in with Face ID/Touch ID"), at sign-in and in the sign-ins of add and rotate: press Escape once, then look once for the site's own password option ("Use password instead", "Try another way", "Sign in with password", "More options"). Click it and continue the normal password fill. If there is none, skip the site and report it as "passkey only: the user signs in by hand". Never create, register or use a passkey, and never repeat these steps.
 - Vault locked (exit 3): ask the user to run `bw-unlock`. Never run `bw-unlock` or `bw-lock` yourself, not even with `--help`.
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "117c27f5b5a57fc8775686c7b7752b6a35b32cc4",
+  "source_commit": "ee05ecae460e6ce77befc803f4d5b0dfaa76dd5f",
   "skill_count": 25,
   "file_count": 160,
   "files": [
@@ -79,8 +79,8 @@
       "path": "skills/operations-integrations/bw-login/SKILL.md",
       "category": "operations-integrations",
       "skill": "bw-login",
-      "bytes": 30718,
-      "sha256": "5e3997415ffd8f801af31736916d706a160c7e5b15b777cdf2a99f200166dd8c"
+      "bytes": 31062,
+      "sha256": "04b0d6a38966c7eb22c298b1e3314c17b3cb6ce72720ad3c8f12070647e37b63"
     },
     {
       "path": "skills/operations-integrations/bw-login/agents/openai.yaml",
