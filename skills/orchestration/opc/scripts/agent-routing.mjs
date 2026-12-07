@@ -57,6 +57,7 @@ export const RSEC_ESCALATION_REASON = 'review-security escalation Opus xhigh, Fa
 export const reviewFamily = model => /^fleet\/claude-/.test(model) ? 'claude' : /^fleet\/gpt-/.test(model) ? 'codex' : null;
 const fallbackReviewReason = (kind, rule) => `${kind} recorded fallback family ${rule.label} ${rule.effort}, Fast off`;
 const weeklyReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (${rule.label === 'Sol' ? 'claude' : 'codex'} weekly stop)`;
+const QUOTA_REVIEW_REASON = 'review default Sol high, Fast off (published quota preference)';
 const solReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (recorded Anthropic code lanes, decision 448)`;
 export const WORKER_CLASS_ALIASES = Object.freeze({
   'code-bounded': 'code', 'test-fix': 'code', automation: 'code', mechanical: 'code',
@@ -78,7 +79,8 @@ export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
 export const solReviewRoute = route => route?.source === 'task-default' &&
   Object.hasOwn(SOL_REVIEW_ROUTES, canonicalWorkerClass(route.kind) ?? '') &&
   route.model === SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model &&
-  [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]));
+  ((route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
+    [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)])));
 const defaultRule = route => ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE : ORDINARY_OPUS_ROUTE)
   : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
     : callCoachFallback(route) ? CALL_COACH_FALLBACK_ROUTE : workerRule(route?.kind);
@@ -1070,14 +1072,14 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
     effort, fastMode: rule.fastMode, reason: id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
-        : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
+        : id === 'REV-QUOTA-SOL' ? QUOTA_REVIEW_REASON : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : id === 'CC-TERRA' ? classReason(taskKind, rule) + ' (fallback: Sonnet high not served or Claude capped, owner 2026-12-03)'
           : classReason(taskKind, rule) +
           (browserClass(taskKind) ? `, native Codex authorized by ${NATIVE_CLASS_AUTHORIZATION[canonicalWorkerClass(taskKind)]}` : '') });
 }
 // The table rows a Worker class default materializes from, with the classes each serves.
 const CLASS_ROW_IDS = Object.freeze({
-  'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-SOL': ['review'], REV: ['review'],
+  'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
   SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
   'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
@@ -1113,7 +1115,7 @@ export function deriveRowId(route, reason = route?.reason) {
         row.output.effort === route.effort && row.output.fastMode === route.fastMode);
       if (retired) return retired.id;
       return Object.entries(CLASS_ROW_IDS).find(([id, classes]) => classes.includes(kind) &&
-        !['CODE-ORD', 'CODE-ORD-OPUS', 'CP-P-OPUS', 'REV-SOL', 'RSEC-SOL', 'RSEC-ESC'].includes(id))?.[0] ?? null;
+        !['CODE-ORD', 'CODE-ORD-OPUS', 'CP-P-OPUS', 'REV-SOL', 'REV-QUOTA-SOL', 'RSEC-SOL', 'RSEC-ESC'].includes(id))?.[0] ?? null;
     }
     default: return null;
   }

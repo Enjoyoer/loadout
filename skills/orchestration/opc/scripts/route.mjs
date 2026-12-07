@@ -19,7 +19,7 @@ import {
   ordinaryCodeRoute, ORDINARY_CODE_ROUTE, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
-  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
+  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, SOL_REVIEW_ROUTES, stampLiveResolution,
   staticInputs, trustedPaseo, UI_CLASSES, WORKER_DEFAULT_ROUTES, CALL_COACH_FALLBACK_ROUTE, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   liveResolutionMeta, deriveRowId,
 } from './agent-routing.mjs';
@@ -30,8 +30,8 @@ import {
   remoteServesOpus, verifiedRemote, verifyReviewProviderStop,
 } from './remote-target.mjs';
 import {
-  publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText,
-  lastRouteInputsRead, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
+  publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
+  lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
 import { evaluateStatedInputs, projectPmRow, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
@@ -63,7 +63,7 @@ function switchMode(doc, now) {
   const fallback = doc?.antigravityFallback;
   if (!exactKeys(fallback, ['enabled', 'state']) || typeof fallback.enabled !== 'boolean') return null;
   const { state } = fallback;
-  if (!exactKeys(state, ['off_pace', 'as_of', 'expires_at']) || state.off_pace !== fallback.enabled) return null;
+  if (!validPaceKeys(state) || state.off_pace !== fallback.enabled) return null;
   const asOf = utcTime(state.as_of), expiresAt = utcTime(state.expires_at);
   if (asOf == null || expiresAt == null || !(asOf < expiresAt && asOf <= now && now < expiresAt)) return null;
   return fallback.enabled ? 'forced' : 'parity';
@@ -552,6 +552,8 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
     const reason = { 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
+      'PM-QUOTA-SOL': 'pm default Sol medium, Fast off (published quota preference)',
+      'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       PM: 'pm default Claude Opus medium, Fast off (resolver-only policy, decision 447a)',
       'PM-UNSTUCK': 'unstuck PM Claude Opus high, Fast off (named start, owner 2026-11-18)',
       'PM-UNSTUCK-SOL': 'unstuck PM fallback Sol high, Fast off (named start; Opus high is not served)' }[rowId];
@@ -586,7 +588,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
 function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, now, named = null,
-  escalation = false, round = null }) {
+  escalation = false, round = null, quotaEligible = false }) {
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
     esc: escalation ? 'yes' : 'no' };
   let ev = { now };
@@ -618,6 +620,17 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       ev = { ...ev, ...gathered.ev };
       // The OPN code named fallback reads whether Opus high is served even when the context is inert.
       if (named === 'opn-code' && inputs.opus == null) inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
+    }
+  }
+  if (quotaEligible) {
+    const preferred = publishedQuotaPreference(now);
+    const target = preferred === 'claude' ? ORDINARY_OPUS_ROUTE : kind === 'pm' ? PACE_BACKUP_RUNTIME : SOL_REVIEW_ROUTES.review;
+    const pace = switchMode(publishedRouting(now), now);
+    const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
+    if ((preferred === 'claude' ? kind === 'pm' && pace === 'forced' && inputs.sol === 'served' : preferred === 'codex' && pace === 'parity') &&
+        publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
+        Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
+      Object.assign(inputs, { quotaPreference: preferred, pace, sol: 'served' });
     }
   }
   return { selection: selectRow(inputs), ev };
@@ -689,8 +702,11 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   const snapshotClass = kind ?? 'owner';
   const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
     : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now));
-  const { selection, ev } = decide({ kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
-    context: replacement ?? undefined, now, named, escalation, round });
+  const quotaEligible = !ownerRoute && !named && !boundTask && !replacement && !head && !round &&
+    (kind === 'review' || kind === 'pm' && !projectPmRow(kind, project));
+  const decisionArgs = { kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
+    context: replacement ?? undefined, named, escalation, round, quotaEligible };
+  const { selection, ev } = decide({ ...decisionArgs, now });
   if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
     throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
   }
@@ -745,7 +761,8 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
     inPlaceAllowed: built.inPlaceAllowed === true && selection.row.inPlace !== false && !built.parity,
     verifyLive: ordinaryCodeRoute(route) ? () => withRouteInputs(() =>
-      decide({ kind, scope, catalog, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
+      decide({ kind, scope, catalog, now: Date.now() }).selection.rowId === selection.rowId) : quotaEligible && kind === 'review'
+      ? () => withRouteInputs(() => verifyLive() && decide({ ...decisionArgs, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
   });
 }
 

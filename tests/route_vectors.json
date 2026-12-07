@@ -1,4 +1,8 @@
 [
+ {"name":"unconstrained PM codex preference","inputs":{"class":"pm","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"PM-QUOTA-SOL","refusal":null,"preview":true}},
+ {"name":"PM claude preference above gap alone","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
+ {"name":"weekly stop outranks PM preference","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served","weekly":"claude"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
+ {"name":"unbound review codex preference","inputs":{"class":"review","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"REV-QUOTA-SOL","refusal":null,"preview":false}},
  {"name":"open override","inputs":{"class":"code","opus":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"ended override","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
  {"name":"codex stop blocks override","inputs":{"class":"code","opus":"served","weekly":"codex","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},

@@ -70,14 +70,22 @@ export function repeatsKey(text) {
 const stringList = value => value === null || (Array.isArray(value) && value.length <= MAX_LIST &&
   value.every(item => typeof item === 'string' && item.length > 0 && item.length <= 256));
 
-function validRouting(routing) {
+const PACE_KEYS = ['off_pace', 'as_of', 'expires_at'];
+export const validPaceKeys = state => exactKeys(state, PACE_KEYS) || exactKeys(state, [...PACE_KEYS, 'quotaBalance']);
+
+function validRouting(routing, published, schema) {
   if (routing === null) return true;
   if (!exactKeys(routing, ['antigravityFallback', 'replacementExcludedLaunchers', 'cursorExcludedProjects'])) return false;
   const fallback = routing.antigravityFallback;
   if (fallback !== null) {
     if (!exactKeys(fallback, ['enabled', 'state']) || typeof fallback.enabled !== 'boolean' ||
-        !exactKeys(fallback.state, ['off_pace', 'as_of', 'expires_at']) || fallback.state.off_pace !== fallback.enabled ||
+        !(schema === 3 ? validPaceKeys(fallback.state) : exactKeys(fallback.state, PACE_KEYS)) || fallback.state.off_pace !== fallback.enabled ||
         utcTime(fallback.state.as_of) == null || utcTime(fallback.state.expires_at) == null) return false;
+    // An invalid optional projection must not erase the independently valid pace or exclusion policy.
+    const state = fallback.state, signal = state.quotaBalance;
+    if (Object.hasOwn(state, 'quotaBalance') && !(exactKeys(signal, ['preferred', 'asOf']) &&
+        [null, 'claude', 'codex'].includes(signal.preferred) && signal.asOf === state.as_of &&
+        new Date(utcTime(state.as_of)).toISOString() === signal.asOf && utcTime(state.as_of) <= published)) delete state.quotaBalance;
   }
   return stringList(routing.replacementExcludedLaunchers) && stringList(routing.cursorExcludedProjects);
 }
@@ -148,7 +156,7 @@ export function parseRouteInputs(text) {
   } else if (doc?.schema !== 1 || !exactKeys(doc, ROOT_KEYS)) return null;
   const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
   if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
-  for (const [section, valid] of Object.entries(SECTION_VALID)) if (Object.hasOwn(doc, section) && !valid(doc[section], published)) doc[section] = null;
+  for (const [section, valid] of Object.entries(SECTION_VALID)) if (Object.hasOwn(doc, section) && !valid(doc[section], published, doc.schema)) doc[section] = null;
   return deepFreeze(doc);
 }
 
@@ -294,6 +302,14 @@ export function publishedWeeklyStop(now = Date.now()) {
 export function publishedCodexOverride(now = Date.now()) {
   const window = readRouteInputs(now)?.codex_override;
   return window != null && utcTime(window.start) <= now && now < utcTime(window.end);
+}
+export function publishedQuotaPreference(now = Date.now()) {
+  const doc = readRouteInputs(now), state = doc?.routing?.antigravityFallback?.state;
+  if (state?.quotaBalance?.preferred == null || utcTime(doc.expires_at) - utcTime(doc.published_at) > 300_000) return null;
+  const start = utcTime(state.as_of), end = utcTime(state.expires_at);
+  const preferred = state.quotaBalance.preferred, stop = doc.weekly_stop?.providers?.[preferred];
+  return start <= now && now < end && end - start <= ROUTE_INPUTS_MAX_WINDOW_MS &&
+    stop?.blocked === false && utcTime(stop.as_of) <= now && now < utcTime(stop.hold_until) ? preferred : null;
 }
 export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
 export function publishedDevinReady(now = Date.now()) {
