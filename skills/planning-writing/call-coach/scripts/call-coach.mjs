@@ -1608,6 +1608,33 @@ function savedTranscript(p) {
   return [...latest.values()].sort((a, b) => a.start - b.start).map((s) => `${mmss(s.start)} ${s.text}`);
 }
 
+function exportTranscript(p, state, values, notes) {
+  const lines = savedTranscript(p);
+  if (lines.length) {
+    const callDate = (state.session?.date && ISO_DATE_RE.test(state.session.date))
+      ? state.session.date
+      : localDate(new Date(state.created || Date.now()));
+    const dayDir = path.join(path.resolve(values.project), "calls", callDate);
+    if (state.standaloneProject) {
+      if (!samePath(resolveProjectDir(values.project, "stop"), state.standaloneProject)) die("standalone transcript export requires the original project");
+      const callsDir = path.dirname(dayDir);
+      mkdirPrivate(callsDir);
+      precheckOptionalDir(callsDir, "standalone transcript export: calls folder");
+      mkdirPrivate(dayDir);
+      checkPrivate(dayDir, "standalone transcript export: call date folder");
+    } else {
+      fs.mkdirSync(dayDir, { recursive: true });
+    }
+    let file = path.join(dayDir, "transcript.txt");
+    for (let n = 2; fs.existsSync(file); n++) file = path.join(dayDir, `transcript-${n}.txt`);
+    fs.writeFileSync(file, lines.join("\n") + "\n", { flag: "wx", ...(state.standaloneProject ? { mode: 0o600 } : {}) });
+    notes.push(`saved ${lines.length} lines to ${file}`);
+  } else {
+    notes.push("no transcript lines; nothing saved");
+  }
+  return lines.length;
+}
+
 async function cmdStop(values) {
   if (!(values.project || "").trim()) die("stop needs --project <dir>: the transcript goes to <dir>/calls/<date>/transcript.txt");
   const { p, state, save } = openCall(values);
@@ -1623,29 +1650,9 @@ async function cmdStop(values) {
   let open = Boolean(state.host && state.port);
   for (let i = 0; open && i < 30; i++) { open = await portOpen(state.host, state.port); if (open) await sleep(100); }
   if (open) notes.push(`WARNING: ${state.host}:${state.port} still accepts connections`);
-  const lines = savedTranscript(p);
-  const hadPoll = Boolean(state.pollerPid || state.shareUrl || state.source || lines.length);
-  if (lines.length) {
-    const callDate = (state.session?.date && ISO_DATE_RE.test(state.session.date))
-      ? state.session.date
-      : localDate(new Date(state.created || Date.now()));
-    const dayDir = path.join(path.resolve(values.project), "calls", callDate);
-    if (state.standaloneProject) {
-      if (!samePath(resolveProjectDir(values.project, "stop"), state.standaloneProject)) die("standalone stop must use the original project");
-      for (const dir of [path.dirname(dayDir), dayDir]) {
-        mkdirPrivate(dir);
-        checkPrivate(dir, "transcript folder");
-      }
-    } else {
-      fs.mkdirSync(dayDir, { recursive: true });
-    }
-    let file = path.join(dayDir, "transcript.txt");
-    for (let n = 2; fs.existsSync(file); n++) file = path.join(dayDir, `transcript-${n}.txt`);
-    fs.writeFileSync(file, lines.join("\n") + "\n", { flag: "wx" });
-    notes.push(`saved ${lines.length} lines to ${file}`);
-  } else {
-    notes.push("no transcript lines; nothing saved");
-  }
+  const standalone = state.standaloneProject && !state.session;
+  const exported = standalone ? 0 : exportTranscript(p, state, values, notes);
+  const hadPoll = Boolean(state.pollerPid || state.shareUrl || state.source || exported);
   const unmounted = unshare(state);
   if (unmounted) notes.push(unmounted);
   const { shareUrl, pollerPid, serverPid, serveMount, ...rest } = state;
@@ -1663,7 +1670,15 @@ async function cmdStop(values) {
   try { fs.rmSync(p.link); } catch (e) { if (e.code !== "ENOENT") throw e; linkLeft = false; }
   if (linkLeft) notes.push("leftover link.txt deleted");
   console.log(notes.join("\n"));
-  if (!state.standaloneProject || state.session) stopSessionMetadata(p, readJson(p.state, rest), save, values, hadPoll);
+  if (standalone) {
+    console.log("standalone call stopped; exporting project transcript");
+    const exportNotes = [];
+    try { exportTranscript(p, state, values, exportNotes); }
+    catch (error) { die("standalone transcript export failed: " + error.message); }
+    console.log(exportNotes.join("\n"));
+  } else {
+    stopSessionMetadata(p, readJson(p.state, rest), save, values, hadPoll);
+  }
 }
 
 // ---------- main ----------
