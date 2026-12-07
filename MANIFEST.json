@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "22f61910ccd2f8e56c1c92f57cbcc3342176ecd2",
+  "source_commit": "94dafe902f9be6976d9daec79a19e2b425ffd067",
   "skill_count": 25,
-  "file_count": 160,
+  "file_count": 161,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -394,8 +394,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 106387,
-      "sha256": "dd589517eefb2aa5fc6a92d4141920fcc660e57223796fcffe9364dfff5fe6e0"
+      "bytes": 107240,
+      "sha256": "6dc5fbae6ceb3e6713fe9c27c9903e61d17223c9fa477468dcc2afbeab00e283"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -443,8 +443,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/hosts.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1313,
-      "sha256": "bb82241e492cb50067772e444bb5fae80ef7384b10522452973e5bf608027963"
+      "bytes": 1345,
+      "sha256": "2c53bc3c7edd4c7e90dc65aa1265fceba8d3e92bd27f88aa917b70802c3aa7f4"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/mcp-servers-overlay.json",
@@ -597,8 +597,8 @@
       "path": "skills/orchestration/personal-skills/scripts/fleet.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 24438,
-      "sha256": "e91a100fd9761a5c8c490525f185352e91b4e0c6854c3a2a1c240dcdd3dcb041"
+      "bytes": 24541,
+      "sha256": "c0f7db0e62185e7b20eb6035069203089f5f611d679076771834beff434a9b97"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/fleet_push_remote.js",
@@ -648,6 +648,13 @@
       "skill": "personal-skills",
       "bytes": 1700,
       "sha256": "a3f594e05b0e176ceedd82e17b73f8ea46c7898671dcfeb7344782a03907e00e"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/instruction_drift.js",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 4314,
+      "sha256": "e6e58031311ab3d6ee34d12c100550924646244c3461384656cd6c356786ec2c"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/mcp_config.py",
@@ -800,15 +807,15 @@
       "path": "skills/orchestration/personal-skills/scripts/remote_common.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 11081,
-      "sha256": "b8b4662cb16087a74c113cbd82ac9c405e16b76f8490024e28aa4ab97d81f098"
+      "bytes": 11711,
+      "sha256": "9cc14714f8b03b79c949d2f219cbe3b1d659a7da59ac9c67ed4b1db0c4f98395"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/skills_sync.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 18349,
-      "sha256": "2e1fd6886cccbe85c1b08d79e90e5a27b5f62b0d26aa88a15456d83bbf9a1c79"
+      "bytes": 19281,
+      "sha256": "ee951fd613de24ea8411b27f4cfd5ff8494975aba6f9d72afcd4c038bae64eb3"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",

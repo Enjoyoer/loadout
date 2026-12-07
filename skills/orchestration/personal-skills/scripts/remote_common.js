@@ -10,6 +10,18 @@ function probe(fs, file, follow = false) {
   try { return follow ? fs.statSync(file) : fs.lstatSync(file); } catch (e) { if (isAbsent(e)) return null; throw e; }
 }
 
+// The caller has checked the regular file and size limit using st (lstat).
+function readVerifiedText(fs, file, st) {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.dev !== st.dev || opened.ino !== st.ino) throw new Error('changed');
+    const bytes = Buffer.alloc(st.size);
+    if (fs.readSync(fd, bytes, 0, bytes.length, 0) !== st.size || fs.fstatSync(fd).size !== st.size) throw new Error('changed');
+    return bytes.toString('utf8');
+  } finally { fs.closeSync(fd); }
+}
+
 // Throws unless file is strictly inside root and each existing directory from root down to the
 // file's parent is real: lstat, so a symlink (even a dangling one) or a file is refused. base, a
 // trusted directory above root (see baseFor), extends the check to every directory below base down to root.
