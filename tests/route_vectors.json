@@ -1407,5 +1407,13 @@
  {"name":"call-coach claude weekly-stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"claude"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach claude off pace","inputs":{"class":"call-coach","sonnet":"served","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach sonnet not served","inputs":{"class":"call-coach","sonnet":"no"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
- {"name":"call-coach claude capped and codex stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"both"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}}
+ {"name":"call-coach claude capped and codex stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"both"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
+ {"name":"codex out: PM without served Opus medium refuses","inputs":{"class":"pm","codexOut":"no-opus","pace":"forced","sol":"served"},"expect":{"rowId":"CO-STOP","refusal":"codex-out","preview":false}},
+ {"name":"codex out: PM Opus medium over forced Sol","inputs":{"class":"pm","codexOut":"on","pace":"forced","sol":"served"},"expect":{"rowId":"CO-PM","refusal":null,"preview":true}},
+ {"name":"codex out: ordinary code Opus medium under codex override","inputs":{"class":"code","codexOut":"on","opus":"served","pace":"forced","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"codex out: preserved code Opus medium before Devin","inputs":{"class":"code","scope":"preserved","codexOut":"on","devin":"ready","opus":"served"},"expect":{"rowId":"CODEX-OUT","refusal":null,"preview":false}},
+ {"name":"codex out: research Opus medium","inputs":{"class":"research","codexOut":"on"},"expect":{"rowId":"CODEX-OUT","refusal":null,"preview":false}},
+ {"name":"codex out: Fable ladder never reaches Sol","inputs":{"class":"plan","codexOut":"on","fable":"down","launcher":"allowed","bound":"local","holds":"known","nh":"blocked","oh":"blocked","sol":"served"},"expect":{"rowId":"CO-FBL","refusal":"codex-out","preview":false}},
+ {"name":"codex out: Anthropic-coded review stays Opus","inputs":{"class":"review","codexOut":"on","rev":"anthropic"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
+ {"name":"codex out: call-coach refuses Terra","inputs":{"class":"call-coach","codexOut":"on"},"expect":{"rowId":"CC-TERRA","refusal":"codex-out","preview":false}}
 ]

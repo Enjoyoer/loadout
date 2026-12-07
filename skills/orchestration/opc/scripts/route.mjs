@@ -34,7 +34,9 @@ import {
   lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
-import { evaluateStatedInputs, projectPmRow, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
+import {
+  CODEX_OUT_UNTIL, codexOutActive, evaluateStatedInputs, projectPmRow, selectionStamp, selectRow, tableListing, TABLE_HASH,
+} from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
@@ -93,7 +95,7 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
   const holdTarget = publishedMainPmHoldTarget(now);
   const mainPm = MAIN_PM_POLICY.fallbackChain.map(step => Boolean(step.standIn && holdTarget && holdsOk &&
     activeModelHold(holds, holdTarget, step.model, now) != null));
-  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm,
+  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm, codexOutActive(now),
     ['review', 'review-security', 'call-coach'].includes(taskClass) ? publishedWeeklyStop(now) : null]);
 }
 // The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
@@ -496,6 +498,7 @@ const REFUSALS = Object.freeze({
   'fable-closed': () => 'fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable',
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
+  'codex-out': () => `Codex out until ${CODEX_OUT_UNTIL} (owner 2026-12-07): this lane would need a Codex model, or Pi Opus medium is not served or Claude is weekly-stopped; refusing, no Codex fallback`,
   'call-coach-stopped': () => 'call-coach live lane: Sonnet high is not served or Claude is capped, and Codex is weekly-stopped for the Terra fallback; the PM runs the live lane itself',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
@@ -554,6 +557,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     const reason = { 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
       'PM-QUOTA-SOL': 'pm default Sol medium, Fast off (published quota preference)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
+      'CO-PM': `pm Opus medium, Fast off (Codex out until ${CODEX_OUT_UNTIL}, owner 2026-12-07)`,
       PM: 'pm default Claude Opus medium, Fast off (resolver-only policy, decision 447a)',
       'PM-UNSTUCK': 'unstuck PM Claude Opus high, Fast off (named start, owner 2026-11-18)',
       'PM-UNSTUCK-SOL': 'unstuck PM fallback Sol high, Fast off (named start; Opus high is not served)' }[rowId];
@@ -622,7 +626,13 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       if (named === 'opn-code' && inputs.opus == null) inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     }
   }
-  if (quotaEligible) {
+  // The Codex-out window wins over every published input; an owner-named route stays authority.
+  if (!ownerRoute && codexOutActive(now)) {
+    const weekly = publishedWeeklyStop(now);
+    inputs.codexOut = piServesRow(catalog, ORDINARY_OPUS_ROUTE) && !['claude', 'claude-other-unknown', 'both'].includes(weekly)
+      ? 'on' : 'no-opus';
+  }
+  if (quotaEligible && inputs.codexOut == null) {
     const preferred = publishedQuotaPreference(now);
     const target = preferred === 'claude' ? ORDINARY_OPUS_ROUTE : kind === 'pm' ? PACE_BACKUP_RUNTIME : SOL_REVIEW_ROUTES.review;
     const pace = switchMode(publishedRouting(now), now);
@@ -741,7 +751,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     }
     return decision;
   }
-  const override = project != null && named == null && ['PM', 'PM-SOL', 'PM-MAIN'].includes(selection.rowId)
+  const override = project != null && named == null && ['PM', 'PM-SOL', 'CO-PM', 'PM-MAIN'].includes(selection.rowId)
     ? projectPmRow(kind, project) : null;
   if (override) {
     // Owner 618f: a per-project PM row replaces the class default; host and the class's fallback chain stay.

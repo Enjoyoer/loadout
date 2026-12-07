@@ -25,6 +25,7 @@ export const ROUTE_BENCH = Object.freeze({
   OWNER: NO_ROUTE,
   'PM-MAIN': PM,
   'PM-UNSTUCK': PM,
+  'CO-PM': none('Codex-out stopgap, owner 2026-12-07, until 2026-12-10T07:53:00Z'),
   'PM-UNSTUCK-SOL': PM,
   'PM-SOL': PM,
   'PM-QUOTA-SOL': PM,
@@ -33,6 +34,7 @@ export const ROUTE_BENCH = Object.freeze({
   OPNB: NO_SCREEN,
   'CODE-ORD-OPUS': CODE,
   'CODE-ORD': CODE,
+  'CODEX-OUT': none('Codex-out stopgap, owner 2026-12-07, until 2026-12-10T07:53:00Z'),
   // Devin-first serves code, plan and UI classes.
   DEVIN: role(['opc-implementer', 'opc-planner', '3d-visual']),
   // The Fable-down ladder serves plan and UI classes.

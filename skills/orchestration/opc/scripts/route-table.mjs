@@ -17,6 +17,8 @@ export const INPUTS = Object.freeze({
   devin: ['no', 'ready'],
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
+  // Codex-out window (CODEX_OUT_UNTIL): on with Pi Opus medium served and Claude not weekly-stopped, else no-opus.
+  codexOut: ['off', 'on', 'no-opus'],
   opus: ['no', 'served'],
   sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach live lane)
   sol: ['no', 'served'],
@@ -38,6 +40,10 @@ export const INPUTS = Object.freeze({
 });
 for (const values of Object.values(INPUTS)) Object.freeze(values);
 
+// Owner via Config 2026-12-07 ("swap back to opus for now, assume codex is out"): until this instant every fresh
+// non-native route that would pick a Codex-family model runs Pi Opus medium, Fast off, or refuses; never Codex. It
+// expires by itself; route.mjs sets the codexOut input only before it.
+export const CODEX_OUT_UNTIL = '2026-12-10T07:53:00Z';
 const PI_OPUS = 'fleet/claude-opus-5-5';
 const PI_SOL = 'fleet/gpt-6.2-sol';
 const PI_SONNET = 'fleet/claude-sonnet-5-5';
@@ -88,6 +94,8 @@ const ROWS = [
   // An express owner-named profile can resolve for a main PM, including Sol. The default and 404b chain never pick Sol.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
+  // Codex out with Opus medium not served or Claude stopped: refuse, never fall back to Codex.
+  { order: 45, id: 'CO-STOP', when: { codexOut: ['no-opus'], class: ['pm', 'code', 'research', 'watcher', 'smoke', 'review', 'review-security'] }, refuse: 'codex-out' },
   { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,
     // Owner 404b correction (2026-11-25): only Neon High or Opus High, in this order; Sol is never a main-PM fallback.
     fallbackChain: [
@@ -98,6 +106,7 @@ const ROWS = [
   // Named Sol High profiles cover catalog absence. They do not automatically substitute after an Opus launch failure
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
   { order: 60, id: 'PM-UNSTUCK', when: { class: ['pm'], named: ['unstuck'], opus: ['served'] }, source: 'policy-default', output: OPUS_HIGH, resolverOnly: true },
+  { order: 62, id: 'CO-PM', when: { class: ['pm'], codexOut: ['on'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
   { order: 68, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], pace: ['forced'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
@@ -106,14 +115,17 @@ const ROWS = [
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'medium', fastMode: false, modeId: 'full-access' }) },
-  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], pace: ['unknown', 'parity'],
-    opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] },
-    anyOf: [{ codexOverride: ['off'] }, { weekly: ['codex', 'codex-other-unknown'] }], source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
+  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], opus: ['served'] },
+    anyOf: [{ pace: ['unknown', 'parity'], weekly: ['default', 'codex', 'codex-other-unknown'], codexOverride: ['off'] },
+      { pace: ['unknown', 'parity'], weekly: ['codex', 'codex-other-unknown'] }, { codexOut: ['on'] }],
+    source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
     output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
+  { order: 105, id: 'CODEX-OUT', when: { class: ['code', 'research', 'watcher', 'smoke'], codexOut: ['on'] }, source: 'task-default', output: OPUS_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
-  ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }),
+  ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }).flatMap(row => row.id !== 'FBL-SOL' ? [row]
+    : [{ order: 128, id: 'CO-FBL', when: { ...FABLE_DOWN, codexOut: ['on', 'no-opus'] }, refuse: 'codex-out' }, row]),
   { order: 170, id: 'UI', when: { class: ['ui-design', 'ui-check'] }, source: 'owner-explicit', output: worker('Fable', 'high') },
   { order: 180, id: 'PLAN', when: { class: ['plan'] }, source: 'task-default', output: worker('Fable', 'high') },
   { order: 190, id: 'CP-F-BAD', when: { ...FORCED, bound: ['bad'] }, refuse: 'forced-target' },
@@ -127,15 +139,15 @@ const ROWS = [
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
   { order: 349, id: 'REVIEW-STOP', when: { class: ['review', 'review-security'], weekly: ['both'] }, refuse: 'weekly-stop-both' },
-  { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
-  { order: 355, id: 'REV-QUOTA-SOL', when: { class: ['review'], rev: ['unknown'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
+  { order: 350, id: 'REV-SOL', when: { class: ['review'], codexOut: ['off'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
+  { order: 355, id: 'REV-QUOTA-SOL', when: { class: ['review'], rev: ['unknown'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], codexOut: ['off'], sol: ['served'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'high') },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { weekly: ['claude', 'claude-other-unknown'] }, code: 'weekly-stop-escalation' },
       { when: { sec: ['none'] }, code: 'escalation-sol-first' },
       { when: { sec: ['sol'] }, code: 'escalation-outcome-unverified' }] },
-  { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
+  { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'], codexOut: ['off'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
@@ -152,7 +164,8 @@ const ROWS = [
   { order: 460, id: 'CC-SONNET', when: { class: ['call-coach'], sonnet: ['served'], pace: ['unknown', 'parity'],
     weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }),
-    refuses: [{ when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
+    refuses: [{ when: { codexOut: ['on', 'no-opus'] }, code: 'codex-out' },
+      { when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
   { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
 ];
 // Fixed roles, outside Worker selection: the scout (owner decision 277a, adopted by decision 429a) and the one web reviewer,
@@ -214,7 +227,9 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
-  projectPms: PROJECT_PM_ROWS }));
+  projectPms: PROJECT_PM_ROWS, codexOutUntil: CODEX_OUT_UNTIL }));
+// Whether the Codex-out window is open at now (ms).
+export const codexOutActive = (now = Date.now()) => now < Date.parse(CODEX_OUT_UNTIL);
 export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
 // Stated inputs with every omitted key at its default; an unknown key or value is refused.
@@ -257,7 +272,7 @@ export const selectionStamp = selection => Object.freeze({ rowId: selection.rowI
 
 // `route.mjs --rows`: every row, fixed role and retired row with the table hash; reads nothing from the host.
 export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
-  projectPms: PROJECT_PM_ROWS });
+  projectPms: PROJECT_PM_ROWS, codexOutUntil: CODEX_OUT_UNTIL });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
 // refusal code, never a route object, so it can never be launched or recorded.

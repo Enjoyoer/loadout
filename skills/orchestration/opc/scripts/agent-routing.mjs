@@ -7,7 +7,7 @@ import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteCursorUnattendedMode, verifiedRemote,
 } from './remote-target.mjs';
 import { publishedHolds, publishedRouting, withRouteInputs } from './route-inputs.mjs';
-import { INPUTS, isRowId, RETIRED_ROWS, rowById, rowOutput, selectRow } from './route-table.mjs';
+import { CODEX_OUT_UNTIL, INPUTS, isRowId, RETIRED_ROWS, rowById, rowOutput, selectRow } from './route-table.mjs';
 
 const effortOrder = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const efforts = new Set(effortOrder);
@@ -47,6 +47,13 @@ export const CODE_SCOPES = Object.freeze(['ordinary', 'preserved']);
 export const ORDINARY_OPUS_ROUTE = rowOutput('CODE-ORD-OPUS');
 const ORDINARY_OPUS_REASON = 'code default Opus medium, Fast off (Claude on pace)';
 export const ORDINARY_CODE_ROUTE = rowOutput('CODE-ORD');
+// The Codex-out row (route-table CODEX_OUT_UNTIL): a fresh code, research, watcher or smoke lane on Pi Opus medium. A lane
+// recorded on it keeps validating and replaying after the window ends.
+export const CODEX_OUT_ROUTE = rowOutput('CODEX-OUT');
+export const CODEX_OUT_REASON = `Opus medium, Fast off (Codex out until ${CODEX_OUT_UNTIL}, owner 2026-12-07)`;
+export const codexOutRoute = route => route?.source === 'task-default' &&
+  rowById('CODEX-OUT').when.class.includes(canonicalWorkerClass(route.kind)) && route.model === CODEX_OUT_ROUTE.model &&
+  route.effort === CODEX_OUT_ROUTE.effort && route.fastMode === CODEX_OUT_ROUTE.fastMode && route.reason === CODEX_OUT_REASON;
 // The exact model id of the ordinary code default; no other id, and no other model labelled Astra, takes the exception.
 export const ORDINARY_CODE_MODEL = ORDINARY_CODE_ROUTE.model;
 export const ORDINARY_CODE_REASON = 'code default Astra medium, Fast off (ordinary OPC code, decision 411a)';
@@ -81,7 +88,7 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
   route.model === SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model &&
   ((route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
     [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)])));
-const defaultRule = route => ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE : ORDINARY_OPUS_ROUTE)
+const defaultRule = route => codexOutRoute(route) ? CODEX_OUT_ROUTE : ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE : ORDINARY_OPUS_ROUTE)
   : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
     : callCoachFallback(route) ? CALL_COACH_FALLBACK_ROUTE : workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
@@ -222,11 +229,12 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   }
   const offPace = offPaceRoute(route), devinFirst = devinFirstRoute(route);
   if (uiClass(taskClass)) return offPace || devinFirst || isUiRoute(route, rows) ? null : `a ${taskClass} lane runs only Fable high, Fast off`;
-  const ownerRule = fableProblem(route, rows) ?? classFastProblem(route, taskClass, rows);
+  const codexOut = codexOutRoute(route);
+  const ownerRule = fableProblem(route, rows) ?? (codexOut ? null : classFastProblem(route, taskClass, rows));
   if (ownerRule) return ownerRule;
   // Ordinary code uses its selected row's minimum.
   const ordinary = taskClass === 'code' && ordinaryCodeRoute(route);
-  const rule = ordinary ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
+  const rule = ordinary || codexOut ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
   // admitted off-pace resolution and launches only from its own recorded lane (owner decisions 310, 316, 393a).
   const backup = (route.source === 'pace-backup' || route.source === CURSOR_OVERFLOW_SOURCE) && offPace;
@@ -1070,7 +1078,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
-    effort, fastMode: rule.fastMode, reason: id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
+    effort, fastMode: rule.fastMode, reason: id === 'CODEX-OUT' ? CODEX_OUT_REASON : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : id === 'REV-QUOTA-SOL' ? QUOTA_REVIEW_REASON : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : id === 'CC-TERRA' ? classReason(taskKind, rule) + ' (fallback: Sonnet high not served or Claude capped, owner 2026-12-03)'
@@ -1079,7 +1087,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
 }
 // The table rows a Worker class default materializes from, with the classes each serves.
 const CLASS_ROW_IDS = Object.freeze({
-  'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
+  'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], 'CODEX-OUT': ['code', 'research', 'watcher', 'smoke'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
   SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
   'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
@@ -1104,6 +1112,7 @@ export function deriveRowId(route, reason = route?.reason) {
     }
     case 'pace-backup': return kind !== 'code' ? 'FBL-SOL' : reason === PARITY_BACKUP_REASON ? 'CP-P-SOL' : 'CP-F-SOL';
     case 'task-default': {
+      if (codexOutRoute(route)) return 'CODEX-OUT';
       if (ordinaryCodeRoute(route)) return model === ORDINARY_CODE_MODEL ? 'CODE-ORD' : 'CODE-ORD-OPUS';
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
@@ -1115,7 +1124,7 @@ export function deriveRowId(route, reason = route?.reason) {
         row.output.effort === route.effort && row.output.fastMode === route.fastMode);
       if (retired) return retired.id;
       return Object.entries(CLASS_ROW_IDS).find(([id, classes]) => classes.includes(kind) &&
-        !['CODE-ORD', 'CODE-ORD-OPUS', 'CP-P-OPUS', 'REV-SOL', 'REV-QUOTA-SOL', 'RSEC-SOL', 'RSEC-ESC'].includes(id))?.[0] ?? null;
+        !['CODE-ORD', 'CODE-ORD-OPUS', 'CODEX-OUT', 'CP-P-OPUS', 'REV-SOL', 'REV-QUOTA-SOL', 'RSEC-SOL', 'RSEC-ESC'].includes(id))?.[0] ?? null;
     }
     default: return null;
   }
