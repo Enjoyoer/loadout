@@ -1,6 +1,6 @@
 interface:
   display_name: "Call Coach"
-  short_description: "Live prep page and one-line prompts during a call"
+  short_description: "One worker owns call prep, live coaching and page edits"
   default_prompt: "Use $call-coach to coach me on this call."
 
 policy:
