@@ -6,12 +6,15 @@ const cloud = /[\\/](CloudStorage|Mobile Documents|My Drive|Google Drive|OneDriv
 const rules = [{
   id: 'mfa-human-only',
   candidates: [
-    /\b(?:MFA|2FA)\b.{0,32}\b(?:human[- ]only|user[- ]only|manual[- ]only|(?:a |the )?(?:human|user)(?:'s)? step|must (?:be (?:handled|entered|completed) by|go to) (?:the )?(?:user|human))\b/i,
-    /\b(?:human[- ]only|user[- ]only|always (?:stop|pause|ask the user) for|(?:give|leave|hand) (?:the user|the human))\s+(?:any |all )?(?:MFA|2FA)\b/i,
-    /\b(?:never (?:enter|type)|only (?:the user|a human) (?:may|can) enter) (?:an? |any )?(?:MFA|2FA) codes?\b/i,
+    /\b(?:MFA|2FA)\s*(?:[:=]|is|are|remains?)?\s*(?:(?:strictly|always) )?(?:human[- ]only|user[- ]only|manual[- ]only|(?:a |the )?(?:human|user)(?:['’]s)? step)\b/i,
+    /\b(?:MFA|2FA) must (?:be (?:handled|entered|completed) by|go to) (?:the )?(?:user|human)\b/i,
+    /\b(?:human[- ]only|user[- ]only)(?: steps?)?\s*[:(]?\s*(?:MFA|2FA)\b/i,
+    /\b(?:always (?:stop|pause|ask the user) for|(?:give|leave|hand) the (?:user|human)|(?:is|are) asked only for|alone enters?)\s+(?:any |all )?(?:MFA|2FA)\b/i,
+    /\b(?:never (?:enter|type)|only (?:the user|a human) (?:may|can) enter) (?:an? |any )?(?:OTPs?|(?:MFA|2FA|two[- ]factor|one[- ]time|verification) codes?)\b/i,
   ],
-  exception: context => /\b(?:prompt|challenge)\b/i.test(context) && /\bcode\b/i.test(context)
-    && /\b(?:sends?|sent|suppl(?:y|ies|ied)|provid(?:e|es|ed)|relay(?:ed)?|pastes?)\b/i.test(context),
+  // Require a code, its handoff and the matching sign-in, not just nearby policy vocabulary.
+  exception: text => /\b(?:current|matching|this|same) (?:site['’]s )?(?:verification )?(?:prompt|challenge|sign[- ]in)\b/i.test(text)
+    && /\b(?:code (?:that |which )?(?:(?:the )?(?:user|owner)|\w+) (?:explicitly )?(?:sends?|sent|provides?|supplies|pastes?)|(?:sends?|sent|provides?|supplies|pastes?) (?:an? |the )?(?:one[- ]time )?code|(?:user[- ](?:supplied|provided)|relayed verbatim) code)\b/i.test(text),
 }];
 const deadline = Date.now() + 8000, seen = new Set();
 let entries = 0;
@@ -39,7 +42,8 @@ function inspect(dir) {
     for (const [i, line] of lines.entries()) {
       if (Date.now() >= deadline || report.candidates.length >= 500) throw limit;
       for (const rule of rules) if (rule.candidates.some(pattern => pattern.test(line))
-          && !rule.exception(lines.slice(Math.max(0, i - 2), i + 4).join(' '))) report.candidates.push([file, i + 1, rule.id]);
+          && !rule.exception(line) && !(/^\s*(?:(?:the|a|an) (?:signing-in )?agent may enter|unless|except (?:if|when))\b/i.test(lines[i + 1] || '')
+            && rule.exception(lines[i + 1]))) report.candidates.push([file, i + 1, rule.id]);
     }
     report.checked++;
   } catch (e) { if (e === limit) throw e; report.partial.push([file, 'unreadable']); }
@@ -48,7 +52,10 @@ function visit(dir, depth) {
   budget();
   try {
     const git = probe(fs, path.join(dir, '.git'));
-    if (git) { if (git.isDirectory()) inspect(dir); return; }
+    if (git || probe(fs, path.join(dir, 'AGENTS.md'))) {
+      if (!git || git.isDirectory() || git.isFile()) inspect(dir);
+      return;
+    }
     if (depth === 2) return;
     const handle = fs.opendirSync(dir);
     try {

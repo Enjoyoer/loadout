@@ -326,7 +326,9 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
         # Report only: the Pi launcher skips an unknown skillsExclude name with a warning, so these still start.
         emit(f"{name}: Pi agent overlays whose skillsExclude names a {'would-be ' if state['dry_run'] else ''}retired skill "
              f"(harmless, not edited): {listed(result['pi_excludes'])}")
-    if host.get("instruction_roots"):
+    if host.get("instruction_roots") and result["status"] == "failed":
+        emit(f"{name}: instruction coverage partial: skipped after failed skills sync")
+    elif host.get("instruction_roots"):
         report, _ = fleet.run_node(name, name == state["fleet_doc"]["source_host"],
                                    REMOTE_JS.with_name("instruction_drift.js"), {"roots": host["instruction_roots"]}, 15)
         if report is None:
