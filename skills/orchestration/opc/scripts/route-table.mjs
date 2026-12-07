@@ -15,6 +15,7 @@ export const INPUTS = Object.freeze({
   owner: ['none', 'named'],
   named: ['none', 'unstuck', 'opn-code'],
   devin: ['no', 'ready'],
+  quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
   sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach live lane)
@@ -98,7 +99,9 @@ const ROWS = [
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
   { order: 60, id: 'PM-UNSTUCK', when: { class: ['pm'], named: ['unstuck'], opus: ['served'] }, source: 'policy-default', output: OPUS_HIGH, resolverOnly: true },
   { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
+  { order: 68, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], pace: ['forced'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
+  { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
@@ -125,6 +128,7 @@ const ROWS = [
   // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
   { order: 349, id: 'REVIEW-STOP', when: { class: ['review', 'review-security'], weekly: ['both'] }, refuse: 'weekly-stop-both' },
   { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
+  { order: 355, id: 'REV-QUOTA-SOL', when: { class: ['review'], rev: ['unknown'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'high') },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
