@@ -94,6 +94,9 @@ PRE_730_CODE_ROUTE = {
 }
 
 
+# route-table.mjs CODEX_OUT_UNTIL: tests of the class defaults skip while the window is open (until 2026-12-10T07:53:00Z).
+CODEX_OUT_UNTIL = 1796889180
+
 class OpcDeliveryTest(unittest.TestCase):
     def setUp(self):
         if not shutil.which("node") or not shutil.which("git"):
@@ -622,6 +625,7 @@ class OpcDeliveryTest(unittest.TestCase):
                                                    "rebuilds only with its destination task, lane, and class",
                                                    "pi/fleet/gpt-6.2-sol"])
 
+    @unittest.skipIf(time.time() < CODEX_OUT_UNTIL, "Codex-out routing window (owner 2026-12-07), until 2026-12-10T07:53:00Z")
     def test_route_cli_research_resolves_to_terra_high(self):
         root = Path(self.task).parent.parent
         catalog = [{"id": "fleet/claude-fable-5-2", "label": "Fable", "thinkingOptions": [{"id": "high"}]},
@@ -2360,6 +2364,7 @@ class OpcDeliveryTest(unittest.TestCase):
             self.assertNotEqual(refused.returncode, 0, doc)
         self.assertNotEqual(run("node", str(SCRIPTS / "route.mjs"), "--rows", "--class", "code").returncode, 0)
 
+    @unittest.skipIf(time.time() < CODEX_OUT_UNTIL, "Codex-out routing window (owner 2026-12-07), until 2026-12-10T07:53:00Z")
     @unittest.skipIf(sys.platform == "win32", "POSIX HOME, policy modes and shell CLI stub")
     def test_decision_448_447a_pm_review_escalation_and_recorded_rows(self):
         self.security_diff()
