@@ -69,13 +69,16 @@ function visit(dir, depth) {
   } catch (e) { if (e === limit) throw e; report.partial.push([dir, 'unreadable']); }
 }
 try {
-  const invalidExclude = excludedDirs.some(dir => !path.isAbsolute(dir));
-  if (invalidExclude) report.partial.push(['(configured scope)', 'invalid exclusion; scan skipped']);
+  const invalidExclude = excludedDirs.some(dir => {
+    const resolved = path.resolve(dir);
+    return !path.isAbsolute(dir) || path.dirname(resolved) === resolved;
+  });
+  if (invalidExclude) report.partial.push(['(configured scope)', 'exclusion must be absolute and below the filesystem root; scan skipped']);
   for (const root of invalidExclude ? [] : roots) {
     budget();
     const dir = expand(root);
     if (!path.isAbsolute(dir) || path.resolve(dir) === path.parse(dir).root) { report.partial.push([root, 'invalid root']); continue; }
-    if (excluded(dir)) continue;
+    if (excluded(dir)) { report.partial.push([root, 'root skipped by instruction_excludes']); continue; }
     try {
       if (!fs.lstatSync(path.resolve(dir)).isDirectory() || cloud.test(fs.realpathSync(dir))) { report.partial.push([root, 'excluded root']); continue; }
     } catch { report.partial.push([root, 'unavailable root']); continue; }
