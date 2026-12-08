@@ -16,7 +16,7 @@ import {
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  CODEX_STOP_ROW_IDS, exactClaudeRow, ordinaryCodeRoute, ORDINARY_CODE_ROUTE, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
+  CODEX_STOP_ROW_IDS, exactClaudeRow, stopReplacementReason, ordinaryCodeRoute, ORDINARY_CODE_ROUTE, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, SOL_REVIEW_ROUTES, stampLiveResolution,
@@ -30,7 +30,7 @@ import {
   remoteServesOpus, verifiedRemote, verifyReviewProviderStop,
 } from './remote-target.mjs';
 import {
-  publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
+  stoppedPoolReady, publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
   lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
@@ -536,6 +536,7 @@ function offPaceRoute(selection, ev, kind) {
   let reason;
   if (rowId === 'DEVIN') reason = devinFirstReason(kind);
   else if (row.source === CURSOR_OVERFLOW_SOURCE) reason = CURSOR_OVERFLOW_REASON;
+  else if (family === 'CODE-STOP') reason = stopReplacementReason(runtime.model);
   else if (row.source === 'replacement') reason = parity ? parityReason(runtime.model) : replacementReason(kind, runtime.model);
   else reason = parity ? PARITY_BACKUP_REASON : paceBackupReason(kind);
   const receipt = !bound ? null : rowId === 'DEVIN' ? { task: ev.task.id, lane: ev.lane, placement: ev.branchName }
@@ -579,7 +580,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
+    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row)', 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
       'PM-QUOTA-SOL': 'pm default Sol medium, Fast off (published quota preference)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
@@ -610,7 +611,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   const weeklySwitch = (weekly === 'claude' && rev !== 'anthropic' || weekly === 'codex' && rev === 'anthropic') &&
     ['REV', 'REV-SOL', 'RSEC', 'RSEC-SOL'].includes(rowId);
   const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch, pinnedReview: rev.startsWith('pinned-'),
-    codexStop: rowId === 'CODE-ORD-OPUS' && codexStopped(weekly) });
+  });
   return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
     nextFallback: rowId === 'CC-SONNET' ? `pi/${CALL_COACH_FALLBACK_ROUTE.model}` : null,
     parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
@@ -628,9 +629,23 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
       inputs.codexOverride = publishedCodexOverride(now) && piServesRow(catalog, ORDINARY_CODE_ROUTE) ? 'on' : 'off';
-      // Under a Codex stop the Opus medium row must pass the same exact Claude admission as every stop row.
-      inputs.opus = (codexStopped(inputs.weekly) ? exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, ORDINARY_OPUS_ROUTE)
-        : piServesRow(catalog, ORDINARY_OPUS_ROUTE)) ? 'served' : 'no';
+      if (!codexStopped(inputs.weekly)) inputs.opus = piServesRow(catalog, ORDINARY_OPUS_ROUTE) ? 'served' : 'no';
+      else {
+        inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput('CODE-STOP-XH')) ? 'served' : 'no';
+        if (activeContext(context, kind) && task === context.task && lane === context.lane &&
+            offPaceLaunchAllowed(publishedRouting(now)) && admissibleTarget(context, localSrv)) {
+          const { target, remote, proof, unavailable } = context, isRemote = target.local === false;
+          const ladder = ladderEvidence({ targetId: target.daemon, isRemote, remote, proof, unavailable, target, catalog,
+            holdsDoc: publishedHolds(now), projectionHolds: publishedQuotaHolds(now), now });
+          inputs.bound = isRemote ? 'remote' : 'local';
+          for (const [step, runtime] of [['nh', REPLACEMENT_RUNTIME], ['oh', OPUS_REPLACEMENT_RUNTIME]]) {
+            inputs[step] = ladder.inputs[step] === 'ready' && stoppedPoolReady(runtime.model, target.daemon, now) ? 'ready' : 'blocked';
+          }
+          const backup = inputs.weekly !== 'both' && inputs.codexAlt === 'served' ? 'pi/' + ORDINARY_OPUS_ROUTE.model : null;
+          ladder.next = { nh: inputs.oh === 'ready' ? 'agy-opc/' + OPUS_REPLACEMENT_RUNTIME.model : backup, oh: backup };
+          Object.assign(ev, { task, lane, target, host: target.daemon, branchName: managedWorkerNames({taskId: task.id, lane}).branchName, ladder });
+        }
+      }
     } else if (kind === 'pm') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.sol = piServesRow(catalog, PACE_BACKUP_RUNTIME) ? 'served' : 'no';
@@ -667,7 +682,12 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     const target = preferred === 'claude' ? ORDINARY_OPUS_ROUTE : kind === 'pm' ? PACE_BACKUP_RUNTIME : SOL_REVIEW_ROUTES.review;
     const pace = switchMode(publishedRouting(now), now);
     const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-    if ((preferred === 'claude' ? kind === 'pm' && pace === 'forced' && inputs.sol === 'served' : preferred === 'codex' && pace === 'parity') &&
+    if (kind === 'pm' && !codexStopped(inputs.weekly) && Array.isArray(rows)) {
+      const terra = rowOutput('PM-TERRA');
+      if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(5)).length === 1 &&
+          piServesRow(catalog, terra)) inputs.terra = 'served';
+    }
+    if (inputs.terra !== 'served' && (preferred === 'claude' ? kind === 'pm' && pace === 'forced' && inputs.sol === 'served' : preferred === 'codex' && pace === 'parity') &&
         publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
         Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
       Object.assign(inputs, { quotaPreference: preferred, pace, sol: 'served' });
@@ -678,10 +698,10 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
 
 // The off-pace admission of a fresh bound lane, as recording checks it again under the lock: the admitted route, the
 // decision 359 turn it consumes, its host and shown fallback; null when the table selects a class row for it.
-function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
+function offPaceAdmission(context, { taskClass, catalog }, state, pre = null, stopped = false) {
   const kind = canonicalWorkerClass(taskClass), now = Date.now();
   if (!LEGACY_OFF_PACE_CLASSES.includes(kind)) return null;
-  const { selection, ev } = decide({ kind, scope: kind === 'code' ? 'preserved' : null, catalog, task: context?.task,
+  const { selection, ev } = decide({ kind, scope: kind === 'code' && !stopped ? 'preserved' : null, catalog, task: context?.task,
     lane: context?.lane, context: context ?? {}, state, pre, now });
   if (selection.refusal) refuse(selection);
   if (selection.rowId === 'CP-P-OPUS' && selection.consumes) {
@@ -806,8 +826,8 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
     inPlaceAllowed: built.inPlaceAllowed === true && selection.row.inPlace !== false && !built.parity,
     // Ordinary code rechecks its row and whether Codex is stopped, so a stop starting or clearing on the same row refuses.
-    verifyLive: ordinaryCodeRoute(route) ? () => withRouteInputs(() => {
-      const again = decide({ kind, scope, catalog, now: Date.now() }).selection;
+    verifyLive: ordinaryCodeRoute(route) || selection.rowId.startsWith('CODE-STOP-') ? () => withRouteInputs(() => {
+      const again = decide({ ...decisionArgs, now: Date.now() }).selection;
       return again.rowId === selection.rowId && stopSignature(again.inputs.weekly) === stopSignature(selection.inputs.weekly);
     }) : quotaEligible && kind === 'review'
       ? () => withRouteInputs(() => verifyLive() && decide({ ...decisionArgs, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
@@ -833,8 +853,13 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   // The ordinary code default takes no admission and consumes no decision 359 turn (decision 443a).
   const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
     (ALTERNATION_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE);
+  const stopped = route?.source === 'replacement' && route.reason === stopReplacementReason(route.model);
+  if (stopped) {
+    if (replacement?.task?.id !== task.id || replacement.lane !== lane) throw Error('stopped replacement requires its own bound task and lane');
+    assertLiveResolution(route, { task, lane, taskClass, target: replacement.target });
+  }
   const admission = needsAdmission
-    ? offPaceAdmission({ ...(replacement ?? {}), task, lane }, { taskClass, catalog }, state, pre) : null;
+    ? offPaceAdmission({ ...(replacement ?? {}), task, lane }, { taskClass, catalog }, state, pre, stopped) : null;
   if (specialSource && (reason !== route.reason || !isDeepStrictEqual(admission?.route, route))) {
     throw Error(`a ${route.source} route records only through its admitted resolution for this task and lane`);
   }
@@ -906,7 +931,7 @@ function recordInScope(taskPath, { lane, route, reason, head = null, taskClass =
     updateTask(taskPath, task => { result = recordLane(task, options, state, pre, counting); });
     return result;
   };
-  const candidate = replacement != null && !ordinaryCodeRoute(route) && !publishedDevinReady(Date.now()) &&
+  const candidate = replacement != null && route?.reason !== stopReplacementReason(route?.model) && !ordinaryCodeRoute(route) && !publishedDevinReady(Date.now()) &&
     ALTERNATION_SOURCES.includes(route?.source) &&
     canonicalWorkerClass(taskClass ?? route.kind) === 'code' && admissibleTarget(replacement) &&
     !Object.hasOwn(readTask(taskPath).routes ?? {}, lane ?? '') && switchMode(publishedRouting(), Date.now()) === 'parity';
@@ -974,7 +999,7 @@ function differingLaneFlags(stored, flags, ownerRoute) {
     if (!fits) differ.push('class');
   }
   // Scope preserved never selects either ordinary code default.
-  if (flags.scope === 'preserved' && ordinaryCodeRoute(stored)) differ.push('scope');
+  if (flags.scope === 'preserved' && (ordinaryCodeRoute(stored) || stored.reason === stopReplacementReason(stored.model))) differ.push('scope');
   return differ;
 }
 
