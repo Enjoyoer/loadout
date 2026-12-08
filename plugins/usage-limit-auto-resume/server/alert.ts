@@ -16,6 +16,7 @@ export type AlertPlan = { kind: "soon" } | { kind: "hold"; until: string; cause:
 export type AlertConfig = { failureAlerts: boolean; failureAlertMaxPerHour: number };
 
 type Recipient = { serverId: string | null; agentId: string; via: "parent" | "project-pm" | "config-pm" };
+type Candidate = Recipient & { status: string };
 type Open = { agentId: string; cause: string; at: string; recipient: Recipient };
 type State = { version: 1; open: Open[]; sent: string[] };
 
@@ -66,19 +67,20 @@ export class AlertStore {
 
 type Api = Pick<PaseoApi, "agents"> & { hosts?: PaseoApi["hosts"] };
 
-export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<Api>; log: (line: string) => void; now?: () => number }) {
+// held: whether an agent of this daemon has a resume record parked (its own failure waits).
+export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<Api>; log: (line: string) => void; now?: () => number; held?: (agentId: string) => Promise<boolean> }) {
   const now = deps.now ?? Date.now;
   const { store, log } = deps;
 
   // Every agent with these labels on this daemon and on each online connected host. Null when an online host could
   // not be read: a unique match cannot be proven then.
-  async function matches(api: Api, labels: Record<string, string>, self: string | null): Promise<Recipient[] | null> {
-    const found: Recipient[] = [];
+  async function matches(api: Api, labels: Record<string, string>, self: string | null): Promise<Candidate[] | null> {
+    const found: Candidate[] = [];
     const scan = async (target: Pick<PaseoApi, "agents">, serverId: string | null) => {
       const result = await target.agents.list({ filter: { labels, includeBackground: true }, page: { limit: 200 } });
       for (const entry of result.entries) {
         const agent = entry.agent as AgentSnapshot;
-        if (!agent.archivedAt) found.push({ serverId, agentId: agent.id, via: "project-pm" });
+        if (!agent.archivedAt) found.push({ serverId, agentId: agent.id, via: "project-pm", status: agent.status });
       }
     };
     await scan(api, self);
@@ -105,6 +107,16 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
 
   // The parent, else the single project PM, else the single config PM; never the failing agent itself (a project PM
   // failing goes on to the config PM; the config PM failing gets nothing).
+  // A recipient in error, or with its own resume parked here, would only fail on the alert or lose that resume to it.
+  async function errored(candidate: Candidate, self: string | null): Promise<boolean> {
+    if (candidate.status === "error") return true;
+    const local = !candidate.serverId || candidate.serverId === self;
+    return local && !!deps.held && await deps.held(candidate.agentId);
+  }
+
+  // The parent, else the single project PM, else the single config PM; never the failing agent itself (a project PM
+  // failing goes on to the config PM; the config PM failing gets nothing) and never a recipient in error (it goes on to
+  // the next candidate).
   async function resolve(api: Api, agent: AgentSnapshot, self: string | null): Promise<Recipient | { skip: string }> {
     const labels = agent.labels ?? {};
     const parentId = nonEmpty(labels["paseo.parent-agent-id"]);
@@ -112,8 +124,9 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
     if (parentId && parentServer && parentId !== agent.id) {
       const parent = await onServer(api, parentServer, self, async (target) => (await target.agents.ref(parentId).refresh())?.agent ?? null)
         .catch(() => null) as AgentSnapshot | null;
-      if (parent && !parent.archivedAt) return { serverId: parentServer, agentId: parentId, via: "parent" };
-      log(`failure-alert-parent-unavailable agentId=${agent.id} parentId=${parentId}`);
+      if (!parent || parent.archivedAt) log(`failure-alert-parent-unavailable agentId=${agent.id} parentId=${parentId}`);
+      else if (await errored({ serverId: parentServer, agentId: parentId, via: "parent", status: parent.status }, self)) log(`failure-alert-recipient-in-error agentId=${agent.id} recipient=${parentId} via=parent`);
+      else return { serverId: parentServer, agentId: parentId, via: "parent" };
     }
     const project = nonEmpty(labels.project);
     for (const [via, wanted] of [["project-pm", project], ["config-pm", "config"]] as const) {
@@ -121,8 +134,19 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
       const found = await matches(api, { role: "pm", project: wanted }, self);
       if (found === null) return { skip: `${via}-unprovable` };
       if (found.length > 1) return { skip: `${via}-ambiguous count=${found.length}` };
-      if (found.length === 1 && found[0]!.agentId !== agent.id) return { ...found[0]!, via };
-      if (found.length === 1 && via === "config-pm") return { skip: "recipient-is-self" };
+      const only = found[0];
+      if (!only) continue;
+      if (only.agentId === agent.id) {
+        if (via === "config-pm") return { skip: "recipient-is-self" };
+        continue;
+      }
+      if (await errored(only, self)) {
+        log(`failure-alert-recipient-in-error agentId=${agent.id} recipient=${only.agentId} via=${via}`);
+        if (via === "config-pm") return { skip: "config-pm-in-error" };
+        continue;
+      }
+      const { status: _status, ...recipient } = only;
+      return { ...recipient, via };
     }
     return { skip: "no-recipient" };
   }
@@ -164,7 +188,7 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
     });
     if (claimed !== "claimed") { if (claimed === "capped") log(`failure-alert-capped agentId=${agentId} cause=${plan.cause}`); return; }
     const doing = plan.kind === "hold" ? `holding until ${plan.until}` : `gave up (${plan.reason})`;
-    const hint = agent.labels?.role === "pm" ? "switch model with pm-swap" : "resolve route.mjs again";
+    const hint = agent.labels?.role === "pm" ? "update the agent model to what route.mjs gives now (update_agent settings.model)" : "resolve route.mjs again";
     const text = `[usage-limit-auto-resume] FAILED TURN agent=${agent.id} title=${JSON.stringify(agent.title ?? "")} host=${self.label} model=${agent.model ?? "unknown"}\nerror: ${errorLine(error)}\nplugin: ${doing}\nfix: ${hint}`;
     try {
       await send(api, recipient, self.serverId, text, `ulr-alert-${createHash("sha256").update(`${agentId}|${plan.cause}|${at}`).digest("hex").slice(0, 24)}`);

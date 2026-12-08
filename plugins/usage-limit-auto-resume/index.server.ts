@@ -225,7 +225,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
   });
 
   // PM quota fallback. It shares this plugin's client, quota reading, triggers and send claims; it has no loop of its own.
-  const alerter = createAlerter({ store: new AlertStore(), acquire, log });
+  const alerter = createAlerter({ store: new AlertStore(), acquire, log, held: async (agentId) => (await store.activeForAgent(agentId))?.state === "parked" });
   const fallback = createFallbackRunner({
     returns,
     records: store,
@@ -988,7 +988,10 @@ export default function contribute(server: PluginServerContext, openClient: () =
       await reviewTurns(currentConfig).catch((error) => failed("turn-review-failed", error));
       // One snapshot per sweep. A terminal record never acts again, so only an actionable one is read afresh: work on
       // an earlier record may have changed it.
-      for (const record of await store.read()) {
+      const snapshot = await store.read();
+      // Records that could still act at the start of this pass: one that ends exhausted during it gave up (failure alert).
+      const wasActive = new Set(snapshot.filter(isActive).map((record) => record.recordId));
+      for (const record of snapshot) {
         if (!isActive(record)) closedReads.delete(record.recordId);
         if (!isActive(record) || fallback.isBusy(record.agentId)) continue;
         if (record.state === "detected") {
@@ -1021,6 +1024,14 @@ export default function contribute(server: PluginServerContext, openClient: () =
           continue;
         }
         if (latest.state === "parked") await processRecord(latest, currentConfig);
+      }
+      if (currentConfig.failureAlerts) {
+        for (const record of await store.read()) {
+          if (!wasActive.has(record.recordId) || record.state !== "exhausted" || await store.activeForAgent(record.agentId)) continue;
+          const message = record.failedAssistantText?.replace(/^failed: /, "") ?? record.terminalReason ?? "retries ended";
+          await alerter.failed(record.agentId, message, { kind: "gave-up", reason: record.terminalReason ?? "retries ended", cause: `gave-up:${errorCause(message)}` }, currentConfig)
+            .catch((error) => failed("failure-alert-failed", error));
+        }
       }
     } catch (error) {
       failed("sweep-failed", error);

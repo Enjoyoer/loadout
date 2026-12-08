@@ -1839,3 +1839,25 @@ it("A5: a failing agent that is its own recipient (the config main PM) gets no a
   assert.equal(alerts(f).length, 0);
   assert.ok(logs.some((l) => /failure-alert-skipped agentId=pm-config cause=weekly-stop:codex reason=recipient-is-self/.test(l)));
 }));
+
+it("A6: a recipient in error or with its own resume parked is skipped for the next one; the config PM in error gets nothing", () => scenario(async (f, logs) => {
+  f.add("pm-parent", "pm", { status: "error", labels: { role: "pm", project: "fixture" } });
+  f.add("pm-proj", "pm", { labels: { role: "pm", project: "proj" } });
+  f.add("pm-config", "pm", { labels: { role: "pm", project: "config" } });
+  await failWeekly(f, "w1", { role: "worker", project: "proj", ...PARENT });
+  assert.ok(logs.some((l) => /failure-alert-recipient-in-error agentId=w1 recipient=pm-parent via=parent/.test(l)));
+  assert.deepEqual(alerts(f).map((line) => line.split(":")[0]), ["pm-proj"]);
+  // The project PM's own turn fails and its resume waits parked; it is idle again, but still skipped.
+  await f.endTurn("pm-proj", { kind: "failed", error: { message: USAGE } }, "pm-proj-turn");
+  assert.equal((await f.records.read()).find((r) => r.agentId === "pm-proj")?.state, "parked");
+  Object.assign(f.agents.get("pm-proj")!, { status: "idle" });
+  const before = alerts(f).length;
+  await failWeekly(f, "w2", { role: "worker", project: "proj" });
+  assert.ok(logs.some((l) => /failure-alert-recipient-in-error agentId=w2 recipient=pm-proj via=project-pm/.test(l)));
+  assert.deepEqual(alerts(f).slice(before).map((line) => line.split(":")[0]), ["pm-config"]);
+  Object.assign(f.agents.get("pm-config")!, { status: "error" });
+  const sent = alerts(f).length;
+  await failWeekly(f, "w3", { role: "worker", project: "proj" });
+  assert.equal(alerts(f).length, sent);
+  assert.ok(logs.some((l) => /failure-alert-skipped agentId=w3 cause=weekly-stop:codex reason=config-pm-in-error/.test(l)));
+}));
