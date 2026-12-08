@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "f1c8e214342729856c514c4d27a420580797d70b",
+  "source_commit": "e08ccb861fd5ffd5942dfe48efdc3d37be767bdc",
   "skill_count": 25,
   "file_count": 161,
   "files": [
@@ -1024,8 +1024,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 5373,
-      "sha256": "c82c9b311eac618422d52ec3dc3ee354fdbb7f7c8114eaaf44430428e97bd12d"
+      "bytes": 4605,
+      "sha256": "68614d1f45c9c9f52f0583dda68f74c32758fa07410720fd675c25983df81b2a"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
