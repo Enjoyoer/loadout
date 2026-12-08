@@ -85,7 +85,7 @@ const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev:
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
-  // An express owner-named profile can resolve for a main PM, including Sol. The default and 404b chain never pick Sol.
+  // Owner-named main PM profiles are restricted to Opus or Neon; project PM profiles are unchanged.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
   { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,

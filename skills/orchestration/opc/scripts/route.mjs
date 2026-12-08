@@ -303,10 +303,26 @@ function providerForRoute(route, taskClass) {
   return `pi/${route.model}`;
 }
 
+// Exact model IDs and their established provider-qualified forms, independent of mutable route rows and catalog labels.
+const mainPmProviders = new Map([
+  ['fleet/claude-opus-5-5', 'pi/fleet/claude-opus-5-5'],
+  ['claude-opus-5-5[1m]', 'claude/claude-opus-5-5[1m]'],
+  ['gemini-4-neon-high', 'agy-opc/gemini-4-neon-high'], ['gemini-4-neon', 'cursor/gemini-4-neon'],
+  ['claude-opus-5-5-high', 'agy-opc/claude-opus-5-5-high'],
+]);
+const mainPmAliases = new Map([['claude-opus-5-5', 'fleet/claude-opus-5-5'],
+  ...Array.from(mainPmProviders, ([model, provider]) => [provider, model])]);
+const mainPmRefusal = 'Mpms must stay on opus or neon only';
+
 // Every decision carries its table row (rowId), the table hash and the normalized inputs' hash, never the inputs.
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
   fallbackChain = null, taskClass = null, taskId = null, lane = null, launchable = true, inPlaceAllowed = false,
   verifyLive = null, fast = route.fastMode, selection }) {
+  if (taskClass === 'main-pm') {
+    const allowed = (model, target) => mainPmProviders.has(model) && mainPmProviders.get(model) === target;
+    if (!allowed(route.model, provider) || (nextFallback != null && !allowed(mainPmAliases.get(nextFallback), nextFallback)) ||
+        (fallbackChain ?? []).some(step => !allowed(step.model, step.provider))) throw Error(mainPmRefusal);
+  }
   const stamp = selectionStamp(selection);
   if (route?.role === 'worker' && launchable) {
     const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
@@ -530,8 +546,15 @@ function offPaceRoute(selection, ev, kind) {
 function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   const { rowId, row } = selection;
   if (rowId === 'OWNER' || rowId === 'OWNER-PM') {
+    let provider;
+    if (kind === 'main-pm') {
+      const model = mainPmAliases.get(ownerRoute.model) ?? ownerRoute.model;
+      provider = mainPmProviders.get(model);
+      if (!provider) throw Error(mainPmRefusal);
+      ownerRoute = { ...ownerRoute, model };
+    }
     const owner = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
-    return { route: rowId === 'OWNER-PM' ? Object.freeze({ ...owner, role: 'pm' }) : owner, inPlaceAllowed: rowId === 'OWNER' };
+    return { route: rowId === 'OWNER-PM' ? Object.freeze({ ...owner, role: 'pm' }) : owner, provider, inPlaceAllowed: rowId === 'OWNER' };
   }
   if (rowId === 'PM-MAIN') {
     // Decision 443a: the shared 404b chain skips an agy step by the published hold target's holds and the published quota
@@ -732,7 +755,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
     const fast = launchFastMode(route, catalog);
     const decision = decisionEnvelope({
-      route, reason: routeReason(route) + suffix, fast, provider: providerForRoute(route, kind), host,
+      route, reason: routeReason(route) + suffix, fast, provider: built.provider ?? providerForRoute(route, kind), host,
       taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, inPlaceAllowed: true, verifyLive, selection,
     });
     // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
@@ -1033,7 +1056,7 @@ async function main(argv) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
-  const catalog = (ownerRoute && !flags.catalog) || flags.class === 'main-pm' ? null
+  const catalog = (ownerRoute ? !flags.catalog : flags.class === 'main-pm') ? null
     : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,

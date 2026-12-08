@@ -2432,6 +2432,36 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.notEqual(cli(['--class', cls, '--catalog', catalogPath, '--task', taskPath, '--lane', 'pm-cli']).status, 0);
             }}
 
+            // The same main-pm identity guard covers named profiles from the API and the CLI.
+            const namedApi = (model, catalog) => resolveWorkerRoute({{ taskClass: 'main-pm', ownerRoute: {{ ...owner, model }}, catalog }});
+            const namedCli = (model, ...args) => cli(['--class', 'main-pm', '--owner-model', model, '--owner-effort', 'high', ...args]);
+            for (const [provider, model, ...aliases] of [
+              ['pi/fleet/claude-opus-5-5', 'fleet/claude-opus-5-5', 'claude-opus-5-5'],
+              ['agy-opc/gemini-4-neon-high', 'gemini-4-neon-high'], ['cursor/gemini-4-neon', 'gemini-4-neon'],
+              ['agy-opc/claude-opus-5-5-high', 'claude-opus-5-5-high'], ['claude/claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'],
+            ]) {{
+              for (const alias of [provider, model, ...aliases]) {{
+                const out = namedCli(alias, '--catalog', catalogPath);
+                assert.equal(out.status, 0, out.stderr);
+                for (const d of [await namedApi(alias, full), JSON.parse(out.stdout)]) {{
+                  assert.deepEqual([d.provider, d.model, d.route.model], [provider, model, model]);
+                }}
+              }}
+            }}
+            for (const model of ['fleet/gpt-6.2-sol', 'fleet/claude-sonnet-5-5', 'unknown/claude-opus-5-5']) {{
+              await assert.rejects(() => namedApi(model, [{{id: model, label: 'Opus'}}]), /Mpms must stay on opus or neon only/);
+              const out = namedCli(model);
+              assert.notEqual(out.status, 0);
+              assert.match(out.stderr, /Mpms must stay on opus or neon only/);
+            }}
+            const web = [{{ id: owner.model, label: 'Web Pro' }}], webPath = catalogPath + '.web';
+            writeFileSync(webPath, JSON.stringify(web));
+            await assert.rejects(() => namedApi('pi/' + owner.model, web), /reviewer-only/);
+            const webCli = namedCli('pi/' + owner.model, '--catalog', webPath);
+            assert.notEqual(webCli.status, 0);
+            assert.match(webCli.stderr, /reviewer-only/);
+            assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', ownerRoute: {{ ...owner, model: 'fleet/gpt-6.2-sol' }} }})).model, 'fleet/gpt-6.2-sol');
+
             // 448: a review of a task whose recorded code lanes ran Anthropic models takes the exact Sol row, Fast off.
             const write = routes => {{ const doc = JSON.parse(readFileSync(taskPath, 'utf8')); doc.routes = routes; writeFileSync(taskPath, JSON.stringify(doc)); }};
             const entry = route => ({{ route, reason: route.reason ?? 'owner-named, never adjusted', recorded_at: '2026-11-01T00:00:00.000Z' }});
