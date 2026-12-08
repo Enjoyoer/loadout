@@ -524,10 +524,12 @@ const REFUSALS = Object.freeze({
   'escalation-outcome-unverified': () => 'recorded Sol-first route has no verified terminal failure or blocker verdict for this head and brief; escalation refused',
 });
 const rowProvider = row => row.output?.provider ? `${row.output.provider}/${row.output.model}` : null;
-function refuse(selection) {
+function refuse(selection, note = '') {
   const { inputsHash, rowId } = selectionStamp(selection);
-  throw Error(REFUSALS[selection.refusal](selection.inputs, rowProvider(selection.row)) + ' inputsHash=' + inputsHash + ' row=' + rowId);
+  throw Error(REFUSALS[selection.refusal](selection.inputs, rowProvider(selection.row)) + note + ' inputsHash=' + inputsHash + ' row=' + rowId);
 }
+// A bare catalog array for opn-browser holds native Codex rows only, so its Codex-stop row can never be served.
+const OPNB_ARRAY_NOTE = '; opn-browser needs the catalog {codex, pi} (native Codex and Pi rows), not a bare array of native Codex rows';
 
 // The off-pace route a ladder or Devin row selects for a bound lane (with its receipt) or, bare, as a preview (none).
 function offPaceRoute(selection, ev, kind) {
@@ -786,7 +788,9 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   // Owner 618f: a per-project PM row replaces the class default, even when that default refuses (then it has no fallback).
   const override = project != null && named == null && ['PM', 'PM-SOL', 'PM-MAIN', 'PM-STOP', 'PM-STOP-OPUS'].includes(selection.rowId)
     ? projectPmRow(kind, project) : null;
-  if (selection.refusal && !override) refuse(selection);
+  if (selection.refusal && !override) {
+    refuse(selection, kind === 'opn-browser' && Array.isArray(catalog) && selection.refusal === 'browser-codex-stop' && selection.inputs.weekly !== 'both' ? OPNB_ARRAY_NOTE : '');
+  }
   if (['PM-UNSTUCK-SOL', 'CP-OPN-SOL'].includes(selection.rowId)) {
     const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
     if (!Array.isArray(rows) || rows.some(r => !r?.id || !r.label) ||
