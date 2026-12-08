@@ -2432,6 +2432,26 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.notEqual(cli(['--class', cls, '--catalog', catalogPath, '--task', taskPath, '--lane', 'pm-cli']).status, 0);
             }}
 
+            // The same main-pm identity guard covers named profiles from the API and the CLI.
+            for (const [model, allowed] of [
+              ['fleet/claude-opus-5-5', true], ['pi/fleet/claude-opus-5-5', true], ['agy-opc/gemini-4-neon-high', true],
+              ['cursor/gemini-4-neon', true], ['agy-opc/claude-opus-5-5-high', true], ['gemini-4-neon-high', true],
+              ['fleet/gpt-6.2-sol', false], ['fleet/claude-sonnet-5-5', false], ['unknown/claude-opus-5-5', false],
+            ]) {{
+              const resolve = () => resolveWorkerRoute({{ taskClass: 'main-pm', ownerRoute: {{ ...owner, model }},
+                catalog: [{{ id: model, label: 'Opus', thinkingOptions: [{{ id: 'high' }}] }}] }});
+              const out = cli(['--class', 'main-pm', '--owner-model', model, '--owner-effort', 'high']);
+              if (allowed) {{
+                assert.equal((await resolve()).model, model);
+                assert.equal(out.status, 0, out.stderr);
+              }} else {{
+                await assert.rejects(resolve, /Mpms must stay on opus or neon only/);
+                assert.notEqual(out.status, 0);
+                assert.match(out.stderr, /Mpms must stay on opus or neon only/);
+              }}
+            }}
+            assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', ownerRoute: {{ ...owner, model: 'fleet/gpt-6.2-sol' }} }})).model, 'fleet/gpt-6.2-sol');
+
             // 448: a review of a task whose recorded code lanes ran Anthropic models takes the exact Sol row, Fast off.
             const write = routes => {{ const doc = JSON.parse(readFileSync(taskPath, 'utf8')); doc.routes = routes; writeFileSync(taskPath, JSON.stringify(doc)); }};
             const entry = route => ({{ route, reason: route.reason ?? 'owner-named, never adjusted', recorded_at: '2026-11-01T00:00:00.000Z' }});

@@ -303,10 +303,23 @@ function providerForRoute(route, taskClass) {
   return `pi/${route.model}`;
 }
 
+// Exact model IDs and their established provider-qualified forms, independent of mutable route rows and catalog labels.
+const mainPmModels = new Set([
+  'claude-opus-5-5', 'fleet/claude-opus-5-5', 'pi/fleet/claude-opus-5-5',
+  'claude-opus-5-5[1m]', 'claude/claude-opus-5-5[1m]',
+  'gemini-4-neon-high', 'agy-opc/gemini-4-neon-high', 'gemini-4-neon', 'cursor/gemini-4-neon',
+  'claude-opus-5-5-high', 'agy-opc/claude-opus-5-5-high',
+]);
+
 // Every decision carries its table row (rowId), the table hash and the normalized inputs' hash, never the inputs.
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
   fallbackChain = null, taskClass = null, taskId = null, lane = null, launchable = true, inPlaceAllowed = false,
   verifyLive = null, fast = route.fastMode, selection }) {
+  if (taskClass === 'main-pm') {
+    const ids = [route.model, ...(route.source === 'owner-explicit' ? [] : [provider]),
+      ...(nextFallback == null ? [] : [nextFallback]), ...(fallbackChain ?? []).flatMap(step => [step.model, step.provider])];
+    if (ids.some(id => !mainPmModels.has(id))) throw Error('Mpms must stay on opus or neon only');
+  }
   const stamp = selectionStamp(selection);
   if (route?.role === 'worker' && launchable) {
     const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
