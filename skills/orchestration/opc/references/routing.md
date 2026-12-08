@@ -59,7 +59,7 @@ Pass `replacement: {task, lane, target, proof?, unavailable?, remote?, fableUnav
 
 ## Remote Neon targets
 
-`scripts/remote-target.mjs` (`readRemoteAgyTarget`, alias `readRemoteNeonTarget`) reads an armed entry of the published registry over the authenticated `@getpaseo/cli` 0.18.1, 0.19.2, 0.19.3 or 0.20.1 SDK, fresh for 2 minutes.
+`scripts/remote-target.mjs` (`readRemoteAgyTarget`, alias `readRemoteNeonTarget`) reads an armed entry of the published registry over the authenticated `@getpaseo/cli` 0.18.1, 0.19.2, 0.19.3, 0.20.1 or 0.20.2 SDK, fresh for 2 minutes.
 - A resolve read (no `workspace`) admits.
 - A launch read of the managed workspace passes `model`, `allowBackup: true` for the remote Pi backup, or `cursorLaunch: true` for the Cursor host.
 - Both reads refuse caller `unavailable` and `capabilities`.
