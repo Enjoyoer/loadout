@@ -158,6 +158,7 @@ function fixture(home: string) {
     setRemotePace: (fn: typeof onRemotePace) => { onRemotePace = fn; },
     // Reads the weekly stop from a route-inputs bundle at this path, through the plugin's real reader.
     weeklyStopFile: (file: string) => { weeklyStop = (pool) => readWeeklyStop(pool, Date.now(), file); },
+    setWeeklyStop: (read: typeof weeklyStop) => { weeklyStop = read; },
     hooks: (set: { beforeFetch?: typeof beforeFetch; afterFetch?: typeof afterFetch; onApply?: typeof onApply; beforeSend?: typeof beforeSend; onPq?: typeof onPq }) => { ({ beforeFetch, afterFetch, onApply, beforeSend, onPq } = set); },
     // Delivers a turn end as given (T13, T15: a late event for an older turn); resolves when the plugin is idle.
     emit: (event: unknown) => { handlers.get("agent.turn_ended")!(event, { paseo: api }); return plugin!.idle(); },
@@ -1785,4 +1786,56 @@ it("W4: a missing bundle or an expired weekly_stop entry makes no swap to that p
   assert.equal(f.agents.get("pm-expired")!.model, OPUS);
   assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm-expired trigger=usage-limit-turn reason=target-weekly-stop provider=codex stop=unknown/.test(l)));
   assert.deepEqual(f.calls.apply, []);
+}));
+
+// Failed-turn alert (PM-specified cases A1-A5): a Codex weekly-stop failure the plugin holds sends one steer line.
+const WEEKLY = "usage_limit_exceeded: fixture weekly limit (stopReason=error, model=fleet/gpt-6.2-sol)";
+const alerts = (f: ReturnType<typeof fixture>) => f.calls.sends.filter((line) => line.includes(":[usage-limit-auto-re"));
+const failWeekly = async (f: ReturnType<typeof fixture>, id: string, labels: Record<string, string>, turn = "t1") => {
+  f.setWeeklyStop(async (pool) => pool === "codex" ? "blocked" : "clear");
+  if (!f.agents.has(id)) f.add(id, labels.role ?? "worker", { model: SOL, labels });
+  await f.endTurn(id, { kind: "failed", error: { message: WEEKLY } }, turn);
+};
+const PARENT = { "paseo.parent-agent-id": "pm-parent", "paseo.parent-server-id": "srv_fixture" };
+
+it("A1: a weekly-stop failure sends exactly one alert, to the agent's parent", () => scenario(async (f, logs) => {
+  f.add("pm-parent", "pm", { labels: { role: "pm", project: "fixture" } });
+  await failWeekly(f, "w1", { role: "worker", project: "fixture", ...PARENT });
+  assert.deepEqual(alerts(f).map((line) => line.split(":")[0]), ["pm-parent"]);
+  assert.ok(logs.some((l) => /failure-alert-sent agentId=w1 cause=weekly-stop:codex to=pm-parent via=parent/.test(l)));
+}));
+
+it("A2: the same cause again sends no second alert", () => scenario(async (f) => {
+  f.add("pm-parent", "pm", { labels: { role: "pm", project: "fixture" } });
+  await failWeekly(f, "w1", { role: "worker", ...PARENT });
+  await failWeekly(f, "w1", { role: "worker", ...PARENT }, "t2");
+  await f.tick();
+  assert.equal(alerts(f).length, 1);
+}));
+
+it("A3: the agent's next ok turn sends one recovery line", () => scenario(async (f, logs) => {
+  f.add("pm-parent", "pm", { labels: { role: "pm", project: "fixture" } });
+  await failWeekly(f, "w1", { role: "worker", ...PARENT });
+  await f.endTurn("w1", { kind: "completed" }, "t2", "done");
+  await f.endTurn("w1", { kind: "completed" }, "t3", "done again");
+  assert.deepEqual(alerts(f).map((line) => line.split(":")[0]), ["pm-parent", "pm-parent"]);
+  assert.equal(logs.filter((l) => /failure-alert-recovered agentId=w1 to=pm-parent/.test(l)).length, 1);
+}));
+
+it("A4: no parent goes to the project PM, none to the config PM, and an ambiguous match to nobody", () => scenario(async (f, logs) => {
+  f.add("pm-proj", "pm", { labels: { role: "pm", project: "proj" } });
+  f.add("pm-config", "pm", { labels: { role: "pm", project: "config" } });
+  await failWeekly(f, "w-proj", { role: "worker", project: "proj" });
+  await failWeekly(f, "w-other", { role: "worker", project: "other" });
+  assert.deepEqual(alerts(f).map((line) => line.split(":")[0]), ["pm-proj", "pm-config"]);
+  f.add("pm-config-2", "pm", { labels: { role: "pm", project: "config" } });
+  await failWeekly(f, "w-none", { role: "worker", project: "other" });
+  assert.equal(alerts(f).length, 2);
+  assert.ok(logs.some((l) => /failure-alert-skipped agentId=w-none cause=weekly-stop:codex reason=config-pm-ambiguous count=2/.test(l)));
+}));
+
+it("A5: a failing agent that is its own recipient (the config main PM) gets no alert", () => scenario(async (f, logs) => {
+  await failWeekly(f, "pm-config", { role: "pm", project: "config" });
+  assert.equal(alerts(f).length, 0);
+  assert.ok(logs.some((l) => /failure-alert-skipped agentId=pm-config cause=weekly-stop:codex reason=recipient-is-self/.test(l)));
 }));

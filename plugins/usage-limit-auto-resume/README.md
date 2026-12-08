@@ -204,6 +204,16 @@ Since 0.9.5. Every move, the quota fallback, a chain's stages and pace mode alik
 - A move back toward the original (a restore, a step back) waits while the original's provider (or the first stage's) is blocked (`pm-return-waiting ... reason=target-weekly-stop`, `pm-stage-waiting ...`), and its resume sends go on on the fallback profile meanwhile. An unknown stop does not hold a return. A PM already back on its original and a main PM's partial move ([Main PMs](#main-pms)) settle as before.
 - A model outside the published providers has no weekly stop.
 
+## Failed-turn alert
+
+Since 0.9.6 (owner 2026-12-08: agents on a weekly-stopped Codex model sat in `status=error` for hours unnoticed). When a turn ends failed and the plugin will not resume it soon, it sends one steer message (never an interrupt) about it. Settings: `failureAlerts` (default `true`; off, nothing is worked out or sent) and `failureAlertMaxPerHour` (default 10 alerts per host; a recovery line follows only an alert sent, so at most one per alert).
+
+- Not soon: the agent's provider weekly stop reads blocked through the vendored reader ([Published weekly stop](#published-weekly-stop)), or unproven for a usage-limit failure; its resume is due more than 15 minutes out; or no resume record waits (not resumable, retries ended, or the host not armed). An agent already running newer work is not alerted.
+- Recipient, resolved at send time: the agent's parent (`paseo.parent-agent-id` and `paseo.parent-server-id`, on another host through this daemon's connected hosts); else the single live `role=pm` agent with the agent's `project` label; else the single `role=pm project=config` agent. The project and config PMs are looked up on this daemon and every online connected host. The failing agent is never its own recipient: a project PM goes on to the config PM, and the config PM gets nothing. No match, more than one, or an online host that cannot be read: nothing is sent (`failure-alert-skipped ... reason=<why>`).
+- Content, for an agent reader: agent id, title, host, model, the error on one line (truncated, token-like runs redacted), what the plugin does (`holding until <time>` or `gave up (<reason>)`), and a hint (`switch model with pm-swap` for a PM, `resolve route.mjs again` otherwise).
+- One alert per agent and cause (`weekly-stop:<pool>`, or the error text with numbers and quoted values folded), kept in `<PASEO_HOME>/plugin-state/usage-limit-auto-resume/alerts.json`. When that agent next ends a turn with a normal reply, or a sweep finds it idle without an error, its alerts clear and one recovery line goes to the last recipient. An unreadable `alerts.json` reads as empty: at worst one alert repeats.
+- Logs: `failure-alert-sent`, `failure-alert-skipped`, `failure-alert-capped`, `failure-alert-send-failed` (the claim is dropped, so the next failure retries), `failure-alert-recovered`.
+
 ## Pattern evidence
 
 - Claude: `API Error: Server is temporarily limiting requests (not your usage limit) · This request would exceed your account's rate limit. Please try again later.` (synthetic message with `apiErrorStatus: 429`), and `API Error: Request rejected (429)` with `rate_limit_error`.

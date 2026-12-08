@@ -17,6 +17,10 @@ const ConfigObjectSchema = z.object({
   quotaCacheSeconds: z.number().int().min(0).max(600).default(60),
   pqTimeoutSeconds: z.number().int().min(1).max(15).default(5),
   excludedLabels: z.array(z.string().min(1)).default(["noresume"]),
+  // Failed-turn alert: a failed turn the plugin will not resume soon sends one steer message to the agent's parent, else
+  // its project's PM, else the config PM. At most failureAlertMaxPerHour alerts per hour; one recovery line per alert.
+  failureAlerts: z.boolean().default(true),
+  failureAlertMaxPerHour: z.number().int().min(1).max(100).default(10),
   // PM quota fallback: a Pi PM on Claude moves to this exact catalog profile while pq shows Claude out, and is moved
   // back once pq shows Claude usable. Off by default; turning it off stops new swaps, never a pending return. Every such
   // PM is eligible: no label opts it out.
