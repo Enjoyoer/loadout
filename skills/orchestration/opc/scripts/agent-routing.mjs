@@ -260,9 +260,10 @@ const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 // Opus, Sonnet or Fable lane), and those recorded non-GPT lanes still rebuild (gpt: false, fresh: false); review keeps
 // its high floor for any model, fresh or recorded, under the owner's 2026-12-08 Opus xhigh default, so recorded Opus or
 // Sol high lanes and owner-named high review routes stay as they were.
-// screen ran Sol medium before the owner's 2026-12-08 Terra high default, and those recorded lanes still rebuild.
+// screen ran Sol medium before the owner's 2026-12-08 Terra high default: recorded lanes still rebuild, and an owner-named
+// screen route at medium stays valid fresh too (PM decision 2026-12-08).
 const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
-  screen: Object.freeze({ effort: 'medium', gpt: true, fresh: false }),
+  screen: Object.freeze({ effort: 'medium', gpt: true, fresh: true }),
   review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
 function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);

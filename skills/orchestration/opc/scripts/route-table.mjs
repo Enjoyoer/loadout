@@ -204,6 +204,8 @@ const RETIRED = [
   // Before the owner's 2026-12-08 frontier picks. The screen row is a class former default; the ordinary code and research
   // stop rows are read only through their ids (a recorded lane of their exact shape), never as class former defaults.
   { id: 'R-SCREEN-SOL', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'medium', fastMode: false }) },
+  // A screen lane recorded at the former SCREEN ceiling (Sol high) still rebuilds.
+  { id: 'R-SCREEN-SOL-HIGH', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
   { id: 'R-CODE-ORD-ASTRA', output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },
