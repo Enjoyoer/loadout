@@ -1,6 +1,7 @@
 // Owner-specified PM quota fallback cases, through the plugin's real hooks, sweep and state files. Fixture data only.
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { it, mock } from "node:test";
@@ -10,8 +11,9 @@ import contribute from "../index.server.ts";
 import { ConfigSchema, type Config } from "../server/config.ts";
 import { newObligation, profileOf, ReturnStore, type Profile } from "../server/fallback.ts";
 import type { AgentSnapshot } from "../server/model.ts";
-import { formatRemotePace, QuotaReader, RemotePaceReader, type RemotePaceRunResult } from "../server/quota.ts";
+import { formatRemotePace, QuotaReader, RemotePaceReader, type QuotaPool, type RemotePaceRunResult } from "../server/quota.ts";
 import { ResumeStore } from "../server/store.ts";
+import { readWeeklyStop, type WeeklyStop } from "../server/weekly-stop.ts";
 
 const OPUS = "fleet/claude-opus-5-5";
 const SOL = "fleet/gpt-6.2-sol";
@@ -48,6 +50,8 @@ function fixture(home: string) {
   // Remote pace fixture: when pqUnavailable is true, local pq returns ENOENT (modeling a vm host without pq).
   let pqUnavailable = false;
   let onRemotePace: ((host: string, command: readonly string[], timeoutMs: number) => Promise<RemotePaceRunResult>) | undefined;
+  // The published weekly stop: clear for both providers unless a case reads a bundle file (weeklyStopFile).
+  let weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = async () => "clear";
   // What the daemon's stored record holds per agent: it follows memory unless the agent's background persist fails.
   const unpersisted = new Map<string, Profile[]>();
   const stored = async (id: string): Promise<Profile[]> => unpersisted.get(id) ?? (agents.has(id) ? [profileOf(agents.get(id)!)!] : []);
@@ -127,7 +131,7 @@ function fixture(home: string) {
     });
     const remoteReader = new RemotePaceReader(async (host, command, timeoutMs) =>
       onRemotePace ? onRemotePace(host, command, timeoutMs) : { error: "remote-unavailable" });
-    plugin = contribute(server, async () => api, quotaReader, new ReturnStore(path.join(home, "pm-return.json")), stored, undefined, undefined, undefined, remoteReader);
+    plugin = contribute(server, async () => api, quotaReader, new ReturnStore(path.join(home, "pm-return.json")), stored, undefined, undefined, undefined, remoteReader, (pool) => weeklyStop(pool));
     await plugin.idle();
   };
   const stop = async () => { plugin?.(); await plugin?.idle(); plugin = null; };
@@ -152,6 +156,8 @@ function fixture(home: string) {
     failApplies: (n: number) => { failApply = n; },
     setPqUnavailable: (value: boolean) => { pqUnavailable = value; },
     setRemotePace: (fn: typeof onRemotePace) => { onRemotePace = fn; },
+    // Reads the weekly stop from a route-inputs bundle at this path, through the plugin's real reader.
+    weeklyStopFile: (file: string) => { weeklyStop = (pool) => readWeeklyStop(pool, Date.now(), file); },
     hooks: (set: { beforeFetch?: typeof beforeFetch; afterFetch?: typeof afterFetch; onApply?: typeof onApply; beforeSend?: typeof beforeSend; onPq?: typeof onPq }) => { ({ beforeFetch, afterFetch, onApply, beforeSend, onPq } = set); },
     // Delivers a turn end as given (T13, T15: a late event for an older turn); resolves when the plugin is idle.
     emit: (event: unknown) => { handlers.get("agent.turn_ended")!(event, { paseo: api }); return plugin!.idle(); },
@@ -162,6 +168,8 @@ function fixture(home: string) {
 async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => Promise<void>) {
   const home = await mkdtemp(path.join(tmpdir(), "pm-fallback-"));
   const oldHome = process.env.PASEO_HOME;
+  const oldProfile = process.env.USERPROFILE;
+  const oldModulePath = process.env.PSModulePath;
   const oldLog = console.log;
   const logs: string[] = [];
   process.env.PASEO_HOME = home;
@@ -176,6 +184,8 @@ async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => 
       mock.timers.reset();
       console.log = oldLog;
       if (oldHome === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = oldHome;
+      if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile;
+      if (oldModulePath === undefined) delete process.env.PSModulePath; else process.env.PSModulePath = oldModulePath;
       await rm(home, { recursive: true, force: true });
     }
   }
@@ -1703,4 +1713,82 @@ it("R3: remote pace protects hardcoded main PMs, optional user exclusions, and r
   assert.equal(await f.returns.get("raced-excl"), null);
   assert.equal(f.agents.get("raced-main")!.model, OPUS);
   assert.equal(f.agents.get("raced-excl")!.model, OPUS);
+}));
+
+// Published weekly stop (Config PM, 2026-12-08): no swap to a provider whose route-inputs weekly_stop is blocked or not
+// proven clear. Fixture bundles only, in the scenario's scratch home.
+type StopEntry = { blocked: boolean; as_of: string; hold_until: string } | null;
+async function writeStopBundle(f: ReturnType<typeof fixture>, codex: StopEntry | undefined, claude: StopEntry = null): Promise<string> {
+  const dir = path.join(f.home, "opc");
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  // Windows: OPC's reader requires the directory's ACL protected from inheritance and granting only this user (or
+  // SYSTEM, Administrators); the file inherits it. It also binds every directory up to the profile's parent, so the
+  // scratch home stands in for the profile: the shared temp directory, changed by parallel test files, is not one of them.
+  // A runner step shell of PowerShell 7 (pwsh) leaves its PSModulePath in the environment, and Windows PowerShell 5.1,
+  // which the reader runs, then cannot load Get-Acl's module: the readback fails and every read is unknown. Cleared for
+  // the scenario, so Windows PowerShell uses its own default module path.
+  if (process.platform === "win32") {
+    process.env.USERPROFILE = f.home;
+    delete process.env.PSModulePath;
+    const system32 = path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+    const sid = /S-1-[\d-]+/.exec(execFileSync(path.win32.join(system32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }))![0];
+    execFileSync(path.win32.join(system32, "icacls.exe"), [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`], { stdio: "ignore", windowsHide: true });
+  }
+  const file = path.join(dir, "route-inputs.json");
+  f.weeklyStopFile(file);
+  if (codex === undefined) return file;
+  const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const bundle = { schema: 3, published_at: at(-1), expires_at: at(4), routing: null, devin: null, agy_quota: null, agy_holds: null,
+    main_pm_hold_target: null, remote_targets: null, codex_override: null, weekly_stop: { as_of: at(-1), providers: { claude, codex } } };
+  await writeFile(file, JSON.stringify(bundle), { mode: 0o600 });
+  return file;
+}
+const stopEntry = (blocked: boolean, holdMinutes = 60 * 24) => ({ blocked, as_of: new Date(Date.now() - 60_000).toISOString(), hold_until: new Date(Date.now() + holdMinutes * 60_000).toISOString() });
+
+it("W1: a pace swap is skipped while the target provider's published weekly stop is blocked", () => scenario(async (f, logs) => {
+  await writeStopBundle(f, stopEntry(true));
+  f.setConfig(PACE_ON);
+  f.pq.pace = paceAt(80);
+  f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
+  await f.tick();
+  assert.deepEqual(profileOf(f.agents.get("pm-a")!), OPUS_HIGH);
+  assert.deepEqual(f.calls.apply, []);
+  assert.equal(await f.returns.get("pm-a"), null);
+  assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm-a trigger=pace reason=target-weekly-stop provider=codex stop=blocked/.test(l)));
+}));
+
+it("W2: a Claude-out swap is skipped while the target provider's published weekly stop is blocked", () => scenario(async (f, logs) => {
+  await writeStopBundle(f, stopEntry(true));
+  await swapPm(f);
+  assert.equal(f.agents.get("pm")!.model, OPUS);
+  assert.deepEqual(f.calls.apply, []);
+  assert.equal(await f.returns.get("pm"), null);
+  assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm trigger=usage-limit-turn reason=target-weekly-stop provider=codex stop=blocked/.test(l)));
+}));
+
+it("W3: with the target's published weekly stop clear, the Claude-out and pace swaps proceed unchanged", () => scenario(async (f, logs) => {
+  await writeStopBundle(f, stopEntry(false));
+  await swapPm(f);
+  assert.deepEqual(f.calls.apply, [{ agentId: "pm", modelId: SOL, thinkingOptionId: "medium" }]);
+  assert.equal((await f.returns.get("pm"))!.phase, "fallback");
+  f.setConfig(PACE_ON);
+  f.pq.pace = paceAt(80);
+  f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
+  await f.tick();
+  assert.deepEqual(profileOf(f.agents.get("pm-a")!), SOL_MEDIUM);
+  assert.equal((await f.returns.get("pm-a"))?.pace, true);
+  assert.ok(!logs.some((l) => l.includes("target-weekly-stop")));
+}));
+
+it("W4: a missing bundle or an expired weekly_stop entry makes no swap to that provider", () => scenario(async (f, logs) => {
+  await writeStopBundle(f, undefined);
+  await swapPm(f, "pm-missing");
+  assert.equal(f.agents.get("pm-missing")!.model, OPUS);
+  assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm-missing trigger=usage-limit-turn reason=target-weekly-stop provider=codex stop=unknown/.test(l)));
+  // Expired: the entry's hold_until has passed, though the bundle itself is fresh.
+  await writeStopBundle(f, { blocked: false, as_of: new Date(Date.now() - 120 * 60_000).toISOString(), hold_until: new Date(Date.now() - 60_000).toISOString() });
+  await swapPm(f, "pm-expired");
+  assert.equal(f.agents.get("pm-expired")!.model, OPUS);
+  assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm-expired trigger=usage-limit-turn reason=target-weekly-stop provider=codex stop=unknown/.test(l)));
+  assert.deepEqual(f.calls.apply, []);
 }));

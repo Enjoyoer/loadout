@@ -1,0 +1,341 @@
+// Decision 443a: the one route-policy input, ~/.config/opc/route-inputs.json (Windows %USERPROFILE%\.config\opc\...),
+// published atomically with identical bytes on every host by Config's existing publisher (schema 1). Route selection
+// reads only this bundle through the adapters below, the same way on every platform; the raw producer readers
+// (readOwnerJson, readModelHolds, readRemoteTargets, ...) keep their own source semantics for the publisher and the hold
+// writer and are never a selection fallback. Nothing here writes the bundle.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, win32 } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+export const ROUTE_INPUTS_SCHEMA = 3;
+export const ROUTE_INPUTS_MAX_WINDOW_MS = 600 * 1000;
+export const ROUTE_INPUTS_MAX_BYTES = 1 << 20;
+const DEVIN_WINDOW_MS = 180 * 1000;
+const HOLD_MODELS = Object.freeze(['gemini-4-neon-high', 'claude-opus-5-5-high']);
+const MAX_HOLD_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_HOLD_TARGETS = 16;
+const MAX_REMOTE_TARGETS = 8;
+const MAX_LIST = 256;
+const REMOTE_PLATFORMS = Object.freeze(['linux', 'win32']);
+const TARGET_STATES = Object.freeze(['armed', 'held']);
+const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
+const TARGET_ID = /^[\x21-\x7e]{1,256}$/;
+const ROOT_KEYS = Object.freeze(['schema', 'published_at', 'expires_at', 'routing', 'devin', 'agy_quota', 'agy_holds',
+  'main_pm_hold_target', 'remote_targets']);
+
+export const routeInputsPath = () => join(homedir(), '.config', 'opc', 'route-inputs.json');
+
+const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
+export function utcTime(value) {
+  const m = typeof value === 'string' ? RFC3339_UTC.exec(value) : null;
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  const time = Date.UTC(year, month - 1, day, hour, minute, second, Number((m[7] ?? '0').padEnd(3, '0')));
+  const date = new Date(time);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day &&
+    date.getUTCHours() === hour && date.getUTCMinutes() === minute && date.getUTCSeconds() === second ? time : null;
+}
+const exactKeys = (value, keys) => value != null && typeof value === 'object' && !Array.isArray(value) &&
+  isDeepStrictEqual(Object.keys(value).sort(), [...keys].sort());
+const plainObject = value => value != null && typeof value === 'object' && !Array.isArray(value);
+
+// Whether already-parsed JSON text repeats a key in any object, with escaped spellings decoded.
+export function repeatsKey(text) {
+  const objects = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let end = i + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const keys = objects.at(-1);
+      if (keys && expectKey) {
+        const key = JSON.parse(text.slice(i, end + 1));
+        if (keys.has(key)) return true;
+        keys.add(key);
+        expectKey = false;
+      }
+      i = end;
+    } else if (c === '{') { objects.push(new Set()); expectKey = true; }
+    else if (c === '[') { objects.push(null); expectKey = false; }
+    else if (c === '}' || c === ']') { objects.pop(); expectKey = false; }
+    else if (c === ',') expectKey = objects.at(-1) != null;
+  }
+  return false;
+}
+
+const stringList = value => value === null || (Array.isArray(value) && value.length <= MAX_LIST &&
+  value.every(item => typeof item === 'string' && item.length > 0 && item.length <= 256));
+
+const PACE_KEYS = ['off_pace', 'as_of', 'expires_at'];
+export const validPaceKeys = state => exactKeys(state, PACE_KEYS) || exactKeys(state, [...PACE_KEYS, 'quotaBalance']);
+
+function validRouting(routing, published, schema) {
+  if (routing === null) return true;
+  if (!exactKeys(routing, ['antigravityFallback', 'replacementExcludedLaunchers', 'cursorExcludedProjects'])) return false;
+  const fallback = routing.antigravityFallback;
+  if (fallback !== null) {
+    if (!exactKeys(fallback, ['enabled', 'state']) || typeof fallback.enabled !== 'boolean' ||
+        !(schema === 3 ? validPaceKeys(fallback.state) : exactKeys(fallback.state, PACE_KEYS)) || fallback.state.off_pace !== fallback.enabled ||
+        utcTime(fallback.state.as_of) == null || utcTime(fallback.state.expires_at) == null) return false;
+    // An invalid optional projection must not erase the independently valid pace or exclusion policy.
+    const state = fallback.state, signal = state.quotaBalance;
+    if (Object.hasOwn(state, 'quotaBalance') && !(exactKeys(signal, ['preferred', 'asOf']) &&
+        [null, 'claude', 'codex'].includes(signal.preferred) && signal.asOf === state.as_of &&
+        new Date(utcTime(state.as_of)).toISOString() === signal.asOf && utcTime(state.as_of) <= published)) delete state.quotaBalance;
+  }
+  return stringList(routing.replacementExcludedLaunchers) && stringList(routing.cursorExcludedProjects);
+}
+const validDevin = devin => devin === null || (exactKeys(devin, ['ready', 'as_of', 'expires_at']) &&
+  typeof devin.ready === 'boolean' && utcTime(devin.as_of) != null &&
+  utcTime(devin.expires_at) - utcTime(devin.as_of) === DEVIN_WINDOW_MS);
+const modelFlags = flags => exactKeys(flags, HOLD_MODELS) && HOLD_MODELS.every(model => typeof flags[model] === 'boolean');
+const validQuota = quota => quota === null || ((exactKeys(quota, ['as_of', 'expires_at', 'held']) ||
+  exactKeys(quota, ['as_of', 'expires_at', 'held', 'available']) && modelFlags(quota.available)) &&
+  utcTime(quota.as_of) != null && utcTime(quota.expires_at) != null && utcTime(quota.as_of) < utcTime(quota.expires_at) &&
+  modelFlags(quota.held));
+function validHolds(doc) {
+  if (doc === null) return true;
+  if (!exactKeys(doc, ['schema', 'holds']) || doc.schema !== 1 || !plainObject(doc.holds) ||
+      Object.keys(doc.holds).length > MAX_HOLD_TARGETS) return false;
+  return Object.entries(doc.holds).every(([target, models]) => TARGET_ID.test(target) && plainObject(models) &&
+    Object.entries(models).every(([model, entry]) => {
+      if (!HOLD_MODELS.includes(model) || !exactKeys(entry, ['recorded_at', 'until'])) return false;
+      const recorded = utcTime(entry.recorded_at), until = utcTime(entry.until);
+      return recorded != null && until != null && recorded < until && until - recorded <= MAX_HOLD_DURATION_MS;
+    }));
+}
+function validRemoteTargets(doc) {
+  if (doc === null) return true;
+  if (!exactKeys(doc, ['targets']) || !plainObject(doc.targets) || Object.keys(doc.targets).length > MAX_REMOTE_TARGETS) return false;
+  return Object.entries(doc.targets).every(([id, entry]) => TARGET_ID.test(id) &&
+    (exactKeys(entry, ['endpoint', 'platform', 'state']) ||
+      (exactKeys(entry, ['cursorOverflow', 'endpoint', 'platform', 'state']) && entry.cursorOverflow === true)) &&
+    typeof entry.endpoint === 'string' && ENDPOINT.test(entry.endpoint) && REMOTE_PLATFORMS.includes(entry.platform) &&
+    TARGET_STATES.includes(entry.state));
+}
+
+function validWeeklyStop(doc) {
+  if (doc === null) return true;
+  return exactKeys(doc, ['as_of', 'providers']) && utcTime(doc.as_of) != null &&
+    exactKeys(doc.providers, ['claude', 'codex']) && Object.values(doc.providers).every(entry => entry === null ||
+      (exactKeys(entry, ['blocked', 'as_of', 'hold_until']) && typeof entry.blocked === 'boolean' &&
+       utcTime(entry.as_of) != null && utcTime(entry.hold_until) != null));
+}
+
+function validCodexOverride(doc, published) {
+  if (doc === null) return true;
+  if (!exactKeys(doc, ['start', 'end', 'source', 'as_of']) || !['x-reset-push', 'manual'].includes(doc.source)) return false;
+  const start = utcTime(doc.start), end = utcTime(doc.end), asOf = utcTime(doc.as_of);
+  return start != null && end != null && start < end && asOf != null && asOf <= published;
+}
+
+const deepFreeze = value => {
+  if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
+  return value;
+};
+
+const SECTION_VALID = Object.freeze({
+  routing: validRouting, devin: validDevin, agy_quota: validQuota, agy_holds: validHolds,
+  main_pm_hold_target: id => id === null || (typeof id === 'string' && TARGET_ID.test(id)),
+  remote_targets: validRemoteTargets, codex_override: validCodexOverride,
+});
+
+// The versioned bundle parsed from its bytes, deep frozen. A wholly malformed bundle (unparsable, a repeated key, an
+// unknown or missing top-level key, a bad schema or publication window) is null, the same as missing; a malformed
+// section is null only for that section, so its rule is unknown while the other sections apply. Freshness is separate.
+export function parseRouteInputs(text) {
+  if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
+  let doc;
+  try { doc = JSON.parse(text); if (repeatsKey(text)) return null; } catch { return null; } // probe-ok: fails closed, an unparsable bundle is missing; expires 2027-05-22
+  if (doc?.schema === 2 || doc?.schema === ROUTE_INPUTS_SCHEMA) {
+    const keys = [...ROOT_KEYS, 'weekly_stop'];
+    if (doc.schema === 3) keys.push('codex_override');
+    if (!exactKeys(doc, keys) || !validWeeklyStop(doc.weekly_stop)) return null;
+  } else if (doc?.schema !== 1 || !exactKeys(doc, ROOT_KEYS)) return null;
+  const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
+  if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
+  for (const [section, valid] of Object.entries(SECTION_VALID)) if (Object.hasOwn(doc, section) && !valid(doc[section], published, doc.schema)) doc[section] = null;
+  return deepFreeze(doc);
+}
+
+// A bundle is fresh only from its publication up to (not at) its expiry; republishing never extends a section's own window.
+export const routeInputsFresh = (doc, now = Date.now()) => doc != null &&
+  utcTime(doc.published_at) <= now && now < utcTime(doc.expires_at);
+
+// Windows: no reparse point (symlink, junction, mount point) on the file or any directory up to the user profile, and
+// owner and every access rule by SID only the current user, SYSTEM or Administrators, with the directory's rules protected
+// from inheritance (the file inherits the directory's entries). Read back on every check through PowerShell Get-Acl.
+const WINDOWS_ACL_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+$file = $env:OPC_ROUTE_INPUT_FILE; $dir = [IO.Path]::GetDirectoryName($file)
+$stop = [IO.Path]::GetDirectoryName([Environment]::GetFolderPath('UserProfile'))
+for ($q = $file; $q -and $q -ne $stop; $q = [IO.Path]::GetDirectoryName($q)) {
+  if ([IO.File]::GetAttributes($q).HasFlag([IO.FileAttributes]::ReparsePoint)) { 'reparse'; exit 0 }
+}
+if ([IO.File]::GetAttributes($file).HasFlag([IO.FileAttributes]::Directory)) { 'not-file'; exit 0 }
+$sid = [Security.Principal.SecurityIdentifier]
+$ok = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544')
+foreach ($p in @($dir, $file)) {
+  $acl = Get-Acl -LiteralPath $p
+  if ($ok -notcontains $acl.GetOwner($sid).Value) { 'owner'; exit 0 }
+  if ($p -eq $dir -and -not $acl.AreAccessRulesProtected) { 'inherited-dir'; exit 0 }
+  $rules = @($acl.GetAccessRules($true, $true, $sid))
+  if (-not $rules.Count) { 'no-rules'; exit 0 }
+  foreach ($r in $rules) {
+    if ($r.AccessControlType -eq 'Allow' -and $ok -notcontains $r.IdentityReference.Value) { 'broad-grant'; exit 0 }
+  }
+}
+'ok'
+`;
+// System Windows PowerShell by absolute path under the Windows directory (never a bare name a working directory or PATH
+// entry could shadow); null when SystemRoot is not an absolute drive directory.
+export function systemPowerShell(systemRoot = process.env.SystemRoot) {
+  if (typeof systemRoot !== 'string' || !/^[A-Za-z]:\\[^\\/:*?"<>|]+$/.test(systemRoot)) return null;
+  return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+// The Windows readback, run on every read (never reused: a later ACL change on the file or a parent is seen at once).
+function windowsAclOk(path) {
+  const shell = systemPowerShell();
+  if (!shell) return false;
+  try {
+    return execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
+      { env: { ...process.env, OPC_ROUTE_INPUT_FILE: path }, encoding: 'utf8', timeout: 20000, windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 16 }).trim() === 'ok';
+  } catch { return false; } // probe-ok: fails closed, an unreadable ACL makes the file unsafe; expires 2027-05-22
+}
+
+// The directories a read's safety rests on: POSIX the file's own directory; Windows every directory the readback checks,
+// from the file's directory up to the user profile. On Windows a directory's identity includes its change time (NTFS
+// ChangeTime, which a security descriptor change updates), so an ACL change on a checked directory between the identity
+// read before the ACL readback and the one after the file read refuses that read.
+function guardedDirs(path, windows) {
+  if (!windows) return [dirname(path)];
+  const dirs = [], stop = dirname(homedir());
+  for (let dir = dirname(path); dir !== stop && dirname(dir) !== dir; dir = dirname(dir)) dirs.push(dir);
+  return dirs;
+}
+const fileIdentity = stat => [stat.dev, stat.ino, stat.mode, stat.uid, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+const dirIdentity = (stat, windows) => [stat.dev, stat.ino, stat.mode, stat.uid, ...(windows ? [stat.ctimeMs] : [])].join(':');
+
+// An owner-only local OPC file's text: {text} when safe, {missing: true} when absent, or null when unsafe or unreadable.
+// POSIX: the file is a regular non-symlink file owned by this user with no group or other bits (0600), its directory a
+// non-symlink directory owned by this user with no group or other write, at most maxBytes. Windows: a regular file with
+// the reparse and ACL readback above. Opened without following links, and bound to what was read: the file and every
+// guarded directory must still be the same objects (identity, and for the file its change time) after the checks and the
+// read, so a file or parent swapped or re-permissioned in between is refused.
+export function readOwnerOnlyText(path, maxBytes = ROUTE_INPUTS_MAX_BYTES) {
+  const read = readOwnerOnly(path, maxBytes);
+  return read?.changed ? null : read;
+}
+// Transient failures (a publisher's replace in progress, a briefly locked file) read as {changed: true}.
+const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOENT']);
+function readOwnerOnly(path, maxBytes) {
+  const windows = process.platform === 'win32';
+  if (!windows && typeof process.getuid !== 'function') return null;
+  let link;
+  try { link = lstatSync(path); } catch (error) { return error?.code === 'ENOENT' ? { missing: true } : null; }
+  try {
+    if (!link.isFile() || link.size > maxBytes) return null;
+    const dirs = guardedDirs(path, windows);
+    const before = dirs.map(dir => lstatSync(dir));
+    if (before.some(dir => !dir.isDirectory())) return null;
+    if (!windows && (before[0].uid !== process.getuid() || (before[0].mode & 0o022) !== 0 ||
+        link.uid !== process.getuid() || (link.mode & 0o077) !== 0)) return null;
+    const fd = openSync(path, constants.O_RDONLY | (windows ? 0 : constants.O_NOFOLLOW));
+    let text;
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || stat.ino !== link.ino || stat.dev !== link.dev || stat.size > maxBytes ||
+          (!windows && (stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0))) return null;
+      if (windows && !windowsAclOk(path)) return null;
+      text = readFileSync(fd, 'utf8');
+      if (fileIdentity(fstatSync(fd)) !== fileIdentity(stat)) return { changed: true };
+    } finally { closeSync(fd); }
+    if (fileIdentity(lstatSync(path)) !== fileIdentity(link) ||
+        dirs.some((dir, i) => dirIdentity(lstatSync(dir), windows) !== dirIdentity(before[i], windows))) return { changed: true };
+    return { text };
+  } catch (error) { return TRANSIENT.has(error?.code) ? { changed: true } : null; } // probe-ok: fails closed, an unreadable owner file is unsafe; expires 2027-05-22
+}
+
+// The outcome of the last bundle read: null before any read, then 'ok', 'expired' (past its publication window),
+// 'not-yet-valid' (published later than this host's clock), 'missing', 'unreadable' or 'malformed'.
+let lastRead = null, lastDoc = null;
+export const lastRouteInputsRead = (now = Date.now()) => lastRead === 'ok' && !routeInputsFresh(lastDoc, now)
+  ? (now < utcTime(lastDoc.published_at) ? 'not-yet-valid' : 'expired') : lastRead;
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const readBundle = path => {
+  // Retry a read that raced a change for about 1 s: the publisher's atomic replace can race it, on Windows most (443a).
+  // Each retry is a full bound read; an unsafe file is refused at once.
+  let read = readOwnerOnly(path, ROUTE_INPUTS_MAX_BYTES);
+  for (let retry = 0; retry < 4 && read?.changed; retry++) { sleepSync(250); read = readOwnerOnly(path, ROUTE_INPUTS_MAX_BYTES); }
+  if (read?.changed) read = null;
+  const doc = read?.text != null ? parseRouteInputs(read.text) : null;
+  lastRead = read == null ? 'unreadable' : read.missing ? 'missing' : doc ? 'ok' : 'malformed';
+  lastDoc = doc;
+  return doc;
+};
+// One validated snapshot per route decision and per launch recheck (decision 443a): inside withRouteInputs(fn) every
+// adapter below reads the one bundle read when the scope opened, so a republish between two reads can never mix two
+// bundles into one decision; a nested call joins the open scope. Freshness is still judged at each use.
+const scope = new AsyncLocalStorage();
+export function withRouteInputs(fn) {
+  return scope.getStore() ? fn() : scope.run(Object.freeze({ doc: readBundle(routeInputsPath()) }), fn);
+}
+// The fresh published bundle, or null when it is missing, unsafe, malformed, or stale (uniformly on every host).
+export function readRouteInputs(now = Date.now(), path = routeInputsPath()) {
+  const store = scope.getStore();
+  const doc = store && path === routeInputsPath() ? store.doc : readBundle(path);
+  return routeInputsFresh(doc, now) ? doc : null;
+}
+
+// Route-policy adapters over the fresh bundle. A null section is unknown for that rule; a missing bundle makes every one
+// unknown, so soft policy takes its class defaults and evidence-requiring launches refuse.
+export function publishedWeeklyStop(now = Date.now()) {
+  const providers = readRouteInputs(now)?.weekly_stop?.providers;
+  const state = entry => entry && utcTime(entry.as_of) <= now && now < utcTime(entry.hold_until) ? entry.blocked : null;
+  const claude = state(providers?.claude), codex = state(providers?.codex);
+  if (claude === true) return codex === true ? 'both' : codex === false ? 'claude' : 'claude-other-unknown';
+  return codex === true ? (claude === false ? 'codex' : 'codex-other-unknown') : 'default';
+}
+export function publishedCodexOverride(now = Date.now()) {
+  const window = readRouteInputs(now)?.codex_override;
+  return window != null && utcTime(window.start) <= now && now < utcTime(window.end);
+}
+export function publishedQuotaPreference(now = Date.now()) {
+  const doc = readRouteInputs(now), state = doc?.routing?.antigravityFallback?.state;
+  if (state?.quotaBalance?.preferred == null || utcTime(doc.expires_at) - utcTime(doc.published_at) > 300_000) return null;
+  const start = utcTime(state.as_of), end = utcTime(state.expires_at);
+  const preferred = state.quotaBalance.preferred, stop = doc.weekly_stop?.providers?.[preferred];
+  return start <= now && now < end && end - start <= ROUTE_INPUTS_MAX_WINDOW_MS &&
+    stop?.blocked === false && utcTime(stop.as_of) <= now && now < utcTime(stop.hold_until) ? preferred : null;
+}
+export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
+export function publishedDevinReady(now = Date.now()) {
+  const devin = readRouteInputs(now)?.devin;
+  return devin != null && devin.ready === true && utcTime(devin.as_of) <= now && now < utcTime(devin.expires_at);
+}
+// Only positive evidence admits a new stopped-Codex replacement. Existing hold-only policy is unchanged.
+export function stoppedPoolReady(model, daemon, now = Date.now()) {
+  const doc = readRouteInputs(now), quota = doc?.agy_quota;
+  if (!doc?.agy_holds || !['codex', 'codex-other-unknown', 'both'].includes(publishedWeeklyStop(now))) return false;
+  const hold = doc.agy_holds.holds[daemon]?.[model];
+  if (hold && utcTime(hold.recorded_at) <= now && now < utcTime(hold.until)) return false;
+  return quota?.available?.[model] === true && quota.held[model] === false &&
+    utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at);
+}
+export function publishedQuotaHolds(now = Date.now()) {
+  const quota = readRouteInputs(now)?.agy_quota;
+  const fresh = quota != null && utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at);
+  return Object.freeze(Object.fromEntries(HOLD_MODELS.map(model => [model, fresh && quota.held[model] === true])));
+}
+// The published target-bound holds in the shape activeModelHold reads, or null when unknown.
+export function publishedHolds(now = Date.now()) {
+  const holds = readRouteInputs(now)?.agy_holds;
+  return holds == null ? null : Object.freeze({ schema: holds.schema, holds: holds.holds, probes: Object.freeze({}) });
+}
+export const publishedMainPmHoldTarget = (now = Date.now()) => readRouteInputs(now)?.main_pm_hold_target ?? null;
+export const publishedRemoteTargets = (now = Date.now()) => readRouteInputs(now)?.remote_targets ?? null;
