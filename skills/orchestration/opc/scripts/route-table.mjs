@@ -106,13 +106,16 @@ const ROWS = [
   // served Opus medium; with none, or Claude stopped too, it refuses.
   { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
+  // Owner 2026-12-08: a fresh default project PM takes exact served Terra medium, Fast off, whatever the pace, while Codex
+  // is not weekly-stopped.
   { order: 67.5, id: 'PM-TERRA', when: { class: ['pm'], named: ['none'], terra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
-    source: 'policy-default', output: worker('Terra', 'high', { model: PI_TERRA }), resolverOnly: true },
+    source: 'policy-default', output: worker('Terra', 'medium', { model: PI_TERRA }), resolverOnly: true },
   { order: 68, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], pace: ['forced'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
-  // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
+  // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, on its owner-explicit Sol medium
+  // (SCREEN moved to Terra high on 2026-12-08; this owner row is unchanged until the owner moves it).
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'medium', fastMode: false, modeId: 'full-access' }) },
   // A Codex weekly stop outranks pace and the Codex override.
@@ -121,11 +124,10 @@ const ROWS = [
       bound: ['local', 'remote'], [step.toLowerCase()]: ['ready'] }, source: 'replacement', proof: step.toLowerCase(), output, inPlace: false })),
   { order: 93, id: 'CODE-STOP-XH', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
     source: 'task-default', inPlace: false, output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
-  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], opus: ['served'], weekly: ['default'],
-    pace: ['unknown', 'parity'], codexOverride: ['off'] }, source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
-  { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
-    output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
+  // Owner 2026-12-08 ("Frontier"): ordinary code runs Pi Sol medium, Fast off, whatever the pace; Opus medium and Astra
+  // medium are retired (CODE-ORD-OPUS, R-CODE-ORD-ASTRA).
+  { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: SOL_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
   ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }),
@@ -156,11 +158,12 @@ const ROWS = [
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   // Codex weekly stop: research, smoke and watcher take their Claude row when the catalog serves it, else refuse.
-  { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Fable', 'high') },
+  // Owner 2026-12-08: research under a Codex stop runs Pi Opus xhigh (Fable high before, R-RESEARCH-STOP-FABLE).
+  { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
-  // full-access; browser-hard is its high-effort escalation.
-  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'medium', { ceiling: 'high' }) },
+  // full-access; browser-hard is its high-effort escalation. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
+  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high') },
   { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
   { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
@@ -197,6 +200,12 @@ const RETIRED = [
   // Opus high before decision 332, then Sol xhigh, Fast on until decision 411a.
   { id: 'R-RSEC-OPUS', class: 'review-security', output: Object.freeze({ label: 'Opus', effort: 'high', fastMode: false }) },
   { id: 'R-RSEC-SOL-FAST', class: 'review-security', output: Object.freeze({ label: 'Sol', effort: 'xhigh', fastMode: true }) },
+  // Before the owner's 2026-12-08 frontier picks. The screen row is a class former default; the ordinary code and research
+  // stop rows are read only through their ids (a recorded lane of their exact shape), never as class former defaults.
+  { id: 'R-SCREEN-SOL', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'medium', fastMode: false }) },
+  { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
+  { id: 'R-CODE-ORD-ASTRA', output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
+  { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },
   { id: 'R-SCOUT-SOL', role: 'scout', output: Object.freeze({ label: 'Sol', fallbackProvider: 'codex', effort: 'xhigh', fastMode: false }) },
 ];
 
