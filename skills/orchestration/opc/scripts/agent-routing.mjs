@@ -40,12 +40,43 @@ export const WORKER_DEFAULT_ROUTES = Object.freeze({
 export const CALL_COACH_FALLBACK_ROUTE = rowOutput('CC-TERRA');
 const callCoachFallback = route => route?.source === 'task-default' && canonicalWorkerClass(route.kind) === 'call-coach' &&
   route.model === CALL_COACH_FALLBACK_ROUTE.model;
+// The Claude rows research, smoke and watcher take while Codex is published weekly-stopped, recorded as task defaults,
+// so a recorded lane keeps validating and replaying after the stop clears. A stop route is known by its class, Claude
+// model, effort and Fast, never by its reason text; pm's stop row (PM-STOP-OPUS) is resolver-only.
+export const CODEX_STOP_ROW_IDS = Object.freeze({ research: 'RESEARCH-STOP', smoke: 'SMOKE-STOP', watcher: 'WATCHER-STOP' });
+const CODEX_STOP_ROUTES = Object.freeze(Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [kind, rowOutput(id)])));
+const codexStopReason = (kind, rule) => `${kind} ${rule.label} ${rule.effort}, Fast off (codex weekly stop)`;
+// An exact Claude model id for a rule: a fleet claude- id that is not GPT or web, exactly the rule's model when it names
+// one, else one naming its label.
+const exactClaudeModel = (model, rule) => /^fleet\/claude-[^/\s]+$/.test(model ?? '') && !GPT_WEB_MODEL.test(model) &&
+  (rule.model ? model === rule.model : namesLabel(model, rule.label));
+// The one catalog row serving a Claude rule under a Codex stop: exactly one row carries the label (a duplicate label
+// refuses, whatever its levels), exactly one row across all labels has its model identity (its id with or without the
+// provider prefix), its id is an exact Claude model for the rule, and it serves the rule's effort; else null. Stop
+// selection, materialization and every fresh managed or in-place launch of a stop route use it.
+export function exactClaudeRow(rows, rule) {
+  const list = Array.isArray(rows) ? rows : [];
+  const labelled = list.filter(row => row?.label === rule.label);
+  const row = labelled.length === 1 ? labelled[0] : null;
+  return row && typeof row.id === 'string' && exactClaudeModel(row.id, rule) &&
+    list.filter(other => typeof other?.id === 'string' && nativeModelId(other.id) === nativeModelId(row.id)).length === 1 &&
+    row.thinkingOptions?.some(option => option?.id === rule.effort) ? row : null;
+}
+// A route selected under a Codex stop takes the exact admission: the stop classes' rows and stopped ordinary code.
+const stopAdmission = route => codexStopRoute(route) || (ordinaryCodeRoute(route) && route.reason === ORDINARY_OPUS_STOP_REASON);
+export const codexStopRoute = route => {
+  const kind = canonicalWorkerClass(route?.kind), rule = Object.hasOwn(CODEX_STOP_ROUTES, kind ?? '') ? CODEX_STOP_ROUTES[kind] : null;
+  return route?.source === 'task-default' && rule != null && route.effort === rule.effort && route.fastMode === rule.fastMode &&
+    exactClaudeModel(route.model, rule);
+};
 // Decision 448: a review or review-security lane of a task whose recorded code lanes ran an Anthropic model takes the
 // exact Pi Sol row of its class (REV-SOL, RSEC-SOL), recorded as a task default like the ordinary code row.
 export const SOL_REVIEW_ROUTES = Object.freeze({ review: rowOutput('REV-SOL'), 'review-security': rowOutput('RSEC-SOL') });
 export const CODE_SCOPES = Object.freeze(['ordinary', 'preserved']);
 export const ORDINARY_OPUS_ROUTE = rowOutput('CODE-ORD-OPUS');
 const ORDINARY_OPUS_REASON = 'code default Opus medium, Fast off (Claude on pace)';
+// The same CODE-ORD-OPUS row, selected because Codex is published weekly-stopped (any pace, Codex override or not).
+export const ORDINARY_OPUS_STOP_REASON = 'code default Opus medium, Fast off (codex weekly stop)';
 export const ORDINARY_CODE_ROUTE = rowOutput('CODE-ORD');
 // The exact model id of the ordinary code default; no other id, and no other model labelled Astra, takes the exception.
 export const ORDINARY_CODE_MODEL = ORDINARY_CODE_ROUTE.model;
@@ -74,7 +105,7 @@ const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
   canonicalWorkerClass(route.kind) === 'code' && (route.model === ORDINARY_CODE_MODEL ||
     route.model === ORDINARY_OPUS_ROUTE.model && route.effort === ORDINARY_OPUS_ROUTE.effort &&
-    route.fastMode === ORDINARY_OPUS_ROUTE.fastMode && route.reason === ORDINARY_OPUS_REASON);
+    route.fastMode === ORDINARY_OPUS_ROUTE.fastMode && [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON].includes(route.reason));
 // A review task default on exactly its class's Sol row model (decision 448) is checked against that row.
 export const solReviewRoute = route => route?.source === 'task-default' &&
   Object.hasOwn(SOL_REVIEW_ROUTES, canonicalWorkerClass(route.kind) ?? '') &&
@@ -82,11 +113,16 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
   ((route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
     [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)])));
 const defaultRule = route => ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE : ORDINARY_OPUS_ROUTE)
-  : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
+  : codexStopRoute(route) ? CODEX_STOP_ROUTES[canonicalWorkerClass(route.kind)] : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
     : callCoachFallback(route) ? CALL_COACH_FALLBACK_ROUTE : workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
 // model and whose label is the row's, for any other rule the one row with its label.
-function ruleRow(rows, rule) {
+function ruleRow(rows, rule, exact = false) {
+  if (exact || Object.values(CODEX_STOP_ROUTES).includes(rule)) {
+    const row = exactClaudeRow(rows, rule);
+    if (!row) throw Error(`catalog must serve exactly one Claude ${rule.label} row at ${rule.effort} thinking`);
+    return row;
+  }
   if (!rule.model) return resolveCatalogLabel(rows, rule.label);
   const matches = rows?.filter(row => row?.id === rule.model && row.label === rule.label) || [];
   if (matches.length !== 1) throw Error(`catalog must have exactly one ${rule.model} row labelled ${rule.label} (found ${matches.length})`);
@@ -194,7 +230,7 @@ const formerClassRoutes = (route, taskClass, rows) => {
 const formerClassRoute = (route, taskClass, rows) => formerClassRoutes(route, taskClass, rows)[0];
 function classFastProblem(route, taskClass, rows = null) {
   const kind = canonicalWorkerClass(taskClass), former = formerClassRoute(route, kind, rows);
-  if (route?.fastMode === true) return null;
+  if (route?.fastMode === true || (codexStopRoute(route) && canonicalWorkerClass(route.kind) === kind)) return null;
   const rule = WORKER_DEFAULT_ROUTES[kind];
   if (rule?.fastMode && rule.label === FAST_REQUIRED_LABEL) return `the ${kind} class runs Fast on (owner 2026-11-17)`;
   return former?.fastMode && former.label === FAST_REQUIRED_LABEL ? `a ${kind} route on ${former.label} runs Fast on (owner 2026-11-17)` : null;
@@ -245,7 +281,7 @@ const knownClass = taskClass => Object.hasOwn(WORKER_DEFAULT_ROUTES, canonicalWo
 // the class's label (the name rule of the UI check), failing closed.
 function defaultIdentityProblem(route, rows) {
   const rule = defaultRule(route);
-  if (rows) return classModelId(route.kind, ruleRow(rows, rule).id) === classModelId(route.kind, route.model) ? null : `${route.model} is not the ${route.kind} class's ${rule.label} model`;
+  if (rows) return classModelId(route.kind, ruleRow(rows, rule, stopAdmission(route)).id) === classModelId(route.kind, route.model) ? null : `${route.model} is not the ${route.kind} class's ${rule.label} model`;
   return namesLabel(route.model, rule.label) ? null : `${route.model} does not name the ${route.kind} class's ${rule.label} model`;
 }
 
@@ -926,7 +962,7 @@ function validateRebuild(route, taskClass, rows) {
       `${candidates.length ? `serves ${route.model} but not at ${route.effort} thinking` : `has no ${route.model}`}; ` +
       'this lane cannot relaunch on its recorded route, so resolve a route for a new lane');
   }
-  if (classModelId(taskClass, ruleRow(rows, rule).id) !== classModelId(taskClass, route.model)) {
+  if (classModelId(taskClass, ruleRow(rows, rule, rule === defaultRule(route) && stopAdmission(route)).id) !== classModelId(taskClass, route.model)) {
     throw Error(`recorded ${route.kind} Worker route cannot rebuild: ${route.model} is not the ${route.kind} class's ${rule.label} model`);
   }
   return valid;
@@ -1037,7 +1073,7 @@ export const workerRouteUnresolved = () => Error('Worker route unresolved; ask t
 
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. Without a live row, static inputs do not claim Opus is served.
-export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false, pinnedReview = false } = {}) {
+export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false, pinnedReview = false, codexStop = false } = {}) {
   taskKind = canonicalWorkerClass(taskKind);
   requireCodeScope(scope, taskKind);
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
@@ -1065,12 +1101,12 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     return Object.freeze({ role: 'worker', source: 'owner-explicit', model: row.id, effort: rule.effort, fastMode: rule.fastMode });
   }
   if (!Object.hasOwn(CLASS_ROW_IDS, id) || !CLASS_ROW_IDS[id].includes(taskKind)) throw workerRouteUnresolved();
-  const rule = rowOutput(id), row = ruleRow(rows, rule), effort = rule.effort;
+  const rule = rowOutput(id), row = ruleRow(rows, rule, codexStop), effort = rule.effort;
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
-    effort, fastMode: rule.fastMode, reason: id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
+    effort, fastMode: rule.fastMode, reason: CODEX_STOP_ROW_IDS[taskKind] === id ? codexStopReason(taskKind, rule) : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? (codexStop ? ORDINARY_OPUS_STOP_REASON : ORDINARY_OPUS_REASON) : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : id === 'REV-QUOTA-SOL' ? QUOTA_REVIEW_REASON : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : id === 'CC-TERRA' ? classReason(taskKind, rule) + ' (fallback: Sonnet high not served or Claude capped, owner 2026-12-03)'
@@ -1083,6 +1119,7 @@ const CLASS_ROW_IDS = Object.freeze({
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
   SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
   'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
+  ...Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [id, [kind]])),
 });
 // The table input of a canonical class name.
 export const classInput = kind => kind == null ? 'none' : INPUTS.class.includes(kind) && kind !== 'none' ? kind : 'other';
@@ -1108,6 +1145,7 @@ export function deriveRowId(route, reason = route?.reason) {
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
       if (kind === 'call-coach') return callCoachFallback(route) ? 'CC-TERRA' : 'CC-SONNET';
+      if (codexStopRoute(route)) return CODEX_STOP_ROW_IDS[kind];
       const sol = SOL_REVIEW_ROUTES[kind];
       if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode &&
           (kind !== 'review' || solReviewRoute(route))) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
@@ -1115,7 +1153,8 @@ export function deriveRowId(route, reason = route?.reason) {
         row.output.effort === route.effort && row.output.fastMode === route.fastMode);
       if (retired) return retired.id;
       return Object.entries(CLASS_ROW_IDS).find(([id, classes]) => classes.includes(kind) &&
-        !['CODE-ORD', 'CODE-ORD-OPUS', 'CP-P-OPUS', 'REV-SOL', 'REV-QUOTA-SOL', 'RSEC-SOL', 'RSEC-ESC'].includes(id))?.[0] ?? null;
+        !['CODE-ORD', 'CODE-ORD-OPUS', 'CP-P-OPUS', 'REV-SOL', 'REV-QUOTA-SOL', 'RSEC-SOL', 'RSEC-ESC',
+          ...Object.values(CODEX_STOP_ROW_IDS)].includes(id))?.[0] ?? null;
     }
     default: return null;
   }
@@ -1126,7 +1165,10 @@ export const recordedRowId = entry => entry?.rowId ?? deriveRowId(entry?.route, 
 export function validateRecordedRowId(route, rowId) {
   const row = isRowId(rowId) ? rowById(rowId) : null;
   if (typeof rowId !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,4}$/.test(rowId) ||
-      (row && !row.retired && row.source !== route?.source)) {
+      (row && !row.retired && row.source !== route?.source) ||
+      // A Codex-stop row id binds its route's class, Claude model, effort and Fast, and a stop-shaped route its row id.
+      (Object.values(CODEX_STOP_ROW_IDS).includes(rowId) || codexStopRoute(route)) &&
+        !(codexStopRoute(route) && CODEX_STOP_ROW_IDS[canonicalWorkerClass(route.kind)] === rowId)) {
     throw Error(`recorded rowId ${String(rowId)} does not fit its route`);
   }
 }
@@ -1284,7 +1326,7 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
   const original = { ...route, provider: route.provider ?? `${originalProvider}/${route.model}` };
   if (surface !== 'pi' && !NATIVE_WORKER_SURFACES.includes(surface)) throw Error('surface must be pi, codex, or claude');
   if (route.source === 'task-default' && !recordedFormer && (!defaultRule(route) ||
-      classModelId(route.kind, ruleRow(catalog, defaultRule(route)).id) !== classModelId(route.kind, route.model))) {
+      classModelId(route.kind, ruleRow(catalog, defaultRule(route), stopAdmission(route)).id) !== classModelId(route.kind, route.model))) {
     throw Error('task-default Worker route must match its Pi catalog label');
   }
   if (browserClass(routeClass(route, taskClass)) && surface !== 'claude') {

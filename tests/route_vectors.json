@@ -226,8 +226,8 @@
    "weekly": "both"
   },
   "expect": {
-   "rowId": "CODE-ORD",
-   "refusal": null,
+   "rowId": "CODE-ORD-STOP",
+   "refusal": "codex-weekly-stop",
    "preview": false
   }
  },
@@ -1407,5 +1407,32 @@
  {"name":"call-coach claude weekly-stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"claude"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach claude off pace","inputs":{"class":"call-coach","sonnet":"served","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach sonnet not served","inputs":{"class":"call-coach","sonnet":"no"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
- {"name":"call-coach claude capped and codex stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"both"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}}
+ {"name":"call-coach claude capped and codex stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"both"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
+ {"name":"no codex stop: ordinary code forced pace stays Astra","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"default"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
+ {"name":"no codex stop: PM forced pace stays Sol","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"default"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
+ {"name":"no codex stop: research stays Terra","inputs":{"class":"research","weekly":"default"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
+ {"name":"no codex stop: watcher stays Sol","inputs":{"class":"watcher","weekly":"default"},"expect":{"rowId":"WATCHER","refusal":null,"preview":false}},
+ {"name":"no codex stop: smoke stays Luna","inputs":{"class":"smoke","weekly":"default"},"expect":{"rowId":"SMOKE","refusal":null,"preview":false}},
+ {"name":"claude stop alone: research stays Terra","inputs":{"class":"research","weekly":"claude"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
+ {"name":"codex stop outranks forced pace: ordinary code Opus medium","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"codex"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"codex stop outranks forced pace and override","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"codex","codexOverride":"on"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"codex stop, claude unknown: ordinary code Opus medium","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"codex-other-unknown"},"expect":{"rowId":"CODE-ORD-OPUS","refusal":null,"preview":false}},
+ {"name":"codex stop without served Opus medium refuses","inputs":{"class":"code","opus":"no","weekly":"codex"},"expect":{"rowId":"CODE-ORD-STOP","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"both stopped: ordinary code refuses","inputs":{"class":"code","opus":"served","weekly":"both"},"expect":{"rowId":"CODE-ORD-STOP","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"codex stop outranks forced pace: PM exact Opus medium","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"PM-STOP-OPUS","refusal":null,"preview":true}},
+ {"name":"codex stop, Opus medium not served (Opus high only): PM refuses","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"PM-STOP","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"codex stop, claude unknown: PM exact Opus medium","inputs":{"class":"pm","pace":"forced","sol":"served","weekly":"codex-other-unknown","codexAlt":"served"},"expect":{"rowId":"PM-STOP-OPUS","refusal":null,"preview":true}},
+ {"name":"both stopped: PM refuses","inputs":{"class":"pm","pace":"forced","sol":"served","weekly":"both"},"expect":{"rowId":"PM-STOP","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"both stopped: named unstuck PM unchanged","inputs":{"class":"pm","named":"unstuck","opus":"served","weekly":"both"},"expect":{"rowId":"PM-UNSTUCK","refusal":null,"preview":true}},
+ {"name":"codex stop: research Fable high","inputs":{"class":"research","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"RESEARCH-STOP","refusal":null,"preview":false}},
+ {"name":"codex stop, claude unknown: research Fable high","inputs":{"class":"research","weekly":"codex-other-unknown","codexAlt":"served"},"expect":{"rowId":"RESEARCH-STOP","refusal":null,"preview":false}},
+ {"name":"codex stop, Fable high not served: research refuses","inputs":{"class":"research","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"RESEARCH","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"both stopped: research refuses","inputs":{"class":"research","weekly":"both","codexAlt":"served"},"expect":{"rowId":"RESEARCH","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"codex stop: smoke Sonnet low","inputs":{"class":"smoke","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"SMOKE-STOP","refusal":null,"preview":false}},
+ {"name":"both stopped: smoke refuses","inputs":{"class":"smoke","weekly":"both"},"expect":{"rowId":"SMOKE","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"codex stop: watcher Sonnet low","inputs":{"class":"watcher","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"WATCHER-STOP","refusal":null,"preview":false}},
+ {"name":"codex stop, Sonnet low not served: watcher refuses","inputs":{"class":"watcher","weekly":"codex-other-unknown","codexAlt":"no"},"expect":{"rowId":"WATCHER","refusal":"codex-weekly-stop","preview":false}},
+ {"name":"codex stop: recorded lane replays","inputs":{"class":"research","recorded":"yes","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"REC","refusal":null,"preview":false}},
+ {"name":"codex stop: preserved code unchanged","inputs":{"class":"code","scope":"preserved","weekly":"codex"},"expect":{"rowId":"CP","refusal":null,"preview":false}},
+ {"name":"codex stop: screen unchanged","inputs":{"class":"screen","weekly":"codex"},"expect":{"rowId":"SCREEN","refusal":null,"preview":false}}
 ]
