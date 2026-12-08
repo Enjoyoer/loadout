@@ -31,8 +31,9 @@ const usage = `Usage:
   browse-reddit.ts user <username>
 Options:
   --json               {note, data, warnings} as JSON
-  --out <abs-path>     write the result (or the error, Retry-After and exit code) to this file, mode 0600,
-                       instead of stdout; use it when a secret runner hides the helper's output
+  --out <abs-path>     write the result (or the error, Retry-After and exit code) to this NEW file, mode 0600,
+                       instead of stdout; an existing path or a symlink is refused (exit 2). Use it when a
+                       secret runner hides the helper's output
   --query-file <file>  read the search query from a file (keeps untrusted text out of the shell)
   --help
 Needs MONID_API_KEY in the environment (supply it with a secret runner).
@@ -94,7 +95,8 @@ const postId = (target: string) => {
 const readQueryFile = (path: string) => {
   let fd: number | undefined
   try {
-    fd = openSync(path, constants.O_RDONLY)
+    // Nonblocking, so a FIFO cannot hang the open; fstat then refuses anything but a regular file.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
     const info = fstatSync(fd)
     if (!info.isFile()) fail('--query-file must be a regular file')
     if (info.size > 4096) fail('--query-file is larger than 4 KiB')
@@ -178,7 +180,7 @@ const call = async (endpoint: string, body: Record<string, unknown>, env: NodeJS
     })
   } catch (error) {
     const reason = error instanceof Error ? (error.name === 'TimeoutError' ? `timed out after ${TIMEOUT_MS / 1000} s` : error.message) : String(error)
-    throw new CliError(redact(`browse-reddit: request to api.monid.ai failed: ${reason}\n`, key as string), 1)
+    throw new CliError(`browse-reddit: request to api.monid.ai failed: ${oneLine(redact(reason, key as string), 300)}\n`, 1)
   }
   const text = await response.text()
   let data: Json
@@ -191,13 +193,15 @@ const call = async (endpoint: string, body: Record<string, unknown>, env: NodeJS
   // Monid's own 404 (no such endpoint) is an error.
   if (response.status === 404 && data?.status === 'COMPLETED' && data?.providerResponse?.httpStatus === 404) return null
   if (!response.ok || data?.status !== 'COMPLETED') {
-    // Header values and Monid's detail are fetched text: one line each behind a fixed prefix, so they cannot fake the exit line.
+    // Header values and Monid's detail are fetched text: redacted, then one line each behind a fixed prefix, so they
+    // cannot fake the exit line and a cut cannot leave part of the key.
+    const clean = (value: unknown, n: number) => oneLine(redact(String(value ?? ''), key as string), n)
     const signals = ['retry-after', 'ratelimit-limit', 'ratelimit-remaining', 'ratelimit-reset']
-      .flatMap((name) => (response.headers.has(name) ? [`${name}: ${oneLine(response.headers.get(name), 40)}`] : []))
+      .flatMap((name) => (response.headers.has(name) ? [`${name}: ${clean(response.headers.get(name), 40)}`] : []))
       .join('\n')
     const detail = data?.message ?? data?.reason ?? data?.providerResponse?.error ?? text
-    const message = `browse-reddit: HTTP ${response.status}${data?.status ? ` ${oneLine(data.status, 40)}` : ''}${data?.errorCode ? ` ${oneLine(data.errorCode, 40)}` : ''}\n` +
-      `${signals ? `${signals}\n` : ''}monid detail: ${oneLine(typeof detail === 'string' ? detail : JSON.stringify(detail), 500)}\n` +
+    const message = `browse-reddit: HTTP ${response.status}${data?.status ? ` ${clean(data.status, 40)}` : ''}${data?.errorCode ? ` ${clean(data.errorCode, 40)}` : ''}\n` +
+      `${signals ? `${signals}\n` : ''}monid detail: ${clean(typeof detail === 'string' ? detail : JSON.stringify(detail), 500)}\n` +
       (response.status === 429 ? 'Rate limited: wait for Retry-After before the next call; do not retry in a loop.\n' : '')
     throw new CliError(redact(message, key as string), response.status === 429 ? 3 : 1)
   }
