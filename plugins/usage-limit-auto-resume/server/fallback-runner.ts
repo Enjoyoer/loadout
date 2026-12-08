@@ -453,13 +453,16 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const decision = chainDecision(...await fresh());
       // No longer every Claude account out: the refusal of the original still stands, so the swap goes to the first
       // stage instead of being dropped.
+      // The first stage's provider must be proven clear of a weekly stop too, or the intent is dropped.
       if (decision.stage === "first") {
-        const restaged = await returns.update(obligation.obligationId, (o) => o.phase === "switching" && o.stage === "last"
-          ? { ...o, stage: "first", fallback: o.stages!.first, updatedAt: nowIso() } : o);
-        if (restaged?.stage === "first") log(`pm-swap-restaged agentId=${agent.id} obligationId=${obligation.obligationId} stage=first reason=claude-pool-not-exhausted profile=${show(restaged.fallback)}`);
-        return restaged;
-      }
-      if (decision.stage !== "last") reason = decision.reason;
+        if (await awayStopped(obligation.stages!.first)) reason = "target-weekly-stop";
+        else {
+          const restaged = await returns.update(obligation.obligationId, (o) => o.phase === "switching" && o.stage === "last"
+            ? { ...o, stage: "first", fallback: o.stages!.first, updatedAt: nowIso() } : o);
+          if (restaged?.stage === "first") log(`pm-swap-restaged agentId=${agent.id} obligationId=${obligation.obligationId} stage=first reason=claude-pool-not-exhausted profile=${show(restaged.fallback)}`);
+          return restaged;
+        }
+      } else if (decision.stage !== "last") reason = decision.reason;
     } else if (!reason && !obligation.stages && !obligation.cpa503) {
       const decision = swapDecision(...await fresh());
       if (!decision.swap) reason = decision.reason;
