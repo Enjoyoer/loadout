@@ -244,11 +244,14 @@ function classFastProblem(route, taskClass, rows = null) {
 // Fable high, Fast off, these classes never run a GPT or web model (code admits only its ordinary Astra default and the
 // off-pace backup), Fable never runs at another level, a Fast-on class
 // never runs Fast off, and no route runs below its class minimum. Inside them an owner-named route keeps its model and
-// effort. A recorded lane (recorded) on a non-GPT model keeps its class's former minimum (FORMER_CLASS_MINIMUMS).
+// effort. A class in FORMER_CLASS_MINIMUMS keeps a lower floor than its default for the routes it names there.
 const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
-// A class's minimum before a class-table change, kept for a lane recorded on a non-GPT model: review-security ran only
-// non-GPT routes at high or above before decision 332 (an Opus, Sonnet or Fable lane), and those lanes still rebuild.
-const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': 'high' });
+// A class's floor below its default: review-security ran only non-GPT routes at high or above before decision 332 (an
+// Opus, Sonnet or Fable lane), and those recorded non-GPT lanes still rebuild (gpt: false, fresh: false); review keeps
+// its high floor for any model, fresh or recorded, under the owner's 2026-12-08 Opus xhigh default, so recorded Opus or
+// Sol high lanes and owner-named high review routes stay as they were.
+const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
+  review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
 function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
   if (route.source === 'task-default' && canonicalWorkerClass(route.kind) !== taskClass) return `it is a ${route.kind} route`;
@@ -266,7 +269,8 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   if (ownerRule) return ownerRule;
   // Ordinary code uses its selected row's minimum.
   const ordinary = taskClass === 'code' && ordinaryCodeRoute(route);
-  const rule = ordinary ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
+  // A Sol review row (decision 448, quota preference, weekly switch) keeps its own high level under the Opus xhigh default.
+  const rule = ordinary || (solReviewRoute(route) && canonicalWorkerClass(route.kind) === taskClass) ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
   // admitted off-pace resolution and launches only from its own recorded lane (owner decisions 310, 316, 393a).
   const backup = (route.source === 'pace-backup' || route.source === CURSOR_OVERFLOW_SOURCE) && offPace;
@@ -274,8 +278,9 @@ function laneProblem(route, taskClass, rows, recorded = false) {
     return `${route.model} is a GPT or web model and the ${taskClass} class runs ${rule.label}`;
   }
   // The backup's medium is the owner's own level for it (2026-11-21), below the class minimum by decision.
-  const former = recorded && Object.hasOwn(FORMER_CLASS_MINIMUMS, taskClass) && !isGptOrWebModel(route.model, rows)
-    ? FORMER_CLASS_MINIMUMS[taskClass] : rule.effort;
+  const formerMinimum = Object.hasOwn(FORMER_CLASS_MINIMUMS, taskClass) ? FORMER_CLASS_MINIMUMS[taskClass] : null;
+  const former = (recorded || formerMinimum?.fresh) && formerMinimum && (formerMinimum.gpt || !isGptOrWebModel(route.model, rows))
+    ? formerMinimum.effort : rule.effort;
   const minimum = Math.min(effortOrder.indexOf(rule.effort), effortOrder.indexOf(former));
   return !backup && effortOrder.indexOf(route.effort) < minimum
     ? `effort ${route.effort} is below the ${taskClass} minimum ${effortOrder[minimum]}` : null;

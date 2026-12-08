@@ -1281,7 +1281,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // 5. Non-Claude classes stay unchanged while forced on.
             const nonTask = readTask(taskPath);
             for (const [cls, model, effort, fastMode] of [
-              ['review', 'fleet/claude-opus-5-5', 'high', false],
+              ['review', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['review-security', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['research', 'fleet/gpt-6.1-terra', 'high', false],
               ['watcher', 'fleet/gpt-6.2-sol', 'low', false],
