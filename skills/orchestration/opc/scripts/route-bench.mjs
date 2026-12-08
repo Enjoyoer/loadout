@@ -16,6 +16,7 @@ const PM = role(['pm', 'pm-judgment']);
 const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
 const NO_SCREEN = none('no bench role for screen tasks');
+const CODEX_STOP = none('Claude row while Codex is weekly-stopped; no bench role yet');
 const ladder = (prefix, entry, { cursor = true } = {}) =>
   Object.fromEntries(['NH', 'OH', ...(cursor ? ['CUR'] : []), 'SOL'].map(step => [`${prefix}-${step}`, entry]));
 
@@ -29,6 +30,7 @@ export const ROUTE_BENCH = Object.freeze({
   'PM-SOL': PM,
   'PM-QUOTA-SOL': PM,
   'PM-QUOTA-OPUS': PM,
+  'PM-STOP-OPUS': PM,
   PM,
   OPNB: NO_SCREEN,
   'CODE-ORD-OPUS': CODE,
@@ -51,10 +53,13 @@ export const ROUTE_BENCH = Object.freeze({
   'RSEC-SOL': role('review-security'),
   RSEC: role('review-security'),
   RESEARCH: NO_ROLE,
+  'RESEARCH-STOP': CODEX_STOP,
   SCREEN: NO_SCREEN,
   'BROWSER-HARD': NO_ROLE,
   SITES: NO_ROLE,
+  'SMOKE-STOP': CODEX_STOP,
   SMOKE: NO_ROLE,
+  'WATCHER-STOP': CODEX_STOP,
   WATCHER: NO_ROLE,
   'CC-SONNET': NO_ROLE,
   'CC-TERRA': NO_ROLE,

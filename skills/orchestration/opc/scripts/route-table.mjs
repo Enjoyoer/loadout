@@ -19,6 +19,7 @@ export const INPUTS = Object.freeze({
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
   sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach worker)
+  codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher)
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
@@ -80,6 +81,7 @@ const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
 // order: id, when (every listed input takes one of the listed values), and either refuse (a code) or source and output.
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
+const CODEX_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'codex-weekly-stop' }];
 const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev: ['other', 'unknown', 'anthropic'] },
   { weekly: ['default', 'claude-other-unknown', 'codex-other-unknown'], rev: ['anthropic'] }];
 const ROWS = [
@@ -99,6 +101,10 @@ const ROWS = [
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
   { order: 60, id: 'PM-UNSTUCK', when: { class: ['pm'], named: ['unstuck'], opus: ['served'] }, source: 'policy-default', output: OPUS_HIGH, resolverOnly: true },
   { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
+  // A published Codex weekly stop is hard: it outranks pace and the quota preference. The default PM takes the exact
+  // served Opus medium; with none, or Claude stopped too, it refuses.
+  { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
+  { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
   { order: 68, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], pace: ['forced'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
@@ -106,9 +112,10 @@ const ROWS = [
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'medium', fastMode: false, modeId: 'full-access' }) },
-  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], pace: ['unknown', 'parity'],
-    opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] },
-    anyOf: [{ codexOverride: ['off'] }, { weekly: ['codex', 'codex-other-unknown'] }], source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
+  // A Codex weekly stop outranks pace and the Codex override.
+  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] },
+    anyOf: [{ pace: ['unknown', 'parity'], codexOverride: ['off'] }, { weekly: ['codex', 'codex-other-unknown'] }], source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
+  { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
     output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
@@ -139,14 +146,18 @@ const ROWS = [
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
-  { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
+  // Codex weekly stop: research, smoke and watcher take their Claude row when the catalog serves it, else refuse.
+  { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Fable', 'high') },
+  { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
   // full-access; browser-hard is its high-effort escalation.
   { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'medium', { ceiling: 'high' }) },
   { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
-  { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }) },
-  { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low') },
+  { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
+  { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }), refuses: CODEX_STOPPED },
+  { order: 445, id: 'WATCHER-STOP', when: { class: ['watcher'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
+  { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low'), refuses: CODEX_STOPPED },
   // Owner 2026-12-03: the call-coach worker runs Pi Sonnet high, Fast off, with Pi Terra high as the fallback when
   // Sonnet high is not served or Claude is capped (off pace or weekly-stopped). Terra refuses when Codex is stopped too.
   { order: 460, id: 'CC-SONNET', when: { class: ['call-coach'], sonnet: ['served'], pace: ['unknown', 'parity'],
