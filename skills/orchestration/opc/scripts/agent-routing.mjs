@@ -1115,6 +1115,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     effort, fastMode: rule.fastMode, reason: CODEX_STOP_ROW_IDS[taskKind] === id ? codexStopReason(taskKind, rule) : id === 'CODE-STOP-XH' ? STOP_XH_REASON : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : id === 'REV-QUOTA-SOL' ? QUOTA_REVIEW_REASON : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
+          : id === 'CC-SONNET-STOP' ? classReason(taskKind, rule) + ' (codex weekly stop, owner C32 2026-12-08)'
           : id === 'CC-TERRA' ? classReason(taskKind, rule) + ' (fallback: Sonnet high not served or Claude capped, owner 2026-12-03)'
           : classReason(taskKind, rule) +
           (browserClass(taskKind) ? `, native Codex authorized by ${NATIVE_CLASS_AUTHORIZATION[canonicalWorkerClass(taskKind)]}` : '') });
@@ -1124,7 +1125,7 @@ const CLASS_ROW_IDS = Object.freeze({
   'CODE-STOP-XH': ['code'], 'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
   SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
-  'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
+  'CC-SONNET-STOP': ['call-coach'], 'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
   ...Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [id, [kind]])),
 });
 // The table input of a canonical class name.

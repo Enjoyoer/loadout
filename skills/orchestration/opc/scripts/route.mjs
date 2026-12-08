@@ -517,7 +517,7 @@ const REFUSALS = Object.freeze({
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
-  'call-coach-stopped': () => 'call-coach worker: Sonnet high is not served or Claude is capped, and Codex is weekly-stopped for the Terra fallback; no coach can launch; report the refusal',
+  'call-coach-stopped': () => 'call-coach worker: Codex is weekly-stopped for the Terra fallback, and Sonnet high is not served or Claude is weekly-stopped too; no coach can launch; report the refusal',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
   'escalation-outcome-unverified': () => 'recorded Sol-first route has no verified terminal failure or blocker verdict for this head and brief; escalation refused',
@@ -651,7 +651,8 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       inputs.sol = piServesRow(catalog, PACE_BACKUP_RUNTIME) ? 'served' : 'no';
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     } else if (kind === 'call-coach') {
-      // Owner 2026-12-03: Sonnet high while served and Claude on pace and not weekly-stopped, else the Terra high row.
+      // Owner 2026-12-03: Sonnet high while served and Claude on pace and not weekly-stopped, else the Terra high row;
+      // owner C32 (2026-12-08): served Sonnet high whatever the pace while only Codex is weekly-stopped.
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
       inputs.sonnet = piServesRow(catalog, WORKER_DEFAULT_ROUTES['call-coach']) ? 'served' : 'no';
