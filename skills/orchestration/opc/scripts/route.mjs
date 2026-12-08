@@ -79,8 +79,7 @@ export const isDevinFirstReady = (signal, now = Date.now()) => isDevinReadyProje
 // never publication times, so a republish of the same policy leaves it unchanged. Read inside one withRouteInputs scope.
 const sortedList = (list, form = value => value) => Array.isArray(list) ? [...list].map(form).sort() : null;
 const exclusionForm = value => value.trim().toLowerCase().replaceAll('\\', '/');
-function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
-  const localSrv = localDaemonId();
+function liveLocalPolicySnapshot(taskClass, now, localSrv) {
   const doc = publishedRouting(now);
   const mode = switchMode(doc, now);
   const devin = publishedDevinReady(now);
@@ -98,7 +97,7 @@ function liveLocalPolicySnapshot(taskClass, now = Date.now()) {
 }
 // The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
 const liveCheck = (taskClass, snapshot) => () =>
-  withRouteInputs(() => liveLocalPolicySnapshot(taskClass, Date.now())) === snapshot;
+  withRouteInputs(() => liveLocalPolicySnapshot(taskClass, Date.now(), localDaemonId())) === snapshot;
 
 // Decision 452: module-private proof that resolveWorkerRoute itself resolved this exact route object, Fast on, for one lane
 // (and its task when bound), from the lane's verified recorded decision, with its live policy check. Nothing outside this
@@ -152,12 +151,12 @@ const validTarget = target => exactKeys(target, ['daemon', 'local', 'platform'])
   target.local === true && target.platform === process.platform;
 
 // Resolve/record only accepts resolve-time remote attestations (workspace === null), never launch-only attestations.
-const admissibleTarget = context => context?.target?.local === false
+const admissibleTarget = (context, localSrv) => context?.target?.local === false
   ? verifiedRemote(context.remote, context.target) && context.remote.workspace === null && context.unavailable === undefined &&
     (remoteServesNeon(context.remote) || remoteServesOpus(context.remote) ||
       (remoteAgyProviderUnavailable(context.remote) && remoteServesBackup(context.remote)))
   : validTarget(context?.target) && context?.remote === undefined && !isMappedServer(context.target.daemon) &&
-    localDaemonId() === context.target.daemon;
+    (localSrv === undefined ? localDaemonId() : localSrv) === context.target.daemon;
 
 const PROOF_KEYS = ['provider', 'extends', 'model', 'thinking', 'mode', 'sandboxed', 'write', 'target', 'verified_at'];
 function parseProofs(proof, target, now) {
@@ -343,18 +342,17 @@ const activeContext = (context, kind) => context != null && typeof context === '
 // 359 parity), from the published bundle, the launcher chain, the local daemon and this launcher's own counter. context
 // undefined is the bare preview (bound none). An input past the first one that settles every remaining row is left at
 // its default, so nothing is read that cannot change the row.
-function offPaceInputs({ kind, catalog, context, state, pre, now }) {
+function offPaceInputs({ kind, catalog, context, state, pre, now, localSrv }) {
   const bare = context === undefined;
   if (!bare && !activeContext(context, kind)) return { inputs: { bound: 'inert' }, ev: {} };
   const { task, lane, target, remote, proof, unavailable, fableUnavailable } = context ?? {};
-  const ev = bare ? { host: localDaemonId() ?? 'local' }
+  const ev = bare ? { host: localSrv ?? 'local' }
     : { task, lane, target, host: target?.daemon ?? 'local', branchName: managedWorkerNames({ taskId: task.id, lane }).branchName };
   const inputs = { devin: publishedDevinReady(now) ? 'ready' : 'no', opus: piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no' };
   if (bare) inputs.bound = 'none';
   else {
-    const admissible = admissibleTarget(context);
-    const localSrv = admissible && target.local !== false ? (pre ? pre.localServer : localDaemonId()) : null;
-    inputs.bound = !admissible ? 'bad' : target.local === false ? 'remote' : localSrv === target.daemon ? 'local' : 'bad';
+    const admissible = admissibleTarget(context, localSrv);
+    inputs.bound = !admissible ? 'bad' : target.local === false ? 'remote' : !pre || pre.localServer === target.daemon ? 'local' : 'bad';
   }
   if (inputs.devin === 'ready' && inputs.opus === 'served') return { inputs, ev };
   const doc = publishedRouting(now), mode = switchMode(doc, now);
@@ -587,7 +585,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
-function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, now, named = null,
+function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, localSrv, now, named = null,
   escalation = false, round = null, quotaEligible = false }) {
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
     esc: escalation ? 'yes' : 'no' };
@@ -615,7 +613,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
         inputs.rev = round.family === 'claude' ? 'pinned-opus' : 'pinned-sol';
       } else if (kind === 'review-security') inputs.sec = securityInput(task);
     } else if (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved')) {
-      const gathered = offPaceInputs({ kind, catalog, context, state, pre, now });
+      const gathered = offPaceInputs({ kind, catalog, context, state, pre, now, localSrv });
       Object.assign(inputs, gathered.inputs);
       ev = { ...ev, ...gathered.ev };
       // The OPN code named fallback reads whether Opus high is served even when the context is inert.
@@ -700,13 +698,15 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   }
   const suffix = kind === 'review-security' && !escalation ? securityReason(security, placementTask, head) : '';
   const snapshotClass = kind ?? 'owner';
-  const verifyLive = kind === 'code' && scope !== 'preserved' && !ownerRoute ? null
-    : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now));
+  // One authenticated observation for this resolve only. Null is a failed read, not a reason to probe again.
+  // Record, launch and the liveCheck callback independently probe their own target.
+  const localSrv = kind === 'code' && scope !== 'preserved' && !ownerRoute ? undefined : localDaemonId();
+  const verifyLive = localSrv === undefined ? null : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now, localSrv));
   const quotaEligible = !ownerRoute && !named && !boundTask && !replacement && !head && !round &&
     (kind === 'review' || kind === 'pm' && !projectPmRow(kind, project));
   const decisionArgs = { kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
     context: replacement ?? undefined, named, escalation, round, quotaEligible };
-  const { selection, ev } = decide({ ...decisionArgs, now });
+  const { selection, ev } = decide({ ...decisionArgs, localSrv, now });
   if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
     throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
   }
@@ -727,8 +727,8 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (head) reviewHeads.set(route, head);
   if (suffix) checkedSecurity.set(route, structuredClone(security));
   // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
-  const host = ordinaryCodeRoute(route) ? 'local' : ownerRoute ? localDaemonId() ?? 'local'
-    : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localDaemonId() ?? 'local');
+  const host = ordinaryCodeRoute(route) ? 'local' : ownerRoute ? localSrv ?? 'local'
+    : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localSrv ?? 'local');
   if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
     const fast = launchFastMode(route, catalog);
     const decision = decisionEnvelope({

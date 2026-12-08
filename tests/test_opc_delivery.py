@@ -34,10 +34,11 @@ export async function connectToDaemon({ target }) {
 }
 """
 FAKE_LOCAL_BIN = """#!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 const [a, b] = process.argv.slice(2), env = process.env;
 const id = env.FAKE_DAEMON_ID_FILE ? readFileSync(env.FAKE_DAEMON_ID_FILE, 'utf8').trim() : (env.FAKE_LOCAL_SERVER_ID ?? '__SERVER__');
 if (a === 'daemon' && b === 'status') {
+  if (env.FAKE_STATUS_LOG) appendFileSync(env.FAKE_STATUS_LOG, 's');
   console.log(JSON.stringify({ localDaemon: 'running', connectedDaemon: env.FAKE_CONNECTED_DAEMON ?? 'reachable', serverId: id }));
   process.exit(0);
 }
@@ -2693,10 +2694,19 @@ class OpcDeliveryTest(unittest.TestCase):
             const republished = {{ ...A, published_at: iso(now - 500), expires_at: iso(now + 299_500),
               routing: {{ ...A.routing, cursorExcludedProjects: ['OTHER', ' work/pay-proj '] }} }};
             flip(A, republished);
+            const statusLog = process.env.FAKE_STATUS_LOG = {json.dumps(str(root / 'status-probes'))};
+            const probes = () => fs.statSync(statusLog).size;
             const again = await resolveWorkerRoute({{ taskClass: 'plan', catalog }});
+            assert.equal(probes(), 1, 'one trusted CLI status per resolution');
             assert.equal(liveResolutionMeta(again.route).verifyLive(), true);
             assert.equal(reads, 2);
+            assert.equal(probes(), 2, 'independent launch recheck');
             order = null;
+            process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
+            assert.equal(liveResolutionMeta(again.route).verifyLive(), false);
+            assert.equal(probes(), 3, 'no stale success after auth failure');
+            delete process.env.FAKE_CONNECTED_DAEMON;
+            delete process.env.FAKE_STATUS_LOG;
 
             // 3. Exclusion tokens compare with Windows and POSIX separators made equal (and case and padding ignored)
             // against the checkout path and every launcher's working directory.
