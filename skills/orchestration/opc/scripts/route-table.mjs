@@ -144,7 +144,8 @@ const ROWS = [
   { order: 349, id: 'REVIEW-STOP', when: { class: ['review', 'review-security'], weekly: ['both'] }, refuse: 'weekly-stop-both' },
   { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   { order: 355, id: 'REV-QUOTA-SOL', when: { class: ['review'], rev: ['unknown'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
-  { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'high') },
+  // Owner 2026-12-08 ("Frontier: review Opus xhigh"): the general review default is Opus xhigh, Fast off.
+  { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'xhigh') },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { weekly: ['claude', 'claude-other-unknown'] }, code: 'weekly-stop-escalation' },

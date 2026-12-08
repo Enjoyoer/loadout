@@ -52,7 +52,7 @@ export const ROUTE_BENCH = Object.freeze({
   CP: CODE,
   'REV-SOL': role('review-general'),
   'REV-QUOTA-SOL': role('review-general'),
-  REV: role('review-general'),
+  REV: none('owner-selected frontier review Opus xhigh, 2026-12-08'),
   'RSEC-ESC': role('review-security'),
   'RSEC-SOL': role('review-security'),
   RSEC: role('review-security'),
