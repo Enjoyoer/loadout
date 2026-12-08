@@ -45,6 +45,15 @@ const callCoachFallback = route => route?.source === 'task-default' && canonical
 // model, effort and Fast, never by its reason text; pm's stop row (PM-STOP-OPUS) is resolver-only.
 export const CODEX_STOP_ROW_IDS = Object.freeze({ research: 'RESEARCH-STOP', smoke: 'SMOKE-STOP', watcher: 'WATCHER-STOP' });
 const CODEX_STOP_ROUTES = Object.freeze(Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [kind, rowOutput(id)])));
+// A stop row's former shapes (retired rows): a lane recorded on one still validates and rebuilds on it under its row id.
+const FORMER_CODEX_STOP_ROUTES = Object.freeze({ research: Object.freeze([rowOutput('R-RESEARCH-STOP-FABLE')]) });
+// The stop rule a route has the shape of: its class's current stop row, else a former one; null when neither.
+const codexStopRule = route => {
+  const kind = canonicalWorkerClass(route?.kind);
+  if (route?.source !== 'task-default' || !Object.hasOwn(CODEX_STOP_ROUTES, kind ?? '')) return null;
+  return [CODEX_STOP_ROUTES[kind], ...(FORMER_CODEX_STOP_ROUTES[kind] ?? [])].find(rule => route.effort === rule.effort &&
+    route.fastMode === rule.fastMode && exactClaudeModel(route.model, rule)) ?? null;
+};
 const codexStopReason = (kind, rule) => `${kind} ${rule.label} ${rule.effort}, Fast off (codex weekly stop)`;
 // An exact Claude model id for a rule: a fleet claude- id that is not GPT or web, exactly the rule's model when it names
 // one, else one naming its label.
@@ -64,15 +73,13 @@ export function exactClaudeRow(rows, rule) {
 }
 // A route selected under a Codex stop takes the exact admission: the stop classes' rows and stopped ordinary code.
 const stopAdmission = route => codexStopRoute(route) || (ordinaryCodeRoute(route) && [ORDINARY_OPUS_STOP_REASON, STOP_XH_REASON].includes(route.reason));
-export const codexStopRoute = route => {
-  const kind = canonicalWorkerClass(route?.kind), rule = Object.hasOwn(CODEX_STOP_ROUTES, kind ?? '') ? CODEX_STOP_ROUTES[kind] : null;
-  return route?.source === 'task-default' && rule != null && route.effort === rule.effort && route.fastMode === rule.fastMode &&
-    exactClaudeModel(route.model, rule);
-};
+export const codexStopRoute = route => codexStopRule(route) != null;
 // Decision 448: a review or review-security lane of a task whose recorded code lanes ran an Anthropic model takes the
 // exact Pi Sol row of its class (REV-SOL, RSEC-SOL), recorded as a task default like the ordinary code row.
 export const SOL_REVIEW_ROUTES = Object.freeze({ review: rowOutput('REV-SOL'), 'review-security': rowOutput('RSEC-SOL') });
 export const CODE_SCOPES = Object.freeze(['ordinary', 'preserved']);
+// Opus medium was the on-pace ordinary code default until the owner's 2026-12-08 frontier pick; now a retired row read
+// only for recorded lanes and the Claude quota preference's served check.
 export const ORDINARY_OPUS_ROUTE = rowOutput('CODE-ORD-OPUS');
 const ORDINARY_OPUS_REASON = 'code default Opus medium, Fast off (Claude on pace)';
 // Historical stopped-Codex medium receipts still replay; only xhigh can be selected fresh.
@@ -81,9 +88,11 @@ const STOP_XH_REASON = 'code default Opus xhigh, Fast off (codex weekly stop)';
 const STOP_XH = rowOutput('CODE-STOP-XH');
 export const stopReplacementReason = model => `code replacement ${model} high, Fast off (codex weekly stop)`;
 export const ORDINARY_CODE_ROUTE = rowOutput('CODE-ORD');
-// The exact model id of the ordinary code default; no other id, and no other model labelled Astra, takes the exception.
+// The exact model id of the ordinary code default; no other id, and no other model labelled Sol, takes the exception.
 export const ORDINARY_CODE_MODEL = ORDINARY_CODE_ROUTE.model;
-export const ORDINARY_CODE_REASON = 'code default Astra medium, Fast off (ordinary OPC code, decision 411a)';
+export const ORDINARY_CODE_REASON = 'code default Sol medium, Fast off (ordinary OPC code, owner 2026-12-08)';
+// Astra medium, the ordinary default before 2026-12-08: a lane recorded on it still validates and rebuilds.
+const FORMER_ORDINARY_CODE_ROUTE = rowOutput('R-CODE-ORD-ASTRA');
 export const PRESERVED_CODE_REASON = 'code default Opus high, Fast off (preserved scope: UI build or OPN work, decision 411a)';
 // Decision 359's subscription Opus turn keeps the shared Opus high code row whatever the code scope (row CP-P-OPUS).
 export const PARITY_OPUS_REASON = 'code default Opus high, Fast off (Opus turn of the per-launcher alternation, decision 359)';
@@ -106,7 +115,7 @@ export const canonicalWorkerClass = kind => Object.hasOwn(WORKER_CLASS_ALIASES, 
 const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 // Match the new Opus task default exactly, without relaxing the preserved or owner-named code minimum.
 export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
-  canonicalWorkerClass(route.kind) === 'code' && (route.model === ORDINARY_CODE_MODEL ||
+  canonicalWorkerClass(route.kind) === 'code' && (route.model === ORDINARY_CODE_MODEL || route.model === FORMER_ORDINARY_CODE_ROUTE.model ||
     route.model === STOP_XH.model && route.effort === STOP_XH.effort && route.fastMode === false && route.reason === STOP_XH_REASON ||
     route.model === ORDINARY_OPUS_ROUTE.model && route.effort === ORDINARY_OPUS_ROUTE.effort &&
     route.fastMode === ORDINARY_OPUS_ROUTE.fastMode && [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON].includes(route.reason));
@@ -116,13 +125,14 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
   route.model === SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model &&
   ((route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
     [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)])));
-const defaultRule = route => ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE : route.reason === STOP_XH_REASON ? STOP_XH : ORDINARY_OPUS_ROUTE)
-  : codexStopRoute(route) ? CODEX_STOP_ROUTES[canonicalWorkerClass(route.kind)] : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
+const defaultRule = route => ordinaryCodeRoute(route) ? (route.model === ORDINARY_CODE_MODEL ? ORDINARY_CODE_ROUTE
+  : route.model === FORMER_ORDINARY_CODE_ROUTE.model ? FORMER_ORDINARY_CODE_ROUTE : route.reason === STOP_XH_REASON ? STOP_XH : ORDINARY_OPUS_ROUTE)
+  : codexStopRoute(route) ? codexStopRule(route) : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
     : callCoachFallback(route) ? CALL_COACH_FALLBACK_ROUTE : workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
 // model and whose label is the row's, for any other rule the one row with its label.
 function ruleRow(rows, rule, exact = false) {
-  if (exact || Object.values(CODEX_STOP_ROUTES).includes(rule)) {
+  if (exact || Object.values(CODEX_STOP_ROUTES).includes(rule) || Object.values(FORMER_CODEX_STOP_ROUTES).flat().includes(rule)) {
     const row = exactClaudeRow(rows, rule);
     if (!row) throw Error(`catalog must serve exactly one Claude ${rule.label} row at ${rule.effort} thinking`);
     return row;
@@ -241,7 +251,7 @@ function classFastProblem(route, taskClass, rows = null) {
 }
 
 // The owner's hard rules for a lane class bind every route, whatever its source says: ui-design and ui-check are exactly
-// Fable high, Fast off, these classes never run a GPT or web model (code admits only its ordinary Astra default and the
+// Fable high, Fast off, these classes never run a GPT or web model (code admits only its ordinary Sol default, a recorded Astra one, and the
 // off-pace backup), Fable never runs at another level, a Fast-on class
 // never runs Fast off, and no route runs below its class minimum. Inside them an owner-named route keeps its model and
 // effort. A class in FORMER_CLASS_MINIMUMS keeps a lower floor than its default for the routes it names there.
@@ -250,7 +260,10 @@ const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 // Opus, Sonnet or Fable lane), and those recorded non-GPT lanes still rebuild (gpt: false, fresh: false); review keeps
 // its high floor for any model, fresh or recorded, under the owner's 2026-12-08 Opus xhigh default, so recorded Opus or
 // Sol high lanes and owner-named high review routes stay as they were.
+// screen ran Sol medium before the owner's 2026-12-08 Terra high default: recorded lanes still rebuild, and an owner-named
+// screen route at medium stays valid fresh too (PM decision 2026-12-08).
 const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
+  screen: Object.freeze({ effort: 'medium', gpt: true, fresh: true }),
   review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
 function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
@@ -563,13 +576,13 @@ export const MAIN_PM_POLICY = Object.freeze({
   fallbackChain: pmRow.fallbackChain,
 });
 // Owner decision 412a: a fresh PM-started screen worker in place runs the OPNB row in the PM's own workspace, so it shares
-// the Paseo browser; its model settings match the screen class (owner 2026-12-06). No caller override changes the model, thinking, Fast, or workspace.
+// the Paseo browser; its model settings match the screen class (owner 2026-12-06; Terra high, owner 2026-12-08). No caller override changes the model, thinking, Fast, or workspace.
 export const OPN_BROWSER_EXCEPTION = Object.freeze({
   ...rowOutput('OPNB'),
-  reason: 'opn-browser in-place screen worker: native Codex gpt-6.2-sol medium, Fast off, full-access (PM workspace, owner 412a, 2026-12-06)',
+  reason: 'opn-browser in-place screen worker: native Codex gpt-6.1-terra high, Fast off, full-access (PM workspace, owner 412a; Terra high, owner 2026-12-08)',
 });
 // The one native Codex catalog row (`paseo provider models codex`, unprefixed ids) serving the opn-browser model at its
-// thinking; a Pi row such as fleet/gpt-6.2-sol never authorizes it.
+// thinking; a Pi row such as fleet/gpt-6.1-terra never authorizes it.
 export function resolveOpnBrowserRow(rows) {
   const { model, effort } = OPN_BROWSER_EXCEPTION;
   const served = (Array.isArray(rows) ? rows : []).filter(row => row?.id === model &&
@@ -941,7 +954,7 @@ function validateWorkerRoute(route) {
 // A task default must also still be today's class: the class's catalog label (never a GPT or web model for a Claude
 // class), the class's Fast, and, as the allowances for what a class-table change left behind, either Fast for a GPT
 // class (Fast on recorded before GPT defaults went Fast off or under decision 327, Fast off recorded otherwise; the
-// ordinary code Astra default, which only ever ran Fast off, keeps no other; launchFastMode decides the launch) and any effort from
+// ordinary code Sol and former Astra defaults, which only ever ran Fast off, keep no other; launchFastMode decides the launch) and any effort from
 // the class minimum up to its ceiling, which the Pi catalog must still serve, or
 // exactly a former default of the class (FORMER_CLASS_ROUTES). A Luna class lane recorded with Fast off is refused
 // (owner 2026-11-17).
@@ -953,7 +966,7 @@ function validateRebuild(route, taskClass, rows) {
   const ceiling = rule && (rule.ceiling ?? rule.effort);
   const former = recordedFormerDefault(route, taskClass, rows);
   const problem = laneProblem(route, taskClass, rows, true) ?? (route.source !== 'task-default' || former ? null
-    : route.fastMode !== rule.fastMode && (!GPT_WEB_LABELS.includes(rule.label) || rule === ORDINARY_CODE_ROUTE) ? `Fast ${route.fastMode ? 'on' : 'off'} does not match the ${taskClass} class`
+    : route.fastMode !== rule.fastMode && (!GPT_WEB_LABELS.includes(rule.label) || rule === ORDINARY_CODE_ROUTE || rule === FORMER_ORDINARY_CODE_ROUTE) ? `Fast ${route.fastMode ? 'on' : 'off'} does not match the ${taskClass} class`
       : effortOrder.indexOf(route.effort) > effortOrder.indexOf(ceiling) ? `effort ${route.effort} is above the ${taskClass} ceiling ${ceiling}`
         : claudeClassOnGptModel(rule, route) ? `${route.model} is a GPT or web model and the ${taskClass} class runs ${rule.label}`
           : null);
@@ -1117,7 +1130,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
-    effort, fastMode: rule.fastMode, reason: CODEX_STOP_ROW_IDS[taskKind] === id ? codexStopReason(taskKind, rule) : id === 'CODE-STOP-XH' ? STOP_XH_REASON : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CODE-ORD-OPUS' ? ORDINARY_OPUS_REASON : id === 'CP' ? PRESERVED_CODE_REASON
+    effort, fastMode: rule.fastMode, reason: CODEX_STOP_ROW_IDS[taskKind] === id ? codexStopReason(taskKind, rule) : id === 'CODE-STOP-XH' ? STOP_XH_REASON : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : id === 'REV-QUOTA-SOL' ? QUOTA_REVIEW_REASON : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : id === 'CC-SONNET-STOP' ? classReason(taskKind, rule) + ' (codex weekly stop, owner C32 2026-12-08)'
@@ -1127,7 +1140,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
 }
 // The table rows a Worker class default materializes from, with the classes each serves.
 const CLASS_ROW_IDS = Object.freeze({
-  'CODE-STOP-XH': ['code'], 'CODE-ORD': ['code'], 'CODE-ORD-OPUS': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
+  'CODE-STOP-XH': ['code'], 'CODE-ORD': ['code'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
   SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
   'CC-SONNET-STOP': ['call-coach'], 'CC-SONNET': ['call-coach'], 'CC-TERRA': ['call-coach'],
@@ -1155,7 +1168,7 @@ export function deriveRowId(route, reason = route?.reason) {
     case 'pace-backup': return kind !== 'code' ? 'FBL-SOL' : reason === PARITY_BACKUP_REASON ? 'CP-P-SOL' : 'CP-F-SOL';
     case 'task-default': {
       if (route.reason === STOP_XH_REASON && ordinaryCodeRoute(route)) return 'CODE-STOP-XH';
-      if (ordinaryCodeRoute(route)) return model === ORDINARY_CODE_MODEL ? 'CODE-ORD' : 'CODE-ORD-OPUS';
+      if (ordinaryCodeRoute(route)) return model === ORDINARY_OPUS_ROUTE.model ? 'CODE-ORD-OPUS' : 'CODE-ORD';
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
       if (kind === 'call-coach') return callCoachFallback(route) ? 'CC-TERRA' : 'CC-SONNET';

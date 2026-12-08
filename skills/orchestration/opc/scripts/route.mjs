@@ -16,7 +16,7 @@ import {
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  CODEX_STOP_ROW_IDS, exactClaudeRow, stopReplacementReason, ordinaryCodeRoute, ORDINARY_CODE_ROUTE, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
+  CODEX_STOP_ROW_IDS, exactClaudeRow, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, SOL_REVIEW_ROUTES, stampLiveResolution,
@@ -580,7 +580,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row)', 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
+    const reason = { 'PM-TERRA': 'pm default Terra medium, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
       'PM-QUOTA-SOL': 'pm default Sol medium, Fast off (published quota preference)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
@@ -628,9 +628,8 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (kind === 'code' && scope !== 'preserved') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
-      inputs.codexOverride = publishedCodexOverride(now) && piServesRow(catalog, ORDINARY_CODE_ROUTE) ? 'on' : 'off';
-      if (!codexStopped(inputs.weekly)) inputs.opus = piServesRow(catalog, ORDINARY_OPUS_ROUTE) ? 'served' : 'no';
-      else {
+      // Owner 2026-12-08: outside a Codex stop ordinary code is the one Sol medium row; pace and the override do not matter.
+      if (codexStopped(inputs.weekly)) {
         inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput('CODE-STOP-XH')) ? 'served' : 'no';
         if (activeContext(context, kind) && task === context.task && lane === context.lane &&
             offPaceLaunchAllowed(publishedRouting(now)) && admissibleTarget(context, localSrv)) {
@@ -685,7 +684,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
     if (kind === 'pm' && !codexStopped(inputs.weekly) && Array.isArray(rows)) {
       const terra = rowOutput('PM-TERRA');
-      if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(5)).length === 1 &&
+      if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(terra.model.indexOf('/') + 1)).length === 1 &&
           piServesRow(catalog, terra)) inputs.terra = 'served';
     }
     if (inputs.terra !== 'served' && (preferred === 'claude' ? kind === 'pm' && pace === 'forced' && inputs.sol === 'served' : preferred === 'codex' && pace === 'parity') &&
