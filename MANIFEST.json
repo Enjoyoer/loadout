@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "563dce40da387875c6ae175a5fc1176118f893df",
-  "skill_count": 25,
-  "file_count": 161,
+  "source_commit": "14aa5eb4e0be0648460c06885adf4b23e304a4b8",
+  "skill_count": 26,
+  "file_count": 165,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -998,6 +998,34 @@
       "skill": "tco-search",
       "bytes": 210,
       "sha256": "e6b888b15864e98b03640b27a83037aec65caf34f9b544cf5451ae6dcf60c24a"
+    },
+    {
+      "path": "skills/web-browser/browse-reddit/SKILL.md",
+      "category": "web-browser",
+      "skill": "browse-reddit",
+      "bytes": 5446,
+      "sha256": "49d0d83b66baf37191cc893ae71b42e5ce00c9a161bcc16bf826de99c952463f"
+    },
+    {
+      "path": "skills/web-browser/browse-reddit/agents/openai.yaml",
+      "category": "web-browser",
+      "skill": "browse-reddit",
+      "bytes": 179,
+      "sha256": "e98a52469ad811a541c1905e7a259d311750a9cc8bfe3d7c035497fde2d86da4"
+    },
+    {
+      "path": "skills/web-browser/browse-reddit/scripts/browse-reddit.ts",
+      "category": "web-browser",
+      "skill": "browse-reddit",
+      "bytes": 19223,
+      "sha256": "7b944a3cebd2f258ad6870d9d7caaad0481209b125f66ab964240dcf940fc3dc"
+    },
+    {
+      "path": "skills/web-browser/browse-reddit/tests/browse-reddit.test.ts",
+      "category": "web-browser",
+      "skill": "browse-reddit",
+      "bytes": 11761,
+      "sha256": "2bc1f8dbb2d79d23369b5f3102400562153b371f93065c490a273ce5d25ba55c"
     },
     {
       "path": "skills/web-browser/browse-x/SKILL.md",
