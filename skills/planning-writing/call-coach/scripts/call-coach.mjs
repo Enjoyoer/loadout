@@ -50,7 +50,10 @@ Commands:
   poll --project <dir> --replay <file>
                           Test hook: feed one saved transcript response, or JSON lines of responses and
                           WebSocket messages, through the source (Paseo mode records session metadata).
-  poll --status           Print the poller state.
+  poll --status           Print source, relink and wake delivery status (no private inputs).
+  relink                  Stage owner-only link.txt for the running poller; check poll --status.
+  pending                 Read one private batch (JSON, stable until acknowledged); never waits.
+  ack <batch>             After applying the batch, commit its cursor. A stale token cannot skip data.
   next [--wait <s>]       Wait until new transcript lines, page notes or facts exist, or <s> seconds
                           pass (default 20); print each page note as "[from the user] text", each fact
                           as "[fact] text", then only the new lines as "m:ss text". Empty: nothing new.
@@ -79,7 +82,14 @@ Commands:
 // page receives, and returns the segments that changed (or null when the body is not its kind).
 const SOURCES = {
   otter: {
-    match: (url) => /^https:\/\/([a-z0-9-]+\.)?otter\.ai\//i.test(url),
+    match: (raw) => {
+      try {
+        const u = new URL(raw);
+        return /^https:\/\/(?:[a-z0-9-]+\.)?otter\.ai\//i.test(raw) && !/[\s\\]/.test(raw) &&
+          !u.username && !u.password && !u.port && /^(?:[a-z0-9-]+\.)?otter\.ai$/i.test(u.hostname);
+      } catch { return false; }
+    },
+    share: (raw) => /^\/(?:u|s)\/[A-Za-z0-9_-]+\/?$/.test(new URL(raw).pathname),
     wants: (url) => /\/speech\b|transcript/i.test(url),
     // The page loads the transcript once from /speech (each segment with its words and a signature),
     // then gets live words only as WebSocket "speech_pieces" deltas: per segment, word deletions and
@@ -780,6 +790,7 @@ function prepareSessionStart(values, state) {
     ? (String(rawIntake).trim() === "local" ? "local" : validateHostAlias(rawIntake, "intake host"))
     : null;
   if (state.session) {
+    if (state.session.paseo_agent_id !== requireAgentId()) die("existing call belongs to a different coach");
     if (!validSessionFields(state.session)) die("existing session metadata in call state is incomplete or corrupt; refusing to fabricate fields");
     if (state.session.stopped_at !== null) die("session in this call folder is already stopped; use a new --call name or --dir for a new call");
     if (!samePath(projectDir, state.session.project_dir)) {
@@ -1028,7 +1039,7 @@ function cmdLive(values, positionals) {
   const raw = values.clear ? "" : positionals[0] === "-" ? fs.readFileSync(0, "utf8") : positionals.join(" ");
   const text = raw.trim();
   if (!values.clear && !text) die("live needs the line on stdin (live -), or --clear");
-  writeAtomic(p.live, text ? text + "\n" : "");
+  writeAtomic(p.live, text ? escapeHtml(text).replace(/&lt;(\/?b)&gt;/gi, "<$1>") + "\n" : "");
   console.log(text ? `live bar now: ${text}` : "live bar cleared");
 }
 
@@ -1289,10 +1300,14 @@ function makeSink(p) {
   return {
     get size() { return known.size; },
     add(segments) {
-      const fresh = segments.filter((s) => s.text && known.get(s.id) !== s.text);
+      const fresh = [];
+      for (const s of segments) {
+        if (!s.text || known.get(s.id) === s.text) continue;
+        known.set(s.id, s.text);
+        fresh.push(s);
+      }
       if (!fresh.length) return 0;
       fs.appendFileSync(p.lines, fresh.map((s) => JSON.stringify(s) + "\n").join(""), { mode: 0o600 });
-      for (const s of fresh) known.set(s.id, s.text);
       return fresh.length;
     },
   };
@@ -1319,7 +1334,7 @@ async function cmdPoll(values, positionals) {
   const { p, state, save } = openCall(values);
   if (values.status) {
     const s = readJson(p.poll, null);
-    console.log(s ? `${s.state}${s.message ? `: ${s.message}` : ""} (${s.segments ?? 0} segments, updated ${s.at})` : "no poller has run in this call folder");
+    console.log(s ? `${s.state}; wake: ${s.wake ?? "not armed"}; relink: ${fs.existsSync(path.join(p.dir, "relink.request")) && s.relink !== "checking" ? "queued" : s.relink ?? "none"}${s.message ? `: ${s.message}` : ""} (${s.segments ?? 0} segments, updated ${s.at})` : "no poller has run in this call folder");
     return;
   }
   const sourceName = values.source || state.source || "otter";
@@ -1349,6 +1364,7 @@ async function cmdPoll(values, positionals) {
   if (ours(state.pollerPid, "_poller", p.dir)) die(`a poller is already running (pid ${state.pollerPid}); run stop first`);
   warnIfSwapping();
   const prep = prepareSessionStart(values, state);
+  if (!values.standalone) verifyCoach(prep.paseo_agent_id ?? state.session?.paseo_agent_id);
   const url = takeLink(p);
   const named = Object.entries(SOURCES).find(([, s]) => s.match(url));
   if (!named) die(`no transcript source reads the link in ${p.link}; known: ${Object.keys(SOURCES).join(", ")}`);
@@ -1374,22 +1390,117 @@ async function cmdPoll(values, positionals) {
   console.log(`no transcript lines yet (poller: ${s ? s.state : "starting"}). Check that recording has started; \`next\` reports new lines.`);
 }
 
+// Delivery is a hint. Only ack commits offsets; a lost hint, failed turn or stale ack
+// cannot discard input. One writer (the scoped coach) owns the batch file.
+const eventFile = (p) => path.join(p.dir, 'events.json');
+const streams = (p) => [['note', p.inject, 'injectOffset'], ['fact', p.facts, 'factsOffset'], ['transcript', p.lines, 'offset']];
+function eventState(p) {
+  return readJson(eventFile(p), null) ?? { cursor: readJson(cursorFile(p, 'live'), {}) };
+}
+function checkCoach(state) {
+  if (state.stopped) die('this call is stopped');
+  if (state.session && state.session.paseo_agent_id !== requireAgentId()) die('wrong coach for this call');
+}
+function verifyCoach(id) {
+  if (!id || id !== requireAgentId() || !process.env.PASEO_AGENT_CWD) die('missing scoped Paseo coach identity');
+  const r = spawnSync('paseo', ['agent', 'inspect', id, '--json'], { encoding: 'utf8', timeout: 8000 });
+  let row; try { row = JSON.parse(r.stdout); } catch {}
+  if (r.status !== 0 || row?.Id !== id || row.Archived !== false || !row.Cwd || !samePath(row.Cwd, process.env.PASEO_AGENT_CWD)) die('cannot verify exact active coach and workspace on this daemon');
+}
+function armWake(p, state, report) {
+  if (!state.session) { report({ wake: 'standalone: no automatic wake' }); return; }
+  const id = state.session.paseo_agent_id;
+  verifyCoach(id);
+  let timer, busy = false, due = 0, retry = 0, lastAck;
+  function schedule() {
+    if (!timer && !busy) timer = setTimeout(dispatch, Math.max(1000, due - Date.now()));
+  }
+  function dispatch() {
+    timer = null;
+    const { cursor, batch, ack } = eventState(p);
+    if (!batch && !streams(p).some(([,file,key]) => sizeOfPath(file) > (cursor[key] || 0))) {
+      lastAck = ack; retry = 0; due = 0; report({ wake: 'armed' }); return;
+    }
+    if (lastAck !== ack) retry = 0;
+    lastAck = ack;
+    busy = true;
+    execFile('paseo', ['send', '--behavior', 'steer', '--no-wait', id, 'Call-coach event: read pending in your existing private call folder; apply, ack and end this turn.'], { timeout: 8000, maxBuffer: 65536 }, (err) => {
+      busy = false;
+      report({ wake: err ? 'delivery failed: retry scheduled' : 'sent: awaiting ack' });
+      due = Date.now() + Math.min(300000, 30000 * 2 ** Math.min(retry++, 4));
+      if (eventState(p).ack !== lastAck) due = Date.now() + 2000;
+      schedule();
+    });
+  }
+  fs.watch(p.dir, (_kind, name) => {
+    if (name === path.basename(eventFile(p)) && eventState(p).ack !== lastAck) {
+      due = Date.now() + 2000; clearTimeout(timer); timer = null;
+    } else if (name && !streams(p).some(([,file]) => path.basename(file) === name)) return;
+    schedule();
+  });
+  report({ wake: 'armed' });
+  schedule();
+}
+function cmdPending(values) {
+  const { p, state } = openCall(values); checkCoach(state);
+  const saved = eventState(p);
+  if (!saved.batch) {
+    const end = { ...saved.cursor }, rows = [];
+    for (const [kind, file, key] of streams(p)) {
+      const parts = newLines(file, end[key] || 0, 16);
+      let budget = 4096;
+      for (const raw of parts.lines) {
+        const data = kind === 'fact' ? { text: raw } : JSON.parse(raw);
+        const pos = end[key + 'Chars'] || 0, text = data.text.slice(pos, pos + budget);
+        rows.push({ kind, ...(kind === 'transcript' ? { start: data.start, id: data.id } : {}), continued: pos > 0, text });
+        budget -= text.length;
+        if (pos + text.length < data.text.length) { end[key + 'Chars'] = pos + text.length; break; }
+        delete end[key + 'Chars']; end[key] = (end[key] || 0) + Buffer.byteLength(raw) + 1;
+        if (!budget) break;
+      }
+    }
+    if (!rows.length) return;
+    saved.batch = { token: crypto.randomUUID(), rows }; saved.end = end;
+    writeJson(eventFile(p), saved);
+  }
+  console.log(JSON.stringify(saved.batch));
+}
+function cmdAck(values, args) {
+  const { p, state } = openCall(values); checkCoach(state);
+  const saved = eventState(p), token = args[0];
+  if (!token || saved.batch?.token !== token) {
+    if (token && saved.ack === token) return;
+    die('not the outstanding batch');
+  }
+  writeJson(eventFile(p), { cursor: saved.end, ack: token });
+}
+function cmdRelink(values, args) {
+  const { p, state } = openCall(values); checkCoach(state);
+  if (args.length || !ours(state.pollerPid, '_poller', p.dir)) die('relink requires the running poller and only private link.txt input');
+  checkPrivateFile(p.link, 'replacement link');
+  const url = takeLink(p);
+  if (!SOURCES.otter.match(url) || !SOURCES.otter.share(url)) die('invalid replacement share; existing source unchanged');
+  // Publish an immutable, complete request, without replacing an outstanding candidate.
+  const tmp = path.join(p.dir, `candidate-${process.pid}.tmp`), dest = path.join(p.dir, 'relink.request');
+  try {
+    fs.writeFileSync(tmp, url, { mode: 0o600, flag: 'wx' });
+    fs.linkSync(tmp, dest);
+  } catch { fs.rmSync(tmp, { force: true }); die('cannot stage replacement; check for an outstanding relink'); }
+  fs.rmSync(tmp);
+  fs.rmSync(p.link); console.log('replacement queued; check poll --status');
+}
+
 async function runPoller(values) {
   const p = callPaths(path.resolve(values.dir));
   const state = readJson(p.state, {});
   const source = SOURCES[state.source];
   const status = { pid: process.pid, state: "starting", segments: 0 };
-  // Error text from the browser can quote the share link; keep it out of every log and status line.
-  // The share id alone too: the page's transcript and socket URLs carry it as a query value.
-  const sharePath = state.shareUrl && new URL(state.shareUrl).pathname;
-  const secrets = [state.shareUrl, sharePath, sharePath && sharePath.split("/").filter(Boolean).pop()].filter((s) => s && s.length > 3);
-  const scrub = (s) => secrets.reduce((acc, x) => acc.split(x).join("<share link>"), String(s));
+  // Browser errors can quote private URLs (including a rejected candidate). Only log fixed messages.
   const report = (patch) => {
-    if (patch.message) patch.message = scrub(patch.message);
     Object.assign(status, patch, { at: new Date().toISOString() });
     writeJson(p.poll, status);
   };
-  const log = (msg) => console.log(`${new Date().toISOString()} ${scrub(msg)}`);
+  const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
   report({});
   let browser;
   const finish = async (code) => { try { await browser?.close(); } catch {} process.exit(code); };
@@ -1400,65 +1511,90 @@ async function runPoller(values) {
     const { chromium } = createRequire(SCRIPT)(values.playwright);
     const launched = await launchBrowser(chromium, values.browser);
     browser = launched.browser;
-    log(`playwright-core ${readJson(path.join(values.playwright, "package.json"), {}).version} at ${values.playwright}; browser: ${launched.label}`);
+    log('browser started');
     report({ browser: launched.label });
     const sink = makeSink(p);
-    let lastChange = Date.now(), lastReload = Date.now();
-    const page = await browser.newPage({ viewport: { width: 1280, height: 2000 } });
-    // Every JSON response the source wants and every JSON WebSocket message goes through one reader,
-    // which starts afresh with each page load. Live words arrive as socket messages, within about a second.
-    let reader = source.reader();
-    const take = (body) => {
-      const segs = reader.read(body);
-      if (!segs) return;
-      const added = sink.add(segs);
-      if (added) { lastChange = Date.now(); log(`+${added} segments`); }
-      report({ state: "listening", segments: sink.size, lastChange: new Date(lastChange).toISOString() });
-    };
-    page.on("websocket", (ws) => {
-      // A socket belongs to the page load that opened it; after a reload its late frames are dropped.
-      const owner = reader;
-      ws.on("framereceived", ({ payload }) => {
-        if (owner !== reader) return;
-        let msg;
-        try { msg = JSON.parse(String(payload)); } catch { return; }
-        take(msg);
+    armWake(p, state, report);
+    let active, lastChange = Date.now(), lastReload = Date.now();
+    const open = async (url, epoch) => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 2000 } });
+      const slot = { page, reader: source.reader(), staged: [], ready: false };
+      const safe = () => source.match(page.url()) && !source.revoked(page.url());
+      const take = body => {
+        if (!safe() || slot.closed) return;
+        const rows = slot.reader.read(body);
+        if (!rows) return;
+        if (Array.isArray(body?.speech?.transcripts ?? body?.transcripts)) slot.ready = true;
+        const segs = epoch ? rows.map(s => ({ ...s, epoch, id: epoch + ':' + s.id })) : rows;
+        if (slot === active) {
+          if (sink.add(segs)) { lastChange = Date.now(); report({ state: 'listening', segments: sink.size }); }
+        } else slot.staged.push(...segs);
+      };
+      page.on('response', async r => {
+        const owner = slot.reader;
+        if (!source.match(r.url()) || !source.wants(r.url()) || !r.headers()['content-type']?.includes('json')) return;
+        let body; try { body = JSON.parse(await r.text()); } catch { return; }
+        if (owner === slot.reader) take(body);
       });
-    });
-    page.on("response", async (r) => {
-      if (!source.wants(r.url())) return;
-      if (!(r.headers()["content-type"] || "").includes("json")) return;
-      let body;
-      try { body = JSON.parse(await r.text()); } catch { return; }
-      take(body);
-    });
-    const reload = async (why) => {
-      lastReload = Date.now();
-      reader = source.reader();
-      try { await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 }); log(`reload (${why})`); } catch (e) { log(`reload failed: ${String(e.message).split("\n")[0]}`); }
+      page.on('websocket', ws => {
+        const owner = slot.reader;
+        ws.on('framereceived', ({payload}) => {
+          if (owner !== slot.reader) return;
+          let msg; try { msg = JSON.parse(String(payload)); } catch { return; }
+          take(msg);
+        });
+      });
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        if (active) {
+          const deadline = Date.now() + 20000;
+          while (safe() && !slot.ready && Date.now() < deadline) await sleep(100);
+          if (!safe() || !slot.ready || slot.reader.mismatch) throw Error('replacement source unavailable');
+        }
+        return slot;
+      } catch (err) { slot.closed = true; await page.close(); throw err; }
     };
-    await page.goto(state.shareUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
-    report({ state: "listening", segments: sink.size });
-    const stale = Number(values.stale) * 1000 || 45000;
-    const started = Date.now();
+    const activate = slot => {
+      active = slot; sink.add(slot.staged); slot.staged = []; lastChange = lastReload = Date.now();
+      report({ state: 'listening', message: '', segments: sink.size });
+    };
+    activate(await open(state.shareUrl, state.epoch || 0));
+    const stale = Number(values.stale) * 1000 || 45000, started = Date.now();
+    const request = path.join(p.dir, 'relink.request');
     for (;;) {
       await sleep(1000);
-      if (source.revoked(page.url())) {
-        report({ state: "revoked", message: source.revokedMessage });
-        log("share link revoked");
-        return finish(3);
+      if (Date.now() - started > TTL_HOURS * 3600e3) { report({ state: 'stopped', message: 'call lifetime elapsed' }); return finish(0); }
+      if (fs.existsSync(request)) {
+        report({ relink: 'checking' });
+        let candidate;
+        try {
+          const url = fs.readFileSync(request, 'utf8');
+          if (!source.match(url) || !source.share(url)) throw Error();
+          const epoch = (state.epoch || 0) + 1;
+          candidate = await open(url, epoch);
+          writeJson(p.state, { ...readJson(p.state), shareUrl: url, epoch });
+          state.epoch = epoch;
+        } catch { report({ relink: 'rejected: previous source retained' }); }
+        if (candidate && status.relink === 'checking') {
+          const old = active; old.closed = true; activate(candidate); await old.page.close(); report({ relink: 'attached' });
+        } else if (candidate) { candidate.closed = true; await candidate.page.close(); }
+        fs.rmSync(request, { force: true });
       }
-      if (Date.now() - started > TTL_HOURS * 3600e3) { report({ state: "stopped", message: `ended after ${TTL_HOURS} h` }); return finish(0); }
-      // A live update that does not fit the words held (a missed message) is fixed by loading the page again.
-      if (reader.mismatch && Date.now() - lastReload > 10000) await reload("live update out of step");
-      else if (Date.now() - lastChange > stale && Date.now() - lastReload > stale) await reload(`${stale / 1000} s quiet`);
+      if (!source.match(active.page.url()) || source.revoked(active.page.url())) {
+        if (status.state !== 'revoked') report({ state: 'revoked', message: source.revokedMessage });
+        continue; // keep the note/fact watcher and the replacement path alive
+      }
+      if (Date.now() - lastReload > (active.reader.mismatch ? 10000 : stale) && (active.reader.mismatch || Date.now() - lastChange > stale)) {
+        lastReload = Date.now(); active.reader = source.reader();
+        try { await active.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }); } catch { log('reload failed'); }
+      }
     }
-  } catch (e) {
-    report({ state: "error", message: String(e.message).split("\n")[0] });
-    log(`error: ${e.stack || e.message}`);
+  } catch {
+    report({ state: 'error', message: 'poller failed; check browser, private input and coach identity' });
     return finish(1);
   }
 }
+
 
 // ---------- next ----------
 // The file a `next` cursor lives in: next.json by default, next-<name>.json for a lane of its own.
@@ -1469,15 +1605,25 @@ function cursorFile(p, name) {
 }
 
 // New whole lines of an append-only file from byte `offset`; returns them and the new offset.
-function newLines(file, offset) {
+function newLines(file, offset, maxLines = Infinity) {
   let size;
   try { size = fs.statSync(file).size; } catch (e) { if (e.code !== "ENOENT") throw e; return { lines: [], offset }; }
   if (size <= offset) return { lines: [], offset };
   const fd = fs.openSync(file, "r");
-  const buf = Buffer.alloc(size - offset);
-  try { fs.readSync(fd, buf, 0, buf.length, offset); } finally { fs.closeSync(fd); }
-  const end = buf.lastIndexOf(0x0a) + 1;
-  return { lines: buf.subarray(0, end).toString("utf8").split("\n").filter((l) => l.trim()), offset: offset + end };
+  const chunks = [];
+  let bytes = 0, count = 0, end = 0;
+  try {
+    while (offset + bytes < size && count < maxLines) {
+      const buf = Buffer.alloc(Math.min(16384, size - offset - bytes));
+      const n = fs.readSync(fd, buf, 0, buf.length, offset + bytes);
+      if (!n) break;
+      chunks.push(buf.subarray(0, n));
+      for (let i = 0; i < n && count < maxLines; i++) if (buf[i] === 10) { count++; end = bytes + i + 1; }
+      bytes += n;
+    }
+  } finally { fs.closeSync(fd); }
+  const lines = Buffer.concat(chunks).subarray(0, end).toString('utf8').split('\n').slice(0, -1);
+  return { lines, offset: offset + end };
 }
 
 async function cmdNext(values) {
@@ -1605,7 +1751,7 @@ function savedTranscript(p) {
   let text;
   try { text = fs.readFileSync(p.lines, "utf8"); } catch (e) { if (e.code === "ENOENT") return []; throw e; }
   for (const l of text.split("\n")) if (l.trim()) { const s = JSON.parse(l); latest.set(s.id, s); }
-  return [...latest.values()].sort((a, b) => a.start - b.start).map((s) => `${mmss(s.start)} ${s.text}`);
+  return [...latest.values()].sort((a, b) => (a.epoch || 0) - (b.epoch || 0) || a.start - b.start).map((s) => `${mmss(s.start)} ${s.text}`);
 }
 
 function exportTranscript(p, state, values, notes) {
@@ -1666,6 +1812,7 @@ async function cmdStop(values) {
     }
   }
   if (shareUrl) notes.push("share link removed from state");
+  fs.rmSync(path.join(p.dir, "relink.request"), { force: true });
   let linkLeft = true;
   try { fs.rmSync(p.link); } catch (e) { if (e.code !== "ENOENT") throw e; linkLeft = false; }
   if (linkLeft) notes.push("leftover link.txt deleted");
@@ -1699,6 +1846,7 @@ const { values, positionals } = parseArgs({
 const [command, ...rest] = positionals;
 const commands = {
   page: cmdPage, serve: cmdServe, share: cmdShare, live: cmdLive, poll: cmdPoll, next: cmdNext, fact: cmdFact, stop: cmdStop,
+  relink: cmdRelink, pending: cmdPending, ack: cmdAck,
   _server: runServer, _poller: runPoller,
 };
 if (values.help || !command) { process.stdout.write(HELP); process.exit(0); }
