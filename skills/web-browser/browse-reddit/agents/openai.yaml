@@ -1,0 +1,4 @@
+interface:
+  display_name: "Browse Reddit"
+  short_description: "Read public Reddit through Monid's free endpoints"
+  default_prompt: "Use the browse-reddit skill for this task."
