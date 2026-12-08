@@ -56,7 +56,7 @@ export const ROUTE_BENCH = Object.freeze({
   'RSEC-SOL': role('review-security'),
   RSEC: role('review-security'),
   RESEARCH: NO_ROLE,
-  'RESEARCH-STOP': none('owner-selected Opus xhigh research while Codex is weekly-stopped, 2026-12-08'),
+  'RESEARCH-STOP': none('owner-selected Opus high research while Codex is weekly-stopped, 2026-12-08'),
   SCREEN: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
   'BROWSER-HARD': NO_ROLE,
   SITES: NO_ROLE,

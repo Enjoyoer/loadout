@@ -2411,7 +2411,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.2-sol', 'medium', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'medium', false],
               ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.2-sol', 'low', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true]];
             const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
-              ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'xhigh', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
+              ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
               ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false]];
             const refusesAll = async catalog => { for (const [cls] of classes) {
               await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /codex-weekly-stop|Codex weekly stop/, cls); } };
@@ -2502,11 +2502,11 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/gpt-6.2-sol']);
 
             // Review 2: one exact Claude check for stop selection and for fresh managed and in-place launches: a sole GPT row
-            // labelled Opus, a duplicate Opus label (only one at xhigh), or Opus without xhigh never serves research.
+            // labelled Opus, a duplicate Opus label (only one at high), or Opus without high never serves research.
             const swap = (label, ...rows) => [...full.filter(r => r.label !== label), ...rows];
-            const gptFable = swap('Opus', row('gpt-6.2-sol', 'Opus', ['xhigh']));
+            const gptFable = swap('Opus', row('gpt-6.2-sol', 'Opus', ['high']));
             const dupFable = [...full, row('claude-opus-5-1', 'Opus', ['medium'])];
-            const noHighFable = swap('Opus', row('claude-opus-5-5', 'Opus', ['medium', 'high']));
+            const noHighFable = swap('Opus', row('claude-opus-5-5', 'Opus', ['medium', 'xhigh']));
             const dupSonnet = [...full, row('claude-sonnet-5-1', 'Sonnet', ['high'])];
             publish(stop(false, true));
             for (const catalog of [gptFable, dupFable, noHighFable]) {
@@ -2516,7 +2516,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // The same model identity under a second label (prefixed or bare id) is ambiguous too, for every stop class and pm.
             const dupIdSonnet = [...full, row('claude-sonnet-5-5', 'Other', ['low'])];
             const bareIdSonnet = [...full, { id: 'claude-sonnet-5-5', label: 'Other', thinkingOptions: [{ id: 'low' }] }];
-            const dupIdFable = [...full, row('claude-opus-5-5', 'Other', ['xhigh'])];
+            const dupIdFable = [...full, row('claude-opus-5-5', 'Other', ['high'])];
             const dupIdOpus = [...full, row('claude-opus-5-5', 'Opus Max', ['medium'])];
             const dupLabelOpus = [...full, row('claude-opus-5-6', 'Opus', ['high'])];
             for (const catalog of [dupIdSonnet, bareIdSonnet]) {

@@ -158,8 +158,9 @@ const ROWS = [
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   // Codex weekly stop: research, smoke and watcher take their Claude row when the catalog serves it, else refuse.
-  // Owner 2026-12-08: research under a Codex stop runs Pi Opus xhigh (Fable high before, R-RESEARCH-STOP-FABLE).
-  { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
+  // Owner 2026-12-08 ("Research stop: Opus high"): research under a Codex stop runs Pi Opus high, Fast off (Fable high
+  // before, R-RESEARCH-STOP-FABLE).
+  { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
   // full-access; browser-hard is its high-effort escalation. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
