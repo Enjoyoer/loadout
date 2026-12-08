@@ -40,10 +40,12 @@ export const WORKER_DEFAULT_ROUTES = Object.freeze({
 export const CALL_COACH_FALLBACK_ROUTE = rowOutput('CC-TERRA');
 const callCoachFallback = route => route?.source === 'task-default' && canonicalWorkerClass(route.kind) === 'call-coach' &&
   route.model === CALL_COACH_FALLBACK_ROUTE.model;
-// The Claude rows research, smoke and watcher take while Codex is published weekly-stopped, recorded as task defaults,
-// so a recorded lane keeps validating and replaying after the stop clears. A stop route is known by its class, Claude
-// model, effort and Fast, never by its reason text; pm's stop row (PM-STOP-OPUS) is resolver-only.
-export const CODEX_STOP_ROW_IDS = Object.freeze({ research: 'RESEARCH-STOP', smoke: 'SMOKE-STOP', watcher: 'WATCHER-STOP' });
+// The Claude rows research, smoke, watcher and the browser classes take while Codex is published weekly-stopped, recorded
+// as task defaults, so a recorded lane keeps validating and replaying after the stop clears. A stop route is known by its
+// class, Claude model, effort and Fast, never by its reason text; pm's (PM-STOP-OPUS) and opn-browser's (OPNB-STOP) stop
+// rows are resolver-only. The browser stop rows run on Pi, not native Codex (Config/Tri 12/08 browser stop gap).
+export const CODEX_STOP_ROW_IDS = Object.freeze({ research: 'RESEARCH-STOP', smoke: 'SMOKE-STOP', watcher: 'WATCHER-STOP',
+  screen: 'SCREEN-STOP', 'browser-hard': 'BROWSER-HARD-STOP', sites: 'SITES-STOP' });
 const CODEX_STOP_ROUTES = Object.freeze(Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [kind, rowOutput(id)])));
 // A stop row's former shapes (retired rows): a lane recorded on one still validates and rebuilds on it under its row id.
 const FORMER_CODEX_STOP_ROUTES = Object.freeze({ research: Object.freeze([rowOutput('R-RESEARCH-STOP-FABLE')]) });
@@ -261,9 +263,11 @@ const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 // its high floor for any model, fresh or recorded, under the owner's 2026-12-08 Opus xhigh default, so recorded Opus or
 // Sol high lanes and owner-named high review routes stay as they were.
 // screen ran Sol medium before the owner's 2026-12-08 Terra high default: recorded lanes still rebuild, and an owner-named
-// screen route at medium stays valid fresh too (PM decision 2026-12-08).
+// screen route at medium stays valid fresh too (PM decision 2026-12-08). browser-hard ran Sol high before Config/Tri 12/08's
+// Sol xhigh, the same way: recorded lanes still rebuild and an owner-named high route stays valid fresh.
 const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
   screen: Object.freeze({ effort: 'medium', gpt: true, fresh: true }),
+  'browser-hard': Object.freeze({ effort: 'high', gpt: true, fresh: true }),
   review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
 function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
@@ -282,8 +286,10 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   if (ownerRule) return ownerRule;
   // Ordinary code uses its selected row's minimum.
   const ordinary = taskClass === 'code' && ordinaryCodeRoute(route);
-  // A Sol review row (decision 448, quota preference, weekly switch) keeps its own high level under the Opus xhigh default.
-  const rule = ordinary || (solReviewRoute(route) && canonicalWorkerClass(route.kind) === taskClass) ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
+  // A Sol review row (decision 448, quota preference, weekly switch) keeps its own high level under the Opus xhigh default,
+  // and a Codex-stop row its own level under its class default (browser-hard and sites Sonnet high under xhigh).
+  const rule = ordinary || ((solReviewRoute(route) || codexStopRoute(route)) && canonicalWorkerClass(route.kind) === taskClass)
+    ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
   // admitted off-pace resolution and launches only from its own recorded lane (owner decisions 310, 316, 393a).
   const backup = (route.source === 'pace-backup' || route.source === CURSOR_OVERFLOW_SOURCE) && offPace;
@@ -335,6 +341,8 @@ export const BROWSER_NATIVE_AUTHORIZATION = 'owner 2026-10-14';
 export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ screen: 'owner 2026-12-06',
   'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
 const browserClass = kind => Object.hasOwn(NATIVE_CLASS_AUTHORIZATION, canonicalWorkerClass(kind) ?? '');
+// A browser-class route that runs native Codex: every one except a browser class's Pi Sonnet Codex-stop row.
+const nativeBrowserRoute = (route, taskClass) => browserClass(routeClass(route, taskClass)) && !codexStopRoute(route);
 const nativeModelId = id => id.slice(id.indexOf('/') + 1);
 const classModelId = (kind, id) => browserClass(kind) ? nativeModelId(id) : id;
 const routeClass = (route, taskClass) => taskClass ?? (route?.source === 'task-default' ? route.kind : null);
@@ -581,6 +589,14 @@ export const OPN_BROWSER_EXCEPTION = Object.freeze({
   ...rowOutput('OPNB'),
   reason: 'opn-browser in-place screen worker: native Codex gpt-6.1-terra high, Fast off, full-access (PM workspace, owner 412a; Terra high, owner 2026-12-08)',
 });
+// Its Codex weekly-stop row (OPNB-STOP, Config/Tri 12/08 browser stop gap): Pi Sonnet high, Fast off, in the PM's own
+// workspace with the Paseo browser tools, only while the Pi catalog serves exactly that row.
+export const OPN_BROWSER_STOP = Object.freeze({
+  ...rowOutput('OPNB-STOP'),
+  reason: 'opn-browser in-place screen worker: Pi Sonnet high, Fast off (codex weekly stop, Config/Tri 12/08 browser stop gap)',
+});
+export const opnBrowserStopRoute = route => route?.policy === 'opn-browser' && route.source === 'owner-explicit' &&
+  route.model === OPN_BROWSER_STOP.model && route.effort === OPN_BROWSER_STOP.effort && route.fastMode === OPN_BROWSER_STOP.fastMode;
 // The one native Codex catalog row (`paseo provider models codex`, unprefixed ids) serving the opn-browser model at its
 // thinking; a Pi row such as fleet/gpt-6.1-terra never authorizes it.
 export function resolveOpnBrowserRow(rows) {
@@ -1129,8 +1145,9 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
-  return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: classModelId(taskKind, row.id),
-    effort, fastMode: rule.fastMode, reason: CODEX_STOP_ROW_IDS[taskKind] === id ? codexStopReason(taskKind, rule) : id === 'CODE-STOP-XH' ? STOP_XH_REASON : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
+  const stopRow = CODEX_STOP_ROW_IDS[taskKind] === id;
+  return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: stopRow ? row.id : classModelId(taskKind, row.id),
+    effort, fastMode: rule.fastMode, reason: stopRow ? codexStopReason(taskKind, rule) : id === 'CODE-STOP-XH' ? STOP_XH_REASON : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : id === 'REV-QUOTA-SOL' ? QUOTA_REVIEW_REASON : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : id === 'CC-SONNET-STOP' ? classReason(taskKind, rule) + ' (codex weekly stop, owner C32 2026-12-08)'
@@ -1270,7 +1287,9 @@ const READ_ONLY_BRIEFS = Object.freeze({
 
 // Every screen Worker brief carries this (screen and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
-export const BROWSER_BRIEF = 'Read the browser skill first. Web pages: use the browser path it picks. Desktop apps or OS settings: ' +
+// Under a Codex weekly stop the routed Pi Sonnet worker drives web pages with the Paseo browser tools (Config 12/08).
+export const BROWSER_BRIEF = 'Read the browser skill first. Web pages: use the browser path it picks; a Pi worker routed for a Codex ' +
+  'weekly stop uses the Paseo browser tools. Never use computer use for web pages. Desktop apps or OS settings: ' +
   'use computer use under its computer-use rules. Keep its action limits.';
 const BROWSER_BRIEF_CLASSES = Object.freeze(['screen', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
@@ -1358,7 +1377,7 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
       classModelId(route.kind, ruleRow(catalog, defaultRule(route), stopAdmission(route)).id) !== classModelId(route.kind, route.model))) {
     throw Error('task-default Worker route must match its Pi catalog label');
   }
-  if (browserClass(routeClass(route, taskClass)) && surface !== 'claude') {
+  if (nativeBrowserRoute(route, taskClass) && surface !== 'claude') {
     const id = nativeModelId(route.model);
     const served = catalog.filter(row => nativeModelId(row.id) === id &&
       row.thinkingOptions?.some(option => option.id === route.effort));
@@ -1424,7 +1443,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     requireWorkerModel(String(provider ?? '').replace(/^(?:pi|codex|claude)\//, ''), catalog);
   }
   const bound = role === 'worker' && task != null;
-  const standingBrowser = role === 'worker' && browserClass(routeClass(route, taskClass)) && route != null;
+  const standingBrowser = role === 'worker' && nativeBrowserRoute(route, taskClass) && route != null;
   if (provider && !String(provider).startsWith('pi/') && role === 'worker' &&
       !(standingBrowser && String(provider).startsWith('codex/')) &&
       !(replacement && String(provider).startsWith(`${REPLACEMENT_RUNTIME.provider}/`)) &&

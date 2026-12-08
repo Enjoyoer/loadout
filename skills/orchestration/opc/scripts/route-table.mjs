@@ -20,7 +20,7 @@ export const INPUTS = Object.freeze({
   opus: ['no', 'served'],
   terra: ['no', 'served'], // exact eligible default PM row
   sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach worker)
-  codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher)
+  codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes)
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
@@ -83,6 +83,12 @@ const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
 const CODEX_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'codex-weekly-stop' }];
+// Config/Tri 12/08 browser stop gap: native Codex browser workers (screen, opn-browser, browser-hard, sites) hang while
+// Codex is weekly-stopped, so their stop rows run Pi Sonnet high, Fast off, with the Paseo browser tools; with Sonnet high
+// not served, or Claude stopped too, they refuse.
+const BROWSER_STOP = worker('Sonnet', 'high', { model: PI_SONNET });
+const BROWSER_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'browser-codex-stop' }];
+const BROWSER_STOP_WHEN = { weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] };
 const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev: ['other', 'unknown', 'anthropic'] },
   { weekly: ['default', 'claude-other-unknown', 'codex-other-unknown'], rev: ['anthropic'] }];
 const ROWS = [
@@ -115,9 +121,11 @@ const ROWS = [
   { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
+  { order: 88, id: 'OPNB-STOP', when: { class: ['opn-browser'], ...BROWSER_STOP_WHEN }, source: 'owner-explicit', output: BROWSER_STOP },
   // Owner 2026-12-08 ("Routing down: browser Terra high", all browser work): Terra high, superseding 412a's Sol medium.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
-    output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }) },
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }),
+    refuses: BROWSER_STOPPED },
   // A Codex weekly stop outranks pace and the Codex override.
   ...[['NH', NEON_HIGH], ['OH', AGY_OPUS_HIGH]].map(([step, output], index) => ({ order: 91 + index, id: `CODE-STOP-${step}`,
     when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'],
@@ -163,10 +171,17 @@ const ROWS = [
   { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
-  // full-access; browser-hard is its high-effort escalation. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
-  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high') },
-  { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'high') },
-  { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
+  // full-access; browser-hard is its escalation for hard pages. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
+  { order: 405, id: 'SCREEN-STOP', when: { class: ['screen'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
+  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high'),
+    refuses: BROWSER_STOPPED },
+  // Config/Tri 12/08 ("browser-hard -> Sol xhigh (frontier)"): Sol xhigh (Sol high before, R-BROWSER-HARD-SOL-HIGH).
+  { order: 415, id: 'BROWSER-HARD-STOP', when: { class: ['browser-hard'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
+  { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'xhigh'),
+    refuses: BROWSER_STOPPED },
+  { order: 425, id: 'SITES-STOP', when: { class: ['sites'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
+  { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
+    refuses: BROWSER_STOPPED },
   { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }), refuses: CODEX_STOPPED },
   { order: 445, id: 'WATCHER-STOP', when: { class: ['watcher'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
@@ -206,6 +221,8 @@ const RETIRED = [
   { id: 'R-SCREEN-SOL', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'medium', fastMode: false }) },
   // A screen lane recorded at the former SCREEN ceiling (Sol high) still rebuilds.
   { id: 'R-SCREEN-SOL-HIGH', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
+  // browser-hard ran Sol high until Config/Tri 12/08 (Sol xhigh).
+  { id: 'R-BROWSER-HARD-SOL-HIGH', class: 'browser-hard', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
   { id: 'R-CODE-ORD-ASTRA', output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },

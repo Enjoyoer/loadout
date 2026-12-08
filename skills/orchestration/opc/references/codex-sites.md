@@ -6,6 +6,8 @@ Codex Sites is OpenAI's hosted deployed-web-app surface in Codex, invoked with `
 
 Resolve the route with `node scripts/route.mjs --class sites` (the `sites` class; never `browser` or `browser-hard`). Sites interaction runs as a durable, separately scheduled Codex agent that survives the PM being steered, on the route that command prints (Fast on, owner 2026-11-17), via Paseo `create_agent` with `settings.features.fast_mode: true` and explicit `settings.modeId` (a Pi parent cannot pass its mode to a native Codex child). When it may edit repository files, launch it under the managed worktree, unattended permission, and notification requirements in the [Worker placement](imp-execution.md#worker-placement "runtime"). This fixed contract applies only to Sites interaction.
 
+Under a published Codex weekly stop the `sites` route is Pi Sonnet high, Fast off (SITES-STOP), with no Codex Sites tools: it may only edit and test the local project; hosted operations go to the user.
+
 ## Fallback boundary
 
 Sites does not have a standalone Codex CLI management view. Creating, saving, deploying, sharing, and managing a Sites project happens in ChatGPT web or the desktop app; the CLI and the IDE extension can only edit and test a local project before publishing, and neither exposes analytics. Therefore `codex exec` cannot create, save, deploy, share, change audience, manage settings or secrets, restore a version, transfer ownership, or read analytics. A failed native route returns blocked hosted operations to the user. Local edit and test work may continue only through a normal OPC editing Worker in its own managed worktree, never by falling back into the PM checkout.

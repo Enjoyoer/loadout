@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "69e5971aec4a35c64f8035201ad5ad7ad0d06a05",
+  "source_commit": "563dce40da387875c6ae175a5fc1176118f893df",
   "skill_count": 25,
   "file_count": 161,
   "files": [
@@ -177,8 +177,8 @@
       "path": "skills/orchestration/opc/references/codex-sites.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3708,
-      "sha256": "f5f5c9b81436de0a74b27dc9cba13446b6afb8b975b45e55cb566d39ba898fbb"
+      "bytes": 3911,
+      "sha256": "e3f8535c65f0538b5c1eab93cab250a548d55358958db270d9953d141222cbdd"
     },
     {
       "path": "skills/orchestration/opc/references/imp-execution.md",
@@ -212,8 +212,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 13271,
-      "sha256": "c7f8fd241fba54f14d3f90fe25f090367a2979f886d611a712cb7d4a4abad9ec"
+      "bytes": 14887,
+      "sha256": "bd39415a013c5a02ba177208132760976e6e2320d7d022415c00117c6b9a551d"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -247,8 +247,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 115022,
-      "sha256": "1aeb561bf95bd912d368da568c6b8910645180753de404ea60b24e689117c0f3"
+      "bytes": 116801,
+      "sha256": "621b5454e1f0eacfb015fc863c864dc2621592a005101269071f85d2ceedcebf"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -275,8 +275,8 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 23367,
-      "sha256": "7d94275790b398982f5eb29214b0c92b3ad87029b1b371e434ec37f0384cad07"
+      "bytes": 24831,
+      "sha256": "0f9ba3cb6100643e395f83010b51ff976e0a26bd886508baa6b5ba93517f891b"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
@@ -289,8 +289,8 @@
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3210,
-      "sha256": "1ac58d7279f4dcd7e891546c1c54d6f6ec286f33c4047e186963bd94a94a251c"
+      "bytes": 3329,
+      "sha256": "0885c07ed57bf32fe7ef8821f62ea3d65281104d3e3627b2645ec7c9adcc70c0"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
@@ -303,15 +303,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 27767,
-      "sha256": "f18b002bca3ff361ec57f02d4ff544a0b5524a43c79848b6b573e24b4ca6e99b"
+      "bytes": 29361,
+      "sha256": "5f77f26c60fffc64e7b0ec7ab7e052ca1dc0c2b82a6af14e4d4f880aeba37ecf"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 81303,
-      "sha256": "374dad144b83e998784e44b347194bfaf43d0292943847801b2532a5437c6fb7"
+      "bytes": 83232,
+      "sha256": "9838268442f790a84bc87d580af5938f181fa6cb21812ca07d90aade644add79"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
@@ -359,8 +359,8 @@
       "path": "skills/orchestration/opn/references/host-adapters.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 5907,
-      "sha256": "8d978140682011a87996f7dfac714546af8777bf3105846dfed63daf803d5874"
+      "bytes": 6125,
+      "sha256": "472016f134637b034884d2d0916c06c79dd6d8222f9a723155b2ffce07f82705"
     },
     {
       "path": "skills/orchestration/opn/scripts/test_validate_opn.py",
@@ -1024,8 +1024,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 6015,
-      "sha256": "92119bd3804c399f8beddffcbfc9e1d1ea9ac5cf957883c3df7a0870061c16f1"
+      "bytes": 6864,
+      "sha256": "1a2a2bb8978dded52cbca0081de70d84fe9741532d317d8121ea33499a21920b"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
