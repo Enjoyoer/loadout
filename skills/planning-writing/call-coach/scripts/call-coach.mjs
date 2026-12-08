@@ -1035,6 +1035,7 @@ function cmdPage(values, positionals) {
 // ---------- live bar ----------
 function cmdLive(values, positionals) {
   const { p } = openCall(values);
+  if (!values.clear && fs.existsSync(stopFile(p))) die('call stopping or stopped');
   // "-" reads the line from stdin, so $, quotes and apostrophes reach the bar unchanged.
   const raw = values.clear ? "" : positionals[0] === "-" ? fs.readFileSync(0, "utf8") : positionals.join(" ");
   const text = raw.trim();
@@ -1295,16 +1296,17 @@ async function launchBrowser(chromium, named) {
 function makeSink(p) {
   const known = new Map();
   if (fs.existsSync(p.lines)) {
-    for (const l of fs.readFileSync(p.lines, "utf8").split("\n")) if (l.trim()) { const s = JSON.parse(l); known.set(s.id, s.text); }
+    for (const l of fs.readFileSync(p.lines, "utf8").split("\n")) if (l.trim()) { const s = JSON.parse(l); known.set(s.id, s); }
   }
   return {
     get size() { return known.size; },
     add(segments) {
       const fresh = [];
       for (const s of segments) {
-        if (!s.text || known.get(s.id) === s.text) continue;
-        known.set(s.id, s.text);
-        fresh.push(s);
+        const before = known.get(s.id);
+        if (!s.text || before?.text === s.text) continue;
+        const row = { ...s, epoch: before ? before.epoch || 0 : s.epoch || 0 };
+        known.set(s.id, row); fresh.push(row);
       }
       if (!fresh.length) return 0;
       fs.appendFileSync(p.lines, fresh.map((s) => JSON.stringify(s) + "\n").join(""), { mode: 0o600 });
@@ -1334,6 +1336,10 @@ async function cmdPoll(values, positionals) {
   const { p, state, save } = openCall(values);
   if (values.status) {
     const s = readJson(p.poll, null);
+    if (state.stopped) { console.log('call stopped'); return; }
+    if (s && state.pollerPid && !ours(state.pollerPid, '_poller', p.dir) && !['error','stopped'].includes(s.state)) {
+      console.log('poller exited without terminal status; private inputs retained'); return;
+    }
     console.log(s ? `${s.state}; wake: ${s.wake ?? "not armed"}; relink: ${fs.existsSync(path.join(p.dir, "relink.request")) && s.relink !== "checking" ? "queued" : s.relink ?? "none"}${s.message ? `: ${s.message}` : ""} (${s.segments ?? 0} segments, updated ${s.at})` : "no poller has run in this call folder");
     return;
   }
@@ -1364,7 +1370,10 @@ async function cmdPoll(values, positionals) {
   if (ours(state.pollerPid, "_poller", p.dir)) die(`a poller is already running (pid ${state.pollerPid}); run stop first`);
   warnIfSwapping();
   const prep = prepareSessionStart(values, state);
-  if (!values.standalone) verifyCoach(prep.paseo_agent_id ?? state.session?.paseo_agent_id);
+  if (!values.standalone) {
+    let problem; try { problem = inspectCoach(prep.paseo_agent_id ?? state.session?.paseo_agent_id); } catch { problem = 'Paseo JS CLI unavailable'; }
+    if (problem) die(problem);
+  }
   const url = takeLink(p);
   const named = Object.entries(SOURCES).find(([, s]) => s.match(url));
   if (!named) die(`no transcript source reads the link in ${p.link}; known: ${Object.keys(SOURCES).join(", ")}`);
@@ -1383,6 +1392,7 @@ async function cmdPoll(values, positionals) {
     await sleep(500);
     const s = readJson(p.poll, null);
     if (s && (s.state === "revoked" || s.state === "error")) die(`poller ${s.state}: ${s.message}`, 3);
+    if (!values.standalone && s?.state === 'listening' && s.wake === 'armed') { console.log('listening; coach wake armed'); return; }
     if (s?.segments > 0) { console.log(`listening through ${s.browser}: ${s.segments} transcript segments so far`); return; }
     if (!alive(pid)) die(`the poller exited; see ${path.join(p.dir, "poll.log")}`, 3);
   }
@@ -1392,91 +1402,158 @@ async function cmdPoll(values, positionals) {
 
 // Delivery is a hint. Only ack commits offsets; a lost hint, failed turn or stale ack
 // cannot discard input. One writer (the scoped coach) owns the batch file.
-const eventFile = (p) => path.join(p.dir, 'events.json');
-const streams = (p) => [['note', p.inject, 'injectOffset'], ['fact', p.facts, 'factsOffset'], ['transcript', p.lines, 'offset']];
+const eventFile = p => path.join(p.dir, 'events.json');
+const statusFile = p => path.join(p.dir, 'status.jsonl');
+const stopFile = p => path.join(p.dir, 'stopping');
+const streams = p => [['status', statusFile(p), 'statusOffset'], ['note', p.inject, 'injectOffset'], ['fact', p.facts, 'factsOffset'], ['transcript', p.lines, 'offset']];
+const lifecycle = new Set(['source revoked', 'source error', 'lifetime elapsed', 'replacement attached', 'replacement rejected', 'watch error']);
+const wakeText = 'Call-coach event: read pending in your existing private call folder; apply, ack and end this turn.';
 function eventState(p) {
-  return readJson(eventFile(p), null) ?? { cursor: readJson(cursorFile(p, 'live'), {}) };
+  // Never expose JSON.parse errors: modern Node quotes the private input in them.
+  try {
+    const saved = readJson(eventFile(p), undefined);
+    const value = saved === undefined ? {cursor: readJson(cursorFile(p, 'live'), {})} : saved;
+    const valid = c => c && typeof c === 'object' && !Array.isArray(c) && streams(p).every(([,file,k]) =>
+      !c[k+'Chars'] && (c[k] === undefined || Number.isSafeInteger(c[k]) && c[k] >= 0 && c[k] <= sizeOfPath(file)));
+    if (!valid(value.cursor) || (value.batch !== undefined || value.end !== undefined) &&
+      (!valid(value.end) || !streams(p).every(([, ,k]) => (value.end[k] || 0) >= (value.cursor[k] || 0)) ||
+       !value.batch?.token || !Array.isArray(value.batch.rows) || !value.batch.rows.length ||
+       !value.batch.rows.every(r => typeof r.text === 'string' && streams(p).some(([kind]) => kind === r.kind)) )) throw Error();
+    return value;
+  } catch { throw Error('invalid private event state'); }
 }
 function checkCoach(state) {
   if (state.stopped) die('this call is stopped');
   if (state.session && state.session.paseo_agent_id !== requireAgentId()) die('wrong coach for this call');
 }
-function verifyCoach(id) {
-  if (!id || id !== requireAgentId() || !process.env.PASEO_AGENT_CWD) die('missing scoped Paseo coach identity');
-  const r = spawnSync('paseo', ['agent', 'inspect', id, '--json'], { encoding: 'utf8', timeout: 8000 });
-  let row; try { row = JSON.parse(r.stdout); } catch {}
-  if (r.status !== 0 || row?.Id !== id || row.Archived !== false || !row.Cwd || !samePath(row.Cwd, process.env.PASEO_AGENT_CWD)) die('cannot verify exact active coach and workspace on this daemon');
+function paseoCli() {
+  if (!WIN) return ['paseo'];
+  // npm's Windows .cmd shim needs a shell. Use only its package-declared JS bin.
+  for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+    for (const root of [path.join(dir, 'node_modules'), path.dirname(dir)]) {
+      const pkg = path.join(root, '@getpaseo', 'cli');
+      const bin = readJson(path.join(pkg, 'package.json'), {})?.bin?.paseo;
+      if (typeof bin === 'string' && isInsideDir(path.resolve(pkg, bin), pkg) && fs.existsSync(path.resolve(pkg, bin))) return [process.execPath, path.resolve(pkg, bin)];
+    }
+  }
+  throw Error('Paseo JS CLI unavailable');
+}
+function inspectCoach(id) {
+  if (!id || id !== process.env.PASEO_AGENT_ID || !process.env.PASEO_AGENT_CWD) return 'coach identity mismatch';
+  const [bin,...args] = paseoCli();
+  const r = spawnSync(bin, [...args, 'agent', 'inspect', id, '--json'], {encoding:'utf8',timeout:5000,maxBuffer:65536,windowsHide:true});
+  if (r.status !== 0) return /not.found|no matching agent|unknown agent/i.test(r.stderr || r.stdout) ? 'coach missing' : 'inspect unavailable';
+  let row; try { row = JSON.parse(r.stdout); } catch { return 'inspect unavailable'; }
+  if (!row || row.Archived === true) return 'coach archived or missing';
+  return row.Id === id && row.Archived === false && row.Cwd && samePath(row.Cwd, process.env.PASEO_AGENT_CWD) ? null : 'coach identity mismatch';
 }
 function armWake(p, state, report) {
-  if (!state.session) { report({ wake: 'standalone: no automatic wake' }); return; }
+  if (!state.session) { report({wake:'standalone: no automatic wake'}); return () => {}; }
   const id = state.session.paseo_agent_id;
-  verifyCoach(id);
-  let timer, busy = false, due = 0, retry = 0, lastAck;
-  function schedule() {
-    if (!timer && !busy) timer = setTimeout(dispatch, Math.max(1000, due - Date.now()));
-  }
-  function dispatch() {
+  let watcher, timer, child, disabled = false, retry = 0, inspectFailures = 0, lastAck, due = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; watcher?.close(); child?.kill(); child = null; };
+  const disarm = reason => { disabled = true; cancel(); report({wake:'disarmed: ' + reason}); };
+  const schedule = () => { if (!timer && !child && !disabled) timer = setTimeout(() => dispatch(false), Math.max(1000, due - Date.now())); };
+  function dispatch(final) {
     timer = null;
-    const { cursor, batch, ack } = eventState(p);
-    if (!batch && !streams(p).some(([,file,key]) => sizeOfPath(file) > (cursor[key] || 0))) {
-      lastAck = ack; retry = 0; due = 0; report({ wake: 'armed' }); return;
-    }
-    if (lastAck !== ack) retry = 0;
-    lastAck = ack;
-    busy = true;
-    execFile('paseo', ['send', '--behavior', 'steer', '--no-wait', id, 'Call-coach event: read pending in your existing private call folder; apply, ack and end this turn.'], { timeout: 8000, maxBuffer: 65536 }, (err) => {
-      busy = false;
-      report({ wake: err ? 'delivery failed: retry scheduled' : 'sent: awaiting ack' });
-      due = Date.now() + Math.min(300000, 30000 * 2 ** Math.min(retry++, 4));
-      if (eventState(p).ack !== lastAck) due = Date.now() + 2000;
-      schedule();
-    });
+    if (disabled || fs.existsSync(stopFile(p))) return;
+    try {
+      if (fs.existsSync(path.join(p.dir,'events.invalid'))) { disarm('invalid private input'); return; }
+      const {cursor,batch,ack} = eventState(p);
+      if (!final && !batch && !streams(p).some(([,file,k]) => sizeOfPath(file) > (cursor[k] || 0))) {
+        lastAck = ack; due = retry = 0; report({wake:'armed'}); return;
+      }
+      if (lastAck !== ack) retry = 0;
+      lastAck = ack;
+      const problem = inspectCoach(id); // immediately before every send, including final/retry
+      if (problem) {
+        if (!final && problem === 'inspect unavailable' && ++inspectFailures < 3) {
+          report({wake:'inspect unavailable: retry scheduled'}); due = Date.now() + inspectFailures * 10000; schedule();
+        } else disarm(problem);
+        return;
+      }
+      inspectFailures = 0;
+      if (fs.existsSync(stopFile(p))) return;
+      const [bin,...args] = paseoCli();
+      return new Promise(resolve => {
+        const sending = execFile(bin, [...args,'send','--behavior','steer','--no-wait',id,wakeText], {timeout:8000,maxBuffer:65536,windowsHide:true}, err => {
+          if (child !== sending) { resolve(); return; }
+          child = null;
+          if (!disabled && !fs.existsSync(stopFile(p))) {
+            report({wake:err ? (final ? 'final delivery failed' : 'delivery failed: retry scheduled') : (final ? 'final wake sent' : 'sent: awaiting ack')});
+            due = Date.now() + Math.min(300000, 30000 * 2 ** Math.min(retry++,4));
+            try { if (eventState(p).ack !== lastAck) due = Date.now() + 2000; }
+            catch { disarm('invalid private event state'); }
+            if (!final) schedule();
+          }
+          resolve();
+        });
+        child = sending;
+      });
+    } catch { disarm('invalid private state or CLI unavailable'); }
   }
-  fs.watch(p.dir, (_kind, name) => {
-    if (name === path.basename(eventFile(p)) && eventState(p).ack !== lastAck) {
-      due = Date.now() + 2000; clearTimeout(timer); timer = null;
-    } else if (name && !streams(p).some(([,file]) => path.basename(file) === name)) return;
-    schedule();
-  });
-  report({ wake: 'armed' });
-  schedule();
+  const watchError = () => { report({event:'watch error',wake:'watch error: final wake only'}); cancel(); void dispatch(true); };
+  try {
+    watcher = fs.watch(p.dir, (_kind,name) => {
+      try {
+        if (name === path.basename(eventFile(p)) && eventState(p).ack !== lastAck) {
+          due = Date.now() + 2000; clearTimeout(timer); timer = null;
+        } else if (name && !streams(p).some(([,file]) => path.basename(file) === name)) return;
+        schedule();
+      } catch { disarm('invalid private event state'); }
+    }).once('error',watchError);
+    report({wake:'armed'}); schedule();
+  } catch { watchError(); }
+  return async final => { cancel(); if (final) await dispatch(true); disabled = true; };
+}
+// Consume only whole records within a fixed byte window. The archive retains every
+// revision. A pending batch keeps the latest revision of each ID in this window,
+// ordered by its last occurrence; the next distinct ID never slips past the cursor.
+function batchRows(file, kind, start) {
+  const size = sizeOfPath(file), limit = 65536;
+  if (size <= start) return { rows:[], end:start };
+  const buf = Buffer.alloc(Math.min(limit,size-start)), fd = fs.openSync(file,'r');
+  let n; try { n = fs.readSync(fd,buf,0,buf.length,start); } finally { fs.closeSync(fd); }
+  let pos=0; const records=new Map();
+  for (;;) {
+    const nl = buf.indexOf(10,pos); if (nl < 0 || nl >= n) break;
+    const raw = buf.toString('utf8',pos,nl), d = kind === 'fact' || kind === 'status' ? {text:raw} : JSON.parse(raw);
+    if (typeof d.text !== 'string' || kind === 'status' && !lifecycle.has(d.text) || kind === 'transcript' && (typeof d.id !== 'string' || !Number.isFinite(d.start))) throw Error();
+    const key = kind === 'transcript' ? d.id : pos;
+    if (!records.has(key) && records.size >= 16) break;
+    records.delete(key); records.set(key,{kind,...(kind==='transcript'?{id:d.id,start:d.start}:{}),text:d.text}); pos=nl+1;
+  }
+  if (!pos && n === limit) throw Error(); // oversized/corrupt record: do not skip it
+  return {rows:[...records.values()],end:start+pos};
 }
 function cmdPending(values) {
-  const { p, state } = openCall(values); checkCoach(state);
-  const saved = eventState(p);
-  if (!saved.batch) {
-    const end = { ...saved.cursor }, rows = [];
-    for (const [kind, file, key] of streams(p)) {
-      const parts = newLines(file, end[key] || 0, 16);
-      let budget = 4096;
-      for (const raw of parts.lines) {
-        const data = kind === 'fact' ? { text: raw } : JSON.parse(raw);
-        const pos = end[key + 'Chars'] || 0, text = data.text.slice(pos, pos + budget);
-        rows.push({ kind, ...(kind === 'transcript' ? { start: data.start, id: data.id } : {}), continued: pos > 0, text });
-        budget -= text.length;
-        if (pos + text.length < data.text.length) { end[key + 'Chars'] = pos + text.length; break; }
-        delete end[key + 'Chars']; end[key] = (end[key] || 0) + Buffer.byteLength(raw) + 1;
-        if (!budget) break;
+  const {p,state} = openCall(values); checkCoach(state);
+  if (fs.existsSync(stopFile(p))) die('call stopping');
+  try {
+    const saved = eventState(p);
+    if (!saved.batch) {
+      const end = {...saved.cursor}, rows=[];
+      for (const [kind,file,key] of streams(p)) {
+        const part=batchRows(file,kind,end[key]||0); end[key]=part.end; rows.push(...part.rows);
       }
+      if (!rows.length) return;
+      saved.batch={token:crypto.randomUUID(),rows}; saved.end=end; writeJson(eventFile(p),saved);
     }
-    if (!rows.length) return;
-    saved.batch = { token: crypto.randomUUID(), rows }; saved.end = end;
-    writeJson(eventFile(p), saved);
-  }
-  console.log(JSON.stringify(saved.batch));
+    console.log(JSON.stringify(saved.batch));
+  } catch { writeAtomic(path.join(p.dir,'events.invalid'), 'invalid private input\n'); die('invalid private input or event state; cursor not advanced'); }
 }
-function cmdAck(values, args) {
-  const { p, state } = openCall(values); checkCoach(state);
-  const saved = eventState(p), token = args[0];
-  if (!token || saved.batch?.token !== token) {
-    if (token && saved.ack === token) return;
-    die('not the outstanding batch');
-  }
-  writeJson(eventFile(p), { cursor: saved.end, ack: token });
+function cmdAck(values,args) {
+  const {p,state}=openCall(values); checkCoach(state);
+  if (fs.existsSync(stopFile(p))) die('call stopping');
+  let saved; try { saved=eventState(p); } catch { die('invalid private event state'); }
+  const token=args[0];
+  if (!token || saved.batch?.token!==token) { if (token && saved.ack===token) return; die('not the outstanding batch'); }
+  writeJson(eventFile(p),{cursor:saved.end,ack:token});
 }
 function cmdRelink(values, args) {
   const { p, state } = openCall(values); checkCoach(state);
   if (args.length || !ours(state.pollerPid, '_poller', p.dir)) die('relink requires the running poller and only private link.txt input');
+  if (fs.existsSync(stopFile(p))) die('call stopping');
   checkPrivateFile(p.link, 'replacement link');
   const url = takeLink(p);
   if (!SOURCES.otter.match(url) || !SOURCES.otter.share(url)) die('invalid replacement share; existing source unchanged');
@@ -1497,35 +1574,53 @@ async function runPoller(values) {
   const status = { pid: process.pid, state: "starting", segments: 0 };
   // Browser errors can quote private URLs (including a rejected candidate). Only log fixed messages.
   const report = (patch) => {
+    if (patch.event) {
+      if (!lifecycle.has(patch.event)) throw Error('invalid status category');
+      fs.appendFileSync(statusFile(p), patch.event + '\n', { mode: 0o600 });
+    }
     Object.assign(status, patch, { at: new Date().toISOString() });
     writeJson(p.poll, status);
   };
   const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
   report({});
-  let browser;
-  const finish = async (code) => { try { await browser?.close(); } catch {} process.exit(code); };
+  let browser, closeWake, finishing = false, failureCategory = 'poller initialization failed';
+  const finish = async (code, final = false) => {
+    if (finishing) return;
+    finishing = true;
+    try { await closeWake?.(final); } finally { try { await browser?.close(); } catch {} process.exit(code); }
+  };
+  const failed = () => {
+    if (finishing) return;
+    try { report({ state: 'error', message: failureCategory, event: 'source error' }); }
+    catch { log('cannot persist poller status'); }
+    return finish(1, true);
+  };
+  process.once('uncaughtException', failed);
+  process.once('unhandledRejection', failed);
   process.on("SIGTERM", () => finish(0));
   process.on("SIGINT", () => finish(0));
   try {
+    closeWake = armWake(p, state, report);
     if (!state.shareUrl || !source) throw new Error("no share link in state; write link.txt and run poll");
+    failureCategory = 'browser unavailable';
     const { chromium } = createRequire(SCRIPT)(values.playwright);
     const launched = await launchBrowser(chromium, values.browser);
     browser = launched.browser;
     log('browser started');
     report({ browser: launched.label });
+    failureCategory = 'private transcript storage unavailable';
     const sink = makeSink(p);
-    armWake(p, state, report);
     let active, lastChange = Date.now(), lastReload = Date.now();
     const open = async (url, epoch) => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 2000 } });
       const slot = { page, reader: source.reader(), staged: [], ready: false };
       const safe = () => source.match(page.url()) && !source.revoked(page.url());
       const take = body => {
-        if (!safe() || slot.closed) return;
+        if (finishing || !safe() || slot.closed) return;
         const rows = slot.reader.read(body);
         if (!rows) return;
         if (Array.isArray(body?.speech?.transcripts ?? body?.transcripts)) slot.ready = true;
-        const segs = epoch ? rows.map(s => ({ ...s, epoch, id: epoch + ':' + s.id })) : rows;
+        const segs = epoch ? rows.map(s => ({ ...s, epoch })) : rows;
         if (slot === active) {
           if (sink.add(segs)) { lastChange = Date.now(); report({ state: 'listening', segments: sink.size }); }
         } else slot.staged.push(...segs);
@@ -1558,12 +1653,14 @@ async function runPoller(values) {
       active = slot; sink.add(slot.staged); slot.staged = []; lastChange = lastReload = Date.now();
       report({ state: 'listening', message: '', segments: sink.size });
     };
+    failureCategory = 'source navigation failed';
     activate(await open(state.shareUrl, state.epoch || 0));
+    failureCategory = 'source update failed';
     const stale = Number(values.stale) * 1000 || 45000, started = Date.now();
     const request = path.join(p.dir, 'relink.request');
     for (;;) {
       await sleep(1000);
-      if (Date.now() - started > TTL_HOURS * 3600e3) { report({ state: 'stopped', message: 'call lifetime elapsed' }); return finish(0); }
+      if (Date.now() - started > TTL_HOURS * 3600e3) { report({ state: 'stopped', message: 'call lifetime elapsed', event: 'lifetime elapsed' }); return finish(0, true); }
       if (fs.existsSync(request)) {
         report({ relink: 'checking' });
         let candidate;
@@ -1574,14 +1671,14 @@ async function runPoller(values) {
           candidate = await open(url, epoch);
           writeJson(p.state, { ...readJson(p.state), shareUrl: url, epoch });
           state.epoch = epoch;
-        } catch { report({ relink: 'rejected: previous source retained' }); }
+        } catch { report({ relink: 'rejected: previous source retained', event: 'replacement rejected' }); }
         if (candidate && status.relink === 'checking') {
-          const old = active; old.closed = true; activate(candidate); await old.page.close(); report({ relink: 'attached' });
+          const old = active; old.closed = true; activate(candidate); await old.page.close(); report({ relink: 'attached', event: 'replacement attached' });
         } else if (candidate) { candidate.closed = true; await candidate.page.close(); }
         fs.rmSync(request, { force: true });
       }
       if (!source.match(active.page.url()) || source.revoked(active.page.url())) {
-        if (status.state !== 'revoked') report({ state: 'revoked', message: source.revokedMessage });
+        if (status.state !== 'revoked') report({ state: 'revoked', message: source.revokedMessage, event: 'source revoked' });
         continue; // keep the note/fact watcher and the replacement path alive
       }
       if (Date.now() - lastReload > (active.reader.mismatch ? 10000 : stale) && (active.reader.mismatch || Date.now() - lastChange > stale)) {
@@ -1590,8 +1687,7 @@ async function runPoller(values) {
       }
     }
   } catch {
-    report({ state: 'error', message: 'poller failed; check browser, private input and coach identity' });
-    return finish(1);
+    return failed();
   }
 }
 
@@ -1784,6 +1880,8 @@ function exportTranscript(p, state, values, notes) {
 async function cmdStop(values) {
   if (!(values.project || "").trim()) die("stop needs --project <dir>: the transcript goes to <dir>/calls/<date>/transcript.txt");
   const { p, state, save } = openCall(values);
+  // Close the send gate before killing the poller/process group. No terminal wake for user stop.
+  writeAtomic(stopFile(p), 'stopping\n');
   const notes = [];
   for (const [label, pid, sub] of [["poller", state.pollerPid, "_poller"], ["server", state.serverPid, "_server"]]) {
     if (!pid) continue;
