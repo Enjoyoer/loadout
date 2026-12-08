@@ -1,7 +1,7 @@
 // browse-reddit: read public Reddit through Monid's free Reddit endpoints (provider sft, $0 per call).
 // Only the fixed Monid host and the five free Reddit endpoints are reachable. Every call sends maxCost 0,
 // so Monid refuses anything that is not free.
-import { chmodSync, closeSync, constants, openSync, readFileSync, statSync, writeSync } from 'node:fs'
+import { closeSync, constants, fchmodSync, fstatSync, openSync, readSync, writeSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 
@@ -92,15 +92,23 @@ const postId = (target: string) => {
 }
 
 const readQueryFile = (path: string) => {
-  let text: string
+  let fd: number | undefined
   try {
-    if (statSync(path).size > 4096) fail('--query-file is larger than 4 KiB')
-    text = readFileSync(path, 'utf8')
+    fd = openSync(path, constants.O_RDONLY)
+    const info = fstatSync(fd)
+    if (!info.isFile()) fail('--query-file must be a regular file')
+    if (info.size > 4096) fail('--query-file is larger than 4 KiB')
+    const buffer = Buffer.alloc(4097)
+    let length = 0
+    for (let n = 1; n > 0 && length < buffer.length; length += n) n = readSync(fd, buffer, length, buffer.length - length, null)
+    if (length > 4096) fail('--query-file is larger than 4 KiB')
+    return buffer.subarray(0, length).toString('utf8')
   } catch (error) {
     if (error instanceof CliError) throw error
     return fail(`cannot read --query-file: ${(error as NodeJS.ErrnoException).code ?? String(error)}`)
+  } finally {
+    if (fd !== undefined) closeSync(fd)
   }
-  return text
 }
 
 const MAX_LIMIT: Record<string, number> = { search: 10, sub: 25, thread: 50, comments: 50 }
@@ -183,12 +191,13 @@ const call = async (endpoint: string, body: Record<string, unknown>, env: NodeJS
   // Monid's own 404 (no such endpoint) is an error.
   if (response.status === 404 && data?.status === 'COMPLETED' && data?.providerResponse?.httpStatus === 404) return null
   if (!response.ok || data?.status !== 'COMPLETED') {
+    // Header values and Monid's detail are fetched text: one line each behind a fixed prefix, so they cannot fake the exit line.
     const signals = ['retry-after', 'ratelimit-limit', 'ratelimit-remaining', 'ratelimit-reset']
-      .flatMap((name) => (response.headers.has(name) ? [`${name}: ${response.headers.get(name)}`] : []))
+      .flatMap((name) => (response.headers.has(name) ? [`${name}: ${oneLine(response.headers.get(name), 40)}`] : []))
       .join('\n')
-    const detail = data?.message ?? data?.reason ?? data?.providerResponse?.error ?? text.slice(0, 500)
-    const message = `browse-reddit: HTTP ${response.status}${data?.status ? ` ${data.status}` : ''}${data?.errorCode ? ` ${data.errorCode}` : ''}\n` +
-      `${signals ? `${signals}\n` : ''}${typeof detail === 'string' ? detail : JSON.stringify(detail)}\n` +
+    const detail = data?.message ?? data?.reason ?? data?.providerResponse?.error ?? text
+    const message = `browse-reddit: HTTP ${response.status}${data?.status ? ` ${oneLine(data.status, 40)}` : ''}${data?.errorCode ? ` ${oneLine(data.errorCode, 40)}` : ''}\n` +
+      `${signals ? `${signals}\n` : ''}monid detail: ${oneLine(typeof detail === 'string' ? detail : JSON.stringify(detail), 500)}\n` +
       (response.status === 429 ? 'Rate limited: wait for Retry-After before the next call; do not retry in a loop.\n' : '')
     throw new CliError(redact(message, key as string), response.status === 429 ? 3 : 1)
   }
@@ -197,14 +206,15 @@ const call = async (endpoint: string, body: Record<string, unknown>, env: NodeJS
 
 // Every line of untrusted Reddit text is either one line inside a helper-made prefix or a "  | " quoted body line,
 // so no fetched text can start a line of its own, fake the end marker, or fake a helper warning.
-const oneLine = (value: unknown, n = 300) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const LINE_BREAK = /\r\n|[\r\n\u0085\u2028\u2029\v\f]/
+const oneLine = (value: unknown, n = 300) => String(value ?? '').replace(/[\s\u0085]+/g, ' ').trim().slice(0, n)
 const day = (value: unknown) => oneLine(value, 10)
 const who = (author: Json) => {
   const handle = typeof author === 'string' ? author : author?.handle
   return handle ? `u/${oneLine(handle, 40)}` : '[deleted]'
 }
 const quote = (text: unknown, pad = '') =>
-  String(text ?? '').trim().split(/\r\n|\r|\n|\u2028|\u2029/).map((line) => `${pad}  | ${line}`).join('\n')
+  String(text ?? '').trim().split(LINE_BREAK).map((line) => `${pad}  | ${line}`).join('\n')
 
 const postLine = (p: Json, i: number) =>
   `${i + 1}. title: ${oneLine(p.title, 200)} (r/${oneLine(p.subreddit, 40)}, ${who(p.author)}, ${day(p.postedAt)}, ${oneLine(p.likes ?? '?', 12)} points, ${oneLine(p.comments ?? '?', 12)} comments)\n   link: ${oneLine(p.url, 300)}` +
@@ -236,14 +246,23 @@ const markdown = (md: string, warnings: string[]) => {
     `browse-reddit note: ${UNTRUSTED}\n${warnings.map((line) => `browse-reddit warning: ${line}\n`).join('')}`
 }
 
-const writePrivate = (path: string, text: string) => {
-  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0), 0o600)
+// --out creates a new file only: never an existing path and never through a symlink, mode 0600 from the open.
+const openNew = (path: string) => {
+  let fd: number
   try {
-    writeSync(fd, text)
-  } finally {
-    closeSync(fd)
+    fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? String(error)
+    if (code === 'EEXIST' || code === 'ELOOP') fail(`--out path already exists (${code}); pass a fresh path`)
+    throw new CliError(`browse-reddit: cannot create --out file: ${code}\n`, 1)
   }
-  chmodSync(path, 0o600)
+  try {
+    fchmodSync(fd, 0o600)
+  } catch (error) {
+    closeSync(fd)
+    throw new CliError(`browse-reddit: cannot set --out file mode: ${(error as NodeJS.ErrnoException).code ?? String(error)}\n`, 1)
+  }
+  return fd
 }
 
 const fetchResult = async (parsed: ReturnType<typeof parse>, env: NodeJS.ProcessEnv, fetcher: typeof fetch) => {
@@ -296,9 +315,11 @@ const fetchResult = async (parsed: ReturnType<typeof parse>, env: NodeJS.Process
     md = u ? userBlock(u) : 'No results (no such account).\n'
   }
   return json
-    ? `${JSON.stringify({ note: UNTRUSTED.replace('between the BEGIN and END markers', 'in data'), data: outs.length === 1 ? outs[0] : outs, warnings }, null, 2)}\n`
-    : markdown(md, warnings)
+    ? { json: { note: UNTRUSTED.replace('between the BEGIN and END markers', 'in data'), data: outs.length === 1 ? outs[0] : outs, warnings } }
+    : { text: markdown(md, warnings) }
 }
+
+const render = (result: { json?: Json; text?: string }) => (result.json ? `${JSON.stringify(result.json, null, 2)}\n` : result.text as string)
 
 export const run = async (
   args: string[],
@@ -309,23 +330,29 @@ export const run = async (
   const at = args.indexOf('--out')
   const out = at >= 0 && isAbsolute(args[at + 1] ?? '') ? args[at + 1] : undefined
   if (!out) {
-    output.write(await fetchResult(parse(args), env, fetcher))
+    output.write(render(await fetchResult(parse(args), env, fetcher)))
     return
   }
   // With --out, the file carries everything the caller needs, argument errors included, even when stdout and the
-  // exit code are hidden.
+  // exit code are hidden. It is created before any request, so an unusable path costs no quota.
+  const fd = openNew(out)
+  const json = args.includes('--json')
   let text: string
   let error: CliError | undefined
   try {
-    text = `${await fetchResult(parse(args), env, fetcher)}browse-reddit exit: 0\n`
+    const result = await fetchResult(parse(args), env, fetcher)
+    text = json ? render({ json: { ...result.json, exit: 0 } }) : `${render(result)}browse-reddit exit: 0\n`
   } catch (caught) {
     error = caught instanceof CliError ? caught : new CliError(`browse-reddit: ${String(caught)}\n`, 1)
-    text = `${error.message.endsWith('\n') ? error.message : `${error.message}\n`}browse-reddit exit: ${error.code}\n`
+    const message = error.message.endsWith('\n') ? error.message : `${error.message}\n`
+    text = json ? render({ json: { error: message.trimEnd(), exit: error.code } }) : `${message}browse-reddit exit: ${error.code}\n`
   }
   try {
-    writePrivate(out, redact(text, env.MONID_API_KEY?.trim() ?? ''))
+    writeSync(fd, redact(text, env.MONID_API_KEY?.trim() ?? ''))
   } catch (caught) {
     throw new CliError(`browse-reddit: cannot write --out file: ${(caught as NodeJS.ErrnoException).code ?? String(caught)}\n`, 1)
+  } finally {
+    closeSync(fd)
   }
   if (error) throw error
 }
