@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "e25b4b61fe54040e533892d0bcd6bd3797a4eee7",
+  "source_commit": "c6eaeb1a9bc2e7b9d556f851c4c6902671193e7c",
   "skill_count": 25,
   "file_count": 161,
   "files": [
@@ -835,8 +835,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 11179,
-      "sha256": "d20cb249cf7b0c857243c273ece94ceb18509299440f9ae222a72f70f49668e8"
+      "bytes": 15384,
+      "sha256": "8093135cadb9c67f86f3a4c31a18853d7e08fb25ee7365ba5eff6aae5c1401c6"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
