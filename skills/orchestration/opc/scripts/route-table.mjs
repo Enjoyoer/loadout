@@ -18,6 +18,7 @@ export const INPUTS = Object.freeze({
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
+  terra: ['no', 'served'], // exact eligible default PM row
   sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach worker)
   codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher)
   sol: ['no', 'served'],
@@ -105,6 +106,8 @@ const ROWS = [
   // served Opus medium; with none, or Claude stopped too, it refuses.
   { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
+  { order: 67.5, id: 'PM-TERRA', when: { class: ['pm'], named: ['none'], terra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
+    source: 'policy-default', output: worker('Terra', 'high', { model: PI_TERRA }), resolverOnly: true },
   { order: 68, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], pace: ['forced'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
@@ -113,8 +116,13 @@ const ROWS = [
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.2-sol', effort: 'medium', fastMode: false, modeId: 'full-access' }) },
   // A Codex weekly stop outranks pace and the Codex override.
-  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], opus: ['served'], weekly: ['default', 'codex', 'codex-other-unknown'] },
-    anyOf: [{ pace: ['unknown', 'parity'], codexOverride: ['off'] }, { weekly: ['codex', 'codex-other-unknown'] }], source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
+  ...[['NH', NEON_HIGH], ['OH', AGY_OPUS_HIGH]].map(([step, output], index) => ({ order: 91 + index, id: `CODE-STOP-${step}`,
+    when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'],
+      bound: ['local', 'remote'], [step.toLowerCase()]: ['ready'] }, source: 'replacement', proof: step.toLowerCase(), output, inPlace: false })),
+  { order: 93, id: 'CODE-STOP-XH', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
+    source: 'task-default', inPlace: false, output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
+  { order: 95, id: 'CODE-ORD-OPUS', when: { class: ['code'], scope: ['ordinary'], opus: ['served'], weekly: ['default'],
+    pace: ['unknown', 'parity'], codexOverride: ['off'] }, source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false,
     output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },

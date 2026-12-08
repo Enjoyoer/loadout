@@ -2370,7 +2370,9 @@ class OpcDeliveryTest(unittest.TestCase):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-cws"
         (scratch_home / ".config" / "opc").mkdir(parents=True, mode=0o700)
-        fake_bin = fake_paseo_cli(root / "fake-bin-cws", "srv-cws-local")
+        fake_bin = fake_paseo_cli(root / "fake-bin-cws", "srv-cws-local", extra_sh=(
+            "if [ \"$1\" = inspect ]; then echo '{\"Id\":\"allowed-cws-pm\",\"ParentAgentId\":null}'; exit 0; fi\n"
+        ))
         env = {**os.environ, "HOME": str(scratch_home), "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
         script = """
             import assert from 'node:assert/strict';
@@ -2390,14 +2392,15 @@ class OpcDeliveryTest(unittest.TestCase):
             const entry = (blocked, holdUntil = now + 299_000) => blocked === null ? null
               : { blocked, as_of: iso(now - 2_000), hold_until: iso(holdUntil) };
             // Forced off pace and a live Codex override by default, so a stop must outrank both.
-            const publish = (weekly, schema = 3, forced = true) => writeRouteInputs({
+            process.env.PASEO_AGENT_ID = 'allowed-cws-pm';
+            const publish = (weekly, schema = 3, forced = true, extra = {}) => writeRouteInputs({
               schema, published_at: iso(now - 1_000), expires_at: iso(now + 299_000),
               routing: { antigravityFallback: { enabled: forced, state: { off_pace: forced, as_of: iso(now - 60_000), expires_at: iso(now + 3_600_000) } },
                 replacementExcludedLaunchers: [], cursorExcludedProjects: [] },
               devin: { ready: false, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) },
               agy_quota: { as_of: iso(now - 15_000), expires_at: iso(now + 180_000), held: { 'gemini-4-neon-high': false, 'claude-opus-5-5-high': false } },
               agy_holds: { schema: 1, holds: {} }, main_pm_hold_target: null, remote_targets: { targets: {} },
-              ...(schema >= 2 ? { weekly_stop: weekly } : {}),
+              ...extra, ...(schema >= 2 ? { weekly_stop: weekly } : {}),
               ...(schema === 3 ? { codex_override: { start: iso(now - 60_000), end: iso(now + 3_600_000), source: 'manual', as_of: iso(now - 60_000) } } : {}),
             });
             const stop = (claude, codex, hold) => ({ as_of: iso(now - 1_000), providers: { claude: entry(claude, hold), codex: entry(codex, hold) } });
@@ -2405,9 +2408,9 @@ class OpcDeliveryTest(unittest.TestCase):
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
             const fresh = async (cls, lane) => resolveWorkerRoute({ taskClass: cls, catalog: full, task: readTask(taskPath), lane });
             const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls, catalog }).then(pick)));
-            const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.2-astra', 'medium', false], ['PM-SOL', 'fleet/gpt-6.2-sol', 'medium', false],
+            const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.2-astra', 'medium', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'high', false],
               ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.2-sol', 'low', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true]];
-            const STOPPED = [['CODE-ORD-OPUS', 'fleet/claude-opus-5-5', 'medium', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
+            const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
               ['RESEARCH-STOP', 'fleet/claude-fable-5-2', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
               ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false]];
             const refusesAll = async catalog => { for (const [cls] of classes) {
@@ -2428,6 +2431,49 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(stop(true, true));
             await refusesAll(full);
 
+            const nh = 'gemini-4-neon-high', oh = 'claude-opus-5-5-high', flags = (a,b) => ({[nh]:a,[oh]:b});
+            const quota = (available, held = flags(false,false), expires_at = iso(now+180000)) =>
+              ({as_of:iso(now-15000),expires_at,held,...(available === undefined ? {} : {available})});
+            const lane = 'agy-stop', bound = readTask(taskPath), target = {daemon:'srv-cws-local',local:true,platform:process.platform};
+            const proof = [nh,oh].map(model => ({provider:'agy-opc',extends:'acp',model,thinking:'high',mode:'auto',sandboxed:true,write:true,target,verified_at:iso(now)}));
+            const replacement = {task:bound,lane,target,proof};
+            const code = (over = {}) => resolveWorkerRoute({taskClass:'code',catalog:full,task:bound,lane,replacement,...over});
+            for (const [available, held, end, expected] of [
+              [undefined,undefined,undefined,'XH'], [{[nh]:true},undefined,undefined,'XH'],
+              [{...flags(true,true),extra:true},undefined,undefined,'XH'], [flags(true,'yes'),undefined,undefined,'XH'],
+              [flags(true,true),undefined,undefined,'NH'], [flags(false,true),undefined,undefined,'OH'],
+              [flags(true,true),flags(true,false),undefined,'OH'], [flags(true,true),flags(true,true),undefined,'XH'],
+              [flags(true,true),undefined,iso(now-100),'XH']]) {
+              publish(stop(false,true),3,true,{agy_quota:quota(available,held,end)});
+              assert.equal((await code()).rowId,'CODE-STOP-'+expected);
+              assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:full})).rowId,'PM-STOP-OPUS');
+            }
+            publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true))});
+            const agy = await code(); assert.equal(agy.rowId,'CODE-STOP-OH');
+            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:full})).rowId,'PM-MAIN');
+            for (const wrong of [{...replacement,lane:'different'}, {...replacement,task:{...bound,id:'different'}},
+              {...replacement,proof:proof.map(p=>({...p,verified_at:iso(now-3700000)}))}])
+              await assert.rejects(()=>code({replacement:wrong}),/Codex weekly stop/);
+            await assert.rejects(()=>code({replacement:{...replacement,proof:undefined}}),/Codex weekly stop/);
+            recordWorkerRoute(taskPath,{...agy,lane,taskClass:'code',catalog:full,replacement});
+            const workspace = await localWorkspace({taskId:bound.id,lane});
+            const capability = {provider:'agy-opc',enabled:true,status:'available',models:[{id:oh,thinkingOptions:[{id:'high'}]}],
+              modes:[{id:'auto'}],selectedModel:oh,features:[{id:'auto_accept',type:'toggle',value:true}],checked_at:iso(now)};
+            const launch = capabilities => buildManagedWorkerRequest({taskId:bound.id,lane,title:'Build',initialPrompt:'Build',workspace,
+              capabilities,route:agy.route,task:readTask(taskPath),taskClass:'code',target}).request;
+            assert.equal(launch(capability).provider,'agy-opc/'+oh);
+            assert.throws(()=>launch({...capability, models:[]}));
+            publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true)),agy_holds:{schema:1,holds:{[target.daemon]:{[oh]:{recorded_at:iso(now-1000),until:iso(now+10000)}}}}});
+            assert.equal(liveResolutionMeta(agy.route).verifyLive(),false);
+            assert.throws(()=>launch(capability),/no longer eligible/);
+            assert.equal((await fresh('code',lane)).recordedRowId,'CODE-STOP-OH');
+            publish(stop(false,false));
+            for (const bad of [full.filter(r=>r.label!=='Terra'), [...full,full.find(r=>r.label==='Terra')],
+              full.map(r=>r.label==='Terra'?{...r,thinkingOptions:[{id:'medium'}]}:r)])
+              assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:bad})).rowId,'PM-SOL');
+            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:full})).rowId,'PM-MAIN');
+            publish(stop(true,true));
+            delete process.env.PASEO_AGENT_ID;
             // Outside the fix: owner-named, named unstuck, per-project PM and preserved code keep their rows under both stops.
             const owner = { role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false };
             assert.equal((await resolveWorkerRoute({ taskClass: 'research', ownerRoute: owner, catalog: full })).rowId, 'OWNER');
@@ -2438,18 +2484,20 @@ class OpcDeliveryTest(unittest.TestCase):
             // Review 1: the stopped PM takes only the exact served Opus medium (an Opus high row is not enough); the normal PM,
             // named unstuck and per-project primary are unchanged, and the per-project fallback is the stop-aware class default.
             const opusHighOnly = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['high', 'xhigh']) : r);
+            const mediumOnly = full.map(r=>r.label==='Opus'?row('claude-opus-5-5','Opus',['medium']):r);
             const projectPm = async catalog => { const d = await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog });
               return [d.rowId, d.provider, d.nextFallback]; };
             const LAI = 'agy-opc/gemini-4-neon-high';
             publish(stop(false, true));
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly }), /Codex weekly stop/);
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', named: 'unstuck', catalog: opusHighOnly })).rowId, 'PM-UNSTUCK');
+            await assert.rejects(()=>resolveWorkerRoute({taskClass:'code',catalog:mediumOnly}),/Codex weekly stop/);
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/claude-opus-5-5']);
             assert.deepEqual(await projectPm(opusHighOnly), ['PM-P-LOCAL-AI', LAI, null]);
             publish(stop(true, true));
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, null]);
             publish(stop(false, false));
-            assert.equal((await resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly })).rowId, 'PM-SOL');
+            assert.equal((await resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly })).rowId, 'PM-TERRA');
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/gpt-6.2-sol']);
 
             // Review 2: one exact Claude check for stop selection and for fresh managed and in-place launches: a sole GPT row
@@ -2496,17 +2544,17 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.throws(() => validateLaneClass({ ...inp.route, ...bad }, 'research', gptFable), /research lane refuses this Worker route/);
             }
 
-            // Review 4: the code stop row is honest under forced pace and the override, keeps CODE-ORD-OPUS, managed-only and
+            // Review 4: the code stop row is honest under forced pace and the override, keeps CODE-STOP-XH, managed-only and
             // its replay; a stop starting or clearing on the same row refuses the fresh launch; a Claude-only change and an
             // owner-named route are not newly refused.
             publish(stop(false, true));
             const codeStop = await fresh('code', 'code-rec');
             assert.deepEqual([codeStop.rowId, codeStop.reason, liveResolutionMeta(codeStop.route).inPlaceAllowed],
-              ['CODE-ORD-OPUS', 'code default Opus medium, Fast off (codex weekly stop)', false]);
+              ['CODE-STOP-XH', 'code default Opus xhigh, Fast off (codex weekly stop)', false]);
             recordWorkerRoute(taskPath, { lane: 'code-rec', ...codeStop, taskClass: 'code', catalog: full });
             publish(stop(false, false));
             const codeReplay = await fresh('code', 'code-rec');
-            assert.deepEqual([codeReplay.rowId, codeReplay.recordedRowId, codeReplay.reason], ['REC', 'CODE-ORD-OPUS', codeStop.reason]);
+            assert.deepEqual([codeReplay.rowId, codeReplay.recordedRowId, codeReplay.reason], ['REC', 'CODE-STOP-XH', codeStop.reason]);
             publish(stop(false, false), 2, false);
             const onPace = await fresh('code', 'code-pace');
             assert.deepEqual([onPace.rowId, onPace.reason], ['CODE-ORD-OPUS', 'code default Opus medium, Fast off (Claude on pace)']);
@@ -2520,7 +2568,7 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(stop(false, true), 2, false);
             assert.equal(liveResolutionMeta(onPace.route).verifyLive(), false);
             const paceStop = await fresh('code', 'code-pace-stop');
-            assert.equal(paceStop.rowId, 'CODE-ORD-OPUS');
+            assert.equal(paceStop.rowId, 'CODE-STOP-XH');
             publish(stop(false, false), 2, false);
             assert.equal(liveResolutionMeta(paceStop.route).verifyLive(), false);
             publish(stop(false, false));
@@ -2573,7 +2621,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const task = readTask(taskPath);
             publish(stop(false, true));
             const stopped = await Promise.all([fresh('research', 'res-stop'), fresh('code', 'code-stop'), fresh('smoke', 'smoke-stop')]);
-            assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-ORD-OPUS', 'SMOKE-STOP']);
+            assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-STOP-XH', 'SMOKE-STOP']);
             assert.ok(stopped.every(d => liveResolutionMeta(d.route).verifyLive() === true));
             publish(stop(false, false));
             assert.ok(stopped.every(d => liveResolutionMeta(d.route).verifyLive() === false));

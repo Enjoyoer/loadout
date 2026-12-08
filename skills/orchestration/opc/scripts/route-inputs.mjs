@@ -92,9 +92,11 @@ function validRouting(routing, published, schema) {
 const validDevin = devin => devin === null || (exactKeys(devin, ['ready', 'as_of', 'expires_at']) &&
   typeof devin.ready === 'boolean' && utcTime(devin.as_of) != null &&
   utcTime(devin.expires_at) - utcTime(devin.as_of) === DEVIN_WINDOW_MS);
-const validQuota = quota => quota === null || (exactKeys(quota, ['as_of', 'expires_at', 'held']) &&
+const modelFlags = flags => exactKeys(flags, HOLD_MODELS) && HOLD_MODELS.every(model => typeof flags[model] === 'boolean');
+const validQuota = quota => quota === null || ((exactKeys(quota, ['as_of', 'expires_at', 'held']) ||
+  exactKeys(quota, ['as_of', 'expires_at', 'held', 'available']) && modelFlags(quota.available)) &&
   utcTime(quota.as_of) != null && utcTime(quota.expires_at) != null && utcTime(quota.as_of) < utcTime(quota.expires_at) &&
-  exactKeys(quota.held, HOLD_MODELS) && HOLD_MODELS.every(model => typeof quota.held[model] === 'boolean'));
+  modelFlags(quota.held));
 function validHolds(doc) {
   if (doc === null) return true;
   if (!exactKeys(doc, ['schema', 'holds']) || doc.schema !== 1 || !plainObject(doc.holds) ||
@@ -315,6 +317,15 @@ export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.rout
 export function publishedDevinReady(now = Date.now()) {
   const devin = readRouteInputs(now)?.devin;
   return devin != null && devin.ready === true && utcTime(devin.as_of) <= now && now < utcTime(devin.expires_at);
+}
+// Only positive evidence admits a new stopped-Codex replacement. Existing hold-only policy is unchanged.
+export function stoppedPoolReady(model, daemon, now = Date.now()) {
+  const doc = readRouteInputs(now), quota = doc?.agy_quota;
+  if (!doc?.agy_holds || !['codex', 'codex-other-unknown', 'both'].includes(publishedWeeklyStop(now))) return false;
+  const hold = doc.agy_holds.holds[daemon]?.[model];
+  if (hold && utcTime(hold.recorded_at) <= now && now < utcTime(hold.until)) return false;
+  return quota?.available?.[model] === true && quota.held[model] === false &&
+    utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at);
 }
 export function publishedQuotaHolds(now = Date.now()) {
   const quota = readRouteInputs(now)?.agy_quota;
