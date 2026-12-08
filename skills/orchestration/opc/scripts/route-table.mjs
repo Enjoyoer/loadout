@@ -168,6 +168,10 @@ const ROWS = [
   { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low'), refuses: CODEX_STOPPED },
   // Owner 2026-12-03: the call-coach worker runs Pi Sonnet high, Fast off, with Pi Terra high as the fallback when
   // Sonnet high is not served or Claude is capped (off pace or weekly-stopped). Terra refuses when Codex is stopped too.
+  // Owner C32 (2026-12-08): "call coach on Sonnet high while Codex is stopped": a Codex-only weekly stop takes served
+  // Sonnet high whatever Claude's pace, and ends with the stop.
+  { order: 458, id: 'CC-SONNET-STOP', when: { class: ['call-coach'], sonnet: ['served'], weekly: ['codex', 'codex-other-unknown'] },
+    source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   { order: 460, id: 'CC-SONNET', when: { class: ['call-coach'], sonnet: ['served'], pace: ['unknown', 'parity'],
     weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }),

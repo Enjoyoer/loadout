@@ -35,6 +35,7 @@ Use --class pm for a project or child PM, --class main-pm for Config, Work or Pe
 | `call-coach` | Pi Sonnet (`fleet/claude-sonnet-5-5`), row CC-SONNET | high | off | Pi Terra (`fleet/gpt-6.1-terra`) high, Fast off, row CC-TERRA |
 
 - Terra takes over when the catalog does not serve Sonnet high, Claude is off pace (`pace` forced), or Claude is weekly-stopped. If Codex is also stopped the resolver refuses (`call-coach-stopped`) and the call does not start; the PM never substitutes.
+- While only Codex is published weekly-stopped (`codex` or `codex-other-unknown`) and the catalog serves Sonnet high, row CC-SONNET-STOP selects Pi Sonnet high, Fast off, whatever Claude's pace. Claude weekly-stopped too, or Sonnet high not served, still refuses (`call-coach-stopped`). The row ends with the stop; CC-SONNET and CC-TERRA are otherwise unchanged. Owner decision C32, 2026-12-08: "C32: call coach on Sonnet high while Codex is stopped".
 - Owner decision 2026-12-03, after a live call on Pi Sonnet high: "make it a perma change i think, sonnet high first, then terra high as a fallback". It replaces call-coach 1.4.0's Pi Opus low.
 
 ## Terminal Pi review fallback
