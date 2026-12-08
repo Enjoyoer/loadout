@@ -1,6 +1,6 @@
 ---
 name: browser
-description: "Route browser work to a Codex extension browser worker. Use Computer Use only for desktop and OS tasks."
+description: "Route browser work to a Codex extension browser worker, with Claude in Chrome as fallback. Never use Computer Use for web pages."
 metadata:
   version: "1.2.0"
 ---
@@ -10,17 +10,19 @@ metadata:
 | Task | Host or session | Path |
 |---|---|---|
 | Browse a website or use an existing desktop browser profile | Host with the intended profile and the Codex extension | Visible **browser worker (Codex extension)**. Use the Codex **chrome** plugin through `node_repl`. |
-| Codex extension unavailable or cannot reach the intended profile | Any host | Stop and report the blocker. Do not switch to Computer Use, Claude in Chrome, or another browser integration. |
+| Codex extension fails, or a fresh published weekly stop marks Codex `blocked: true` | Intended host and profile with authorized Claude in Chrome | Use the Claude Code Chrome fallback below. If it is unavailable, stop and report the blocker. |
 | Run an authorized headless test without a person's browser profile | Approved test host | `$playwright` for the test only, not as a fallback for browser work. |
 | Sign in | Supported browser and host | `$bw-login`, only when the task authorizes sign-in. For its CDP path, launch your own automation Chromium or Chrome profile in scratch, never the user's profiles. |
 | Desktop app, OS settings or dialog, remote GUI session | Host with Computer Use | `screen` worker with Computer Use, under the rules below. |
 | Read public X material | Supported host | `$browse-x`, only for X. |
 
-Browser work uses the Codex extension, never Computer Use. Use Computer Use only for desktop apps or OS settings when the user asks or the task needs it: cover the screen first; stop at passwords, 2FA, UAC prompts and purchases; on family Macs only when idle, per the fleet runbook; on the user's PC only with the user's OK in that task. Never start or close the user's browsers without the user's OK. Never use a hidden shell job to browse. Keep browsing visible. Stop before buying, submitting, posting, or signing in unless the task authorizes that step. Before an authorized Send or Submit, take a fresh snapshot and verify the field contains exactly the intended text. If not, clear it, report it, and do not submit. Prefer clicking Send to pressing Enter.
+Browser work uses the Codex extension or the Claude in Chrome fallback, never Computer Use. Use Computer Use only for desktop apps or OS settings when the user asks or the task needs it: cover the screen first; stop at passwords, 2FA, UAC prompts and purchases; on family Macs only when idle, per the fleet runbook; on the user's PC only with the user's OK in that task. Never start or close the user's browsers without the user's OK. Never use a hidden shell job to browse. Keep browsing visible. Stop before buying, submitting, posting, or signing in unless the task authorizes that step. Before an authorized Send or Submit, take a fresh snapshot and verify the field contains exactly the intended text. If not, clear it, report it, and do not submit. Prefer clicking Send to pressing Enter.
 
 A desktop worker drives only its own host’s browser. Route a cross-host task through the PM on the host with the needed profile. Check `references/local.md`, if installed beside this skill, for fleet profile availability.
 
 ## Start a browser worker (Codex extension)
+
+Before launching, read the current published stop with `publishedWeeklyStop()` from the installed OPC skill's `scripts/route-inputs.mjs`. `codex` and `codex-other-unknown` mean Codex is stopped: skip its launch and use the Claude Code Chrome fallback. `both` means neither path can start; report the stop. A missing or expired stop, or exhausted included quota with usable credits, does not itself trigger the fallback.
 
 From the installed OPC skill, `node scripts/route.mjs --class screen` resolves the native Codex worker profile. `screen` is the resolver's class ID, not permission to use Computer Use on browser tasks. Name the lane **browser worker (Codex extension)** and tell it to drive web pages only through the Codex **chrome** plugin. Verify the native Codex catalog serves the exact resolved model and the provider offers the `full-access` mode. Keep the worker visible on the host with the intended browser profile. Do not use the Codex **browser** plugin in Paseo or CLI; it is for the Codex app's in-app browser, not the extension.
 
@@ -39,6 +41,16 @@ await tab.goto(url);
 
 Check Helium's own profile and native messaging registration if discovery fails. The desktop app need not stay open once the extension and native host are installed. A browser started before installation may need one authorized restart for discovery. Do not restart the Windows PC browser yourself.
 
-In a user profile with a password manager extension, focusing a username or password field can open the manager's inline autofill menu, and the plugin then refuses every read, click and close with "another extension UI is open on this page". After focusing such a field, press Escape once before the next read. If the guard still fires, switch to your own automation profile (the `$bw-login` CDP path) instead.
+In a user profile with a password manager extension, focusing a username or password field can open the manager's inline autofill menu, and the plugin then refuses every read, click and close with "another extension UI is open on this page". After focusing such a field, press Escape once before the next read. If the guard still fires, treat this as an extension failure. Follow the fallback below; for a separately authorized sign-in, `$bw-login` may use its own automation profile.
 
 Tabs close at turn end. To leave a page for the user, call `await tab.markDeliverable()`, report the title and URL, and keep the worker until the user confirms. The extension cannot activate a tab for the user. Use `markHandoff()` instead to keep a tab for your own later turn. Close any other tabs you opened unless a named later step needs them; report tabs kept and why.
+
+## Claude Code Chrome fallback
+
+Use this only after a Codex extension failure or a fresh published Codex weekly stop. On extension failure, hand off any verified page state and stop the failed path before the fallback starts. On a weekly stop, start the fallback directly; do not launch a stopped Codex worker to invoke it.
+
+Use one visible Claude Code browser worker on the intended host, with working Chrome integration and an authorized profile. Verify the integration accesses only the intended browser and account before visiting the site. Use a fresh tab and preserve the same action limits. If the integration, profile access, or Claude usage is unavailable, report the blocker. Never fall back to Computer Use.
+
+```sh
+claude -p --chrome --allowedTools 'mcp__claude-in-chrome__*' -- '<task>'
+```
