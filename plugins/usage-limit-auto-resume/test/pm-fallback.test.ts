@@ -1,5 +1,6 @@
 // Owner-specified PM quota fallback cases, through the plugin's real hooks, sweep and state files. Fixture data only.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -167,6 +168,7 @@ function fixture(home: string) {
 async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => Promise<void>) {
   const home = await mkdtemp(path.join(tmpdir(), "pm-fallback-"));
   const oldHome = process.env.PASEO_HOME;
+  const oldProfile = process.env.USERPROFILE;
   const oldLog = console.log;
   const logs: string[] = [];
   process.env.PASEO_HOME = home;
@@ -181,6 +183,7 @@ async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => 
       mock.timers.reset();
       console.log = oldLog;
       if (oldHome === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = oldHome;
+      if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile;
       await rm(home, { recursive: true, force: true });
     }
   }
@@ -1716,6 +1719,15 @@ type StopEntry = { blocked: boolean; as_of: string; hold_until: string } | null;
 async function writeStopBundle(f: ReturnType<typeof fixture>, codex: StopEntry | undefined, claude: StopEntry = null): Promise<string> {
   const dir = path.join(f.home, "opc");
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  // Windows: OPC's reader requires the directory's ACL protected from inheritance and granting only this user (or
+  // SYSTEM, Administrators); the file inherits it. It also binds every directory up to the profile's parent, so the
+  // scratch home stands in for the profile: the shared temp directory, changed by parallel test files, is not one of them.
+  if (process.platform === "win32") {
+    process.env.USERPROFILE = f.home;
+    const system32 = path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+    const sid = /S-1-[\d-]+/.exec(execFileSync(path.win32.join(system32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }))![0];
+    execFileSync(path.win32.join(system32, "icacls.exe"), [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`], { stdio: "ignore", windowsHide: true });
+  }
   const file = path.join(dir, "route-inputs.json");
   f.weeklyStopFile(file);
   if (codex === undefined) return file;
