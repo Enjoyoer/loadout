@@ -33,7 +33,7 @@ export const ROUTE_BENCH = Object.freeze({
   'PM-QUOTA-OPUS': PM,
   'PM-STOP-OPUS': PM,
   PM,
-  OPNB: NO_SCREEN,
+  OPNB: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
   'CODE-STOP-NH': CODE,
   'CODE-STOP-OH': CODE,
   'CODE-STOP-XH': CODEX_STOP,

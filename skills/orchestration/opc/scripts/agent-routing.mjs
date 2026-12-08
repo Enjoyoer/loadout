@@ -575,13 +575,13 @@ export const MAIN_PM_POLICY = Object.freeze({
   fallbackChain: pmRow.fallbackChain,
 });
 // Owner decision 412a: a fresh PM-started screen worker in place runs the OPNB row in the PM's own workspace, so it shares
-// the Paseo browser; its model settings match the screen class (owner 2026-12-06). No caller override changes the model, thinking, Fast, or workspace.
+// the Paseo browser; its model settings match the screen class (owner 2026-12-06; Terra high, owner 2026-12-08). No caller override changes the model, thinking, Fast, or workspace.
 export const OPN_BROWSER_EXCEPTION = Object.freeze({
   ...rowOutput('OPNB'),
-  reason: 'opn-browser in-place screen worker: native Codex gpt-6.2-sol medium, Fast off, full-access (PM workspace, owner 412a, 2026-12-06)',
+  reason: 'opn-browser in-place screen worker: native Codex gpt-6.1-terra high, Fast off, full-access (PM workspace, owner 412a; Terra high, owner 2026-12-08)',
 });
 // The one native Codex catalog row (`paseo provider models codex`, unprefixed ids) serving the opn-browser model at its
-// thinking; a Pi row such as fleet/gpt-6.2-sol never authorizes it.
+// thinking; a Pi row such as fleet/gpt-6.1-terra never authorizes it.
 export function resolveOpnBrowserRow(rows) {
   const { model, effort } = OPN_BROWSER_EXCEPTION;
   const served = (Array.isArray(rows) ? rows : []).filter(row => row?.id === model &&
