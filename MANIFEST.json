@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "hash_basis": "git-blob",
-  "source_commit": "5ffdf15dcadaaa49205b1a280ec053fdc7fd5d65",
+  "source_commit": "71de4d5179ec8a64b2857ec9d4972f6e43fc3d56",
   "skill_count": 25,
   "file_count": 161,
   "files": [
@@ -1134,7 +1134,7 @@
     }
   ],
   "plugin_count": 8,
-  "plugin_file_count": 539,
+  "plugin_file_count": 541,
   "plugins": [
     {
       "id": "cache-aware-autocompact",
@@ -4191,26 +4191,26 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 60460,
-      "sha256": "fd0f0659e11abfc700e114d7ae2eb70558f23614be1b141b3b1ed3fc5a0351a5"
+      "bytes": 62573,
+      "sha256": "24defe8d49c6be390dd01464842d88d85c605fb6c637a131a63e9d27d7de3868"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 110389,
-      "sha256": "edbe6db360475059e3186d1ddb450ea9fb72608540a9ccf34fb4d06552bbbdb9"
+      "bytes": 110567,
+      "sha256": "197b929b2394c8c348db10204732f5bd27967bbabc4d20c5145adb1f12902feb"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 23597,
-      "sha256": "58f66f540b8d22cda23213586dd98255068c35e8dad320d9b325f3aeac2359eb"
+      "sha256": "6e40a9393f18617968eba759121c5940076c54414d64a3484ab93e43f913a8f5"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 1101,
-      "sha256": "02d3dde21c7e3206fac88b543b8d69e94257b0fe671d590cdf331b5a2cef3ae5"
+      "sha256": "1bace9598f238bc49612888a65e7a0d13a788e6bc1c584a9f07b1165869478e5"
     },
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
@@ -4239,8 +4239,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback-runner.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 66892,
-      "sha256": "539b5eccd9a06c98e777f43b2dcc92caa7fb0ad7bf13c037cb20a1ad087c8948"
+      "bytes": 70244,
+      "sha256": "9d5b84ea2339e75494cd987e8bc9287edcecc8e0406ea39dc539205efada22e1"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
@@ -4303,10 +4303,22 @@
       "sha256": "d2533899f9deff38dffd4a1f259e57e90b1fea6b0eba6e738ba4076aeb03e562"
     },
     {
+      "path": "plugins/usage-limit-auto-resume/server/vendor/route-inputs.mjs",
+      "plugin": "usage-limit-auto-resume",
+      "bytes": 21809,
+      "sha256": "38ea316cc56c6eff7410b6b2f03bd1f5849b3e4aa46ca36cffa9627c31186cb5"
+    },
+    {
       "path": "plugins/usage-limit-auto-resume/server/vendor/turn-input.ts",
       "plugin": "usage-limit-auto-resume",
       "bytes": 3652,
       "sha256": "429efa2549f9da78b0a3a54edbf7f4daf2c2023bf76759be69712d7efbe9e539"
+    },
+    {
+      "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
+      "plugin": "usage-limit-auto-resume",
+      "bytes": 1762,
+      "sha256": "123edd5d1a944b54b96b51aee7edaefbfde44ddd8d0a991eb8bc2740e466ff4f"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
@@ -4335,8 +4347,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 108964,
-      "sha256": "f867e81f96df19140521bac0b9faa8fadec7fc32bcdcdfe9d3266f80198f4ff1"
+      "bytes": 115125,
+      "sha256": "52d46c2b3e019ed119c5ed42d91c66acf04dab674caddead613b15a6119956d4"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",
@@ -4365,8 +4377,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/tsconfig.json",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 439,
-      "sha256": "447d4d9de6acc0ea1f4f2fd5d59461ad2283c3164ad162b5f7f6dc081242c737"
+      "bytes": 482,
+      "sha256": "e0116f74c00cfd653f60d07f80a36d08396f1979263f0d2f83a97b87a86deb32"
     },
     {
       "path": "plugins/workspace-folder-title/README.md",
