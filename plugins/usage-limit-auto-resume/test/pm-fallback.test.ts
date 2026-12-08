@@ -169,6 +169,7 @@ async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => 
   const home = await mkdtemp(path.join(tmpdir(), "pm-fallback-"));
   const oldHome = process.env.PASEO_HOME;
   const oldProfile = process.env.USERPROFILE;
+  const oldModulePath = process.env.PSModulePath;
   const oldLog = console.log;
   const logs: string[] = [];
   process.env.PASEO_HOME = home;
@@ -184,6 +185,7 @@ async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => 
       console.log = oldLog;
       if (oldHome === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = oldHome;
       if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile;
+      if (oldModulePath === undefined) delete process.env.PSModulePath; else process.env.PSModulePath = oldModulePath;
       await rm(home, { recursive: true, force: true });
     }
   }
@@ -1722,8 +1724,12 @@ async function writeStopBundle(f: ReturnType<typeof fixture>, codex: StopEntry |
   // Windows: OPC's reader requires the directory's ACL protected from inheritance and granting only this user (or
   // SYSTEM, Administrators); the file inherits it. It also binds every directory up to the profile's parent, so the
   // scratch home stands in for the profile: the shared temp directory, changed by parallel test files, is not one of them.
+  // A runner step shell of PowerShell 7 (pwsh) leaves its PSModulePath in the environment, and Windows PowerShell 5.1,
+  // which the reader runs, then cannot load Get-Acl's module: the readback fails and every read is unknown. Cleared for
+  // the scenario, so Windows PowerShell uses its own default module path.
   if (process.platform === "win32") {
     process.env.USERPROFILE = f.home;
+    delete process.env.PSModulePath;
     const system32 = path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
     const sid = /S-1-[\d-]+/.exec(execFileSync(path.win32.join(system32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }))![0];
     execFileSync(path.win32.join(system32, "icacls.exe"), [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`], { stdio: "ignore", windowsHide: true });
