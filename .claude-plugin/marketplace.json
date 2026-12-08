@@ -74,7 +74,7 @@
     {
       "name": "loadout-web",
       "source": "./",
-      "description": "Frontend design, browser automation with Playwright, and public X reading.",
+      "description": "Frontend design, browser automation with Playwright, and public X and Reddit reading.",
       "version": "0.1.0",
       "license": "MIT",
       "category": "development",
@@ -84,7 +84,8 @@
         "./skills/web-browser/browser",
         "./skills/web-browser/frontend-design",
         "./skills/web-browser/playwright",
-        "./skills/web-browser/browse-x"
+        "./skills/web-browser/browse-x",
+        "./skills/web-browser/browse-reddit"
       ]
     },
     {
