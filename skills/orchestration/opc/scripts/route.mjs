@@ -16,7 +16,7 @@ import {
   cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  CODEX_STOP_ROW_IDS, exactClaudeRow, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
+  CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, SOL_REVIEW_ROUTES, stampLiveResolution,
@@ -305,7 +305,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') return `${route.receipt?.provider ?? REPLACEMENT_RUNTIME.provider}/${route.model}`;
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
-  if (['screen', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind))) return `codex/${route.model}`;
+  if (['screen', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
 
@@ -517,6 +517,7 @@ const REFUSALS = Object.freeze({
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
+  'browser-codex-stop': () => 'browser worker (screen, opn-browser, browser-hard or sites): Codex is weekly-stopped, and the Pi catalog serves no exact Sonnet high row or Claude is weekly-stopped too; no native Codex browser worker can run and there is no other fallback; report the refusal',
   'call-coach-stopped': () => 'call-coach worker: Codex is weekly-stopped for the Terra fallback, and Sonnet high is not served or Claude is weekly-stopped too; no coach can launch; report the refusal',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
@@ -591,6 +592,12 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
       fastMode: row.output.fastMode, reason });
     return { route, reason, provider: `pi/${route.model}` };
   }
+  if (rowId === 'OPNB-STOP') {
+    // Selection already required exactly one served Pi Sonnet high row (codexAlt, exactClaudeRow).
+    const { model, effort, fastMode, reason } = OPN_BROWSER_STOP;
+    const route = Object.freeze({ role: 'worker', source: 'owner-explicit', model, effort, fastMode, policy: 'opn-browser' });
+    return { route, reason, provider: `pi/${model}`, inPlaceAllowed: true };
+  }
   if (rowId === 'OPNB') {
     // Owner decision 412a: the native Codex catalog (`paseo provider models codex`) must serve it; a Pi row never does.
     resolveOpnBrowserRow(Array.isArray(catalog) ? catalog : catalog?.codex);
@@ -618,7 +625,9 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
-const STOP_ALT_ROWS = Object.freeze({ pm: 'PM-STOP-OPUS', ...CODEX_STOP_ROW_IDS });
+const STOP_ALT_ROWS = Object.freeze({ pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS });
+// The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
+const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
 function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, localSrv, now, named = null,
   escalation = false, round = null, quotaEligible = false }) {
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
@@ -673,7 +682,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (Object.hasOwn(STOP_ALT_ROWS, kind)) {
       inputs.weekly = publishedWeeklyStop(now);
       if (['codex', 'codex-other-unknown'].includes(inputs.weekly)) {
-        inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
+        inputs.codexAlt = exactClaudeRow(piRows(catalog, kind), rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
       }
     }
   }
@@ -763,7 +772,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   // One authenticated observation for this resolve only. Null is a failed read, not a reason to probe again.
   // Record, launch and the liveCheck callback independently probe their own target.
   const localSrv = kind === 'code' && scope !== 'preserved' && !ownerRoute ? undefined : localDaemonId();
-  const stopAware = !ownerRoute && Object.hasOwn(CODEX_STOP_ROW_IDS, kind ?? '');
+  const stopAware = !ownerRoute && (Object.hasOwn(CODEX_STOP_ROW_IDS, kind ?? '') || kind === 'opn-browser');
   const verifyLive = localSrv === undefined ? null
     : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now, localSrv, stopAware), stopAware);
   const quotaEligible = !ownerRoute && !named && !boundTask && !replacement && !head && !round &&
@@ -818,7 +827,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
       launchable: selection.launchable, selection });
     return Object.freeze({ ...env, rowId: override.id, project });
   }
-  const opnBrowser = selection.rowId === 'OPNB';
+  const opnBrowser = ['OPNB', 'OPNB-STOP'].includes(selection.rowId);
   return decisionEnvelope({
     route, reason: built.reason + roundReason(round) + suffix, provider: built.provider ?? providerForRoute(route, kind), host,
     nextFallback: built.nextFallback ?? null, proofRequired: selection.proofRequired && !selection.launchable,
@@ -1013,7 +1022,13 @@ const readJson = (path, what) => {
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch (error) { throw Error(`${what} ${path} unreadable (${error.message})`); }
 };
 
-// provider is pi, or codex for opn-browser, whose --catalog FILE holds native Codex rows.
+// provider is pi or codex. opn-browser reads {codex, pi}: native Codex rows for OPNB and Pi rows for its Codex-stop row
+// (OPNB-STOP); its --catalog FILE holds native Codex rows only, or {codex, pi}.
+async function readOpnBrowserCatalog(path) {
+  if (!path) return { codex: await readCatalog(null, 'codex'), pi: await readCatalog(null, 'pi') };
+  const doc = readJson(path, 'catalog');
+  return Array.isArray(doc) ? catalogRows(doc) : { codex: catalogRows(doc?.codex), pi: catalogRows(doc?.pi) };
+}
 async function readCatalog(path, provider = 'pi') {
   if (path) return catalogRows(readJson(path, 'catalog'));
   // The trusted installed Paseo CLI by absolute path (agent-routing trustedPaseo), never a bare or checkout command.
@@ -1107,7 +1122,7 @@ async function main(argv) {
   }
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute ? !flags.catalog : flags.class === 'main-pm') ? null
-    : await readCatalog(flags.catalog, flags.class === 'opn-browser' ? 'codex' : 'pi');
+    : flags.class === 'opn-browser' ? await readOpnBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
     project: flags.project ?? null });

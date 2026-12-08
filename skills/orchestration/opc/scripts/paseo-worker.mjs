@@ -1,5 +1,6 @@
 import {
-  assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, isGptOrWebRoute, OFF_PACE_SOURCES, OPN_BROWSER_EXCEPTION,
+  assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, exactClaudeRow, isGptOrWebRoute, OFF_PACE_SOURCES,
+  OPN_BROWSER_EXCEPTION, OPN_BROWSER_STOP, opnBrowserStopRoute,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, ordinaryCodeRoute, recordedRouteEntry, replacementSettings, resolveOpnBrowserRow,
   resolveWorkerSurface, selectOpnBrowserMode, withBrowserBrief,
 } from './agent-routing.mjs';
@@ -239,6 +240,30 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
     // with list_models rows as models. No caller provider, settings, or placement changes it.
     const unknown = Object.keys(extra);
     if (unknown.length) throw Error(`an opn-browser Worker takes no ${unknown.join(', ')}; it runs in the PM's own workspace`);
+    if (opnBrowserStopRoute(route)) {
+      // Codex weekly stop (OPNB-STOP): Pi Sonnet high, Fast off, beside the PM; capabilities is Pi inspect_provider's
+      // result with list_models rows as models, and must serve exactly the stop row.
+      const { model, effort } = OPN_BROWSER_STOP;
+      if (!exactClaudeRow(capabilities?.models, OPN_BROWSER_STOP)) {
+        throw Error(`the Pi catalog must serve exactly one ${model} at ${effort} thinking; the opn-browser stop lane stops`);
+      }
+      const mapped = `pi/${model}`, requested = { thinkingOptionId: effort };
+      if (provider != null && provider !== mapped) {
+        throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
+      }
+      if (Object.keys(agentSettings ?? {}).length && !isDeepStrictEqual(agentSettings, requested)) {
+        throw Error(`opn-browser stop settings must be exactly ${effort} thinking, Fast off; no caller override changes them`);
+      }
+      selectPiMode(capabilities);
+      return Object.freeze({
+        modeId: null,
+        request: Object.freeze({
+          title: agentTitle, provider: mapped, initialPrompt: withBrowserBrief(prompt), notifyOnFinish: true,
+          settings: { ...requested },
+          labels: { ...labels(workerLabels), role: 'worker', 'opc.worker-lane': laneSlug, 'opc.route-source': 'opn-browser' },
+        }),
+      });
+    }
     const { provider: codex, model, effort, fastMode } = OPN_BROWSER_EXCEPTION;
     if (route.source !== 'owner-explicit' || route.model !== model || route.effort !== effort || route.fastMode !== fastMode) {
       throw Error(`opn-browser route is not the validated native Codex ${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} route`);
