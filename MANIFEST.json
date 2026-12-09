@@ -244,8 +244,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 116801,
-      "sha256": "621b5454e1f0eacfb015fc863c864dc2621592a005101269071f85d2ceedcebf"
+      "bytes": 117314,
+      "sha256": "a61443347c15fa0118af77176c0361a1caafe8d069d961488ed7ab799bef32c6"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -1049,8 +1049,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 6864,
-      "sha256": "1a2a2bb8978dded52cbca0081de70d84fe9741532d317d8121ea33499a21920b"
+      "bytes": 7332,
+      "sha256": "1500840b5d5aa79345778b44716129b87e0a60a570a9540a135a0d56d54cdb71"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",

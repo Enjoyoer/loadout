@@ -1288,9 +1288,13 @@ const READ_ONLY_BRIEFS = Object.freeze({
 // Every screen Worker brief carries this (screen and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
 // Under a Codex weekly stop the routed Pi Sonnet worker drives web pages with the Paseo browser tools (Config 12/08).
+// Code first and the off-screen check follow the browser skill (owner 12/09, Artificial Analysis browser-use article).
 export const BROWSER_BRIEF = 'Read the browser skill first. Web pages: use the browser path it picks; a Pi worker routed for a Codex ' +
   'weekly stop uses the Paseo browser tools. Never use computer use for web pages. Desktop apps or OS settings: ' +
-  'use computer use under its computer-use rules. Keep its action limits.';
+  'use computer use under its computer-use rules. Keep its action limits. Code first: when files, an API, a CLI, or ' +
+  'a download or upload can do the task, use them; drive the web UI only as the fallback. Off-screen check: confirm ' +
+  'done with a readback that does not re-read the same screen (the saved file, an API or CLI readback, or a ' +
+  'different view); if only the screen is available, zoom or crop to the exact value and say the check was visual.';
 const BROWSER_BRIEF_CLASSES = Object.freeze(['screen', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
 
