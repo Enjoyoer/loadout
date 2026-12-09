@@ -293,8 +293,8 @@
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 21809,
-      "sha256": "38ea316cc56c6eff7410b6b2f03bd1f5849b3e4aa46ca36cffa9627c31186cb5"
+      "bytes": 22145,
+      "sha256": "2e105abee3bd4b279cff2e14fbfc6da2c57bcf025fb2e2ac36bd9537637a3f75"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
@@ -4214,26 +4214,26 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 62573,
-      "sha256": "24defe8d49c6be390dd01464842d88d85c605fb6c637a131a63e9d27d7de3868"
+      "bytes": 66583,
+      "sha256": "5b30af1c21b8b39a0204385768997ca0ee93d71e01f19d75b0f4c98626422783"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 110567,
-      "sha256": "197b929b2394c8c348db10204732f5bd27967bbabc4d20c5145adb1f12902feb"
+      "bytes": 114973,
+      "sha256": "673cc345b51e7c4dbe8586d91ce6ed9c2201528856c6bb753673ee668bb04077"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 23597,
-      "sha256": "6e40a9393f18617968eba759121c5940076c54414d64a3484ab93e43f913a8f5"
+      "sha256": "8ba7a40a980a3bfea525631d9d2c995582569ddeb4450b38284e489eec98f0ff"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 1101,
-      "sha256": "1bace9598f238bc49612888a65e7a0d13a788e6bc1c584a9f07b1165869478e5"
+      "sha256": "f06bc25a6483e982efc4b29380481d5abec2e9fcae1b6bcd2ced479f403f3852"
     },
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
@@ -4242,10 +4242,16 @@
       "sha256": "6f361da55f37dad855c3c2b2db5163fa67292b280f64d682d98622b4f81a1303"
     },
     {
+      "path": "plugins/usage-limit-auto-resume/server/alert.ts",
+      "plugin": "usage-limit-auto-resume",
+      "bytes": 16746,
+      "sha256": "c9daccfa7e4b2eea82ff44d89b67f06903319eeabc4344ae8d4de17492df174c"
+    },
+    {
       "path": "plugins/usage-limit-auto-resume/server/config.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 4964,
-      "sha256": "dcecd7c0af2867f9ba7c05cfd053bba2bb85c2d907c1b4aa693cfa34f209c737"
+      "bytes": 5322,
+      "sha256": "e65c730239d2a18fffa9ebfbfdf01ee07481cbcf8b62a040c9a2c50324b8f9cf"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/daemon-run.ts",
@@ -4328,8 +4334,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/route-inputs.mjs",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 21809,
-      "sha256": "38ea316cc56c6eff7410b6b2f03bd1f5849b3e4aa46ca36cffa9627c31186cb5"
+      "bytes": 22145,
+      "sha256": "2e105abee3bd4b279cff2e14fbfc6da2c57bcf025fb2e2ac36bd9537637a3f75"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/turn-input.ts",
@@ -4370,8 +4376,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 115125,
-      "sha256": "52d46c2b3e019ed119c5ed42d91c66acf04dab674caddead613b15a6119956d4"
+      "bytes": 124164,
+      "sha256": "352094405c9afef4373d34981cbde1acbd2fae18c4593cb53e07ab82229f1e1b"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",
