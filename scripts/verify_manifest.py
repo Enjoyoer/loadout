@@ -4,9 +4,8 @@
 from __future__ import annotations
 
 import json
-import subprocess
 
-from generate_manifest import ROOT, build, git
+from generate_manifest import SCHEMA_VERSION, build, git
 
 
 def difference(recorded: dict, expected: dict) -> str:
@@ -25,27 +24,18 @@ def difference(recorded: dict, expected: dict) -> str:
 
 
 def main() -> None:
+    """Check the manifest committed at HEAD against HEAD's own committed skill and plugin trees."""
     head = git("rev-parse", "HEAD").decode().strip()
     manifest = json.loads(git("show", f"{head}:MANIFEST.json"))
-    if manifest.get("schema_version") != 2 or manifest.get("hash_basis") != "git-blob":
+    if manifest.get("schema_version") != SCHEMA_VERSION or manifest.get("hash_basis") != "git-blob":
         raise SystemExit("Unsupported manifest schema or hash basis")
 
-    source = manifest["source_commit"]
-    git("cat-file", "-e", f"{source}^{{commit}}")
-    subprocess.run(
-        ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", source, head],
-        check=True,
-    )
-    if git("rev-parse", f"{source}:skills") != git("rev-parse", f"{head}:skills"):
-        raise SystemExit("Committed skills tree changed after the manifest source")
-    if git("rev-parse", f"{source}:plugins") != git("rev-parse", f"{head}:plugins"):
-        raise SystemExit("Committed plugins tree changed after the manifest source")
-
-    detail = difference(manifest, build(source))
+    detail = difference(manifest, build(head))
     if detail:
-        raise SystemExit(f"Manifest differs from the committed trees at {source}: {detail}")
-    print(f"Verified {manifest['skill_count']} skills, {manifest['plugin_count']} plugins, and "
-          f"{manifest['file_count'] + manifest['plugin_file_count']} committed files at {source}")
+        raise SystemExit(f"Manifest differs from the committed trees at {head}: {detail}")
+    skills = {entry["skill"] for entry in manifest["files"]}
+    print(f"Verified {len(skills)} skills, {len(manifest['plugins'])} plugins, and "
+          f"{len(manifest['files']) + len(manifest['plugin_files'])} committed files at {head}")
 
 
 if __name__ == "__main__":

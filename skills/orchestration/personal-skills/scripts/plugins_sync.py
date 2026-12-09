@@ -76,7 +76,7 @@ def describe(result: dict, dry_run: bool = False) -> list:
 def preflight(fleet_doc: dict, fleet_dir: Path, dry_run: bool, emit: Callable[[str], None]) -> dict:
     """Read the publication once per sync, so every host gets the same source commit."""
     pub = publication.Publication(publication.find_checkout(fleet_doc))
-    emit(f"source_commit {pub.source[:12]}")
+    emit(f"commit {pub.commit[:12]}")
     return {"fleet_doc": fleet_doc, "dry_run": dry_run, "pub": pub}
 
 

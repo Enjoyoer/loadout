@@ -45,6 +45,8 @@ Throwaway work goes in one scratch root per machine, never inside a project fold
 2. Run `python3 scripts/generate_manifest.py`, then commit `MANIFEST.json` separately.
 3. Run `python3 scripts/verify_manifest.py`.
 
+The manifest holds only per-file and per-plugin entries, with no commit ID or totals, so pull requests that change different files merge without a manifest conflict.
+
 If you would rather not regenerate the manifest, say so in the pull request and the maintainer will. Dependency update pull requests (Dependabot) always need this step.
 
 Code that several plugins need, such as the daemon endpoint resolver and the atomic JSON state writer, lives once in `plugins/_shared/`. It is not a plugin and is never published, staged, or installed. Each plugin is staged on its own and cannot import it at runtime, so every plugin that uses a shared file carries a byte-identical copy in `plugins/<id>/server/vendor/`. `CONSUMERS` in `scripts/check_vendored.py` names those plugins; add or remove a plugin there when it starts or stops vendoring a file. Change the file in `plugins/_shared/`, copy it over every vendored copy, and run `python3 scripts/check_vendored.py`, which fails on a missing, differing, or unlisted copy; CI runs it on every push.

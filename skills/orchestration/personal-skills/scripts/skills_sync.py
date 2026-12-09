@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install verified Loadout skills and global instructions on fleet hosts in the skills scope.
 
-Files come from the manifest's source_commit, verified by size and SHA256, and
+Files come from the checkout's HEAD commit, verified against its MANIFEST.json by size and SHA256, and
 install flat as <client skills directory>/<skill>/<file> for Codex and Claude
 Code. Private skills come from the fleet directory's skills/<skill>/ overlay,
 which is never published. Each host is preflighted before any write; a changed
@@ -260,7 +260,7 @@ def preflight(fleet_doc: dict, fleet_dir: Path, dry_run: bool, emit: Callable[[s
     stopped = overlay_problem(fleet_doc, fleet_dir)
     glob = global_payload(fleet_doc, fleet_dir)
     selected = names if only is None else only
-    emit(f"source_commit {pub.source[:12]}: {len(selected)} skills selected"
+    emit(f"commit {pub.commit[:12]}: {len(selected)} skills selected"
          + (f" ({len(selected & overlay_names)} from the private overlay)" if selected & overlay_names else "")
          + ("; global instructions" if glob else ""))
     if (fleet_dir / OVERLAY).is_dir() and not fleet_doc.get("skills_overlay"):
