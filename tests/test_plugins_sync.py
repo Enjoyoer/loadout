@@ -328,7 +328,7 @@ class PluginsSyncDriverTest(Fixture):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("desktop: plugins updated", done.stdout)
         self.assertIn("orphan-project-sweeper: staged changed; check check", done.stdout)
-        self.assertNotIn("laptop", done.stdout.split("source_commit")[1])
+        self.assertNotIn("laptop", done.stdout.split("\n  commit ")[1])
         manifest = json.loads((REPO / "MANIFEST.json").read_text())
         staged = self.root / "hosts/desktop/.local/share/loadout/plugins/orphan-project-sweeper"
         for entry in manifest["plugin_files"]:

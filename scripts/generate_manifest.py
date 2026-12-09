@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Generate a publication manifest from the committed skill and plugin trees at HEAD."""
+"""Generate a publication manifest from the committed skill and plugin trees at HEAD.
+
+The manifest holds one entry per file and plugin and nothing derived from the whole tree (no commit ID, no totals),
+so pull requests that change different files change different lines of it and merge without conflict.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +15,8 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# 3: no source_commit and no counts; files are verified at the commit that holds the manifest.
+SCHEMA_VERSION = 3
 # Canonical sources that plugins vendor into their own directories; not a plugin, so never published.
 SHARED_PLUGIN_DIR = "_shared"
 # A path part a Windows host splits, drops or maps (backslash, colon, control character, trailing dot or
@@ -75,14 +81,9 @@ def build(source: str) -> dict:
     if {entry["plugin"] for entry in plugin_files} != {plugin["id"] for plugin in plugins}:
         raise SystemExit("Every plugin directory needs a paseo-plugin.json")
     return {
-        "schema_version": 2,
+        "schema_version": SCHEMA_VERSION,
         "hash_basis": "git-blob",
-        "source_commit": source,
-        "skill_count": len({entry["skill"] for entry in files}),
-        "file_count": len(files),
         "files": files,
-        "plugin_count": len(plugins),
-        "plugin_file_count": len(plugin_files),
         "plugins": plugins,
         "plugin_files": plugin_files,
     }
@@ -92,7 +93,7 @@ def main() -> None:
     source = git("rev-parse", "HEAD").decode().strip()
     manifest = build(source)
     (ROOT / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"Wrote {manifest['file_count']} skill files and {manifest['plugin_file_count']} plugin files from {source}")
+    print(f"Wrote {len(manifest['files'])} skill files and {len(manifest['plugin_files'])} plugin files from {source}")
 
 
 if __name__ == "__main__":

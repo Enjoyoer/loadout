@@ -21,10 +21,10 @@ To sync the fleet, run `python3 scripts/sync.py --dry-run` beside this `SKILL.md
 
 ## Source and selection
 
-- Resolve an ordinary local Git checkout of this repository. Read `MANIFEST.json` from one immutable commit and its `source_commit` once. Require the documented schema (`schema_version: 2`) and `hash_basis: git-blob`.
+- Resolve an ordinary local Git checkout of this repository. Resolve its HEAD to one commit ID once and read `MANIFEST.json` from that commit. Require the documented schema (`schema_version: 3`) and `hash_basis: git-blob`.
 - Select package names from the manifest. Source files live at `skills/<category>/<skill-name>/<file>` and install flat at `<client-home>/skills/<skill-name>/<file>`.
 - Private skills come from the fleet directory's `skills/<skill-name>/` overlay (see [Private skills](fleet/README.md#private-skills)). They are selected and installed like published packages, never committed, and a name clash with a published package stops the run.
-- Read every selected file from the recorded `source_commit` through one `git cat-file --batch` per run. Verify the manifest byte count and SHA256 before considering a destination.
+- Read every selected file from that same commit through one `git cat-file --batch` per run. Verify the manifest byte count and SHA256 before considering a destination.
 
 ## Destinations
 
@@ -94,7 +94,7 @@ For hosts whose `sync` includes `client-config`, the client-config step (`script
 
 The skills step (`scripts/skills_sync.py`) implements this for skills and global instructions.
 
-- It reads blobs from `source_commit`, treats every version in the committed `MANIFEST.json` history as a verified prior publication, and records the global-instruction hashes it installed in each host's `loadout/global-sync.json`, under the config directory from Fleet. It skips each host's `exclude_skills`.
+- It reads blobs from the commit it read the manifest from, treats every version in the committed `MANIFEST.json` history as a verified prior publication, and records the global-instruction hashes it installed in each host's `loadout/global-sync.json`, under the config directory from Fleet. It skips each host's `exclude_skills`.
 - Overlay files use the hashes recorded in the overlay's `.loadout-overlay.json`, plus the published history of the same install path, as their verified prior versions. A hash is recorded there only after a host with a present client accepts it, as one transaction under an OS lock on `.loadout-overlay.json.lock` (waiting up to 15 seconds), written whole through a temp file.
 - A host also accepts the version its record shows the sync last installed at that path, and a version a run recorded as pending: before writing anything, a run records in `global-sync.json` each version it is about to write, so a run cut off part way does not turn its own writes into conflicts.
 
@@ -120,4 +120,4 @@ After a successful preflight, write verified bytes, verify every installed hash,
 
 ## Publishing a package change
 
-This covers skills and plugins. Commit package content first. Generate the manifest from that committed tree with `source_commit` equal to the content commit, then commit the manifest separately. Verify that the complete active `skills/` and `plugins/` trees match manifest paths, byte counts, and SHA256 values. Review the diff before publishing. The public repository has its own clean history; do not import another repository's history or machine-local state.
+This covers skills and plugins. Commit package content first. Generate the manifest from that committed tree, then commit the manifest separately. The manifest records no commit ID and no totals, so pull requests that change different files merge without a manifest conflict. Verify that the complete active `skills/` and `plugins/` trees match manifest paths, byte counts, and SHA256 values. Review the diff before publishing. The public repository has its own clean history; do not import another repository's history or machine-local state.

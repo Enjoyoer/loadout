@@ -1,8 +1,9 @@
 """Read the verified Loadout publication from a Git checkout.
 
-Files are read from the manifest's source_commit through one `git cat-file --batch` and
-checked against the manifest byte counts and SHA256 before use. Prior
-published hashes come from every committed version of MANIFEST.json.
+The checkout's HEAD is resolved to one commit once; MANIFEST.json and every file are
+read from that commit through one `git cat-file --batch` and checked against the
+manifest byte counts and SHA256 before use. Prior published hashes come from every
+committed version of MANIFEST.json, in any schema.
 """
 
 from __future__ import annotations
@@ -21,10 +22,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 class Publication:
     def __init__(self, root: Path):
         self.root = root
-        self.manifest = json.loads(self.git("show", "HEAD:MANIFEST.json"))
-        if self.manifest.get("schema_version") != 2 or self.manifest.get("hash_basis") != "git-blob":
+        self.commit = self.git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+        self.manifest = json.loads(self.git("show", f"{self.commit}:MANIFEST.json"))
+        if self.manifest.get("schema_version") != 3 or self.manifest.get("hash_basis") != "git-blob":
             raise fleet.FleetError("unsupported manifest schema or hash basis")
-        self.source = self.manifest["source_commit"]
         self._prior: Optional[dict] = None
         self._batch: Optional[subprocess.Popen] = None
 
@@ -84,7 +85,7 @@ class Publication:
         return data
 
     def blob(self, entry: dict) -> bytes:
-        data = self.read(f"{self.source}:{entry['path']}")
+        data = self.read(f"{self.commit}:{entry['path']}")
         if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise fleet.FleetError(f"committed blob does not match the manifest: {entry['path']}")
         return data
