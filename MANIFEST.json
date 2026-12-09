@@ -1,9 +1,6 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "hash_basis": "git-blob",
-  "source_commit": "a11401568de8dd45f675bfc37cf97e3a60c9ff71",
-  "skill_count": 26,
-  "file_count": 165,
   "files": [
     {
       "path": "skills/engineering/codebase-design/DEEPENING.md",
@@ -380,8 +377,8 @@
       "path": "skills/orchestration/personal-skills/SKILL.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 23356,
-      "sha256": "c485f35a9b646de4aa3d133933bbcbe382c898b5a5be684e5b459a2ad14245e1"
+      "bytes": 23450,
+      "sha256": "6d4b75698c9bc2c40eda882432dad94445129d7546c81068a04f6451a3475223"
     },
     {
       "path": "skills/orchestration/personal-skills/agents/openai.yaml",
@@ -779,8 +776,8 @@
       "path": "skills/orchestration/personal-skills/scripts/plugins_sync.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 6174,
-      "sha256": "8842fd6e032b59f8f2e91a85f0896b49f99ee8ce39000c5217cb892d1695e5da"
+      "bytes": 6167,
+      "sha256": "56100987a09abbaafc48e9eecc193d44259bb97880c173b8268829b8c440ec44"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/plugins_sync_remote.js",
@@ -800,8 +797,8 @@
       "path": "skills/orchestration/personal-skills/scripts/publication.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 5263,
-      "sha256": "181b0894d6deea2cc475a25c7e6169e45ac70c2f24702ccc9f38208efd23626d"
+      "bytes": 5383,
+      "sha256": "f1713ebdd2e85306f99e32e5a758672059ecda1d7be5712bbb541fc0eb571fcb"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/remote_common.js",
@@ -814,8 +811,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 19366,
-      "sha256": "b52ef75c87eda4b12d436b93f4ff43580bf80db81521790622289fe3a99fedcd"
+      "bytes": 19383,
+      "sha256": "31dc94608c6580240e5a85146b63ea7b2366739e5ebcd29ce9471529d1d8f9a9"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
@@ -1161,8 +1158,6 @@
       "sha256": "051e9402e8231699615681dd8d5d465da63235e2fc568dc63ab676285371702a"
     }
   ],
-  "plugin_count": 8,
-  "plugin_file_count": 541,
   "plugins": [
     {
       "id": "cache-aware-autocompact",
