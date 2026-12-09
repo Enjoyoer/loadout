@@ -1025,14 +1025,8 @@ export default function contribute(server: PluginServerContext, openClient: () =
         }
         if (latest.state === "parked") await processRecord(latest, currentConfig);
       }
-      if (currentConfig.failureAlerts) {
-        for (const record of await store.read()) {
-          if (!wasActive.has(record.recordId) || record.state !== "exhausted" || await store.activeForAgent(record.agentId)) continue;
-          const message = record.failedAssistantText?.replace(/^failed: /, "") ?? record.terminalReason ?? "retries ended";
-          await alerter.failed(record.agentId, message, { kind: "gave-up", reason: record.terminalReason ?? "retries ended", cause: `gave-up:${errorCause(message)}` }, currentConfig)
-            .catch((error) => failed("failure-alert-failed", error));
-        }
-      }
+      // Tracked, not awaited: the alert's reads and send never hold this sweep (or the next one) up.
+      if (currentConfig.failureAlerts && wasActive.size > 0) track(alertExhausted(wasActive, currentConfig).catch((error) => failed("failure-alert-failed", error)));
     } catch (error) {
       failed("sweep-failed", error);
     } finally {
@@ -1427,6 +1421,16 @@ export default function contribute(server: PluginServerContext, openClient: () =
       }
     }).catch((error) => failed("failure-alert-failed", error)));
   });
+
+  // A record that could act when a sweep began and ended exhausted during it gave up: alert for it, once no other record
+  // of the agent is active.
+  async function alertExhausted(wasActive: Set<string>, currentConfig: Config) {
+    for (const record of await store.read()) {
+      if (!wasActive.has(record.recordId) || record.state !== "exhausted" || await store.activeForAgent(record.agentId)) continue;
+      const message = record.failedAssistantText?.replace(/^failed: /, "") ?? record.terminalReason ?? "retries ended";
+      await alerter.failed(record.agentId, message, { kind: "gave-up", reason: record.terminalReason ?? "retries ended", cause: `gave-up:${errorCause(message)}` }, currentConfig);
+    }
+  }
 
   // Whether the plugin resumes a failed turn soon: an active record due within ALERT_SOON_MS and not weekly-stopped
   // (blocked, or for a usage limit unproven, through the vendored reader). Otherwise it holds until the record's time, or
