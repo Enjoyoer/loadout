@@ -2,10 +2,14 @@
 name: browser
 description: "Route browser work to a Codex extension browser worker, to the routed Pi Sonnet worker while Codex is weekly-stopped, with Claude in Chrome as fallback. Never use Computer Use for web pages."
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Browser
+
+Code first: when the task can be done through files, an API, a CLI, or a download or upload, do it that way. Drive the web UI only as the fallback.
+
+Off-screen check: confirm that the task is done with a readback that does not re-read the same screen. Download the saved file and inspect it, read the setting back through the API or CLI, or open a different view. If only the screen is available, zoom or crop to the exact value and report that the check was visual.
 
 | Task | Host or session | Path |
 |---|---|---|
