@@ -1905,3 +1905,12 @@ it("A9: one failing agent sends at most two alerts an hour, whatever the cause",
   assert.equal(sends.length, 2);
   assert.ok(logs.some((l) => /failure-alert-capped agentId=w1 cause=gave-up:c cap=source to=pm-parent/.test(l)));
 }));
+
+it("A10: a Paseo UUID agent id shows verbatim in the alert and the recovery line", () => alerterWith([failing("0ce21e0f-1b2c-4d5e-8f90-a1b2c3d4e5f6", { title: "build 3f2a9c1b4d5e6f708192a3b4c5d6e7f8 fix" }), parentPm], async (alerter, sends) => {
+  const id = "0ce21e0f-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+  await alerter.failed(id, "boom", { kind: "gave-up", reason: "not resumable", cause: "gave-up:x" }, ON);
+  await alerter.recovered(id, ON);
+  assert.equal(sends.length, 2);
+  assert.ok(sends[0]!.text.startsWith(`[usage-limit-auto-resume alert] FAILED TURN agent="${id}" title="build 3f2a9c1b4d5e6f708192a3b4c5d6e7f8 fix"`));
+  assert.ok(sends[1]!.text.startsWith(`[usage-limit-auto-resume alert] RECOVERED agent="${id}"`));
+}));

@@ -1428,7 +1428,9 @@ export default function contribute(server: PluginServerContext, openClient: () =
     for (const record of await store.read()) {
       if (!wasActive.has(record.recordId) || record.state !== "exhausted" || await store.activeForAgent(record.agentId)) continue;
       const message = record.failedAssistantText?.replace(/^failed: /, "") ?? record.terminalReason ?? "retries ended";
-      await alerter.failed(record.agentId, message, { kind: "gave-up", reason: record.terminalReason ?? "retries ended", cause: `gave-up:${errorCause(message)}` }, currentConfig);
+      // One record's failure never skips the rest.
+      await alerter.failed(record.agentId, message, { kind: "gave-up", reason: record.terminalReason ?? "retries ended", cause: `gave-up:${errorCause(message)}` }, currentConfig)
+        .catch((error) => failed("failure-alert-failed", error));
     }
   }
 
