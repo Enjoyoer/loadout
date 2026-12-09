@@ -14,10 +14,11 @@ import { afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buil
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
 import { readWeeklyStop, type WeeklyStop } from "./server/weekly-stop.ts";
+import { AlertStore, createAlerter, errorCause, type AlertPlan } from "./server/alert.ts";
 
 const log = (line: string) => console.log(`[usage-limit-auto-resume] ${line}`);
 // Logged once at startup so a deploy can confirm what is running. Keep equal to package.json "version".
-const VERSION = "0.9.5";
+const VERSION = "0.9.6";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Thrown before anything reaches the socket, so the message was never delivered.
 const isTransportNotConnected = (error: unknown) => /^Transport not connected\b/.test(errorMessage(error));
@@ -49,6 +50,8 @@ const PARK_CHECK_WINDOW_MS = 10 * 60_000;
 const REPROBE_SWEEP_MS = 3_000;
 // The failure a turn cut off by a graceful stop or a crash is resumed for (cutTurn).
 const CUT_OFF = "turn cut off by a daemon stop";
+// A failed turn whose resume is due later than this is not resumed soon, and alerts (failure alert).
+const ALERT_SOON_MS = 15 * 60_000;
 
 export default function contribute(server: PluginServerContext, openClient: () => Promise<OpenedClient> = openDaemonClient, quota = new QuotaReader(), returns = new ReturnStore(), stored: (agentId: string) => Promise<Profile[]> = readStoredProfiles, daemon: () => string = currentDaemon, kill: (agentId: string) => Promise<void> = killAgent, storedUserAt: (agentId: string) => Promise<string | null> = readStoredUserMessageAt, remotePace = new RemotePaceReader(), weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = (pool) => readWeeklyStop(pool)) {
   const settings = server.registerSettings(defineSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: ConfigSchema }));
@@ -222,6 +225,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
   });
 
   // PM quota fallback. It shares this plugin's client, quota reading, triggers and send claims; it has no loop of its own.
+  const alerter = createAlerter({ store: new AlertStore(), acquire, log, held: async (agentId) => (await store.activeForAgent(agentId))?.state === "parked" });
   const fallback = createFallbackRunner({
     returns,
     records: store,
@@ -976,13 +980,18 @@ export default function contribute(server: PluginServerContext, openClient: () =
       if (!currentConfig) return;
       // Closes whose park check got no answer yet are checked again.
       for (const close of unchecked.keys()) checkClose(close);
+      // An alerted agent now idle without an error has recovered.
+      await alerter.sweep(currentConfig).catch((error) => failed("failure-alert-sweep-failed", error));
       // PM fallback first, so a record acts on the profile its agent has after this pass.
       await fallback.sweep(currentConfig).catch((error) => failed("pm-fallback-sweep-failed", error));
       // Turns a stop or a crash cut off, before any record acts: such a turn may be a record's own send.
       await reviewTurns(currentConfig).catch((error) => failed("turn-review-failed", error));
       // One snapshot per sweep. A terminal record never acts again, so only an actionable one is read afresh: work on
       // an earlier record may have changed it.
-      for (const record of await store.read()) {
+      const snapshot = await store.read();
+      // Records that could still act at the start of this pass: one that ends exhausted during it gave up (failure alert).
+      const wasActive = new Set(snapshot.filter(isActive).map((record) => record.recordId));
+      for (const record of snapshot) {
         if (!isActive(record)) closedReads.delete(record.recordId);
         if (!isActive(record) || fallback.isBusy(record.agentId)) continue;
         if (record.state === "detected") {
@@ -1016,6 +1025,8 @@ export default function contribute(server: PluginServerContext, openClient: () =
         }
         if (latest.state === "parked") await processRecord(latest, currentConfig);
       }
+      // Tracked, not awaited: the alert's reads and send never hold this sweep (or the next one) up.
+      if (currentConfig.failureAlerts && wasActive.size > 0) track(alertExhausted(wasActive, currentConfig).catch((error) => failed("failure-alert-failed", error)));
     } catch (error) {
       failed("sweep-failed", error);
     } finally {
@@ -1384,7 +1395,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     if (event.turnId) settleRunning(event.agent.id, event.turnId, event.outcome.kind === "completed" ? null : handled.then(probe));
     // After the resume decision for this turn is stored: a PM fallback swap or a due restore, then a sweep so a
     // waiting record resumes on the profile now in place.
-    track(handled.then(async () => {
+    const fallbackDone = handled.then(async () => {
       if (stopped) return;
       const currentConfig = await config();
       if (!currentConfig) return;
@@ -1394,8 +1405,55 @@ export default function contribute(server: PluginServerContext, openClient: () =
       const reply = event.outcome.kind === "completed" ? turnText((await timeline) ?? []).assistant : null;
       const normalReply = !!reply && !/^\s*(?:API Error:|\[System Error\])/.test(reply) && !isTransientAssistantText(reply) && !isUsageLimitAssistantText(reply);
       if (await fallback.afterTurnEnded(event.agent.id, event.outcome, currentConfig, normalReply, endedAt, event.turnId ?? null)) await sweep();
-    }).catch((error) => failed("pm-fallback-turn-failed", error)));
+      return normalReply;
+    }).catch((error) => { failed("pm-fallback-turn-failed", error); return false; });
+    track(fallbackDone);
+    // Last, once the resume and fallback decisions for this turn are stored: the failure alert or the recovery line.
+    track(fallbackDone.then(async (normalReply) => {
+      if (stopped) return;
+      const currentConfig = await config();
+      if (!currentConfig) return;
+      if (event.outcome.kind === "completed" && normalReply) await alerter.recovered(event.agent.id, currentConfig);
+      // Off: no plan is worked out, so no weekly-stop read (on Windows a PowerShell readback) runs for it.
+      if (event.outcome.kind === "failed" && currentConfig.failureAlerts) {
+        const error = event.outcome.error;
+        await alerter.failed(event.agent.id, error.message, await alertPlan(event.agent.id, error.message, currentConfig), currentConfig);
+      }
+    }).catch((error) => failed("failure-alert-failed", error)));
   });
+
+  // A record that could act when a sweep began and ended exhausted during it gave up: alert for it, once no other record
+  // of the agent is active.
+  async function alertExhausted(wasActive: Set<string>, currentConfig: Config) {
+    for (const record of await store.read()) {
+      if (!wasActive.has(record.recordId) || record.state !== "exhausted" || await store.activeForAgent(record.agentId)) continue;
+      const message = record.failedAssistantText?.replace(/^failed: /, "") ?? record.terminalReason ?? "retries ended";
+      // One record's failure never skips the rest.
+      await alerter.failed(record.agentId, message, { kind: "gave-up", reason: record.terminalReason ?? "retries ended", cause: `gave-up:${errorCause(message)}` }, currentConfig)
+        .catch((error) => failed("failure-alert-failed", error));
+    }
+  }
+
+  // Whether the plugin resumes a failed turn soon: an active record due within ALERT_SOON_MS and not weekly-stopped
+  // (blocked, or for a usage limit unproven, through the vendored reader). Otherwise it holds until the record's time, or
+  // it gave up (no active record: not resumable, unarmed, or retries ended).
+  async function alertPlan(agentId: string, message: string, currentConfig: Config): Promise<AlertPlan> {
+    const cause = errorCause(message);
+    if (!currentConfig.armed) return { kind: "gave-up", reason: "plugin not armed on this host", cause: `unarmed:${cause}` };
+    const active = await store.activeForAgent(agentId);
+    if (!active) {
+      const last = (await store.read()).filter((record) => record.agentId === agentId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      return { kind: "gave-up", reason: last?.terminalReason ?? "not resumable", cause: `gave-up:${cause}` };
+    }
+    if (active.state === "resuming" || active.state === "verifying") return { kind: "soon" };
+    const pool = agentPool(active.provider, active.model);
+    const stop = pool ? await weeklyStop(pool) : "clear";
+    if (pool && (stop === "blocked" || (stop === "unknown" && active.kind !== "transient"))) {
+      return { kind: "hold", until: `${active.notBefore} (weekly stop ${pool} ${stop === "blocked" ? "published" : "unproven"})`, cause: `weekly-stop:${pool}` };
+    }
+    if (Date.parse(active.notBefore) > Date.now() + ALERT_SOON_MS) return { kind: "hold", until: active.notBefore, cause: `hold:${cause}` };
+    return { kind: "soon" };
+  }
 
   async function settleResumedItself(active: ResumeRecord, agentId: string) {
     const next = await store.update(active.recordId, (value) => isRpcTimeoutWaiting(value)

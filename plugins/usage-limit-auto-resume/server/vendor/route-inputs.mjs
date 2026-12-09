@@ -198,12 +198,15 @@ export function systemPowerShell(systemRoot = process.env.SystemRoot) {
   return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 // The Windows readback, run on every read (never reused: a later ACL change on the file or a parent is seen at once).
+// PSModulePath is dropped: one inherited from PowerShell 7 points Windows PowerShell 5.1 at PS7 modules, Get-Acl then
+// fails to autoload and every read would be unreadable; without it 5.1 uses its own default module path.
 function windowsAclOk(path) {
   const shell = systemPowerShell();
   if (!shell) return false;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'));
   try {
     return execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ACL_SCRIPT],
-      { env: { ...process.env, OPC_ROUTE_INPUT_FILE: path }, encoding: 'utf8', timeout: 20000, windowsHide: true,
+      { env: { ...env, OPC_ROUTE_INPUT_FILE: path }, encoding: 'utf8', timeout: 20000, windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 16 }).trim() === 'ok';
   } catch { return false; } // probe-ok: fails closed, an unreadable ACL makes the file unsafe; expires 2027-05-22
 }
