@@ -66,18 +66,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OS: ${{ matrix.os }}
         run: |
-          # The jobs API can fail for a moment (HTTP 502); try 3 times before failing the check.
-          for attempt in 1 2 3; do
-            if jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
+          # One page of 100 holds the whole run: it has more jobs than the default page of 30, and paginating
+          # filter=latest after a re-run has dropped a shard between pages. Right after the shards finish the jobs API
+          # can also lag or fail for a moment (HTTP 502), so read up to 3 times, 10 s apart, before failing.
+          for read in 1 2 3; do
+            if jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
                 --jq ".jobs[] | select(.name | startswith(\"Repo tests ($OS, shard \")) | select(.conclusion == \"success\") | .name"); then
-              break
+              passed=$(printf '%s\n' "$jobs" | sort -u | grep -c . || true)
+              echo "read $read: $passed of 4 shards passed on $OS"
+              if [ "$passed" -eq 4 ]; then exit 0; fi
+            else
+              echo "read $read: the jobs API failed"
             fi
-            [ "$attempt" -lt 3 ] || exit 1
-            sleep 15
+            if [ "$read" -lt 3 ]; then sleep 10; fi
           done
-          passed=$(printf '%s\n' "$jobs" | sort -u | grep -c . || true)
-          echo "$passed of 4 shards passed on $OS"
-          test "$passed" -eq 4
+          exit 1
 
   secrets:
     name: Secret scan
