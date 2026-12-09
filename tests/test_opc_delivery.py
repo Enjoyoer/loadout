@@ -78,6 +78,20 @@ def fake_paseo_cli(root, server_id="srv-test-local", extra_sh="", client_js=None
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/opc/scripts"
 
 
+def setUpModule():
+    # Every route and launch here reads the fake CLI's daemon status through the trusted-CLI lookup, which first runs
+    # /usr/bin/git with a 2 s limit (agent-routing.mjs posixCheckoutRoot). On macOS that is the xcrun shim: on a fresh
+    # host (a hosted CI runner) it can stay slower than that until one run finishes and caches its lookup, so the first
+    # tests of a shard read no local daemon. Warm it here, without the limit, until it answers quickly.
+    if sys.platform != "darwin":
+        return
+    for _ in range(10):
+        start = time.monotonic()
+        subprocess.run(["/usr/bin/git", "--version"], capture_output=True, timeout=300)
+        if time.monotonic() - start < 1:
+            return
+
+
 def run(*args, cwd=None, env=None):
     return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
 
@@ -3216,8 +3230,10 @@ class OpcDeliveryTest(unittest.TestCase):
             // catalog; the preserved scope still takes the published policy. With no exact Sol row it refuses identically, and a
             // lookalike id or another Sol row never stands in.
             const devinPath = join(opcDir, 'devin-ready.json');
-            writeOwner(devinPath, {{ ready: true, as_of: new Date(Date.now() - 5_000).toISOString(),
-              expires_at: new Date(Date.now() + 175_000).toISOString(), retry_at: null }});
+            // One clock read: a signal is valid only when expires_at is exactly 180 s after as_of.
+            const devinAt = Date.now();
+            writeOwner(devinPath, {{ ready: true, as_of: new Date(devinAt - 5_000).toISOString(),
+              expires_at: new Date(devinAt + 175_000).toISOString(), retry_at: null }});
             const preload = {json.dumps(str(root / 'fake-platform.mjs'))};
             // As in the Windows bundle-reader check, stand in for the system ACL read so win32 sees the same fixture.
             writeFileSync(preload, `import cp from 'node:child_process';
@@ -4337,8 +4353,10 @@ class OpcDeliveryTest(unittest.TestCase):
               workspace: ws, capabilities: piCaps, route, task: readTask(taskPath), taskClass: 'plan' }});
             assert.throws(() => build(plan.route, 'plan-b'), /bound to lane plan-a/);
             assert.throws(() => build(structuredClone(plan.route), 'plan-a'), /pasted, remembered, or stale routes are refused/);
-            const devinReady = {{ ready: true, as_of: new Date(Date.now() - 5_000).toISOString(),
-              expires_at: new Date(Date.now() + 175_000).toISOString(), retry_at: null }};
+            // One clock read: a signal is valid only when expires_at is exactly 180 s after as_of.
+            const devinAt = Date.now();
+            const devinReady = {{ ready: true, as_of: new Date(devinAt - 5_000).toISOString(),
+              expires_at: new Date(devinAt + 175_000).toISOString(), retry_at: null }};
             write('devin-ready.json', devinReady, 0o644);
             assert.throws(() => build(plan.route, 'plan-a'), /live routing policy or local daemon state changed/);
             // The unbound brief refuses a cloned or stale class default too.

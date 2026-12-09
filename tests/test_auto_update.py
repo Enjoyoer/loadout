@@ -24,6 +24,26 @@ NODE = shutil.which("node")
 OS = {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform]
 WINDOWS = sys.platform == "win32"
 
+
+def pid_running(pid):
+    if WINDOWS:  # os.kill(pid, 0) would terminate the process on Windows
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return not ok or code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
 # Tuesday 2026-11-24 03:00 America/New_York.
 NOW = "2026-11-24T08:00:00Z"
 ALL_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
@@ -129,11 +149,20 @@ class AutoUpdate(unittest.TestCase):
         return done
 
     def wait_idle(self, timeout=60):
+        # Idle once the host lock is gone or names only exited processes. A transaction that ends before the runner
+        # records it as the lock owner leaves the lock naming it; the next run takes such a lock over (acquireLock).
         until = time.time() + timeout
-        while (self.state / "lock").exists():
+        while (self.state / "lock").exists() and not self.lock_owners_exited():
             if time.time() > until:
                 self.fail("transaction did not finish")
             time.sleep(0.2)
+
+    def lock_owners_exited(self):
+        try:
+            procs = json.loads((self.state / "lock" / "owner.json").read_text())["procs"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return False  # being written or handed over: not idle yet
+        return bool(procs) and not any(pid_running(p if isinstance(p, int) else p["pid"]) for p in procs)
 
     def attempts(self):
         p = self.state / "state.json"
