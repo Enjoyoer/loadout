@@ -832,8 +832,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 15384,
-      "sha256": "8093135cadb9c67f86f3a4c31a18853d7e08fb25ee7365ba5eff6aae5c1401c6"
+      "bytes": 15683,
+      "sha256": "37c63a19d7400f155d72886099db0b65de92d8bcbd713cc79503771277574a9c"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
