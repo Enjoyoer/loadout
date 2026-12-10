@@ -583,7 +583,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-TERRA': 'pm default Terra medium, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
+    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
       'PM-QUOTA-SOL': 'pm default Sol medium, Fast off (published quota preference)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
@@ -639,7 +639,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (kind === 'code' && scope !== 'preserved') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
-      // Owner 2026-12-08: outside a Codex stop ordinary code is the one Sol medium row; pace and the override do not matter.
+      // Owner 2026-12-08: outside a Codex stop ordinary code is the one exact Terra high row; pace and the override do not matter.
       if (codexStopped(inputs.weekly)) {
         inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput('CODE-STOP-XH')) ? 'served' : 'no';
         if (activeContext(context, kind) && task === context.task && lane === context.lane &&
