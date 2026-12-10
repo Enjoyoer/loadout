@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 14907,
-      "sha256": "f28389c964702441e8480cea350d0c52957bc25ea1e803203e0532860985508d"
+      "bytes": 15101,
+      "sha256": "d78a8af7e1b5d9518281252fbc3f4f6b5521c30183d7e1498c04b9bce7e3367d"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -1049,8 +1049,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 7332,
-      "sha256": "1500840b5d5aa79345778b44716129b87e0a60a570a9540a135a0d56d54cdb71"
+      "bytes": 9131,
+      "sha256": "b9f597aec4f511ca27aed03a412590c5581261c22d33280e0566a2c4db62e733"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
