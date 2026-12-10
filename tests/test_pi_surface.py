@@ -1592,7 +1592,7 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 const live=async (kind,cat=catalog)=>(await rt.resolveWorkerRoute({taskClass:kind,catalog:cat,task:boundTask,lane:'lane'})).route;
 // Owner-approved task routes: Fast off by default (screen and browser-hard, decision 452 and owner 2026-12-06), on for the Luna classes (owner 2026-11-17); code, review and review-security per decision 411a.
 assert.deepEqual([...Object.keys(r.WORKER_DEFAULT_ROUTES),...Object.keys(r.OWNER_RULE_ROUTES)].sort(),['browser-hard','call-coach','code','plan','research','review','review-security','screen','sites','smoke','ui-check','ui-design','watcher']);
-for(const [kind,label,effort,fastMode] of [['code','Sol','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','xhigh',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['screen','Terra','high',false],['browser-hard','Sol','xhigh',false],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Sol','low',false]]){
+for(const [kind,label,effort,fastMode] of [['code','Terra','high',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','xhigh',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['screen','Terra','high',false],['browser-hard','Sol','xhigh',false],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Sol','low',false]]){
  const route=r.selectWorkerRoute({taskKind:kind,catalog});
  assert.equal(route.model,['screen','browser-hard','sites'].includes(kind)?r.resolveCatalogLabel(catalog,label).id.slice(6):r.resolveCatalogLabel(catalog,label).id);assert.equal(route.effort,effort);assert.equal(route.fastMode,fastMode);
 }
@@ -1607,16 +1607,16 @@ for(const [alias,kind] of Object.entries(r.WORKER_CLASS_ALIASES)){
 }
 // Worker defaults are frozen.
 assert(Object.isFrozen(r.WORKER_DEFAULT_ROUTES)&&Object.isFrozen(r.WORKER_DEFAULT_ROUTES.code)&&Object.isFrozen(r.WORKER_DEFAULT_ROUTES.screen));
-// Code default: ordinary OPC code on exact Sol medium, Fast off, on Pi, recorded as a task default (owner 2026-12-08).
+// Code default: ordinary OPC code on exact Terra high, Fast off, on Pi, recorded as a task default (owner 2026-12-08).
 const code=await live('code');
 assert.throws(()=>build({route:r.selectWorkerRoute({taskKind:'code',catalog})}),/pasted, remembered, or stale routes are refused/);
-assert.deepEqual(plain(code),{role:'worker',source:'task-default',kind:'code',model:'fleet/gpt-6.2-sol',effort:'medium',fastMode:false,reason:'code default Sol medium, Fast off (ordinary OPC code, owner 2026-12-08)'});
+assert.deepEqual(plain(code),{role:'worker',source:'task-default',kind:'code',model:'fleet/gpt-6.1-terra',effort:'high',fastMode:false,reason:'code default Terra high, Fast off (ordinary OPC code, owner 2026-12-08)'});
 const codeReq=build({route:code});
-assert.equal(codeReq.request.provider,'pi/fleet/gpt-6.2-sol');assert.deepEqual(codeReq.request.settings,{thinkingOptionId:'medium'});
+assert.equal(codeReq.request.provider,'pi/fleet/gpt-6.1-terra');assert.deepEqual(codeReq.request.settings,{thinkingOptionId:'high'});
 assert.equal(codeReq.request.labels['opc.route-source'],'task-default');
 assert.equal(codeReq.request.labels['opc.service-tier'],'standard');assert.equal('opc.fast-requested' in codeReq.request.labels,false);
-assert.equal(r.resolveAgentSurface('worker',{taskKind:'code'},catalog).provider,'pi/fleet/gpt-6.2-sol');
-assert.match(r.buildDelegatedBrief({role:'worker',route:code,brief:'x'}),/model=fleet\/gpt-6.2-sol; effort=medium; Fast=off/);
+assert.equal(r.resolveAgentSurface('worker',{taskKind:'code'},catalog).provider,'pi/fleet/gpt-6.1-terra');
+assert.match(r.buildDelegatedBrief({role:'worker',route:code,brief:'x'}),/model=fleet\/gpt-6.1-terra; effort=high; Fast=off/);
 // A Fable code lane owns the codebase; an Opus code lane and a Fable ui-design lane do not get that line.
 const ownerLine='You are the owner and long-term maintainer of this codebase';
 const fableCode={role:'worker',source:'owner-explicit',model:'fleet/claude-fable-5-1',effort:'high',fastMode:false};
@@ -1651,14 +1651,14 @@ assert.equal(build({route:{...owner,fastMode:false}}).request.labels['opc.servic
 assert.throws(()=>r.selectWorkerRoute({catalog}),/ask the owner/);
 assert.throws(()=>r.selectWorkerRoute({taskKind:'docs',catalog}),/ask the owner/);
 assert.throws(()=>r.resolveAgentRoute('worker'),/ask the owner/);
-assert.throws(()=>r.selectWorkerRoute({taskKind:'code',catalog:catalog.filter(row=>row.label!=='Sol')}),{message:'catalog must have exactly one fleet/gpt-6.2-sol row labelled Sol (found 0)'});
+assert.throws(()=>r.selectWorkerRoute({taskKind:'code',catalog:catalog.filter(row=>row.label!=='Terra')}),{message:'catalog must have exactly one fleet/gpt-6.1-terra row labelled Terra (found 0)'});
 assert.throws(()=>r.selectWorkerRoute({taskKind:'browser',catalog:catalog.map(row=>row.label==='Terra'?{...row,thinkingOptions:levels(['medium'])}:row)}),/does not serve required thinking high/);
 assert.throws(()=>r.selectWorkerRoute({ownerRoute:code,catalog}),/source owner-explicit/);
 // A recorded default cannot be edited or replayed against another catalog row.
 assert.throws(()=>build({route:{...code,effort:'xhigh'}}),/task-default route/);
 assert.throws(()=>build({route:{...code,fastMode:true}}),/task-default route/);
 assert.throws(()=>build({route:{...code,kind:'docs'},taskClass:'code'}),/task-default route/);
-assert.throws(()=>build({route:{...code,model:'fleet/gpt-6.1-terra',effort:'high'}}),/code class runs Opus/);
+assert.throws(()=>build({route:{...code,model:'fleet/gpt-6-luna',effort:'high'}}),/code class runs Opus/);
 // Native Workers fail without the owner's authorization and are allowed with it.
 const unserved={role:'worker',source:'owner-explicit',model:'gpt-6.2-nova',effort:'high',fastMode:true};
 assert.throws(()=>build({route:unserved}),/Pi catalog does not serve gpt-6.2-nova at high thinking; Workers run on Pi only/);

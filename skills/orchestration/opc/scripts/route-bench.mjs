@@ -27,7 +27,7 @@ export const ROUTE_BENCH = Object.freeze({
   'PM-MAIN': PM,
   'PM-UNSTUCK': PM,
   'PM-UNSTUCK-SOL': PM,
-  'PM-TERRA': none('owner-selected default project PM Terra medium, 2026-12-08'),
+  'PM-TERRA': none('owner-selected default project PM Terra high, 2026-12-08'),
   'PM-SOL': PM,
   'PM-QUOTA-SOL': PM,
   'PM-QUOTA-OPUS': PM,
@@ -38,7 +38,7 @@ export const ROUTE_BENCH = Object.freeze({
   'CODE-STOP-NH': CODE,
   'CODE-STOP-OH': CODE,
   'CODE-STOP-XH': CODEX_STOP,
-  'CODE-ORD': none('owner-selected frontier ordinary code Sol medium, 2026-12-08'),
+  'CODE-ORD': none('owner-selected ordinary code Terra high, 2026-12-08'),
   // Devin-first serves code, plan and UI classes.
   DEVIN: role(['opc-implementer', 'opc-planner', '3d-visual']),
   // The Fable-down ladder serves plan and UI classes.

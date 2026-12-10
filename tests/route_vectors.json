@@ -7,7 +7,7 @@
  {"name":"ended override","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"stopped code verified Neon","inputs":{"class":"code","weekly":"both","bound":"local","nh":"ready","oh":"ready"},"expect":{"rowId":"CODE-STOP-NH","refusal":null,"preview":false}},
  {"name":"stopped code separate verified Opus pool","inputs":{"class":"code","weekly":"both","bound":"remote","oh":"ready"},"expect":{"rowId":"CODE-STOP-OH","refusal":null,"preview":false}},
- {"name":"fresh default PM served Terra","inputs":{"class":"pm","terra":"served"},"expect":{"rowId":"PM-TERRA","refusal":null,"preview":true}},
+ {"name":"fresh default PM served Terra high","inputs":{"class":"pm","terra":"served"},"expect":{"rowId":"PM-TERRA","refusal":null,"preview":true}},
  {"name":"codex stop blocks override","inputs":{"class":"code","codexAlt":"served","weekly":"codex","codexOverride":"on"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},
  {"name":"partial provider stop blocks override","inputs":{"class":"code","codexAlt":"served","weekly":"codex-other-unknown","codexOverride":"on"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},
  {"name":"review unchanged during override","inputs":{"class":"review","codexOverride":"on"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
@@ -265,7 +265,7 @@
   }
  },
  {
-  "name": "ordinary forced stays Sol despite Devin and parity",
+  "name": "ordinary forced stays Terra high despite Devin and parity",
   "inputs": {
    "class": "code",
    "scope": "ordinary",
@@ -1415,7 +1415,7 @@
  {"name":"call-coach codex-other-unknown stopped on pace (C32)","inputs":{"class":"call-coach","sonnet":"served","weekly":"codex-other-unknown"},"expect":{"rowId":"CC-SONNET-STOP","refusal":null,"preview":false}},
  {"name":"call-coach codex stopped sonnet not served","inputs":{"class":"call-coach","sonnet":"no","weekly":"codex"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
  {"name":"call-coach both stopped claude off pace","inputs":{"class":"call-coach","sonnet":"served","weekly":"both","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
- {"name":"no codex stop: ordinary code forced pace stays Sol","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"default"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
+ {"name":"no codex stop: ordinary code forced pace stays Terra high","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"default"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"no codex stop: PM forced pace stays Sol","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"default"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
  {"name":"no codex stop: research stays Terra","inputs":{"class":"research","weekly":"default"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"no codex stop: watcher stays Sol","inputs":{"class":"watcher","weekly":"default"},"expect":{"rowId":"WATCHER","refusal":null,"preview":false}},
