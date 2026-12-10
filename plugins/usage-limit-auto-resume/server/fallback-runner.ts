@@ -260,6 +260,11 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const blocked = writeBlocked(obligation, agent, config);
     if (!blocked) return true;
     if (blocked === "cancelled") { await cancel(obligation.obligationId); return false; }
+    // A closed runtime can reopen. Keep the intent and any due return intact until then, unlike an archive.
+    if (blocked === "closed") {
+      once(agent.id, `pm-return-waiting agentId=${agent.id} obligationId=${obligation.obligationId} reason=closed`);
+      return false;
+    }
     const onStage = stageOf(obligation, profileOf(agent));
     if (obligation.phase === "switching" && agent.model !== obligation.fallback.model && onStage) await stayOnStage(obligation, onStage, blocked, isMainPm(agent));
     else if (obligation.phase === "switching" && agent.model !== obligation.fallback.model) {
@@ -378,6 +383,8 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const original = await inCatalog(api, live);
     if (!original) return once(agentId, `pm-fallback-skipped agentId=${agentId} trigger=pace reason=original-not-in-catalog profile=${show(live)}`);
     if (await awayStopped(target)) return once(agentId, `pm-fallback-skipped agentId=${agentId} trigger=pace ${await stopText(target)} profile=${show(target)}`);
+    const fresh = await fetchAgent(api, agentId);
+    if (!fresh || paceIneligible(fresh, config) || !sameProfile(profileOf(fresh), live)) return;
     const stored = await returns.add({ ...newObligation(agentId, original, target, "auto", "switching"), pace: true });
     if (!stored) return reconcileLocked(agentId, config);
     log(`pm-swap-start agentId=${agentId} obligationId=${stored.obligationId} trigger=pace original=${show(original)} fallback=${show(target)}`);
@@ -478,11 +485,19 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // the exact original is due now, whatever the Claude proof. A settled return of a main PM keeps its usual conditions.
   const mainPartial = (obligation: ReturnObligation, agent: AgentSnapshot) => isMainPm(agent) && obligation.mainPmPartial === true;
 
+  // If a restore was clamped before the runtime closed, do not mistake that partial profile for an owner change on reopen.
+  async function rememberClosedRestore(obligation: ReturnObligation, agent: AgentSnapshot) {
+    const left = profileOf(agent);
+    if (left?.model === obligation.original.model && profileChanged(obligation, left)) {
+      await returns.update(obligation.obligationId, (o) => ({ ...o, restoreReadback: left, updatedAt: nowIso() }));
+    }
+  }
+
   // The fresh read right before a settings write: no write (false) when the read fails, the agent's profile moved since
-  // the snapshot the decision used (`before`), a write is blocked (cancel, archive, no session), or a move away from the
+  // the snapshot the decision used (`before`), a write is blocked (cancel, archive, closed, no session), or a move away from the
   // original (`swap`) would hit a main PM (or, for a pace swap, an ineligible/excluded PM). The obligation is kept, and
-  // the next trigger decides again on fresh state. Paseo has no conditional write, so a relabel landing during the write
-  // itself is not seen here.
+  // the next trigger decides again on fresh state. Paseo has no conditional write, so a close or relabel landing during
+  // the write itself is not seen here.
   async function writable(api: FallbackApi, obligation: ReturnObligation, goal: "swap" | "restore", config: Config, before?: AgentSnapshot): Promise<boolean> {
     const fresh = await fetchAgent(api, obligation.agentId).catch(() => null);
     const was = before ? profileOf(before) : null;
@@ -491,6 +506,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       : writeBlocked(obligation, fresh, config) ?? (goal === "swap"
         ? (isMainPm(fresh) ? "main-pm" : obligation.pace ? paceIneligible(fresh, config, obligation.original.model) : null)
         : null);
+    if (reason === "closed" && goal === "restore" && !before && fresh) await rememberClosedRestore(obligation, fresh);
     if (reason) once(obligation.agentId, `pm-${goal}-deferred agentId=${obligation.agentId} obligationId=${obligation.obligationId} reason=${reason} retry=next-trigger`);
     return !reason;
   }
@@ -639,6 +655,12 @@ export function createFallbackRunner(deps: FallbackDeps) {
       return;
     }
     const after = await fetchAgent(api, agentId);
+    if (after?.status === "closed") {
+      if (goal === "restore" && writeBlocked(obligation, after, config) === "closed") await rememberClosedRestore(obligation, after);
+      // Even a fully persisted profile must not rebind records or advance the obligation while closed.
+      await gate(obligation, after, config);
+      return;
+    }
     const inMemory = !!after && matchesProfile(after, target);
     if (inMemory && await persisted(agentId, target)) return settle(attempt, after!, goal);
     const seen = inMemory ? { stored: await deps.stored(agentId) } : { live: after ? profileOf(after) : null };
@@ -704,7 +726,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const wasDropped = dropped.get(agentId);
     if (wasDropped && sameProfile(profileOf(agent), wasDropped)) return once(agentId, `pm-fallback-skipped agentId=${agentId} reason=return-dropped profile=${show(wasDropped)}`);
     dropped.delete(agentId);
-    const ineligible = fallbackIneligible(agent);
+    const ineligible = agent.status === "closed" ? "closed" : fallbackIneligible(agent);
     if (ineligible) {
       // Logged only for Pi agents: any other provider is out of scope, as non-PMs were before 0.7.0.
       if (agent.provider === "pi") once(agentId, `pm-fallback-skipped agentId=${agentId} reason=${ineligible}`);
