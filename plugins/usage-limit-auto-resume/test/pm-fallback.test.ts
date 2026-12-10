@@ -1229,6 +1229,70 @@ it("P2: pace mode leaves a main PM, an excluded id prefix, a noresume PM, a work
   }
 }));
 
+it("P7: a closed PM is not a pace candidate and creates no swap intent", () => scenario(async (f, logs) => {
+  f.setConfig(PACE_ON);
+  f.pq.pace = paceAt(80);
+  f.add("pm", "pm", { status: "closed", labels: { role: "pm", project: "fixture" } });
+  await f.tick(); await f.tick();
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+  assert.deepEqual((await f.returns.read()).obligations, []);
+  assert.ok(!logs.some((line) => line.includes("pm-swap-start agentId=pm ")));
+  assert.equal(f.agents.get("pm")!.status, "closed");
+}));
+
+it("P8: a PM closing during pace recheck gets no write and keeps its pending intent", () => scenario(async (f, logs) => {
+  f.setConfig(PACE_ON);
+  f.pq.pace = paceAt(80);
+  f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
+  f.hooks({ onPq: async () => {
+    if (await f.returns.get("pm")) f.agents.get("pm")!.status = "closed";
+  } });
+  await f.tick();
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+  assert.ok(logs.some((line) => /pm-swap-deferred agentId=pm \S+ reason=closed/.test(line)));
+  const pending = await f.returns.get("pm");
+  assert.equal(pending?.phase, "switching");
+  assert.equal(pending?.pace, true);
+  f.hooks({});
+  f.pq.pace = paceAt(30);
+  await f.tick();
+  assert.deepEqual(await f.returns.get("pm"), pending, "a closed sweep does not drop or rewrite the intent");
+  f.pq.pace = paceAt(80);
+  f.agents.get("pm")!.status = "idle";
+  await f.tick();
+  assert.equal((await f.returns.get("pm"))?.obligationId, pending?.obligationId);
+  assert.deepEqual(profileOf(f.agents.get("pm")!), SOL_MEDIUM);
+}));
+
+it("P9: a Claude-out Sol return survives close between model and tier writes", () => scenario(async (f, logs) => {
+  await swapPm(f);
+  const swapped = await f.returns.get("pm");
+  assert.ok(swapped && !swapped.pace);
+  const labelWrites = f.calls.labels.length;
+  f.pq.claude = { five: "ok", week: "ok" };
+  f.hooks({ onApply: (id, model) => {
+    if (id === "pm" && model === OPUS) f.agents.get(id)!.status = "closed";
+  } });
+  await f.tick();
+  assert.equal(f.calls.labels.length, labelWrites, "no tier write to the closed runtime");
+  assert.ok(logs.some((line) => /pm-restore-deferred agentId=pm \S+ reason=closed/.test(line)));
+  const pending = await f.returns.get("pm");
+  assert.equal(pending?.obligationId, swapped.obligationId);
+  assert.ok(pending?.restoreDueAt);
+  const modelWrites = f.calls.apply.length;
+  await f.tick();
+  assert.deepEqual(await f.returns.get("pm"), pending);
+  assert.equal(f.calls.apply.length, modelWrites);
+  assert.equal(f.calls.labels.length, labelWrites);
+  f.hooks({});
+  f.agents.get("pm")!.status = "idle";
+  await f.tick();
+  assert.equal(await f.returns.get("pm"), null);
+  assert.deepEqual(profileOf(f.agents.get("pm")!), OPUS_HIGH);
+}));
+
 it("P3: an undecided pq reading makes neither a pace swap nor a pace return", () => scenario(async (f, logs) => {
   f.setConfig(PACE_ON);
   f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });

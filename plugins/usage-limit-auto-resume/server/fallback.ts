@@ -134,6 +134,7 @@ export function isMainPm(agent: Pick<AgentSnapshot, "labels">): boolean {
  * excluded project, not matching an excluded agent id prefix, and carry no excluded label (`noresume`).
  */
 export function paceIneligible(agent: AgentSnapshot, config: { paceFallbackExcludedProjects: readonly string[]; paceFallbackExcludedAgents: readonly string[]; excludedLabels: readonly string[] }, originalModel = agent.model): string | null {
+  if (agent.status === "closed") return "closed";
   const base = fallbackIneligible(agent, originalModel);
   if (base) return base;
   const labels = agent.labels ?? {};
@@ -268,11 +269,13 @@ export function stageOf(obligation: ReturnObligation, live: Profile | null): "fi
 
 /**
  * Why the plugin must not change this agent's settings for this obligation now, or null. Checked before every write,
- * repair or completion, on every path: an owner cancel, an archived agent, or an agent with no session.
+ * repair or completion, on every path: an owner cancel, an archived or closed agent, or an agent with no session.
+ * Closure blocks profile mutation, not failed-turn resume eligibility.
  */
-export function writeBlocked(obligation: ReturnObligation, agent: AgentSnapshot, config: { pmFallbackCancel: readonly string[] }): "cancelled" | "archived" | "no-session" | null {
+export function writeBlocked(obligation: ReturnObligation, agent: AgentSnapshot, config: { pmFallbackCancel: readonly string[] }): "cancelled" | "archived" | "closed" | "no-session" | null {
   if (config.pmFallbackCancel.includes(obligation.obligationId)) return "cancelled";
   if (agent.archivedAt) return "archived";
+  if (agent.status === "closed") return "closed";
   if (!agent.persistence?.sessionId) return "no-session";
   return null;
 }
