@@ -4268,8 +4268,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback-runner.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 80478,
-      "sha256": "60ec8776e58a7b734767da79650baae1cfa4a650cba02511cb647da7f411e8ea"
+      "bytes": 80603,
+      "sha256": "6019c2dca2fa40a52d4f37ff7cc24067fd645bdd2275c2c29a1f3502f8e2e2af"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
@@ -4376,8 +4376,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 141739,
-      "sha256": "3aac1517b89d4fa62611234b06f32cc5867d5fa846a8d899e903f7a2b5567035"
+      "bytes": 144296,
+      "sha256": "8b7a6267f878f22f86e3494bfa5483da0a64e6095dce8243a05f95163f41294d"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",
