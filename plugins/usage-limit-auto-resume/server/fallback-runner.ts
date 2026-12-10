@@ -130,17 +130,21 @@ export function createFallbackRunner(deps: FallbackDeps) {
   async function settle(obligation: ReturnObligation, agent: AgentSnapshot, goal: "swap" | "restore", api: FallbackApi, config: Config) {
     const target = goal === "swap" ? obligation.fallback : obligation.original;
     const active = await records.activeForAgent(agent.id);
-    const stopped = goal === "restore" && await backStoppedForMain(target);
     const canSettle = async () => {
       const fresh = await fetchAgent(api, agent.id);
       if (!fresh || !sameSession(agent, fresh)) return null;
-      if (goal === "restore" && writeBlocked(obligation, fresh, config) === "closed") await rememberClosedRestore(obligation, fresh);
+      if (goal === "restore" && writeBlocked(obligation, fresh, config) === "closed") await rememberRestoreReadback(obligation, fresh);
       if (!await gate(obligation, fresh, config) || !matchesProfile(fresh, target)) return null;
       if (mainPmCodex(fresh, target.model) || mainPmCodex(fresh, obligation.original.model)) {
         holdCodexReturn(obligation);
         return null;
       }
-      return stopped && isMainPm(fresh) ? null : fresh;
+      // Sample again after the awaited rebind and the fresh lifecycle checks, not just before them.
+      if (goal === "restore" && isMainPm(fresh) && await backStoppedForMain(target)) {
+        await rememberRestoreReadback(obligation, fresh);
+        return null;
+      }
+      return fresh;
     };
     const fresh = await canSettle();
     if (!fresh) return;
@@ -540,10 +544,11 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // the exact original is due now, whatever the Claude proof. A settled return of a main PM keeps its usual conditions.
   const mainPartial = (obligation: ReturnObligation, agent: AgentSnapshot) => isMainPm(agent) && obligation.mainPmPartial === true;
 
-  // If a restore was clamped before the runtime closed, do not mistake that partial profile for an owner change on reopen.
-  async function rememberClosedRestore(obligation: ReturnObligation, agent: AgentSnapshot) {
+  // A restore interrupted after the model write is our own readback, not an owner change or an unapplied swap.
+  async function rememberRestoreReadback(obligation: ReturnObligation, agent: AgentSnapshot) {
     const left = profileOf(agent);
-    if (!mainPmCodex(agent) && left?.model === obligation.original.model && (profileChanged(obligation, left) || obligation.phase === "switching")) {
+    if (!mainPmCodex(agent) && left?.model === obligation.original.model && (profileChanged(obligation, left) || obligation.phase === "switching") &&
+        !sameProfile(obligation.restoreReadback ?? null, left)) {
       await returns.update(obligation.obligationId, (o) => ({ ...o, restoreReadback: left, updatedAt: nowIso() }));
     }
   }
@@ -564,7 +569,9 @@ export function createFallbackRunner(deps: FallbackDeps) {
         : mainPmCodex(fresh, obligation.original.model) || !before && mainPmCodex(fresh) ? "main-pm-codex-target"
         : before && isMainPm(before) !== isMainPm(fresh) ? "role-changed"
         : stopped && isMainPm(fresh) ? "target-weekly-stop" : null);
-    if (reason === "closed" && goal === "restore" && !before && fresh) await rememberClosedRestore(obligation, fresh);
+    if (goal === "restore" && !before && fresh && (reason === "closed" || reason === "target-weekly-stop")) {
+      await rememberRestoreReadback(obligation, fresh);
+    }
     if (reason) once(obligation.agentId, `pm-${goal}-deferred agentId=${obligation.agentId} obligationId=${obligation.obligationId} reason=${reason} retry=next-trigger`);
     return !reason;
   }
@@ -726,7 +733,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const fresh = await fetchAgent(api, agentId).catch(() => null);
       if (!fresh || !sameSession(fresh, agent)) return;
       const blocked = writeBlocked(obligation, fresh, config);
-      if (blocked === "closed" && goal === "restore") await rememberClosedRestore(obligation, fresh);
+      if (blocked === "closed" && goal === "restore") await rememberRestoreReadback(obligation, fresh);
       if (blocked || mainPmCodex(fresh) || mainPmCodex(fresh, obligation.original.model)) return;
       const left = goal === "restore" ? profileOf(fresh) : null;
       await returns.update(obligation.obligationId, (o) => ({ ...o, ...(left ? { restoreReadback: left } : {}), lastError: errorText(error), updatedAt: new Date().toISOString() }));
@@ -735,7 +742,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     }
     const after = await fetchAgent(api, agentId);
     if (after?.status === "closed") {
-      if (goal === "restore" && writeBlocked(obligation, after, config) === "closed") await rememberClosedRestore(obligation, after);
+      if (goal === "restore" && writeBlocked(obligation, after, config) === "closed") await rememberRestoreReadback(obligation, after);
       // Even a fully persisted profile must not rebind records or advance the obligation while closed.
       await gate(obligation, after, config);
       return;
@@ -942,7 +949,10 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const agent = await fetchAgent(api, record.agentId);
       const held = !!agent && (mainPmResumeHeld(agent, obligation, record.model) ||
         !!obligation && (agent.status === "closed" && isMainPm(agent) || obligation.phase === "switching" || obligation.restoreDueAt !== null));
-      return { agent, held };
+      if (held || !agent || !isMainPm(agent) || agent.archivedAt || !agent.persistence?.sessionId) return { agent, held };
+      // Even if settlement just removed the debt, a new published stop still wins over the send claim.
+      const original = obligation?.original ?? profileOf(agent);
+      return { agent, held: !!original && await (obligation ? backStoppedForMain : backStopped)(original) };
     },
 
     /** A swap or a due restore is outstanding: the resume engine sends nothing until the profile is in place. */
