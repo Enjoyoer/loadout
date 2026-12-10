@@ -952,7 +952,19 @@ export function createFallbackRunner(deps: FallbackDeps) {
       if (held || !agent || !isMainPm(agent) || agent.archivedAt || !agent.persistence?.sessionId) return { agent, held };
       // Even if settlement just removed the debt, a new published stop still wins over the send claim.
       const original = obligation?.original ?? profileOf(agent);
-      return { agent, held: !!original && await (obligation ? backStoppedForMain : backStopped)(original) };
+      if (!original) return { agent, held: true };
+      const stopped = await (obligation ? backStoppedForMain : backStopped)(original);
+      // The stop read is asynchronous: do not send on the identity sampled before it. This is a fresh read, not a
+      // daemon CAS; changes after the read remain outside the plugin's control.
+      const fresh = await fetchAgent(api, record.agentId);
+      const profile = profileOf(agent);
+      const changed = !fresh || !profile || !matchesProfile(fresh, profile) ||
+        fresh.model !== agent.model || fresh.runtimeInfo?.model !== agent.runtimeInfo?.model ||
+        fresh.provider !== agent.provider || fresh.persistence?.provider !== agent.persistence?.provider ||
+        fresh.persistence?.sessionId !== agent.persistence?.sessionId || fresh.persistence?.nativeHandle !== agent.persistence?.nativeHandle ||
+        fresh.labels?.role !== agent.labels?.role || fresh.labels?.project !== agent.labels?.project ||
+        fresh.status !== agent.status || fresh.archivedAt !== agent.archivedAt;
+      return { agent: fresh, held: stopped || changed };
     },
 
     /** A swap or a due restore is outstanding: the resume engine sends nothing until the profile is in place. */

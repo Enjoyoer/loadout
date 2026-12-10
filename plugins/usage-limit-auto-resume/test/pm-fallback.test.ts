@@ -1744,6 +1744,30 @@ it("a weekly stop during an already-home rebind stops settlement and is checked 
   assert.deepEqual(f.calls.labels, []);
 }));
 
+it("holds a no-debt main PM moved from Opus to Sol during the final stop lookup", () => scenario(async (f) => {
+  f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
+  await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+  assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
+  assert.equal(await f.returns.get("main"), null);
+  f.pq.claude = { five: "ok", week: "ok" };
+  later(25 * 60);
+  let moved = false;
+  f.setWeeklyStop(async pool => {
+    if (pool === "claude" && !moved && (await f.records.activeForAgent("main"))?.state === "resuming") {
+      moved = true;
+      f.agents.get("main")!.model = SOL;
+    }
+    return "clear";
+  });
+  await f.tick();
+  assert.ok(moved, "the profile changed during the final stop lookup");
+  assert.equal(await f.returns.get("main"), null);
+  assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
+  assert.deepEqual(f.calls.sends, []);
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+}));
+
 it("M4: a main PM on a chain's first stage refused there is not stepped on to Sol; its return to the original stands; a child PM steps on", () => scenario(async (f, logs) => {
   f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
   const original: Profile = { model: FABLE, thinkingOptionId: "high", serviceTier: null };

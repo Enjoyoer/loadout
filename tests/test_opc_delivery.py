@@ -2769,13 +2769,12 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.notEqual(out.status, 0);
               assert.match(out.stderr, /Mpms must stay on opus or neon only/);
             }}
-            // The project identity wins over a caller spelling the class pm. Give Terra both efforts so its
-            // project-PM row is served independently of the pending Terra effort change.
-            const pmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium', 'high']) : r);
+            // The project identity wins over a caller spelling the class pm; Terra supports both efforts.
+            const mainPmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium', 'high']) : r);
             const pmCatalogPath = catalogPath + '.pm';
-            writeFileSync(pmCatalogPath, JSON.stringify(pmCatalog));
+            writeFileSync(pmCatalogPath, JSON.stringify(mainPmCatalog));
             for (const [taskClass, project] of [['pm', 'config'], ['pm', 'work'], ['pm', 'personal'], ['mpm', null]]) {{
-              const options = {{ taskClass, project, catalog: pmCatalog }};
+              const options = {{ taskClass, project, catalog: mainPmCatalog }};
               const args = ['--class', taskClass, ...(project ? ['--project', project] : [])];
               const cliDefault = cli(args);
               assert.equal(cliDefault.status, 0, cliDefault.stderr);
@@ -2792,7 +2791,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal((await resolveWorkerRoute({{ ...options, ownerRoute: {{ ...owner, model: opusAlias }} }})).provider, opusAlias);
               assert.notEqual(cli([...args, '--named', 'unstuck', '--catalog', pmCatalogPath]).status, 0);
             }}
-            assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', project: 'fixture', catalog: pmCatalog }})).rowId, 'PM-TERRA');
+            assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', project: 'fixture', catalog: mainPmCatalog }})).rowId, 'PM-TERRA');
             const web = [{{ id: owner.model, label: 'Web Pro' }}], webPath = catalogPath + '.web';
             writeFileSync(webPath, JSON.stringify(web));
             await assert.rejects(() => namedApi('pi/' + owner.model, web), /reviewer-only/);
