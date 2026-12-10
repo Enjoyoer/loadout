@@ -319,6 +319,14 @@ const mainPmProviders = new Map([
 const mainPmAliases = new Map([['claude-opus-5-5', 'fleet/claude-opus-5-5'],
   ...Array.from(mainPmProviders, ([model, provider]) => [provider, model])]);
 const mainPmRefusal = 'Mpms must stay on opus or neon only';
+const mainPmProjects = new Set(['config', 'work', 'personal']);
+function routingClass(taskClass, project) {
+  const kind = taskClass === 'mpm' ? 'main-pm' : canonicalWorkerClass(taskClass);
+  if (project != null && (!['pm', 'main-pm'].includes(kind) || typeof project !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(project))) {
+    throw Error('--project takes a Paseo project label (lowercase letters, digits, hyphens) and only for --class pm or main-pm');
+  }
+  return kind === 'pm' && mainPmProjects.has(project) ? 'main-pm' : kind;
+}
 
 // Every decision carries its table row (rowId), the table hash and the normalized inputs' hash, never the inputs.
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
@@ -736,11 +744,8 @@ export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' })
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
   scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null } = {}) {
   const now = Date.now();
-  if (project != null && (!['pm', 'main-pm'].includes(taskClass) || typeof project !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(project))) {
-    throw Error('--project takes a Paseo project label (lowercase letters, digits, hyphens) and only for --class pm or main-pm');
-  }
+  const kind = routingClass(taskClass, project);
   requireCodeScope(scope, taskClass);
-  const kind = canonicalWorkerClass(taskClass);
   if (named != null && (!Object.hasOwn(NAMED_STARTS, named) || NAMED_STARTS[named] !== kind ||
       (named === 'opn-code' && scope !== 'preserved'))) {
     throw Error('named start must be unstuck (class pm) or opn-code (class code, scope preserved)');
@@ -758,7 +763,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (fallback != null && (ownerRoute || escalation || !Object.hasOwn(primaryRows, kind) || !placementTask || (task && replacement?.task && task !== replacement.task))) throw Error('fallback requires one primary review task and no owner override or escalation');
   if (fallback != null && placementTask?.routes?.[boundLane]) throw Error('fallback round already recorded');
   if (boundLane != null && placementTask?.routes && Object.hasOwn(placementTask.routes, boundLane)) {
-    return replayLane(placementTask.routes[boundLane], boundLane, { class: taskClass, scope, named, escalation, head }, ownerRoute, catalog);
+    return replayLane(placementTask.routes[boundLane], boundLane, { class: kind === 'main-pm' ? kind : taskClass, scope, named, escalation, head }, ownerRoute, catalog);
   }
   const boundTask = task ?? replacement?.task ?? null;
   if (kind === 'review-security' && !escalation && !fallback && !validSecurityEvidence(security)) throw Error(SECURITY_ERROR);
@@ -1111,21 +1116,22 @@ async function main(argv) {
     throw Error('opn-browser takes no --owner-model, --owner-effort, or --owner-fast; owner decisions 412a and 452 fix its route');
   }
   requireCodeScope(flags.scope, flags.class);
+  const kind = routingClass(flags.class, flags.project);
   const task = flags.task && flags.lane ? readTask(resolve(flags.task)) : null;
   const fallback = flags['fallback-of'] || flags['fallback-agent'] ? {of: flags['fallback-of'], agentId: flags['fallback-agent']} : null;
   if (fallback && (!task || !flags['fallback-of'] || !flags['fallback-agent'] || task.routes?.[flags.lane])) throw Error('fallback requires a task, a new lane, --fallback-of and --fallback-agent');
   if (task?.routes && Object.hasOwn(task.routes, flags.lane)) {
     const catalog = flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null;
-    const out = replayLane(task.routes[flags.lane], flags.lane, flags, ownerRoute, catalog);
+    const out = replayLane(task.routes[flags.lane], flags.lane, kind === 'main-pm' ? { ...flags, class: kind } : flags, ownerRoute, catalog);
     const note = out.reasonHistorical ? ' (recorded reason; launches Fast off, decision 452)' : '';
     return withBench(flags, { out, summary: humanSummaryLine(flags.lane, out, true) + note });
   }
   if (!ownerRoute && !flags.class) throw Error(usage);
-  if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(flags.class)) {
+  if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
-  const catalog = (ownerRoute ? !flags.catalog : flags.class === 'main-pm') ? null
+  const catalog = (ownerRoute ? !flags.catalog : kind === 'main-pm') ? null
     : flags.class === 'opn-browser' ? await readOpnBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,

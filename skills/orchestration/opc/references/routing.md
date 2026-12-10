@@ -22,7 +22,7 @@ Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalatio
 
 ## PMs
 
-Owner rule (2026-12-08): “Mpms must stay on opus or neon only”. This applies to every main-pm profile, including owner-named profiles, project overrides and fallbacks.
+Owner rule (2026-12-08): “Mpms must stay on opus or neon only”. This applies to every main-pm profile, including owner-named profiles, project overrides and fallbacks. Codex models are never main-PM targets. `--class pm --project config|work|personal` resolves as `main-pm`, as does `--class mpm`. The project PM `unstuck` start does not apply to main PMs.
 
 Use --class pm for a project or child PM, --class main-pm for Config, Work or Personal, or --class pm --named unstuck. Add --project <name> for a PM: a per-project row in route-table.mjs (PROJECT_PM) replaces the class default and names its source; with no row the output is unchanged. A row with no next of its own has nextFallback = the stop-aware class default without the Terra row (Opus medium, Sol medium off pace, or PM-STOP-OPUS's Opus medium under a Codex stop; not what the command without --project shows when that selects Terra): when the row's model is out of quota, the owning PM moves the PM there and back after the reset. Nothing moves it automatically: the usage-limit plugin swaps only Pi agents in place, and a provider change needs a new agent. Read the profile and, for main-pm, fallbackChain; do not record or pass a PM decision to a Worker builder. For the named OPN code start use --class code --scope preserved --named opn-code. Its Sol High fallback is a profile only, not a code Worker authorization.
 

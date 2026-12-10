@@ -71,14 +71,32 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const pool = agentPool("pi", profile.model);
     return pool ? deps.weeklyStop(pool) : "clear";
   }
+  // Legacy profiles store model IDs. Honor GPT/Codex/OpenAI prefixes even if a suffix resembles a Claude model.
+  const codexTarget = (model: string) => agentPool("pi", model) === "codex" ||
+    /(?:^|[/._-])(?:codex|gpt|openai|terra)(?:$|[/._-])/i.test(model);
+  const mainPmCodex = (agent: AgentSnapshot, model = profileOf(agent)?.model ?? "") => isMainPm(agent) &&
+    (agent.provider === "codex" || codexTarget(model));
+
+  const mainPmResumeHeld = (agent: AgentSnapshot, obligation: ReturnObligation | null, model?: string) =>
+    mainPmCodex(agent) || !!model && mainPmCodex(agent, model) || !!obligation && (
+      mainPmCodex(agent, obligation.original.model) || mainPmCodex(agent, obligation.fallback.model));
+
+  function holdCodexReturn(obligation: ReturnObligation) {
+    once(obligation.agentId, `pm-return-waiting agentId=${obligation.agentId} obligationId=${obligation.obligationId} reason=main-pm-codex-target`);
+  }
+
   const awayStopped = async (profile: Profile) => await stopOf(profile) !== "clear";
   const backStopped = async (profile: Profile) => await stopOf(profile) === "blocked";
+  const backStoppedForMain = async (profile: Profile) => await stopOf(profile) !== "clear";
   const stopText = async (profile: Profile) => `reason=target-weekly-stop provider=${agentPool("pi", profile.model)} stop=${await stopOf(profile)}`;
 
   async function fetchAgent(api: FallbackApi, agentId: string): Promise<AgentSnapshot | null> {
     const result = await api.agents.ref(agentId).refresh();
     return result?.agent ? result.agent as AgentSnapshot : null;
   }
+
+  const sameSession = (a: AgentSnapshot, b: AgentSnapshot) => a.provider === b.provider &&
+    a.persistence?.sessionId === b.persistence?.sessionId;
 
   // Exact catalog ids only: the profile with its thinking option made explicit (an unset one is the model's catalog
   // default, which is what the agent runs on), or null when the model or option is not listed verbatim. An unreadable
@@ -109,17 +127,33 @@ export function createFallbackRunner(deps: FallbackDeps) {
   }
 
   // The verified profile is in place: the active resume record follows it, and a restore ends the obligation.
-  async function settle(obligation: ReturnObligation, agent: AgentSnapshot, goal: "swap" | "restore") {
+  async function settle(obligation: ReturnObligation, agent: AgentSnapshot, goal: "swap" | "restore", api: FallbackApi, config: Config) {
+    const target = goal === "swap" ? obligation.fallback : obligation.original;
     const active = await records.activeForAgent(agent.id);
+    const stopped = goal === "restore" && await backStoppedForMain(target);
+    const canSettle = async () => {
+      const fresh = await fetchAgent(api, agent.id);
+      if (!fresh || !sameSession(agent, fresh)) return null;
+      if (goal === "restore" && writeBlocked(obligation, fresh, config) === "closed") await rememberClosedRestore(obligation, fresh);
+      if (!await gate(obligation, fresh, config) || !matchesProfile(fresh, target)) return null;
+      if (mainPmCodex(fresh, target.model) || mainPmCodex(fresh, obligation.original.model)) {
+        holdCodexReturn(obligation);
+        return null;
+      }
+      return stopped && isMainPm(fresh) ? null : fresh;
+    };
+    const fresh = await canSettle();
+    if (!fresh) return;
     if (active) {
-      const rebound = await records.update(active.recordId, (value) => isActive(value) ? rebindRecord(value, agent) : value);
+      const rebound = await records.update(active.recordId, (value) => isActive(value) ? rebindRecord(value, fresh) : value);
       if (rebound && rebound.model !== active.model) log(`pm-record-rebound agentId=${agent.id} recordId=${active.recordId} model=${rebound.model}`);
+      if (!await canSettle()) return;
     }
     if (goal === "swap") {
       await returns.update(obligation.obligationId, (o) => ({ ...o, phase: "fallback", fallbackSince: o.fallbackSince ?? nowIso(), lastError: null, ...landedStep(o, o.stage === "first"), updatedAt: nowIso() }));
       log(`pm-swap-verified agentId=${agent.id} obligationId=${obligation.obligationId}${paced(obligation)}${obligation.stage ? ` stage=${obligation.stage}` : ""} profile=${show(obligation.fallback)}`);
       // A CPA move whose marked resend was parked again before the move was verified: due now (dueFreeResend).
-      if (obligation.cpa503) await dueFreeResend(agent.id);
+      if (obligation.cpa503) await dueFreeResend(agent.id, config);
     } else {
       // A pace return stamps its landing in the same write: the flap guard before the next pace swap.
       await returns.remove(obligation.obligationId, obligation.pace ? nowIso() : undefined);
@@ -165,13 +199,18 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // the fallback profile, one that stood at the move or one written since (a newer user turn that superseded it), is due
   // now, and its send skips the pq hold (sendUnheld). Called when the move is verified, when a turn's end was handled
   // and when the engine re-arms a record. The record when it changed.
-  async function dueFreeResend(agentId: string): Promise<ResumeRecord | null> {
-    const obligation = await resendOwed(agentId);
+  async function mayHandleResend(obligation: ReturnObligation, config: Config) {
+    const agent = await fetchAgent(await deps.acquire(), obligation.agentId);
+    return !!agent && !writeBlocked(obligation, agent, config) && !mainPmResumeHeld(agent, obligation);
+  }
+
+  async function dueFreeResend(agentId: string, config: Config): Promise<ResumeRecord | null> {
+    const obligation = await resendOwed(agentId, config);
     if (!obligation) return null;
     const due = (value: ResumeRecord) => (value.state === "parked" || value.state === "detected") &&
       sameModel(value.model, obligation.fallback.model) && Date.parse(value.notBefore) > Date.now();
     const active = await records.activeForAgent(agentId);
-    if (!active || !due(active)) return null;
+    if (!active || !due(active) || !await mayHandleResend(obligation, config)) return null;
     const next = await records.update(active.recordId, (value) => due(value) ? { ...value, notBefore: nowIso(), updatedAt: nowIso() } : value);
     return next && Date.parse(next.notBefore) <= Date.now() ? next : null;
   }
@@ -179,7 +218,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // The obligation while its CPA move still owes the resend. The send that takes it is named on the obligation before
   // it is claimed (cpaResendMessageId); once a record of the PM holds that attempt as sent, or left unknown by a send no
   // longer in flight, the resend has gone out, even if a restart lost the flag's clearing: no second pq-free send.
-  async function resendOwed(agentId: string): Promise<ReturnObligation | null> {
+  async function resendOwed(agentId: string, config: Config): Promise<ReturnObligation | null> {
     const obligation = await returns.get(agentId);
     if (!obligation?.cpa503 || !obligation.cpaResend || obligation.phase !== "fallback") return null;
     const taken = obligation.cpaResendMessageId;
@@ -189,8 +228,8 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const inFlight = deps.sending(agentId);
     const spent = !!taken && (await records.read()).some((record) => record.agentId === agentId && record.attempts.some((attempt) =>
       attempt.messageId === taken && (attempt.result === "sent" || attempt.result === "recovered" || (attempt.result === "unknown" && record.state !== "resuming" && !inFlight))));
-    if (!spent) return obligation;
-    await clearResend(agentId, "sent");
+    if (!spent) return await mayHandleResend(obligation, config) ? obligation : null;
+    await clearResend(agentId, "sent", config);
     return null;
   }
 
@@ -201,9 +240,9 @@ export function createFallbackRunner(deps: FallbackDeps) {
   }
 
   // The owed resend is spent: it went out (`sent`), or the PM answered its latest input itself (`answered`).
-  async function clearResend(agentId: string, why: "sent" | "answered") {
+  async function clearResend(agentId: string, why: "sent" | "answered", config: Config) {
     const obligation = await returns.get(agentId);
-    if (!obligation?.cpaResend) return;
+    if (!obligation?.cpaResend || !await mayHandleResend(obligation, config)) return;
     const cleared = await returns.update(obligation.obligationId, (o) => o.cpaResend ? { ...o, cpaResend: false, updatedAt: nowIso() } : o);
     if (cleared && !cleared.cpaResend) log(`pm-cpa-resend-done agentId=${agentId} obligationId=${obligation.obligationId} reason=${why}`);
   }
@@ -277,6 +316,19 @@ export function createFallbackRunner(deps: FallbackDeps) {
     }
     once(agent.id, `pm-return-waiting agentId=${agent.id} obligationId=${obligation.obligationId} reason=${blocked}`);
     return false;
+  }
+
+  // A decision that awaited quota, persistence or another read may not mutate a stale debt snapshot.
+  async function currentForDebt(api: FallbackApi, obligation: ReturnObligation, before: AgentSnapshot, config: Config) {
+    const expected = profileOf(before);
+    const fresh = await fetchAgent(api, before.id);
+    if (!fresh || !await gate(obligation, fresh, config) || !sameSession(fresh, before) || !expected || !matchesProfile(fresh, expected) ||
+        isMainPm(fresh) !== isMainPm(before)) return false;
+    if (mainPmCodex(fresh) || mainPmCodex(fresh, obligation.original.model)) {
+      holdCodexReturn(obligation);
+      return false;
+    }
+    return true;
   }
 
   // In `fallback`, the live profile. An explicit model change (owner or another agent) ends the return: nothing is
@@ -397,14 +449,14 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // happened: for a PM it is finished as a swap (any partial setting repaired, the stored record confirmed, the resume
   // record rebound) whatever quota reads now; an agent that is no longer an eligible PM is not repaired, it only keeps
   // the return.
-  async function recheckSwap(obligation: ReturnObligation, agent: AgentSnapshot, config: Config): Promise<ReturnObligation | null> {
+  async function recheckSwap(api: FallbackApi, obligation: ReturnObligation, agent: AgentSnapshot, config: Config): Promise<ReturnObligation | null> {
     if (agent.model === obligation.fallback.model) {
       const ineligible = fallbackIneligible(agent, obligation.original.model);
       const main = !ineligible && isMainPm(agent);
       if (!ineligible && !main) return obligation;
-      // A main PM exactly on the profile, also in the stored record: the move landed before it could be stopped. It is
-      // settled as a swap with no write, so its resume record follows it (rebind) and nothing is lost.
+      // Codex landings bypass this path. An exact non-Codex landing can settle without a settings write.
       if (main && matchesProfile(agent, obligation.fallback) && await persisted(agent.id, obligation.fallback)) return obligation;
+      if (!await currentForDebt(api, obligation, agent, config)) return null;
       log(`pm-swap-not-completed agentId=${agent.id} obligationId=${obligation.obligationId} reason=${ineligible ?? "main-pm"} return=kept`);
       // A main PM's partial or unpersisted move is not completed. The profile it left is the plugin's own
       // (restoreReadback): the return to the exact original is due at once (reconcileLocked), and resume sends wait for it.
@@ -421,6 +473,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       }
       if (!reason && await awayStopped(obligation.fallback)) reason = "target-weekly-stop";
       if (!reason) return obligation;
+      if (!await currentForDebt(api, obligation, agent, config)) return null;
       await returns.remove(obligation.obligationId);
       log(`pm-swap-dropped agentId=${agent.id} obligationId=${obligation.obligationId} trigger=pace reason=${reason} profile=${show(profileOf(agent) ?? obligation.original)}`);
       return null;
@@ -438,7 +491,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       }
       if (onStage === "last" && obligation.stage === "first") {
         if (!await backStopped(obligation.fallback)) return obligation;
-        await stayOnStage(obligation, onStage, "target-weekly-stop");
+        if (await currentForDebt(api, obligation, agent, config)) await stayOnStage(obligation, onStage, "target-weekly-stop");
         return null;
       }
       let reason = fallbackIneligible(agent, obligation.original.model) ?? (isMainPm(agent) ? "main-pm" : null) ?? (config.pmFallback ? null : "pmFallback-off");
@@ -449,7 +502,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
         if (!decision.swap) reason = decision.reason;
       }
       if (!reason) return obligation;
-      await stayOnStage(obligation, onStage, reason, isMainPm(agent));
+      if (await currentForDebt(api, obligation, agent, config)) await stayOnStage(obligation, onStage, reason, isMainPm(agent));
       return null;
     }
     let reason = agent.model !== obligation.original.model ? "model-changed" : fallbackIneligible(agent, obligation.original.model) ?? (isMainPm(agent) ? "main-pm" : null);
@@ -464,6 +517,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       if (decision.stage === "first") {
         if (await awayStopped(obligation.stages!.first)) reason = "target-weekly-stop";
         else {
+          if (!await currentForDebt(api, obligation, agent, config)) return null;
           const restaged = await returns.update(obligation.obligationId, (o) => o.phase === "switching" && o.stage === "last"
             ? { ...o, stage: "first", fallback: o.stages!.first, updatedAt: nowIso() } : o);
           if (restaged?.stage === "first") log(`pm-swap-restaged agentId=${agent.id} obligationId=${obligation.obligationId} stage=first reason=claude-pool-not-exhausted profile=${show(restaged.fallback)}`);
@@ -476,6 +530,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     }
     if (!reason && await awayStopped(obligation.fallback)) reason = "target-weekly-stop";
     if (!reason) return obligation;
+    if (!await currentForDebt(api, obligation, agent, config)) return null;
     await returns.remove(obligation.obligationId);
     log(`pm-swap-dropped agentId=${agent.id} obligationId=${obligation.obligationId} reason=${JSON.stringify(reason)} profile=${show(profileOf(agent) ?? obligation.original)}`);
     return null;
@@ -488,7 +543,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // If a restore was clamped before the runtime closed, do not mistake that partial profile for an owner change on reopen.
   async function rememberClosedRestore(obligation: ReturnObligation, agent: AgentSnapshot) {
     const left = profileOf(agent);
-    if (left?.model === obligation.original.model && profileChanged(obligation, left)) {
+    if (!mainPmCodex(agent) && left?.model === obligation.original.model && (profileChanged(obligation, left) || obligation.phase === "switching")) {
       await returns.update(obligation.obligationId, (o) => ({ ...o, restoreReadback: left, updatedAt: nowIso() }));
     }
   }
@@ -499,13 +554,16 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // the next trigger decides again on fresh state. Paseo has no conditional write, so a close or relabel landing during
   // the write itself is not seen here.
   async function writable(api: FallbackApi, obligation: ReturnObligation, goal: "swap" | "restore", config: Config, before?: AgentSnapshot): Promise<boolean> {
+    const stopped = goal === "restore" && await backStoppedForMain(obligation.original);
     const fresh = await fetchAgent(api, obligation.agentId).catch(() => null);
     const was = before ? profileOf(before) : null;
-    const reason = !fresh ? "agent-unreadable"
-      : was && !sameProfile(profileOf(fresh), was) ? "profile-moved"
-      : writeBlocked(obligation, fresh, config) ?? (goal === "swap"
-        ? (isMainPm(fresh) ? "main-pm" : obligation.pace ? paceIneligible(fresh, config, obligation.original.model) : null)
-        : null);
+    const reason = !fresh ? "agent-unreadable" : writeBlocked(obligation, fresh, config)
+      ?? (before && !sameSession(fresh, before) ? "session-moved"
+        : was && !matchesProfile(fresh, was) ? "profile-moved"
+        : goal === "swap" ? (isMainPm(fresh) ? "main-pm" : obligation.pace ? paceIneligible(fresh, config, obligation.original.model) : null)
+        : mainPmCodex(fresh, obligation.original.model) || !before && mainPmCodex(fresh) ? "main-pm-codex-target"
+        : before && isMainPm(before) !== isMainPm(fresh) ? "role-changed"
+        : stopped && isMainPm(fresh) ? "target-weekly-stop" : null);
     if (reason === "closed" && goal === "restore" && !before && fresh) await rememberClosedRestore(obligation, fresh);
     if (reason) once(obligation.agentId, `pm-${goal}-deferred agentId=${obligation.agentId} obligationId=${obligation.obligationId} reason=${reason} retry=next-trigger`);
     return !reason;
@@ -520,9 +578,19 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const agent = await fetchAgent(api, agentId);
     if (!agent) return once(agentId, `pm-return-waiting agentId=${agentId} obligationId=${obligation.obligationId} reason=agent-missing`);
     if (!await gate(obligation, agent, config)) return;
+    if (mainPmCodex(agent, obligation.original.model)) return holdCodexReturn(obligation);
+    const onCodex = mainPmCodex(agent);
+    const liveCodex = onCodex ? profileOf(agent) : null;
+    const recovering = onCodex || obligation.phase === "switching" && obligation.restoreReadback != null;
+    if (onCodex) {
+      holdCodexReturn(obligation);
+      // A legacy Codex landing can only lead to the exact original. Never adopt, settle or repair the swap.
+      if (!liveCodex || agentPool("pi", obligation.original.model) !== "claude" ||
+          (liveCodex.model !== obligation.fallback.model && !stageOf(obligation, liveCodex))) return;
+    }
     // A step back not landed yet leaves the PM on the last stage: a success of the original seen since that stage began
     // still returns it. The step back is dropped and the restore is due; the PM goes to the original, not the first stage.
-    if (obligation.phase === "switching" && obligation.stepBackPending) {
+    if (!recovering && obligation.phase === "switching" && obligation.stepBackPending) {
       const seen = claudeSuccess.get(obligation.original.model);
       if (seen && seen.at > fallbackSinceMs(obligation)) {
         const on = stageOf(obligation, profileOf(agent)) ?? "last", at = nowIso();
@@ -536,30 +604,31 @@ export function createFallbackRunner(deps: FallbackDeps) {
         obligation = back;
       }
     }
-    if (obligation.phase === "switching") {
-      obligation = await recheckSwap(obligation, agent, config);
+    if (!recovering && obligation.phase === "switching") {
+      obligation = await recheckSwap(api, obligation, agent, config);
       if (!obligation) return;
     }
-    let goal: "swap" | "restore" | null = obligation.phase === "switching" ? "swap" : null;
-    if (obligation.phase === "fallback" && obligation.pace) {
+    let goal: "swap" | "restore" | null = !recovering && obligation.phase === "switching" ? "swap" : null;
+    if ((recovering || obligation.phase === "fallback") && obligation.pace) {
       // A pace return: due on a fresh on-pace reading (paceReturnDue), or once the PM is back on its original by hand.
-      const live = await liveOrDropped(obligation, agent);
+      const live = liveCodex ?? await liveOrDropped(obligation, agent);
       if (!live) return;
-      const home = onOriginal(obligation, live) || mainPartial(obligation, agent);
-      const due = home || await paceReturnDue(obligation, config);
-      if (due !== (obligation.restoreDueAt !== null)) {
+      const home = onOriginal(obligation, live) || !onCodex && mainPartial(obligation, agent);
+      const due = home ? !isMainPm(agent) || !await backStoppedForMain(obligation.original) : await paceReturnDue(obligation, config);
+      if (!onCodex && due !== (obligation.restoreDueAt !== null)) {
+        if (!await currentForDebt(api, obligation, agent, config)) return;
         const at = nowIso();
         obligation = await returns.update(obligation.obligationId, (o) => ({ ...o, restoreDueAt: due ? at : null, updatedAt: at }));
         if (!obligation) return;
         log(`pm-restore-${due ? "due" : "deferred"} agentId=${agentId} obligationId=${obligation.obligationId} trigger=pace reason=${due ? home ? onOriginal(obligation, live) ? "already-on-original" : "main-pm-partial" : "on-pace" : "pace-unproven"}`);
       }
       if (due) goal = "restore";
-    } else if (obligation.phase === "fallback") {
-      const live = await liveOrDropped(obligation, agent);
+    } else if (recovering || obligation.phase === "fallback") {
+      const live = liveCodex ?? await liveOrDropped(obligation, agent);
       if (!live) return;
       // Put on the chain's other stage by hand: that stage is the one the return now waits on.
       const onStage = stageOf(obligation, live);
-      if (onStage && onStage !== obligation.stage) {
+      if (!onCodex && onStage && onStage !== obligation.stage) {
         obligation = await returns.update(obligation.obligationId, (o) => ({ ...o, stage: onStage, fallback: o.stages![onStage], fallbackSince: nowIso(), restoreDueAt: null, updatedAt: nowIso() }));
         if (!obligation) return;
         log(`pm-stage-adopted agentId=${agentId} obligationId=${obligation.obligationId} stage=${onStage} profile=${show(live)}`);
@@ -594,10 +663,13 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const paceOff = reason !== null || stepping ? await offPace(agent, obligation, config) : false;
       // Back on the original by hand: settled as a restore, which also writes the original's tier label.
       // A main PM left on a partial move of the plugin's own goes back to its exact original at once.
-      const partial = mainPartial(obligation, agent);
+      const partial = !onCodex && mainPartial(obligation, agent);
       // Proof for the original does not return it while its provider's published weekly stop is blocked.
-      const originalStopped = reason !== null && !paceOff && await backStopped(obligation.original);
-      const due = reason !== null && !paceOff && !originalStopped || onOriginal(obligation, live) || partial;
+      const home = onOriginal(obligation, live) || partial;
+      const main = isMainPm(agent);
+      const proofDue = reason !== null && !paceOff;
+      const originalStopped = (proofDue || main && home) && await (main ? backStoppedForMain : backStopped)(obligation.original);
+      const due = !originalStopped && (proofDue || main && home) || !main && home;
       // On the chain's last stage without proof for the original: proof for the first stage's model (the account windows
       // by pq, or a success of that model) steps the PM back to the first stage, from where the original's proof
       // finishes the return.
@@ -613,11 +685,12 @@ export function createFallbackRunner(deps: FallbackDeps) {
         if (step && await backStopped(first)) once(agentId, `pm-stage-waiting agentId=${agentId} obligationId=${obligation.obligationId} ${await stopText(first)}`);
         else if (step && Date.now() < stepOpensAt) once(agentId, `pm-stage-waiting agentId=${agentId} obligationId=${obligation.obligationId} reason=stepped-back-within-interval next-step=${new Date(stepOpensAt).toISOString()}`);
         else if (step) {
-          if (!await startStage(obligation, "first", `reason=${step}`)) return;
+          if (!await currentForDebt(api, obligation, agent, config) || !await startStage(obligation, "first", `reason=${step}`)) return;
           return reconcileLocked(agentId, config);
         }
       }
-      if (due !== (obligation.restoreDueAt !== null)) {
+      if (!onCodex && due !== (obligation.restoreDueAt !== null)) {
+        if (!await currentForDebt(api, obligation, agent, config)) return;
         const at = nowIso(), probe = due && /^pq-(?:fable-)?probe\b/.test(reason ?? "");
         obligation = await returns.update(obligation.obligationId, (o) => ({ ...o, restoreDueAt: due ? at : null, ...(probe ? { pqProbeAt: at } : {}), updatedAt: at }));
         if (!obligation) return;
@@ -631,13 +704,14 @@ export function createFallbackRunner(deps: FallbackDeps) {
     if (!goal) return;
     const target = goal === "swap" ? obligation.fallback : obligation.original;
     // Already in place in memory: settle once the stored record holds it too, else write it again so it is persisted.
-    if (matchesProfile(agent, target) && await persisted(agentId, target)) return settle(obligation, agent, goal);
+    if (matchesProfile(agent, target) && await persisted(agentId, target)) return settle(obligation, agent, goal, api, config);
     if (!config.armed) return once(agentId, `pm-would-${goal} agentId=${agentId} obligationId=${obligation.obligationId} profile=${show(target)}`);
     if (!api.agentSettings) return once(agentId, `pm-${goal}-unsupported agentId=${agentId} reason=no-agent-settings-port`);
-    const attempt = await returns.update(obligation.obligationId, (o) => ({ ...o, attempts: o.attempts + 1, lastAttemptAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
+    if (!await writable(api, obligation, goal, config, agent)) return;
+    const attempt = onCodex ? obligation : await returns.update(obligation.obligationId, (o) => ({ ...o, attempts: o.attempts + 1, lastAttemptAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
     if (!attempt) return;
     // The decision above awaited pq and the stores: the agent is read again right before the write.
-    if (!await writable(api, obligation, goal, config, agent)) return;
+    if (!onCodex && !await writable(api, obligation, goal, config, agent)) return;
     log(`pm-${goal}-apply agentId=${agentId} obligationId=${obligation.obligationId}${paced(obligation)} attempt=${attempt.attempts} status=${agent.status} profile=${show(target)}`);
     try {
       // Model and thinking travel in one request. The Fast label, the only label this feature writes, is always
@@ -649,7 +723,12 @@ export function createFallbackRunner(deps: FallbackDeps) {
       await api.agentSettings.setLabels(agentId, { [SERVICE_TIER_LABEL]: target.serviceTier ?? "" });
     } catch (error) {
       // What a failed restore left in place is ours, not an owner change: kept so the next trigger retries over it.
-      const left = goal === "restore" ? await fetchAgent(api, agentId).then((a) => a ? profileOf(a) : null).catch(() => null) : null;
+      const fresh = await fetchAgent(api, agentId).catch(() => null);
+      if (!fresh || !sameSession(fresh, agent)) return;
+      const blocked = writeBlocked(obligation, fresh, config);
+      if (blocked === "closed" && goal === "restore") await rememberClosedRestore(obligation, fresh);
+      if (blocked || mainPmCodex(fresh) || mainPmCodex(fresh, obligation.original.model)) return;
+      const left = goal === "restore" ? profileOf(fresh) : null;
       await returns.update(obligation.obligationId, (o) => ({ ...o, ...(left ? { restoreReadback: left } : {}), lastError: errorText(error), updatedAt: new Date().toISOString() }));
       log(`pm-${goal}-failed agentId=${agentId} obligationId=${obligation.obligationId}${paced(obligation)} reason=${JSON.stringify(errorText(error))} retry=next-trigger`);
       return;
@@ -662,10 +741,11 @@ export function createFallbackRunner(deps: FallbackDeps) {
       return;
     }
     const inMemory = !!after && matchesProfile(after, target);
-    if (inMemory && await persisted(agentId, target)) return settle(attempt, after!, goal);
+    if (inMemory && await persisted(agentId, target)) return settle(attempt, after!, goal, api, config);
     const seen = inMemory ? { stored: await deps.stored(agentId) } : { live: after ? profileOf(after) : null };
     const kind = inMemory ? "unpersisted" : "mismatch";
     const readback = goal === "restore" && after ? profileOf(after) : null;
+    if (!after || !await currentForDebt(api, obligation, after, config)) return;
     await returns.update(obligation.obligationId, (o) => ({ ...o, ...(readback ? { restoreReadback: readback } : {}), lastError: `readback-${kind} ${JSON.stringify(seen)}`, updatedAt: new Date().toISOString() }));
     log(`pm-${goal}-${kind} agentId=${agentId} obligationId=${obligation.obligationId}${paced(obligation)} readback=${JSON.stringify(seen)} retry=next-trigger`);
   }
@@ -698,7 +778,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     };
     if (held && isMainPm(agent)) mainPmHeld(agent, why, "step");
     else if (held && await lastStopped()) { /* stays on the first stage */ }
-    else if (held) await startStage(obligation, "last", `trigger=${why} evidence=cpa-503`, held);
+    else if (held && await currentForDebt(api, obligation, agent, config)) await startStage(obligation, "last", `trigger=${why} evidence=cpa-503`, held);
     if (held) return reconcileLocked(agentId, config);
     const claude = await deps.quota("claude", config);
     // A main PM is not stepped on: it stays on this stage, and its return toward the original stands. Claude out alone
@@ -713,7 +793,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       return reconcileLocked(agentId, config);
     }
     if (await lastStopped()) return reconcileLocked(agentId, config);
-    await startStage(obligation, "last", `trigger=${why}`);
+    if (await currentForDebt(api, obligation, agent, config)) await startStage(obligation, "last", `trigger=${why}`);
     await reconcileLocked(agentId, config);
   }
 
@@ -779,6 +859,9 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const chain = first ? { stages: { first, last }, stage, ...(distrusted ? { pqFableDistrusted: true } : {}) } : null;
     const fallback = chain ? chain.stages[stage] : last;
     if (await awayStopped(fallback)) return once(agentId, `pm-fallback-skipped agentId=${agentId} trigger=${why} ${await stopText(fallback)} profile=${show(fallback)}`);
+    const fresh = await fetchAgent(api, agentId);
+    if (!fresh || fresh.status === "closed" || fallbackIneligible(fresh) || !sameSession(fresh, agent) || !matchesProfile(fresh, live)) return;
+    if (isMainPm(fresh)) return mainPmHeld(fresh, why, "swap");
     const stored = await returns.add(newObligation(agentId, original, fallback, "auto", "switching", Date.now(), chain, evidence.cpa === true));
     if (!stored) return reconcileLocked(agentId, config);
     if (held) await returns.clearCpa(agentId, held.run ?? null);
@@ -799,6 +882,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const api = await deps.acquire();
       const agent = await fetchAgent(api, entry.agentId);
       if (!agent || agent.archivedAt) { await reject(agent ? "archived" : "agent-missing"); continue; }
+      if (agent.status === "closed") continue;
       if (agent.provider !== "pi") { await reject("not-pi"); continue; }
       if (!agent.persistence?.sessionId) { await reject("no-session"); continue; }
       if (agentPool("pi", entry.model) !== "claude") { await reject("original-not-claude"); continue; }
@@ -808,6 +892,9 @@ export function createFallbackRunner(deps: FallbackDeps) {
       if (matchesProfile(agent, original)) { await reject("already-on-original"); continue; }
       const current = profileOf(agent);
       if (!current) { await reject("current-profile-unknown"); continue; }
+      const fresh = await fetchAgent(api, entry.agentId);
+      if (!fresh || fresh.archivedAt || fresh.status === "closed" || !fresh.persistence?.sessionId ||
+          !sameSession(fresh, agent) || !matchesProfile(fresh, current) || mainPmCodex(fresh, original.model)) continue;
       const stored = await returns.add(newObligation(entry.agentId, original, current, "enrolled", "fallback"), key);
       if (stored) log(`pm-enrolled agentId=${entry.agentId} obligationId=${stored.obligationId} original=${show(original)} current=${show(current)}`);
     }
@@ -817,7 +904,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     isBusy: (agentId: string) => busy.has(agentId),
 
     /** A record the engine just parked again, which carries a CPA move's marked resend: that resend, due now. */
-    freeResendDue: (record: ResumeRecord) => dueFreeResend(record.agentId).then((next) => next ?? record),
+    freeResendDue: (record: ResumeRecord, config: Config) => dueFreeResend(record.agentId, config).then((next) => next ?? record),
 
     /** Counts a turn's CPA 503 before its record is handled, so the record's first send already sees the run. */
     async noteTurn(agentId: string, outcome: Parameters<typeof turnSwapEvidence>[0], endedAt: string, turnId: string): Promise<void> {
@@ -830,7 +917,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
      */
     async sendUnheld(record: ResumeRecord, agent: AgentSnapshot, config: Config): Promise<string | null> {
       if (record.provider !== "pi") return null;
-      const obligation = await resendOwed(record.agentId);
+      const obligation = await resendOwed(record.agentId, config);
       // Not while another send of the PM is in flight: it may be the one that takes the resend.
       if (obligation && sameModel(record.model, obligation.fallback.model) && !deps.sending(record.agentId)) {
         // Named before the send is claimed: the receipt resendOwed reads after a restart.
@@ -845,8 +932,17 @@ export function createFallbackRunner(deps: FallbackDeps) {
     },
 
     /** The owed resend of a CPA move has gone out (sendUnheld said cpa-503-moved): later sends follow the pq hold. */
-    async freeResendSent(agentId: string): Promise<void> {
-      await clearResend(agentId, "sent");
+    async freeResendSent(agentId: string, config: Config): Promise<void> {
+      await clearResend(agentId, "sent", config);
+    },
+
+    // Read the debt first, then the current daemon identity. The final send check cannot trust a prior label read.
+    async inspectResume(api: FallbackApi, record: ResumeRecord) {
+      const obligation = await returns.get(record.agentId);
+      const agent = await fetchAgent(api, record.agentId);
+      const held = !!agent && (mainPmResumeHeld(agent, obligation, record.model) ||
+        !!obligation && (agent.status === "closed" && isMainPm(agent) || obligation.phase === "switching" || obligation.restoreDueAt !== null));
+      return { agent, held };
     },
 
     /** A swap or a due restore is outstanding: the resume engine sends nothing until the profile is in place. */
@@ -868,11 +964,11 @@ export function createFallbackRunner(deps: FallbackDeps) {
       // A completed turn answered the PM's latest input when no record of the PM waits and the PM is idle now: a CPA move
       // owes no resend after it. A late event for an older turn, while a newer input waits, failed or runs, answered
       // nothing the resend is for.
-      if (outcome.kind === "completed" && await answeredLatest(agentId)) await clearResend(agentId, "answered");
+      if (outcome.kind === "completed" && await answeredLatest(agentId)) await clearResend(agentId, "answered", config);
       // A main PM past its cap (a normal reply, and no resume record of it waiting) alerts again at its next cap. A late
       // completion of an older turn while the capped work still waits ends nothing.
       if (outcome.kind === "completed" && normalReply && capAlerted.has(agentId) && !await records.activeForAgent(agentId)) capAlerted.delete(agentId);
-      const freed = (cpa?.count === 1 && config.pmFallback ? await firstDelay(agentId, endedAt, config) : false) || !!await dueFreeResend(agentId);
+      const freed = (cpa?.count === 1 && config.pmFallback ? await firstDelay(agentId, endedAt, config) : false) || !!await dueFreeResend(agentId, config);
       // A failed turn on the final fallback of a return CPA's 503 made: no swap and no return come of it; the resume
       // engine handles its record as usual.
       const held = outcome.kind === "failed" ? await returns.get(agentId) : null;
@@ -883,7 +979,8 @@ export function createFallbackRunner(deps: FallbackDeps) {
       // A normal reply on a Claude subscription model, from an agent with no return of its own, while some PM waits on
       // the fallback profile: proof for the return. The agent is read only then.
       if (outcome.kind === "completed" && normalReply && !await returns.get(agentId)) {
-        const waiting = (await returns.read()).obligations.some((o) => o.phase === "fallback" || o.stepBackPending);
+        const waiting = (await returns.read()).obligations.some((o) =>
+          o.phase === "fallback" || o.stepBackPending || codexTarget(o.fallback.model) || o.restoreReadback);
         const agent = waiting ? await fetchAgent(await deps.acquire(), agentId).catch(() => null) : null;
         const model = agent?.model ?? agent?.runtimeInfo?.model;
         if (agent && model && isSubscriptionClaude(agent.provider, model)) {
