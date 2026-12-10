@@ -1293,6 +1293,44 @@ it("P9: a Claude-out Sol return survives close between model and tier writes", (
   assert.deepEqual(profileOf(f.agents.get("pm")!), OPUS_HIGH);
 }));
 
+it("P10: a close after the tier write holds the exact obligation until verified without replay on reopen", () => scenario(async (f, logs) => {
+  f.setConfig(PACE_ON);
+  f.pq.pace = paceAt(80);
+  f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
+  const pm = f.agents.get("pm")!;
+  for (const [writes, goal, target] of [[1, "swap", SOL_MEDIUM], [2, "restore", OPUS_HIGH]] as const) {
+    const readback: { atClose?: Awaited<ReturnType<ReturnStore["get"]>> } = {};
+    f.hooks({ afterFetch: async (snapshot) => {
+      if (snapshot?.id !== "pm" || f.calls.labels.length !== writes || readback.atClose) return;
+      readback.atClose = await f.returns.get("pm");
+      pm.status = snapshot.status = "closed";
+    } });
+    await f.tick();
+    const { atClose } = readback;
+    assert.ok(atClose, `${goal} reached post-tier readback`);
+    assert.deepEqual(profileOf(pm), target, "the profile landed before closure");
+    assert.deepEqual(await f.returns.get("pm"), atClose);
+    assert.ok(!logs.some((line) => line.includes(`pm-${goal}-verified agentId=pm `)));
+    await f.tick();
+    assert.deepEqual(await f.returns.get("pm"), atClose, "closed sweep does not advance or remove the obligation");
+    assert.equal(f.calls.apply.length, writes);
+    assert.equal(f.calls.labels.length, writes);
+    f.hooks({});
+    pm.status = "idle";
+    await f.tick();
+    assert.ok(logs.some((line) => line.includes(`pm-${goal}-verified agentId=pm `)));
+    assert.equal(f.calls.apply.length, writes, "reopening settles without replaying model settings");
+    assert.equal(f.calls.labels.length, writes, "reopening settles without replaying tier settings");
+    if (goal === "swap") {
+      const settled = await f.returns.get("pm");
+      assert.equal(settled?.phase, "fallback");
+      assert.equal(settled?.obligationId, atClose.obligationId);
+      f.pq.pace = paceAt(30);
+      later(31);
+    } else assert.equal(await f.returns.get("pm"), null);
+  }
+}));
+
 it("P3: an undecided pq reading makes neither a pace swap nor a pace return", () => scenario(async (f, logs) => {
   f.setConfig(PACE_ON);
   f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });

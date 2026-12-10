@@ -485,6 +485,14 @@ export function createFallbackRunner(deps: FallbackDeps) {
   // the exact original is due now, whatever the Claude proof. A settled return of a main PM keeps its usual conditions.
   const mainPartial = (obligation: ReturnObligation, agent: AgentSnapshot) => isMainPm(agent) && obligation.mainPmPartial === true;
 
+  // If a restore was clamped before the runtime closed, do not mistake that partial profile for an owner change on reopen.
+  async function rememberClosedRestore(obligation: ReturnObligation, agent: AgentSnapshot) {
+    const left = profileOf(agent);
+    if (left?.model === obligation.original.model && profileChanged(obligation, left)) {
+      await returns.update(obligation.obligationId, (o) => ({ ...o, restoreReadback: left, updatedAt: nowIso() }));
+    }
+  }
+
   // The fresh read right before a settings write: no write (false) when the read fails, the agent's profile moved since
   // the snapshot the decision used (`before`), a write is blocked (cancel, archive, closed, no session), or a move away from the
   // original (`swap`) would hit a main PM (or, for a pace swap, an ineligible/excluded PM). The obligation is kept, and
@@ -498,13 +506,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       : writeBlocked(obligation, fresh, config) ?? (goal === "swap"
         ? (isMainPm(fresh) ? "main-pm" : obligation.pace ? paceIneligible(fresh, config, obligation.original.model) : null)
         : null);
-    // After the model write, remember a partial restore (including clamped thinking) so reopening does not drop it.
-    if (reason === "closed" && goal === "restore" && !before && fresh) {
-      const left = profileOf(fresh);
-      if (left?.model === obligation.original.model && profileChanged(obligation, left)) {
-        await returns.update(obligation.obligationId, (o) => ({ ...o, restoreReadback: left, updatedAt: nowIso() }));
-      }
-    }
+    if (reason === "closed" && goal === "restore" && !before && fresh) await rememberClosedRestore(obligation, fresh);
     if (reason) once(obligation.agentId, `pm-${goal}-deferred agentId=${obligation.agentId} obligationId=${obligation.obligationId} reason=${reason} retry=next-trigger`);
     return !reason;
   }
@@ -653,6 +655,12 @@ export function createFallbackRunner(deps: FallbackDeps) {
       return;
     }
     const after = await fetchAgent(api, agentId);
+    if (after?.status === "closed") {
+      if (goal === "restore" && writeBlocked(obligation, after, config) === "closed") await rememberClosedRestore(obligation, after);
+      // Even a fully persisted profile must not rebind records or advance the obligation while closed.
+      await gate(obligation, after, config);
+      return;
+    }
     const inMemory = !!after && matchesProfile(after, target);
     if (inMemory && await persisted(agentId, target)) return settle(attempt, after!, goal);
     const seen = inMemory ? { stored: await deps.stored(agentId) } : { live: after ? profileOf(after) : null };
