@@ -1744,6 +1744,55 @@ it("a weekly stop during an already-home rebind stops settlement and is checked 
   assert.deepEqual(f.calls.labels, []);
 }));
 
+for (const boundary of ["before-rebind", "after-rebind"] as const) {
+  it(`a close during the ${boundary} stop lookup holds an already-home restore`, (t) => scenario(async (f) => {
+    f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
+    await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+    const parked = await f.records.activeForAgent("main");
+    assert.equal(parked?.state, "parked");
+    f.agents.get("main")!.model = FABLE;
+    const debt = await f.returns.add(newObligation("main", FABLE_HIGH, OPUS_HIGH, "auto", "fallback"));
+    let verified = false, settlement = false, rebound = false, closed = false;
+    const debtAtClose: { value: typeof debt } = { value: null };
+    f.onStored(id => { if (id === "main") verified = true; });
+    const activeForAgent = ResumeStore.prototype.activeForAgent;
+    t.mock.method(ResumeStore.prototype, "activeForAgent", async function (this: ResumeStore, id: string) {
+      const record = await activeForAgent.call(this, id);
+      if (id === "main" && verified) settlement = true;
+      return record;
+    });
+    const update = ResumeStore.prototype.update;
+    t.mock.method(ResumeStore.prototype, "update", function (this: ResumeStore, id: string, change: Parameters<ResumeStore["update"]>[1]) {
+      return update.call(this, id, previous => {
+        const next = change(previous);
+        if (previous.agentId === "main" && previous.model === OPUS && next.model === FABLE) rebound = true;
+        return next;
+      });
+    });
+    f.setWeeklyStop(async pool => {
+      if (pool === "claude" && settlement && !closed && (boundary === "before-rebind" || rebound)) {
+        closed = true;
+        debtAtClose.value = await f.returns.get("main");
+        f.agents.get("main")!.status = "closed";
+      }
+      return "clear";
+    });
+    f.pq.claude = { five: "ok", week: "ok" };
+    await f.tick();
+    assert.ok(closed, "closed during the selected stop lookup");
+    assert.equal(rebound, boundary === "after-rebind");
+    assert.equal(debtAtClose.value?.obligationId, debt?.obligationId);
+    assert.deepEqual(await f.returns.get("main"), debtAtClose.value);
+    const record = await f.records.activeForAgent("main");
+    assert.equal(record?.state, "parked");
+    assert.equal(record?.model, boundary === "after-rebind" ? FABLE : OPUS);
+    if (boundary === "before-rebind") assert.deepEqual(record, parked);
+    assert.deepEqual(f.calls.sends, []);
+    assert.deepEqual(f.calls.apply, []);
+    assert.deepEqual(f.calls.labels, []);
+  }));
+}
+
 it("holds a no-debt main PM moved from Opus to Sol during the final stop lookup", () => scenario(async (f) => {
   f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
   await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");

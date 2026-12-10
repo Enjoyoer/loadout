@@ -131,16 +131,22 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const target = goal === "swap" ? obligation.fallback : obligation.original;
     const active = await records.activeForAgent(agent.id);
     const canSettle = async () => {
+      // The stop lookup must precede the final lifecycle read at each boundary, including after a rebind.
+      const stopped = goal === "restore" && await backStoppedForMain(target);
       const fresh = await fetchAgent(api, agent.id);
       if (!fresh || !sameSession(agent, fresh)) return null;
-      if (goal === "restore" && writeBlocked(obligation, fresh, config) === "closed") await rememberRestoreReadback(obligation, fresh);
-      if (!await gate(obligation, fresh, config) || !matchesProfile(fresh, target)) return null;
+      const blocked = writeBlocked(obligation, fresh, config);
+      if (blocked) {
+        if (goal === "restore" && blocked === "closed") await rememberRestoreReadback(obligation, fresh);
+        await gate(obligation, fresh, config);
+        return null;
+      }
+      if (!matchesProfile(fresh, target)) return null;
       if (mainPmCodex(fresh, target.model) || mainPmCodex(fresh, obligation.original.model)) {
         holdCodexReturn(obligation);
         return null;
       }
-      // Sample again after the awaited rebind and the fresh lifecycle checks, not just before them.
-      if (goal === "restore" && isMainPm(fresh) && await backStoppedForMain(target)) {
+      if (isMainPm(fresh) && stopped) {
         await rememberRestoreReadback(obligation, fresh);
         return null;
       }
