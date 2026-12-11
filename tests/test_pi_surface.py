@@ -121,6 +121,14 @@ class PiSurfaceTest(unittest.TestCase):
         self.assertEqual([o['id'] for o in row['thinkingOptions']], ['low', 'medium', 'high', 'xhigh'])
         self.assertEqual([o['id'] for o in row['thinkingOptions'] if o.get('isDefault')], ['medium'])
         self.assertEqual(derive(source, pi)['catalog_model_id'], 'fleet/current')
+        for label in ('Web Extra', 'Web Pro'):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, 'collides'):
+                derive(source, {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': [{**model, 'name': label}]}}}})
+        for alias in ('webxh', 'web-xh', 'webpro', 'web-pro', 'web-extra'):
+            with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, 'retired web'):
+                derive(source, {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': [{**model, 'id': alias}]}}}})
+        unrelated = derive(source, {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': [{**model, 'id': 'webpro-v2'}]}}}})
+        self.assertEqual(unrelated['provider']['models'][-1]['id'], 'local/webpro-v2')
         keychain = {'kind': 'command', 'argv': ['/usr/bin/security', 'find-generic-password', '-s', 'example-gate', '-w']}
         authed = build({**spec, 'directProviders': {'local': {**direct['local'], 'auth': {'credential': keychain}}}}, root)
         key = authed['agent/models.json']['providers']['local']['apiKey']

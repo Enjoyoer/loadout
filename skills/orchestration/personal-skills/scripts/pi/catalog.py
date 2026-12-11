@@ -5,6 +5,11 @@ from configure import LEVELS, direct_providers
 
 CANONICAL = {'Opus','Sonnet','Fable','Haiku','Astra','Sol','Terra','Luna'}
 RETIRED_WEB_IDS = {'chatgpt-web/extra-high', 'chatgpt-web/pro', 'webxh', 'web-xh', 'webpro', 'web-pro', 'web-extra'}
+RETIRED_WEB_LABELS = {'Web Extra', 'Web Pro'}
+
+
+def retired_web_id(value):
+    return str(value).lower().removeprefix('fleet/') in RETIRED_WEB_IDS
 LEVEL_LABELS = {'off':'Off','minimal':'Minimal','low':'Low','medium':'Medium','high':'High','xhigh':'Extra High','max':'Max'}
 # The Pi provider command. The providers step replaces ${LOADOUT_PI_ROOT} with the host's expanded pi.root, and the
 # Pi deploy builds the same command inside an mcp-env.cjs wrapper (deploy.launch_command).
@@ -23,7 +28,7 @@ def derive(providers, pi):
     for provider in sources:
         for source in providers.get(provider, {}).get('models', []):
             label=source['label']
-            if any(str(source.get(key, '')).lower().removeprefix('fleet/') in RETIRED_WEB_IDS for key in ('id', 'apiModelId')):
+            if any(retired_web_id(source.get(key, '')) for key in ('id', 'apiModelId')):
                 raise ValueError('retired web model must be removed from the source catalog')
             if label not in CANONICAL or label in labels:
                 raise ValueError('Pi catalog requires unique canonical model labels')
@@ -61,7 +66,9 @@ def derive(providers, pi):
     # Direct providers add picker rows from their single model list, after the fleet rows.
     for name,provider in direct_providers(runtime).items():
         for model in provider['models']:
-            if model['name'] in labels or model['name'] in CANONICAL:
+            if retired_web_id(model['id']):
+                raise ValueError('retired web model must be removed from the direct catalog')
+            if model['name'] in labels or model['name'] in CANONICAL or model['name'] in RETIRED_WEB_LABELS:
                 raise ValueError('direct model name collides with a picker label')
             labels.add(model['name'])
             options=[{'id':level,'label':LEVEL_LABELS[level]} for level in LEVELS if model['thinkingLevelMap'][level]]
