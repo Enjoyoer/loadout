@@ -34,6 +34,9 @@ When resuming a workstream or relying on earlier decisions, read the relevant ow
 4. **Done last 7 days**.
 5. **Health line**: last evidenced check, known gaps, and as-of time.
 
+Use open-item list/init/add/set/close/repair --file STATUS.html for section 1; never hand-edit its stamped block except as instructed by the checker for recovery, and supply kind, title, ask and p1-p4 on add.
+On checker errors preserve all items and follow its repair instructions; keep the local open-item counter-floor state and do not sync or delete it.
+
 Rewrite facts in place after a material milestone, blocker or ownership change, closeout, or maintenance correction. Do not put raw logs, secrets, historical narrative, archives, or model-policy notes here. No design skill is required to maintain this operational file.
 
 ## LESSONS.md
