@@ -117,15 +117,16 @@ export const PACE_FLAP_MS = 30 * 60_000;
 export const MAIN_PM_PROJECTS: readonly string[] = ["config", "work", "personal"];
 
 /**
- * A main PM: labelled exactly `role=pm` with a `project` label of a main PM project (`config`, `work`, `personal`).
+ * A main PM: a `main-pm` or `mpm` role, or `role=pm` in `config`, `work` or `personal`.
  * Since 0.9.0 (owner decision 333a) the plugin decides no automatic move for one: no pace swap, no Claude-out swap,
  * no CPA move, no onward step and no step back. It stays on its profile and resumes there; the only profile written for
- * it is its exact original, except for a relabel that lands during a write (Paseo has no conditional write). Read on the
+ * it is its exact non-Codex original, except for a relabel that lands during a write (Paseo has no conditional write). Read on the
  * agent at each decision and again right before each settings write.
  */
 export function isMainPm(agent: Pick<AgentSnapshot, "labels">): boolean {
   const labels = agent.labels ?? {};
-  return labels.role === "pm" && typeof labels.project === "string" && MAIN_PM_PROJECTS.includes(labels.project);
+  return labels.role === "main-pm" || labels.role === "mpm" ||
+    (labels.role === "pm" && typeof labels.project === "string" && MAIN_PM_PROJECTS.includes(labels.project));
 }
 
 /**

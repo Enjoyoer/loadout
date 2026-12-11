@@ -667,7 +667,8 @@ export default function contribute(server: PluginServerContext, openClient: () =
       return;
     }
     const api = await acquire();
-    const agent = await fetchAgent(api, record.agentId);
+    const { agent, held } = await fallback.inspectResume(api, record);
+    if (held) return;
     if (!agent) {
       await store.update(record.recordId, (value) => ({ ...value, state: record.kind === "transient" ? "uncertain" : "superseded", terminalReason: "agent-missing", updatedAt: new Date().toISOString() }));
       log(`send-skipped agentId=${record.agentId} recordId=${record.recordId} reason=agent-missing`);
@@ -847,21 +848,23 @@ export default function contribute(server: PluginServerContext, openClient: () =
       // Re-read the agent right before the send: an event seen while the claim was written, or one the daemon has
       // processed but not delivered yet, stops it. Nothing was sent, so the claim is undone either way.
       let fresh: AgentSnapshot | null = null;
-      if (!claim.cancelled) {
+      let profileHeld = false;
+      const inspectBeforeSend = async () => {
         try {
-          fresh = await fetchAgent(api, record.agentId);
+          ({ agent: fresh, held: profileHeld } = await fallback.inspectResume(api, record));
         } catch (error) {
           await store.update(record.recordId, (value) => holdsClaim(value, claim) ? releaseClaim(value, record, claimed) : value);
           throw error;
         }
-      }
+      };
+      if (!claim.cancelled) await inspectBeforeSend();
       // A prompt-timeout record decides again on the final timeline read: compaction and execution rows do not move the
       // agent's updatedAt, so the agent re-read above cannot see them.
       let timeoutCancel: ClaimCancel | null = null;
       // The agent ended while that read was in flight: it is put back, and the claim goes back to waiting, held by the
       // close or ended by the archive.
       let endedCancel: ClaimCancel | null = null;
-      if (record.rpcTimeout && fresh && !claim.cancelled && !presendCancel(record, taken, fresh, currentConfig)) {
+      if (record.rpcTimeout && fresh && !profileHeld && !claim.cancelled && !presendCancel(record, taken, fresh, currentConfig)) {
         let entries: Awaited<ReturnType<typeof transientTimeline>> = null;
         try {
           entries = await transientTimeline(api, record, fresh);
@@ -870,8 +873,10 @@ export default function contribute(server: PluginServerContext, openClient: () =
         const decision = endedCancel ? null : rpcTimeoutDecision(record, fresh, entries);
         if (decision?.act === "stop") timeoutCancel = { state: decision.state, reason: decision.reason };
         else if (decision?.act === "wait") timeoutCancel = { state: record.state, reason: decision.reason };
+        if (!claim.cancelled && !endedCancel) await inspectBeforeSend();
       }
-      const cancelled = claim.cancelled ?? endedCancel ?? presendCancel(record, taken, fresh, currentConfig) ?? timeoutCancel;
+      const profileCancel = profileHeld ? { state: record.state, reason: "pm-profile-change-pending", hold: true } : null;
+      const cancelled = claim.cancelled ?? endedCancel ?? profileCancel ?? presendCancel(record, taken, fresh, currentConfig) ?? timeoutCancel;
       if (cancelled) {
         await store.update(record.recordId, (value) => {
           const next = cancelClaim(value, record, claim, cancelled);
@@ -897,7 +902,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
           updatedAt: new Date().toISOString(),
         } : value);
         log(`${record.kind === "transient" ? "retry" : "resume"}-sent agentId=${record.agentId} messageId=${stableMessageId}`);
-        if (unheld === "cpa-503-moved") await fallback.freeResendSent(record.agentId).catch((error) => failed("pm-fallback-resend-failed", error));
+        if (unheld === "cpa-503-moved") await fallback.freeResendSent(record.agentId, currentConfig).catch((error) => failed("pm-fallback-resend-failed", error));
       } catch (error) {
         if (isTransportNotConnected(error)) {
           // Undo the claim and stay parked; the next sweep opens a fresh client. A turn that started meanwhile turns it uncertain instead.
@@ -1016,7 +1021,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
         }
         if (latest.kind === "transient" && (latest.state === "uncertain" || latest.state === "verifying")) {
           const rearmed = await reverifyTransient(latest, currentConfig);
-          if (rearmed) await processRecord(await fallback.freeResendDue(rearmed), currentConfig);
+          if (rearmed) await processRecord(await fallback.freeResendDue(rearmed, currentConfig), currentConfig);
           continue;
         }
         if (latest.state === "verifying") {

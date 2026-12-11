@@ -55,7 +55,11 @@ function fixture(home: string) {
   let weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = async () => "clear";
   // What the daemon's stored record holds per agent: it follows memory unless the agent's background persist fails.
   const unpersisted = new Map<string, Profile[]>();
-  const stored = async (id: string): Promise<Profile[]> => unpersisted.get(id) ?? (agents.has(id) ? [profileOf(agents.get(id)!)!] : []);
+  let onStored: ((id: string) => void) | undefined;
+  const stored = async (id: string): Promise<Profile[]> => {
+    onStored?.(id);
+    return unpersisted.get(id) ?? (agents.has(id) ? [profileOf(agents.get(id)!)!] : []);
+  };
   let config: Config = ConfigSchema.parse({ armed: true, pmFallback: true, quotaCacheSeconds: 0 });
   const handlers = new Map<string, (event: unknown, context?: unknown) => void>();
   const now = () => Math.floor(Date.now() / 1000);
@@ -155,6 +159,7 @@ function fixture(home: string) {
     home, agents, calls, pq, start, stop, add, endTurn, tick, handlers, unpersisted, timelines, sent,
     returns: new ReturnStore(path.join(home, "pm-return.json")), records: new ResumeStore(),
     failApplies: (n: number) => { failApply = n; },
+    onStored: (hook: typeof onStored) => { onStored = hook; },
     setPqUnavailable: (value: boolean) => { pqUnavailable = value; },
     setRemotePace: (fn: typeof onRemotePace) => { onRemotePace = fn; },
     // Reads the weekly stop from a route-inputs bundle at this path, through the plugin's real reader.
@@ -1266,20 +1271,26 @@ it("P8: a PM closing during pace recheck gets no write and keeps its pending int
   assert.deepEqual(profileOf(f.agents.get("pm")!), SOL_MEDIUM);
 }));
 
-it("P9: a Claude-out Sol return survives close between model and tier writes", () => scenario(async (f, logs) => {
+it("P9: a Claude-out Sol return survives a clamped restore and close between model and tier writes", () => scenario(async (f, logs) => {
   await swapPm(f);
   const swapped = await f.returns.get("pm");
   assert.ok(swapped && !swapped.pace);
   const labelWrites = f.calls.labels.length;
   f.pq.claude = { five: "ok", week: "ok" };
-  f.hooks({ onApply: (id, model) => {
-    if (id === "pm" && model === OPUS) f.agents.get(id)!.status = "closed";
-  } });
+  f.hooks({
+    onApply: (id, model) => { if (id === "pm" && model === OPUS) f.agents.get(id)!.status = "closed"; },
+    afterFetch: async snapshot => {
+      if (snapshot?.id === "pm" && snapshot.status === "closed" && snapshot.model === OPUS) {
+        f.agents.get("pm")!.thinkingOptionId = snapshot.thinkingOptionId = "medium";
+      }
+    },
+  });
   await f.tick();
   assert.equal(f.calls.labels.length, labelWrites, "no tier write to the closed runtime");
   assert.ok(logs.some((line) => /pm-restore-deferred agentId=pm \S+ reason=closed/.test(line)));
   const pending = await f.returns.get("pm");
   assert.equal(pending?.obligationId, swapped.obligationId);
+  assert.deepEqual(pending?.restoreReadback, { model: OPUS, thinkingOptionId: "medium", serviceTier: "standard" });
   assert.ok(pending?.restoreDueAt);
   const modelWrites = f.calls.apply.length;
   await f.tick();
@@ -1479,7 +1490,7 @@ it("M2: CPA's 503 twice moves a child PM but not a main PM; the main PM's second
   assert.equal(f.agents.get("main-config")!.model, OPUS);
 }));
 
-it("M3: a main PM's stored obligations from before the upgrade: an unapplied intent is dropped, an exact landing settles with its record, a partial one goes back to the exact original at once and keeps its resume, a settled one returns on proof", () => scenario(async (f, logs) => {
+it("M3: legacy Codex landings keep exact debt and parked records until a verified, proven Claude restore",  () => scenario(async (f, logs) => {
   const original: Profile = { model: OPUS, thinkingOptionId: "high", serviceTier: null };
   const fallback: Profile = { model: SOL, thinkingOptionId: "medium", serviceTier: "standard" };
   // Each main PM's turn was refused while every Claude account is out: its resume record waits on Opus.
@@ -1499,35 +1510,311 @@ it("M3: a main PM's stored obligations from before the upgrade: an unapplied int
   // Settled on Sol before the upgrade.
   Object.assign(f.agents.get("landed")!, { model: SOL, thinkingOptionId: "medium", labels: { ...f.agents.get("landed")!.labels, "opc.service-tier": "standard" } });
   await f.returns.add(newObligation("landed", original, fallback, "auto", "fallback"));
+  const landedIds = ["partial", "exact", "landed"];
+  const debts = await Promise.all(landedIds.map(id => f.returns.get(id)));
   await f.start();
   await f.tick();
   assert.equal(await f.returns.get("intent"), null);
   assert.ok(logs.some((l) => l.includes("pm-swap-dropped agentId=intent") && l.includes("main-pm")));
-  assert.ok(logs.some((l) => /pm-swap-not-completed agentId=partial \S+ reason=main-pm return=kept/.test(l)));
-  // Nothing is written toward Sol; the only write is the partial PM's exact original.
-  assert.deepEqual(f.calls.apply, [{ agentId: "partial", modelId: OPUS, thinkingOptionId: "high" }]);
-  assert.deepEqual(profileOf(f.agents.get("partial")!), original);
-  assert.equal(await f.returns.get("partial"), null);
-  assert.ok(logs.some((l) => /pm-restore-due agentId=partial \S+ reason=main-pm-partial/.test(l)));
-  // Its resume record is kept, back on Opus and held on the out pool: no send while Claude is out.
-  const partialRecord = (await f.records.read()).find((r) => r.agentId === "partial")!;
-  assert.equal(partialRecord.model, OPUS);
-  assert.ok(partialRecord.quotaHold && partialRecord.state === "parked");
-  assert.ok(!f.calls.sends.some((s) => s.startsWith("partial:")));
-  // The exact landing settles with no write; its record follows it to Sol and resumes there.
-  assert.equal((await f.returns.get("exact"))?.phase, "fallback");
-  assert.ok(logs.some((l) => l.includes("pm-swap-verified agentId=exact")));
-  assert.equal((await f.records.read()).find((r) => r.agentId === "exact" && r.state !== "superseded")?.model ?? SOL, SOL);
-  assert.ok(f.calls.sends.some((s) => s.startsWith(`exact:${SOL}:`)), "resumed on Sol, not lost");
-  // The settled return is not forced back and its sends are not blocked; it returns on Claude proof.
-  assert.ok(await f.returns.get("landed"));
   f.pq.claude = { five: "ok", week: "ok" };
+  f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
   await f.tick();
-  for (const id of ["exact", "landed"]) {
+  assert.deepEqual(await Promise.all(landedIds.map(id => f.returns.get(id))), debts);
+  for (const id of landedIds) {
+    const record = await f.records.activeForAgent(id);
+    assert.equal(record?.state, "parked", id);
+    assert.equal(record?.model, OPUS, id);
+    assert.ok(!f.calls.sends.some(s => s.startsWith(`${id}:`)), id);
+  }
+  assert.equal(f.calls.apply.length, 0);
+  assert.deepEqual(f.calls.labels, []);
+  assert.ok(!logs.some(l => l.includes("pm-record-rebound") && l.includes(SOL)));
+  f.setWeeklyStop(async () => "clear");
+  await f.tick();
+  for (const id of landedIds) {
     assert.deepEqual(profileOf(f.agents.get(id)!), original, `${id} back on its original`);
     assert.equal(await f.returns.get(id), null);
+    assert.ok(f.calls.sends.some(s => s.startsWith(`${id}:${OPUS}:`)), id);
   }
+  assert.ok(!f.calls.sends.some(s => s.includes(`:${SOL}:`)));
+  assert.deepEqual(f.calls.apply.map(call => call.modelId), [OPUS, OPUS, OPUS]);
   assert.equal(f.agents.get("intent")!.model, OPUS);
+}));
+
+it("legacy Codex originals stay owed without a profile or tier write, even if already in place", () => scenario(async (f, logs) => {
+  const opus: Profile = { model: OPUS, thinkingOptionId: "high", serviceTier: null };
+  const cases = [
+    { id: "config", labels: { role: "pm", project: "config" }, model: "fleet/gpt-6.1-terra", phase: "fallback" },
+    { id: "work", labels: { role: "pm", project: "work" }, model: "codex/gpt-6.1-terra", phase: "switching" },
+    { id: "personal", labels: { role: "pm", project: "personal" }, model: "terra", phase: "fallback" },
+    { id: "main-role", labels: { role: "main-pm", project: "fixture" }, model: SOL, phase: "fallback" },
+    { id: "alias-role", labels: { role: "mpm", project: "fixture" }, model: "openai/fixture", phase: "fallback" },
+  ] as const;
+  await f.stop();
+  const debts = new Map();
+  for (const { id, labels, model, phase } of cases) {
+    const original: Profile = { model, thinkingOptionId: "medium", serviceTier: "standard" };
+    const live = id === "personal" || phase === "switching" ? original : opus;
+    f.add(id, labels.role, { model: live.model, thinkingOptionId: live.thinkingOptionId,
+      labels: { ...labels, ...(live.serviceTier ? { "opc.service-tier": live.serviceTier } : {}) } });
+    debts.set(id, await f.returns.add(newObligation(id, original, opus, "auto", phase)));
+  }
+  await f.start();
+  await f.tick();
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+  for (const { id } of cases) {
+    assert.deepEqual(await f.returns.get(id), debts.get(id));
+    assert.ok(logs.some(l => l.includes(`pm-return-waiting agentId=${id} `) && l.includes("reason=main-pm-codex-target")));
+  }
+}));
+
+it("a relabel into a main PM while proving a legacy Codex restore blocks the fresh settings write", () => scenario(async (f) => {
+  f.add("raced", "pm", { labels: { role: "pm", project: "fixture" } });
+  const original: Profile = { model: SOL, thinkingOptionId: "medium", serviceTier: "standard" };
+  const debt = await f.returns.add(newObligation("raced", original, profileOf(f.agents.get("raced")!)!, "auto", "fallback"));
+  f.hooks({ onPq: async () => { f.agents.get("raced")!.labels = { role: "pm", project: "config" }; } });
+  await f.tick();
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+  assert.deepEqual(await f.returns.get("raced"), debt);
+}));
+
+it("lifecycle takes precedence over a prohibited Codex original", () => scenario(async (f) => {
+  const debts = new Map();
+  for (const id of ["archived", "closed", "no-session", "cancelled"]) {
+    f.add(id, "main-pm", { model: SOL, ...(id === "archived" ? { archivedAt: new Date().toISOString() }
+      : id === "closed" ? { status: "closed" } : id === "no-session" ? { persistence: undefined } : {}) });
+    debts.set(id, await f.returns.add(newObligation(id, SOL_MEDIUM, OPUS_HIGH, "auto", "switching")));
+  }
+  f.setConfig({ pmFallbackCancel: [debts.get("cancelled").obligationId] });
+  await f.tick();
+  for (const id of ["archived", "no-session", "cancelled"]) assert.equal(await f.returns.get(id), null, id);
+  assert.deepEqual(await f.returns.get("closed"), debts.get("closed"));
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+}));
+
+for (const change of ["relabel", "close"] as const) {
+  it(`a ${change} during settlement's activeForAgent read leaves the parked binding and Codex landing untouched`, (t) => scenario(async (f, logs) => {
+    f.setConfig({ pmFallback: false });
+    f.add("raced", "pm", { labels: { role: "pm", project: "fixture" } });
+    await f.endTurn("raced", { kind: "failed", error: { message: USAGE } }, "raced-turn-1");
+    const parked = await f.records.activeForAgent("raced");
+    assert.equal(parked?.state, "parked");
+    Object.assign(f.agents.get("raced")!, { model: SOL, thinkingOptionId: "medium", labels: { role: "pm", project: "fixture", "opc.service-tier": "standard" } });
+    const debt = await f.returns.add(newObligation("raced", OPUS_HIGH, SOL_MEDIUM, "auto", "switching"));
+    let verified = false, flipped = false;
+    f.onStored(id => { if (id === "raced") verified = true; });
+    const activeForAgent = ResumeStore.prototype.activeForAgent;
+    t.mock.method(ResumeStore.prototype, "activeForAgent", async function (this: ResumeStore, id: string) {
+      const record = await activeForAgent.call(this, id);
+      if (id === "raced" && verified && !flipped) {
+        flipped = true;
+        if (change === "close") f.agents.get(id)!.status = "closed";
+        else f.agents.get(id)!.labels!.project = "work";
+      }
+      return record;
+    });
+    await f.tick();
+    assert.ok(flipped, "the snapshot changed while settlement awaited the active record");
+    assert.deepEqual(await f.returns.get("raced"), debt);
+    assert.deepEqual(await f.records.activeForAgent("raced"), parked);
+    assert.deepEqual(f.calls.apply, []);
+    assert.deepEqual(f.calls.labels, []);
+    assert.deepEqual(f.calls.sends, []);
+    assert.ok(!logs.some(l => l.includes("pm-record-rebound agentId=raced")));
+  }));
+}
+
+it("the final send gate holds a parked Sol retry when the agent becomes a main PM after the claim", () => scenario(async (f, logs) => {
+  f.setConfig({ pmFallback: false, baseDelaySeconds: 60 });
+  f.pq.codex = { five: "out", week: "out" };
+  f.add("raced", "pm", { model: SOL, thinkingOptionId: "medium", labels: {role: "pm", project: "fixture", "opc.service-tier": "standard"} });
+  await f.endTurn("raced", { kind: "failed", error: { message: USAGE.replace(OPUS, SOL) } }, "raced-turn-1");
+  assert.equal((await f.records.activeForAgent("raced"))?.state, "parked");
+  const debt = await f.returns.add(newObligation("raced", OPUS_HIGH, SOL_MEDIUM, "auto", "fallback"));
+  let flipped = false;
+  f.hooks({ beforeFetch: async id => {
+    if (id === "raced" && !flipped && (await f.records.activeForAgent(id))?.state === "resuming") {
+      flipped = true;
+      f.agents.get(id)!.labels!.project = "personal";
+    }
+  } });
+  f.pq.codex = { five: "ok", week: "ok" };
+  later(24 * 60 + 2); // Past the parked record's published weekly reset and buffer.
+  await f.tick();
+  assert.ok(flipped, `the profile changed only after the send claim was persisted: ${logs.join("; ")}`);
+  const record = await f.records.activeForAgent("raced");
+  assert.equal(record?.state, "parked");
+  assert.equal(record?.model, SOL);
+  assert.deepEqual(record?.attempts, []);
+  assert.deepEqual(await f.returns.get("raced"), debt);
+  assert.deepEqual(f.calls.sends, []);
+  assert.deepEqual(f.calls.apply, []);
+  assert.ok(!logs.some(l => l.includes("pm-record-rebound agentId=raced")));
+}));
+
+it("a weekly stop between the model and tier writes preserves the partial legacy main-PM restore", () => scenario(async (f, logs) => {
+  f.add("main", "pm", { labels: { role: "pm", project: "work" } });
+  await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+  const parked = await f.records.activeForAgent("main");
+  assert.equal(parked?.state, "parked");
+  const agent = f.agents.get("main")!;
+  Object.assign(agent, { model: SOL, thinkingOptionId: "medium", labels: { ...agent.labels, "opc.service-tier": "standard" } });
+  const debt = (await f.returns.add(newObligation("main", OPUS_HIGH, SOL_MEDIUM, "auto", "switching")))!;
+  let stop: WeeklyStop = "clear";
+  f.setWeeklyStop(async pool => pool === "claude" ? stop : "clear");
+  f.hooks({ onApply: (id, model) => { if (id === "main" && model === OPUS) stop = "blocked"; } });
+  f.pq.claude = { five: "ok", week: "ok" };
+  await f.tick();
+  const partial = { ...OPUS_HIGH, serviceTier: "standard" };
+  assert.deepEqual(profileOf(agent), partial);
+  const pending = await f.returns.get("main");
+  assert.deepEqual(pending, { ...debt, restoreReadback: partial, updatedAt: pending?.updatedAt });
+  assert.equal(f.calls.apply.length, 1);
+  assert.equal(f.calls.labels.length, 0);
+  assert.ok(logs.some(l => l.includes("pm-restore-deferred agentId=main") && l.includes("reason=target-weekly-stop")));
+  await f.tick();
+  assert.deepEqual(await f.returns.get("main"), pending, "a blocked sweep must not drop the partial restore as an unapplied swap");
+  assert.deepEqual(await f.records.activeForAgent("main"), parked);
+  assert.equal(f.calls.sends.length, 0);
+  f.hooks({});
+  stop = "clear";
+  await f.tick();
+  assert.deepEqual(profileOf(agent), OPUS_HIGH);
+  assert.equal(await f.returns.get("main"), null);
+  assert.ok(f.calls.sends.some(send => send.startsWith(`main:${OPUS}:`)));
+}));
+
+it("a weekly stop during an already-home rebind stops settlement and is checked again before the send", (t) => scenario(async (f, logs) => {
+  f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
+  await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+  assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
+  f.agents.get("main")!.model = FABLE;
+  const debt = (await f.returns.add(newObligation("main", FABLE_HIGH, OPUS_HIGH, "auto", "fallback")))!;
+  let stop: WeeklyStop = "clear";
+  f.setWeeklyStop(async pool => pool === "claude" ? stop : "clear");
+  const update = ResumeStore.prototype.update;
+  let rebound = false;
+  t.mock.method(ResumeStore.prototype, "update", function (this: ResumeStore, id: string, change: Parameters<ResumeStore["update"]>[1]) {
+    return update.call(this, id, previous => {
+      const next = change(previous);
+      if (previous.agentId === "main" && previous.model === OPUS && next.model === FABLE) {
+        rebound = true;
+        stop = "blocked";
+      }
+      return next;
+    });
+  });
+  f.pq.claude = { five: "ok", week: "ok" };
+  await f.tick();
+  assert.ok(rebound, "the stop flipped inside the in-progress rebind");
+  const pending = await f.returns.get("main");
+  assert.equal(pending?.obligationId, debt.obligationId);
+  assert.deepEqual(pending?.original, debt.original);
+  assert.deepEqual(pending?.fallback, debt.fallback);
+  assert.equal((await f.records.activeForAgent("main"))?.model, FABLE);
+  assert.equal(f.calls.sends.length, 0);
+  await f.tick();
+  assert.equal((await f.returns.get("main"))?.restoreDueAt, null, "the resume gate must hold without a due flag");
+  assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
+  assert.equal(f.calls.sends.length, 0);
+
+  stop = "clear";
+  let lateStop = false;
+  f.hooks({ beforeFetch: async id => {
+    if (id === "main" && !lateStop && (await f.records.activeForAgent(id))?.state === "resuming") {
+      lateStop = true;
+      stop = "blocked";
+    }
+  } });
+  await f.tick();
+  assert.equal(await f.returns.get("main"), null, "clear stop allowed verified settlement");
+  assert.ok(lateStop, `the stop flipped after the send claim: ${logs.join("; ")}`);
+  const parked = await f.records.activeForAgent("main");
+  assert.equal(parked?.state, "parked");
+  assert.deepEqual(parked?.attempts, []);
+  assert.equal(f.calls.sends.length, 0, "the independent send guard sees a fresh stop even after settlement");
+  f.hooks({});
+  stop = "clear";
+  await f.tick();
+  assert.ok(f.calls.sends.some(send => send.startsWith(`main:${FABLE}:`)));
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
+}));
+
+for (const boundary of ["before-rebind", "after-rebind"] as const) {
+  it(`a close during the ${boundary} stop lookup holds an already-home restore`, (t) => scenario(async (f) => {
+    f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
+    await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+    const parked = await f.records.activeForAgent("main");
+    assert.equal(parked?.state, "parked");
+    f.agents.get("main")!.model = FABLE;
+    const debt = await f.returns.add(newObligation("main", FABLE_HIGH, OPUS_HIGH, "auto", "fallback"));
+    let verified = false, settlement = false, rebound = false, closed = false;
+    const debtAtClose: { value: typeof debt } = { value: null };
+    f.onStored(id => { if (id === "main") verified = true; });
+    const activeForAgent = ResumeStore.prototype.activeForAgent;
+    t.mock.method(ResumeStore.prototype, "activeForAgent", async function (this: ResumeStore, id: string) {
+      const record = await activeForAgent.call(this, id);
+      if (id === "main" && verified) settlement = true;
+      return record;
+    });
+    const update = ResumeStore.prototype.update;
+    t.mock.method(ResumeStore.prototype, "update", function (this: ResumeStore, id: string, change: Parameters<ResumeStore["update"]>[1]) {
+      return update.call(this, id, previous => {
+        const next = change(previous);
+        if (previous.agentId === "main" && previous.model === OPUS && next.model === FABLE) rebound = true;
+        return next;
+      });
+    });
+    f.setWeeklyStop(async pool => {
+      if (pool === "claude" && settlement && !closed && (boundary === "before-rebind" || rebound)) {
+        closed = true;
+        debtAtClose.value = await f.returns.get("main");
+        f.agents.get("main")!.status = "closed";
+      }
+      return "clear";
+    });
+    f.pq.claude = { five: "ok", week: "ok" };
+    await f.tick();
+    assert.ok(closed, "closed during the selected stop lookup");
+    assert.equal(rebound, boundary === "after-rebind");
+    assert.equal(debtAtClose.value?.obligationId, debt?.obligationId);
+    assert.deepEqual(await f.returns.get("main"), debtAtClose.value);
+    const record = await f.records.activeForAgent("main");
+    assert.equal(record?.state, "parked");
+    assert.equal(record?.model, boundary === "after-rebind" ? FABLE : OPUS);
+    if (boundary === "before-rebind") assert.deepEqual(record, parked);
+    assert.deepEqual(f.calls.sends, []);
+    assert.deepEqual(f.calls.apply, []);
+    assert.deepEqual(f.calls.labels, []);
+  }));
+}
+
+it("holds a no-debt main PM moved from Opus to Sol during the final stop lookup", () => scenario(async (f) => {
+  f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
+  await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+  assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
+  assert.equal(await f.returns.get("main"), null);
+  f.pq.claude = { five: "ok", week: "ok" };
+  later(25 * 60);
+  let moved = false;
+  f.setWeeklyStop(async pool => {
+    if (pool === "claude" && !moved && (await f.records.activeForAgent("main"))?.state === "resuming") {
+      moved = true;
+      f.agents.get("main")!.model = SOL;
+    }
+    return "clear";
+  });
+  await f.tick();
+  assert.ok(moved, "the profile changed during the final stop lookup");
+  assert.equal(await f.returns.get("main"), null);
+  assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
+  assert.deepEqual(f.calls.sends, []);
+  assert.deepEqual(f.calls.apply, []);
+  assert.deepEqual(f.calls.labels, []);
 }));
 
 it("M4: a main PM on a chain's first stage refused there is not stepped on to Sol; its return to the original stands; a child PM steps on", () => scenario(async (f, logs) => {
@@ -1600,28 +1887,37 @@ it("M7: a main PM's chain never writes its first stage: no new or stored step ba
     await f.tick(); await f.tick();
     assert.equal(f.calls.apply.length, 0, "no step back to Opus");
     assert.ok(!logs.some((l) => l.includes("pm-stage-start agentId=main")), "no step back is even started");
-    await f.returns.update(ob!.obligationId, (o) => ({ ...o, phase: "switching", stage: "first", fallback: OPUS_HIGH, stepBackPending: true }));
+    const intent = await f.returns.update(ob!.obligationId, (o) => ({ ...o, phase: "switching", stage: "first", fallback: OPUS_HIGH, stepBackPending: true }));
     await f.tick();
     assert.equal(f.calls.apply.length, 0, "the stored step back is not written");
-    const kept = await f.returns.get("main");
-    assert.equal(kept?.phase, "fallback");
-    assert.equal(kept?.stage, "last");
-    assert.ok(logs.some((l) => l.includes("pm-stage-dropped agentId=main") && l.includes("main-pm")));
+    assert.deepEqual(await f.returns.get("main"), intent, "leave the existing debt unchanged while on Codex");
     f.add("fable-worker", "worker", { model: FABLE });
     await f.endTurn("fable-worker", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
     await f.tick();
     assert.deepEqual(f.calls.apply.map((c) => c.modelId), [FABLE]);
     assert.deepEqual(profileOf(f.agents.get("main")!), FABLE_HIGH);
   });
-  // Partial onward (Sol model, other thinking) and partial back (Opus model, other thinking): the exact original at once.
+  // A partial onward landing on Sol waits for proof. An already-authorized Claude partial restore still honors the weekly stop.
   await scenario(async (f, logs) => {
     f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
     f.add("onward", "pm", { model: SOL, thinkingOptionId: "high", labels: { role: "pm", project: "work" } });
     await f.returns.add({ ...newObligation("onward", FABLE_HIGH, SOL_MEDIUM, "auto", "switching", Date.now(), { ...CHAIN, stage: "last" }) });
     f.add("back", "pm", { model: OPUS, thinkingOptionId: "medium", labels: { role: "pm", project: "personal", "opc.service-tier": "standard" } });
     await f.returns.add({ ...newObligation("back", FABLE_HIGH, OPUS_HIGH, "auto", "switching", Date.now(), { ...CHAIN, stage: "first" }), stepBackPending: true });
+    f.add("home", "pm", { model: FABLE, labels: { role: "pm", project: "personal" } });
+    const home = await f.returns.add(newObligation("home", FABLE_HIGH, OPUS_HIGH, "auto", "fallback"));
+    f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
     await f.tick();
-    assert.deepEqual(f.calls.apply.map((c) => [c.agentId, c.modelId]).sort(), [["back", FABLE], ["onward", FABLE]]);
+    assert.equal(f.calls.apply.length, 0);
+    assert.deepEqual(await f.returns.get("home"), home, "already home does not bypass the stop");
+    f.setWeeklyStop(async () => "clear");
+    await f.tick();
+    assert.equal(await f.returns.get("home"), null);
+    assert.deepEqual(f.calls.apply.map(c => c.agentId), ["back"]);
+    f.add("claimer", "worker", { model: FABLE });
+    await f.endTurn("claimer", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
+    await f.tick();
+    assert.deepEqual(f.calls.apply.map((c) => [c.agentId, c.modelId]), [["back", FABLE], ["onward", FABLE]]);
     for (const id of ["onward", "back"]) {
       assert.deepEqual(profileOf(f.agents.get(id)!), FABLE_HIGH, id);
       assert.equal(await f.returns.get(id), null);
