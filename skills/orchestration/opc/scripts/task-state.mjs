@@ -265,6 +265,7 @@ export function readTask(taskPath) {
 // ui marks UI work: only read-only ui-design and ui-check lanes on Fable high, never a GPT or web lane (owner rule). It is immutable like browserReview.
 // paymentData (optional boolean) records task-level payment-data sensitivity (immutable; required false for Cursor overflow).
 export function createTask({ workingDirectory, runDirectory, owner, baseRef = 'HEAD', delivery = 'local', browserReview = false, ui = false, paymentData = undefined }) {
+  if (browserReview !== false) throw Error('web reviewer retired; no replacement is selected');
   if (paymentData !== undefined && typeof paymentData !== 'boolean') throw Error('paymentData sensitivity flag must be boolean');
   canonicalPath(workingDirectory);
   canonicalPath(runDirectory);

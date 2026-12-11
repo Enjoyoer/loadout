@@ -69,6 +69,21 @@ class PiSurfaceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'gmail'):
                 build({**spec, 'gmail': bad}, root)
 
+    def test_retired_web_catalog_aliases_and_other_web_fixed_thinking(self):
+        sys.path.insert(0, str(PI))
+        from catalog import derive
+        pi = {'root': '/tmp/example-pi', 'catalogSources': ['codex'], 'runtime': {}}
+        base = {'id': 'normal', 'label': 'Terra', 'isDefault': True, 'thinkingOptions': [{'id': 'high'}]}
+        for alias in ('webxh', 'web-xh', 'webpro', 'web-pro', 'web-extra', 'chatgpt-web/pro', 'chatgpt-web/extra-high'):
+            for field in ('id', 'apiModelId'):
+                for value in (alias, 'fleet/' + alias):
+                    with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, 'retired web'):
+                        derive({'codex': {'models': [{**base, field: value}]}}, pi)
+        out = derive({'codex': {'models': [{**base, 'id': 'chatgpt-web/other'}]}}, pi)
+        self.assertEqual(out['provider']['models'][0]['thinkingOptions'], [])
+        self.assertFalse(out['runtime']['models'][0]['reasoning'])
+        self.assertTrue(all(value is None for value in out['runtime']['models'][0]['thinkingLevelMap'].values()))
+
     def test_router_base_url_requires_https_unless_loopback(self):
         sys.path.insert(0, str(PI))
         from configure import build
@@ -106,6 +121,14 @@ class PiSurfaceTest(unittest.TestCase):
         self.assertEqual([o['id'] for o in row['thinkingOptions']], ['low', 'medium', 'high', 'xhigh'])
         self.assertEqual([o['id'] for o in row['thinkingOptions'] if o.get('isDefault')], ['medium'])
         self.assertEqual(derive(source, pi)['catalog_model_id'], 'fleet/current')
+        for label in ('Web Extra', 'Web Pro'):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, 'collides'):
+                derive(source, {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': [{**model, 'name': label}]}}}})
+        for alias in ('webxh', 'web-xh', 'webpro', 'web-pro', 'web-extra'):
+            with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, 'retired web'):
+                derive(source, {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': [{**model, 'id': alias}]}}}})
+        unrelated = derive(source, {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': [{**model, 'id': 'webpro-v2'}]}}}})
+        self.assertEqual(unrelated['provider']['models'][-1]['id'], 'local/webpro-v2')
         keychain = {'kind': 'command', 'argv': ['/usr/bin/security', 'find-generic-password', '-s', 'example-gate', '-w']}
         authed = build({**spec, 'directProviders': {'local': {**direct['local'], 'auth': {'credential': keychain}}}}, root)
         key = authed['agent/models.json']['providers']['local']['apiKey']
@@ -1483,7 +1506,12 @@ server.close();
 import assert from 'node:assert/strict';
 const after=await import(process.argv[1]);
 // Owner-approved fixed roles follow catalog labels.
-const baseline={scout:{model:'gpt-6.1-terra',effort:'high',fastMode:false,label:'Terra'},reviewer:{model:'chatgpt-web/pro',effort:null,fastMode:false,label:'Web Pro'}};
+const baseline={scout:{model:'gpt-6.1-terra',effort:'high',fastMode:false,label:'Terra'}};
+assert.throws(()=>after.resolveAgentSurface('reviewer',{},[]),/unknown OPC role/);
+for (const model of ['fleet/webxh', 'fleet/chatgpt-web/pro'])
+ assert.throws(()=>after.selectWorkerRoute({taskKind:'research',catalog:[{id:model,label:'Terra',thinkingOptions:[{id:'high'}]}]}),/cannot be used/);
+for (const model of ['webxh','web-xh','webpro','web-pro','web-extra','fleet/chatgpt-web/extra-high','fleet/chatgpt-web/pro'])
+ assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:{role:'worker',source:'owner-explicit',model,effort:'high',fastMode:false}}),/cannot be used/);
 const source=[['gpt-6-astra','Astra'],['gpt-6.1-sol','Sol'],['gpt-6.1-terra','Terra'],['gpt-6-luna','Luna'],['chatgpt-web/extra-high','Web Extra'],['chatgpt-web/pro','Web Pro'],['claude-fable-5-1[1m]','Fable'],['claude-opus-5-5[1m]','Opus']].map(([id,label])=>({id,label,thinkingOptions:['low','medium','high','xhigh','max'].map(id=>({id}))}));
 const catalog=source.map(row=>({...row,id:'route/'+row.id}));
 let count=0;
@@ -1502,7 +1530,7 @@ for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','cha
  for(const effort of ['low','medium','high','xhigh','max','ultra'])for(const fastMode of [true,false]){
   const route={role:'worker',source:'owner-explicit',model,effort,fastMode};
   if(model.startsWith('chatgpt-web/')){
-   assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:route}),/reviewer-only/);continue;
+   assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:route}),/cannot be used/);continue;
   }
   const before=after.resolveAgentRoute('worker',{explicitRoute:route});
   const supports=catalog.find(row=>row.id==='route/'+model&&row.thinkingOptions.some(x=>x.id===effort));
@@ -1515,7 +1543,7 @@ for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','cha
   assert.throws(()=>after.resolveAgentSurface('worker',{explicitRoute:route},catalog,'codex'),/explicit owner authorization/);
   assert.equal(after.resolveAgentSurface('worker',native,catalog,'codex').provider,'codex/'+model);count++;
  }
-assert.equal(count,62);
+assert.equal(count,61);
 assert.throws(()=>after.resolveCatalogLabel([{id:'a',label:'Sol'},{id:'b',label:'Sol'}],'Sol'),/exactly one/);
 const next=catalog.map(row=>row.label==='Terra'?{...row,id:'route/new-catalog-id'}:row);
 assert.equal(after.resolveAgentSurface('scout',{},next).model,'route/new-catalog-id');

@@ -18,7 +18,7 @@ import {
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
   CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
-  parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope,
+  parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope, requireWorkerModel,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, SOL_REVIEW_ROUTES, stampLiveResolution,
   staticInputs, trustedPaseo, UI_CLASSES, WORKER_DEFAULT_ROUTES, CALL_COACH_FALLBACK_ROUTE, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   liveResolutionMeta, deriveRowId,
@@ -860,6 +860,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
       throw Error(`UI task: a ${taskClass} lane records only Fable high, Fast off (owner rule); the build goes to a code task`);
     }
   }
+  requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) {
     if (head != null && head !== recorded.head_sha) throw Error('candidate head does not match the recorded review lane');
@@ -974,6 +975,8 @@ function recordInScope(taskPath, { lane, route, reason, head = null, taskClass =
 }
 
 function replayLane(recorded, lane, flags, ownerRoute, catalog) {
+  requireWorkerModel(recorded.route?.model, catalog);
+  if (ownerRoute) requireWorkerModel(ownerRoute.model, catalog);
   if (['main-pm', 'pm', 'opn-browser'].includes(canonicalWorkerClass(flags.class))) {
     throw Error(`${flags.class} is a resolver-only policy and cannot replay a managed Worker lane`);
   }

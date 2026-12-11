@@ -198,12 +198,9 @@ const ROWS = [
     refuses: [{ when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
   { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
 ];
-// Fixed roles, outside Worker selection: the scout (owner decision 277a, adopted by decision 429a) and the one web reviewer,
-// only for a browser review the owner enabled.
+// Fixed roles outside Worker selection: the scout (owner decision 277a, adopted by decision 429a).
 const ROLES = [
   { order: 910, id: 'SCOUT', role: 'scout', output: Object.freeze({ label: 'Terra', fallbackProvider: 'codex', effort: 'high', fastMode: false }) },
-  { order: 920, id: 'REVIEWER', role: 'reviewer', output: Object.freeze({ label: 'Web Pro', fallbackProvider: 'codex', effort: null, fastMode: false }),
-    note: 'browser review opt-in only' },
 ];
 // Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one. Exception: a
 // lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.

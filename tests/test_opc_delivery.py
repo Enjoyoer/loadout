@@ -473,6 +473,35 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
 
+    def test_retired_worker_history_reads_but_record_replay_and_launch_refuse(self):
+        route = {'role': 'worker', 'source': 'owner-explicit', 'model': 'fleet/webxh', 'effort': 'high', 'fastMode': False}
+        self.write_routes(self.task, {'old-web': route})
+        done = run('node', '--input-type=module', '-e', f"""
+            import assert from 'node:assert/strict';
+            import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
+            import {{ resolveWorkerSurface }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            const path = {json.dumps(self.task)}, task = readTask(path), route = task.routes['old-web'].route;
+            assert.equal(route.model, 'fleet/webxh');
+            assert.throws(() => recordWorkerRoute(path, {{lane:'old-web', route, reason:'owner-named, never adjusted'}}), /cannot be used/);
+            await assert.rejects(() => resolveWorkerRoute({{task, lane:'old-web'}}), /cannot be used/);
+            assert.throws(() => resolveWorkerSurface({{role:'worker', route, task, lane:'old-web'}}), /cannot be used/);
+            const opaque = {{...route, model:'fleet/opaque'}};
+            const catalog = [{{id:'fleet/opaque', label:'Web Pro'}}];
+            assert.throws(() => recordWorkerRoute(path, {{lane:'new-web', route:opaque, reason:'named', catalog}}), /cannot be used/);
+        """)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.write_routes(self.task, {'old-opaque': {**route, 'model': 'fleet/opaque'}})
+        done = run('node', '--input-type=module', '-e', f"""
+            import assert from 'node:assert/strict';
+            import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            import {{ recordWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
+            const path={json.dumps(self.task)}, route=readTask(path).routes['old-opaque'].route;
+            assert.throws(() => recordWorkerRoute(path, {{lane:'old-opaque', route, reason:'owner-named, never adjusted',
+              catalog:[{{id:'fleet/opaque',label:'Web Pro'}}]}}), /cannot be used/);
+        """)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_recorded_pre_730_code_route_rebuilds_when_catalog_serves_it(self):
         catalog = [{"id": "fleet/claude-opus-5-5", "label": "Opus", "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}]
         self.write_routes(self.task, {"code-lane": PRE_730_CODE_ROUTE})
@@ -931,7 +960,7 @@ class OpcDeliveryTest(unittest.TestCase):
         created = run("node", "--input-type=module", "-e", f"""
             import {{ createTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
             console.log(createTask({{ workingDirectory: {json.dumps(str(self.repo))}, runDirectory: {json.dumps(str(runs))}, owner: 'test',
-              baseRef: 'main', delivery: 'pr', browserReview: true }}).taskPath);
+              baseRef: 'main', delivery: 'pr' }}).taskPath);
         """)
         self.assertEqual(created.returncode, 0, created.stderr)
         task_path = created.stdout.strip()
@@ -939,6 +968,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(tested.returncode, 0, tested.stderr)
         head = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         task = json.loads(Path(task_path).read_text())
+        task["browser_review"] = True  # Historical task created before the web reviewer retired.
         task["reviewer"] = {"rounds": [{
             "id": "00000000-0000-4000-8000-000000000001", "pr": 7, "head": head, "role": "reviewer", "catalog_label": "Web Pro",
             "catalog_model_id": "gpt-pro", "provider": "codex/gpt-pro", "status": "approved", "agent_id": "agent-review",
@@ -959,6 +989,21 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(approved, ["verified", []])
         self.assertEqual(requested[0], "blocked")
         self.assertIn("current exact-head non-author CHANGES_REQUESTED review blocks delivery", requested[1])
+        # A formerly running web round can be collected and its terminal result read again.
+        round = task['reviewer']['rounds'][0]
+        round['status'] = 'running'
+        for key in ('review_id', 'reviewer_login', 'review_url'):
+            round.pop(key)
+        Path(task_path).write_text(json.dumps(task))
+        collected = run('node', '--input-type=module', '-e', f"""
+            import assert from 'node:assert/strict';
+            import {{ collectReview }} from {json.dumps((SCRIPTS / 'web-reviewer.mjs').as_uri())};
+            const path={json.dumps(task_path)}, args={{agentId:'agent-review',status:'failed',reason:'historic failure'}};
+            const first=collectReview(path,args), second=collectReview(path,args);
+            assert.equal(first.status,'failed'); assert.equal(second.status,'failed');
+            assert.equal(second.failure,'historic failure');
+        """)
+        self.assertEqual(collected.returncode, 0, collected.stderr)
         task["reviewer"]["rounds"][0]["fallback"] = True
         Path(task_path).write_text(json.dumps(task))
         refused = run("node", str(SCRIPTS / "route.mjs"), "--task", task_path, "--lane", "review", "--class", "review")
@@ -2366,7 +2411,7 @@ class OpcDeliveryTest(unittest.TestCase):
             seen_refusals.add(result.get("refusal"))
         self.assertEqual(seen_rows, {row["id"] for row in listing["rows"]})
         self.assertEqual(seen_refusals - {None}, refusals)
-        self.assertEqual({role["id"] for role in listing["roles"]}, {"SCOUT", "REVIEWER"})
+        self.assertEqual({role["id"] for role in listing["roles"]}, {"SCOUT"})
         # Stated inputs are validated, never guessed.
         bad = root / "bad-inputs.json"
         for doc in ({"class": "code", "scope": "none"}, {"class": "review", "pace": "maybe"}, {"class": "code", "switch": True}):
@@ -2794,10 +2839,10 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', project: 'fixture', catalog: mainPmCatalog }})).rowId, 'PM-TERRA');
             const web = [{{ id: owner.model, label: 'Web Pro' }}], webPath = catalogPath + '.web';
             writeFileSync(webPath, JSON.stringify(web));
-            await assert.rejects(() => namedApi('pi/' + owner.model, web), /reviewer-only/);
+            await assert.rejects(() => namedApi('pi/' + owner.model, web), /cannot be used/);
             const webCli = namedCli('pi/' + owner.model, '--catalog', webPath);
             assert.notEqual(webCli.status, 0);
-            assert.match(webCli.stderr, /reviewer-only/);
+            assert.match(webCli.stderr, /cannot be used/);
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', ownerRoute: {{ ...owner, model: 'fleet/gpt-6.2-sol' }} }})).model, 'fleet/gpt-6.2-sol');
 
             // 448: a review of a task whose recorded code lanes ran Anthropic models takes the exact Sol row, Fast off.

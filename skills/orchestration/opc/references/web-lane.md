@@ -1,7 +1,3 @@
-# Web lane
+# Retired web lane
 
-OPC permits one web lane per run: sequential browser reviewer rounds when explicitly enabled by the owner. Only this role may use `codex/chatgpt-web/pro`; scouts, Workers, Sites, and PR authors remain blocked from web models. Web lanes have no implementation, publication, or merge authority.
-
-Use one prompt per fresh agent, with a complete context pack. Never steer, resume, or send a second prompt to a web agent; completed agents are observation-only. Pro uses no thinking option because effort is model-fixed. The gateway owns admission to fleet-wide `MAX_CHATGPT_BROWSER_TABS=5` across hosts and runs. Do not create parallel web lanes or local admission retries.
-
-Platform retry exhaustion is terminal. A lost response is uncertain until reconciled with the actual agent. Use the common direct MCP launch and notification-yield rules, then the role's terminal collector. Role references own failure consequences.
+The former web reviewer is retired. Explicit browser-review requests and new launches fail closed; do not substitute another model or route. Historical task records and review receipts remain readable and collectible under [review rules](web-reviewer.md "runtime"). Existing safety guards for web models remain in force.
