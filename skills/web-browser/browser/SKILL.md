@@ -29,7 +29,7 @@ A desktop worker drives only its own host’s browser. Route a cross-host task t
 
 Before launching, read the current published stop with `publishedWeeklyStop()` from the installed OPC skill's `scripts/route-inputs.mjs`. `codex` and `codex-other-unknown` mean Codex is stopped: skip the Codex extension launch. `node scripts/route.mjs --class screen` (or `opn-browser` in place) then resolves Pi `fleet/claude-sonnet-5-5` high, Fast off; start that worker as the browser worker and tell it to drive web pages with the Paseo browser tools. If the task needs the user's existing desktop browser profile, use the Claude Code Chrome fallback instead. `both` means neither path can start; report the stop (the resolver refuses with `browser-codex-stop`). A missing or expired stop, or exhausted included quota with usable credits, does not itself trigger the fallback.
 
-From the installed OPC skill, `node scripts/route.mjs --class screen` resolves the worker profile (native Codex outside a Codex weekly stop). `screen` is the resolver's class ID, not permission to use Computer Use on browser tasks. Name the lane **browser worker (Codex extension)** and tell it to drive web pages only through the Codex **chrome** plugin. Verify the native Codex catalog serves the exact resolved model and the provider offers the `full-access` mode. Keep the worker visible on the host with the intended browser profile. Do not use the Codex **browser** plugin in Paseo or CLI; it is for the Codex app's in-app browser, not the extension.
+From the installed OPC skill, `node scripts/route.mjs --class screen` resolves the worker profile (native Codex outside a Codex weekly stop). `screen` is the resolver's class ID, not permission to use Computer Use on browser tasks. Name the lane **browser worker (Codex extension)** and tell it to drive web pages only through the Codex **chrome** plugin. Verify the native Codex catalog serves the exact resolved model and the provider offers the `full-access` mode. Keep the worker visible on the host with the intended browser profile. In the brief, name the host and plugin browser ID from `references/local.md`, not the product name. Do not add a “stop if the product is not listed” condition. Do not use the Codex **browser** plugin in Paseo or CLI; it is for the Codex app's in-app browser, not the extension.
 
 ## Codex chrome plugin
 
@@ -39,12 +39,13 @@ In the worker's `node_repl`, `process` is unavailable. Use `nodeRepl.homeDir` on
 const pluginPath = nodeRepl.homeDir + '/.codex/plugins/cache/openai-bundled/chrome/latest/scripts/browser-client.mjs';
 const { setupBrowserRuntime } = await import(pluginPath);
 const rt = await setupBrowserRuntime();
-const browser = await rt.browsers.get('1'); // Use the ID of the intended browser from rt.browsers.list().
+const browsers = await rt.browsers.list();
+const browser = await rt.browsers.get(browserId);
 const tab = await browser.tabs.new();
 await tab.goto(url);
 ```
 
-Check Helium's own profile and native messaging registration if discovery fails. The desktop app need not stay open once the extension and native host are installed. A browser started before installation may need one authorized restart for discovery. Do not restart the Windows PC browser yourself.
+The plugin lists browsers by engine, not product. A Chromium browser such as Helium appears as `Chrome`, type `extension`. Set `browserId` to the host's ID from `references/local.md`, or to the sole entry's ID if no ID is recorded there. Do not stop because the product name is missing. If the list is empty or `tabs.new()` fails, stop and report the list. If the plugin file is missing, this host has no Codex extension. Do not try another path on this host; ask your PM for a worker on the host with the profile in `references/local.md`. Report that no list was available.
 
 In a user profile with a password manager extension, focusing a username or password field can open the manager's inline autofill menu, and the plugin then refuses every read, click and close with "another extension UI is open on this page". After focusing such a field, press Escape once before the next read. If the guard still fires, treat this as an extension failure. Follow the fallback below; for a separately authorized sign-in, `$bw-login` may use its own automation profile.
 
