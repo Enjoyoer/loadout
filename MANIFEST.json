@@ -391,8 +391,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 107851,
-      "sha256": "cf61fe08442354584688dfbf6374f39c95616b8fa07e0b3797588316155c5212"
+      "bytes": 108225,
+      "sha256": "a4c8503b2e7e1de466bfe7a20eb9f29a8ac1eeb745d235d0d9e4d7e1ad9474aa"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -741,22 +741,22 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 13947,
-      "sha256": "22d1d009122eb15ed8ca6a526924384ab888abff360d6a728f068ea07a8db634"
+      "bytes": 14507,
+      "sha256": "9e410e2f521c6541d6dff3eb3e6a45af38cb9e51ee4c3253fa200ec2f75a89b7"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 134558,
-      "sha256": "fc6cc2c18563359d6ead474a1f5f03a1ee6e1c076a747cc2ff183b5cc0cafcf0"
+      "bytes": 135089,
+      "sha256": "dbc174a5dd18515dbe97adc877eea53ebb7535a1123f0186d3981fdd496943b0"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 42229,
-      "sha256": "014b44139d55044437a0465d191740e8ea0913e4876988de1e1ca4c4f90efe07"
+      "bytes": 42965,
+      "sha256": "4a2b2b38f1b1aa0281b0eb3c87028e4c03905fadce218e031cd8f8d835d6e05f"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/mcp_bridge.py",
@@ -764,6 +764,20 @@
       "skill": "personal-skills",
       "bytes": 6588,
       "sha256": "acba0be23221b799c87de4dc6493b7258d1a4887a4e530629554bf7013186ff0"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/pi/pi-app/package-lock.json",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 57857,
+      "sha256": "62def07f4d3fa7250ff6066387f438ef47b0818bdfc0d50482e52573cf16c987"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/pi/pi-app/package.json",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 118,
+      "sha256": "09f164929e15c98dfe7d228c1f92a3d3cb50743b8ce9d7e426c8bab7dc2796ed"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/service-guard.mjs",
