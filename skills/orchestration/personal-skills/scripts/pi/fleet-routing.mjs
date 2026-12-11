@@ -1018,7 +1018,7 @@ export const COMPACTION = {
   lengthBound: 'Keep the whole summary under 8,000 words. Drop finished items that no longer affect the next steps.',
   maxRetries: 2,
   maxFiles: 100,
-  versions: ['1.0.0', '1.9.1'],
+  versions: ['1.0.0', '1.9.1', '1.10.0'],
   load: piPackage,
 };
 // Image size cap. Pi scales prompt images to 2000 px a side only when the agent is idle, so an image queued as a steer
