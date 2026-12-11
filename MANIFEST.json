@@ -867,8 +867,8 @@
       "path": "skills/orchestration/repo-lessons/SKILL.md",
       "category": "orchestration",
       "skill": "repo-lessons",
-      "bytes": 6633,
-      "sha256": "0ebde3f055d2b08d74c8f90157715b0f80e8bb9c24814aede7e0c2b9b458846c"
+      "bytes": 6991,
+      "sha256": "ac21c6bda330c02a48de608d46b0e76ee608e6446b5728a3bf7e3ce5a050da79"
     },
     {
       "path": "skills/orchestration/repo-lessons/agents/openai.yaml",
@@ -909,8 +909,8 @@
       "path": "skills/orchestration/wo/SKILL.md",
       "category": "orchestration",
       "skill": "wo",
-      "bytes": 12759,
-      "sha256": "91f33c93d6c5bef53e06e1c4a86ca2ebba21b201b1a62ba40b2d3665b0240b24"
+      "bytes": 13967,
+      "sha256": "52ee3936b6a537cc21c5d51c45d590a513efb6769bd3f51347486001e71cc0fe"
     },
     {
       "path": "skills/orchestration/wo/agents/openai.yaml",
