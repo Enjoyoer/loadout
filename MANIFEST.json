@@ -741,22 +741,22 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 14507,
-      "sha256": "9e410e2f521c6541d6dff3eb3e6a45af38cb9e51ee4c3253fa200ec2f75a89b7"
+      "bytes": 14508,
+      "sha256": "3e24e34f703d6d895a20cc7ec7f49d0b0ff4ce8b706d1c74c5e2fb3d0c7576a2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 135089,
-      "sha256": "dbc174a5dd18515dbe97adc877eea53ebb7535a1123f0186d3981fdd496943b0"
+      "bytes": 135099,
+      "sha256": "2272abfa2322bd6b69549ef2ce8a9a48392dcc000753f49b995949d53d3a2522"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 42965,
-      "sha256": "4a2b2b38f1b1aa0281b0eb3c87028e4c03905fadce218e031cd8f8d835d6e05f"
+      "bytes": 42975,
+      "sha256": "f93f1e1fd2ca65b0e224b5b31105c13f37bda462ba7fb18651d859a0816b6947"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/mcp_bridge.py",
@@ -769,15 +769,15 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/pi-app/package-lock.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 57857,
-      "sha256": "62def07f4d3fa7250ff6066387f438ef47b0818bdfc0d50482e52573cf16c987"
+      "bytes": 57887,
+      "sha256": "4870c29f25f2bcb78cbf64017fe13236f7917258e058f6624360345ee732c8ea"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/pi-app/package.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 118,
-      "sha256": "09f164929e15c98dfe7d228c1f92a3d3cb50743b8ce9d7e426c8bab7dc2796ed"
+      "bytes": 120,
+      "sha256": "6371f2018e0565075846e8203ed0a889dfa54df3f761deb4ff225f1d4847d263"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/service-guard.mjs",
