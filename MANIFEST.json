@@ -188,8 +188,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 14100,
-      "sha256": "f144e3b97c2d3f18d963a52ad95fc0a88794bd14a6e6f7bd9408862e20e1d75a"
+      "bytes": 14153,
+      "sha256": "be3569017d3f78ed4f37414d0019d44b7ee553b4d612c0a6618f4039e0bd065a"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 15405,
-      "sha256": "f49fe567bb252d88e26ce0e28b5afc5940d5e9904907d9115bc48d19bf7134d6"
+      "bytes": 15550,
+      "sha256": "9c115a3ad2e3c16097cb1a6b2bc2451acadc4058c433b44a30c2534a495754b6"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
