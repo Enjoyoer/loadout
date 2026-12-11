@@ -696,20 +696,32 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       }
     }
   }
-  if (quotaEligible) {
+  const claudeLane = !ownerRoute && !named && (kind === 'pm' ? quotaEligible : kind === 'research' || kind === 'code' && scope !== 'preserved');
+  if (quotaEligible || claudeLane) {
     const preferred = publishedQuotaPreference(now);
-    const target = preferred === 'claude' ? ORDINARY_OPUS_ROUTE : kind === 'pm' ? PACE_BACKUP_RUNTIME : SOL_REVIEW_ROUTES.review;
-    const pace = switchMode(publishedRouting(now), now);
     const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-    if (kind === 'pm' && !codexStopped(inputs.weekly) && Array.isArray(rows)) {
-      const terra = rowOutput('PM-TERRA');
-      if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(terra.model.indexOf('/') + 1)).length === 1 &&
-          piServesRow(catalog, terra)) inputs.terra = 'served';
-    }
-    if (inputs.terra !== 'served' && (preferred === 'claude' ? kind === 'pm' && pace === 'forced' && inputs.sol === 'served' : preferred === 'codex' && pace === 'parity') &&
-        publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
-        Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
-      Object.assign(inputs, { quotaPreference: preferred, pace, sol: 'served' });
+    // Owner 2026-12-11: a claude preference moves the fresh default PM, ordinary code and research off Terra onto their
+    // existing Claude rows; no weekly stop, no Codex override and exactly one served exact row for the class are required.
+    // The flap guard is the launch recheck below (the row must still be the selected one), not a new mechanism.
+    const claudeRule = kind === 'pm' ? ORDINARY_OPUS_ROUTE : kind === 'code' ? ORDINARY_OPUS_ROUTE : kind === 'research' ? rowOutput('RESEARCH-STOP') : null;
+    if (claudeLane && preferred === 'claude' && claudeRule && publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
+        Array.isArray(rows) && (kind === 'pm' ? rows.filter(row => row?.id === claudeRule.model).length === 1 && piServesRow(catalog, claudeRule)
+          : exactClaudeRow(rows, claudeRule) != null)) {
+      inputs.quotaPreference = 'claude';
+      if (kind !== 'pm') inputs.codexAlt = 'served';
+    } else if (quotaEligible) {
+      const target = kind === 'pm' ? PACE_BACKUP_RUNTIME : SOL_REVIEW_ROUTES.review;
+      const pace = switchMode(publishedRouting(now), now);
+      if (kind === 'pm' && !codexStopped(inputs.weekly) && Array.isArray(rows)) {
+        const terra = rowOutput('PM-TERRA');
+        if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(terra.model.indexOf('/') + 1)).length === 1 &&
+            piServesRow(catalog, terra)) inputs.terra = 'served';
+      }
+      if (inputs.terra !== 'served' && preferred === 'codex' && pace === 'parity' &&
+          publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
+          Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
+        Object.assign(inputs, { quotaPreference: preferred, pace, sol: 'served' });
+      }
     }
   }
   return { selection: selectRow(inputs), ev };
@@ -847,7 +859,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     verifyLive: ordinaryCodeRoute(route) || selection.rowId.startsWith('CODE-STOP-') ? () => withRouteInputs(() => {
       const again = decide({ ...decisionArgs, now: Date.now() }).selection;
       return again.rowId === selection.rowId && stopSignature(again.inputs.weekly) === stopSignature(selection.inputs.weekly);
-    }) : quotaEligible && kind === 'review'
+    }) : quotaEligible && kind === 'review' || kind === 'research'
       ? () => withRouteInputs(() => verifyLive() && decide({ ...decisionArgs, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
   });
 }
