@@ -1,6 +1,13 @@
 [
  {"name":"unconstrained PM codex preference","inputs":{"class":"pm","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"PM-QUOTA-SOL","refusal":null,"preview":true}},
  {"name":"PM claude preference above gap alone","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
+ {"name":"PM claude preference beats served Terra","inputs":{"class":"pm","terra":"served","quotaPreference":"claude"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
+ {"name":"PM claude preference with Codex override stays Terra","inputs":{"class":"pm","terra":"served","quotaPreference":"claude","codexOverride":"on"},"expect":{"rowId":"PM-TERRA","refusal":null,"preview":true}},
+ {"name":"ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"CODE-QUOTA-OPUS","refusal":null,"preview":false}},
+ {"name":"ordinary code claude preference with Codex override","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
+ {"name":"codex stop outranks ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served","weekly":"codex"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},
+ {"name":"research claude preference","inputs":{"class":"research","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"RESEARCH-QUOTA","refusal":null,"preview":false}},
+ {"name":"research codex preference stays Terra","inputs":{"class":"research","quotaPreference":"codex","codexAlt":"served"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"weekly stop outranks PM preference","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served","weekly":"claude"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
  {"name":"unbound review codex preference","inputs":{"class":"review","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"REV-QUOTA-SOL","refusal":null,"preview":false}},
  {"name":"open override","inputs":{"class":"code","opus":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},

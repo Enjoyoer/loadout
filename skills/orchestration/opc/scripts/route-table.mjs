@@ -20,7 +20,7 @@ export const INPUTS = Object.freeze({
   opus: ['no', 'served'],
   terra: ['no', 'served'], // exact eligible default PM row
   sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach worker)
-  codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes)
+  codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes), or for a claude quota preference (ordinary code, research)
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
@@ -113,11 +113,14 @@ const ROWS = [
   // served Opus medium; with none, or Claude stopped too, it refuses.
   { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
+  // Owner 2026-12-11 ("need that routing fix asap, burning so much codex"): while the published quota preference is claude
+  // (Codex over pace, Claude has room), no weekly stop and no Codex override are active, the fresh default PM, ordinary code
+  // and research take their existing Claude rows instead of Terra; the preference clearing returns them to Terra.
+  { order: 67.2, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   // Owner 2026-12-08: a fresh default project PM takes exact served Terra high, Fast off, whatever the pace, while Codex
-  // is not weekly-stopped.
+  // is not weekly-stopped (and, owner 2026-12-11, the quota preference is not claude).
   { order: 67.5, id: 'PM-TERRA', when: { class: ['pm'], named: ['none'], terra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
     source: 'policy-default', output: TERRA_HIGH, resolverOnly: true },
-  { order: 68, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], pace: ['forced'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
@@ -134,6 +137,9 @@ const ROWS = [
   { order: 93, id: 'CODE-STOP-XH', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
     source: 'task-default', inPlace: false, output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
   { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
+  // Owner 2026-12-11 ("opus now"): under a claude quota preference ordinary code takes the former ordinary Opus medium output, managed-only.
+  { order: 99, id: 'CODE-QUOTA-OPUS', when: { class: ['code'], scope: ['ordinary'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'], codexAlt: ['served'] },
+    source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   // Owner 2026-12-08: ordinary code runs exact Pi Terra high, Fast off, whatever the pace.
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: TERRA_HIGH },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
@@ -169,6 +175,7 @@ const ROWS = [
   // Owner 2026-12-08 ("Research stop: Opus high"): research under a Codex stop runs Pi Opus high, Fast off (Fable high
   // before, R-RESEARCH-STOP-FABLE).
   { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
+  { order: 396, id: 'RESEARCH-QUOTA', when: { class: ['research'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
   // full-access; browser-hard is its escalation for hard pages. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).

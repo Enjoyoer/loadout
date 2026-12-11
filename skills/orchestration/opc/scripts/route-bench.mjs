@@ -39,6 +39,7 @@ export const ROUTE_BENCH = Object.freeze({
   'CODE-STOP-OH': CODE,
   'CODE-STOP-XH': CODEX_STOP,
   'CODE-ORD': none('owner-selected ordinary code Terra high, 2026-12-08'),
+  'CODE-QUOTA-OPUS': none('owner-selected Opus medium ordinary code while the quota preference is claude, 2026-12-11'),
   // Devin-first serves code, plan and UI classes.
   DEVIN: role(['opc-implementer', 'opc-planner', '3d-visual']),
   // The Fable-down ladder serves plan and UI classes.
@@ -57,6 +58,7 @@ export const ROUTE_BENCH = Object.freeze({
   'RSEC-SOL': role('review-security'),
   RSEC: role('review-security'),
   RESEARCH: NO_ROLE,
+  'RESEARCH-QUOTA': none('owner-selected Opus high research while the quota preference is claude, 2026-12-11'),
   'RESEARCH-STOP': none('owner-selected Opus high research while Codex is weekly-stopped, 2026-12-08'),
   'SCREEN-STOP': CODEX_STOP,
   SCREEN: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
