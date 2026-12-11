@@ -69,6 +69,21 @@ class PiSurfaceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'gmail'):
                 build({**spec, 'gmail': bad}, root)
 
+    def test_retired_web_catalog_aliases_and_other_web_fixed_thinking(self):
+        sys.path.insert(0, str(PI))
+        from catalog import derive
+        pi = {'root': '/tmp/example-pi', 'catalogSources': ['codex'], 'runtime': {}}
+        base = {'id': 'normal', 'label': 'Terra', 'isDefault': True, 'thinkingOptions': [{'id': 'high'}]}
+        for alias in ('webxh', 'web-xh', 'webpro', 'web-pro', 'web-extra', 'chatgpt-web/pro', 'chatgpt-web/extra-high'):
+            for field in ('id', 'apiModelId'):
+                for value in (alias, 'fleet/' + alias):
+                    with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, 'retired web'):
+                        derive({'codex': {'models': [{**base, field: value}]}}, pi)
+        out = derive({'codex': {'models': [{**base, 'id': 'chatgpt-web/other'}]}}, pi)
+        self.assertEqual(out['provider']['models'][0]['thinkingOptions'], [])
+        self.assertFalse(out['runtime']['models'][0]['reasoning'])
+        self.assertTrue(all(value is None for value in out['runtime']['models'][0]['thinkingLevelMap'].values()))
+
     def test_router_base_url_requires_https_unless_loopback(self):
         sys.path.insert(0, str(PI))
         from configure import build
@@ -1485,6 +1500,8 @@ const after=await import(process.argv[1]);
 // Owner-approved fixed roles follow catalog labels.
 const baseline={scout:{model:'gpt-6.1-terra',effort:'high',fastMode:false,label:'Terra'}};
 assert.throws(()=>after.resolveAgentSurface('reviewer',{},[]),/unknown OPC role/);
+for (const model of ['fleet/webxh', 'fleet/chatgpt-web/pro'])
+ assert.throws(()=>after.selectWorkerRoute({taskKind:'research',catalog:[{id:model,label:'Terra',thinkingOptions:[{id:'high'}]}]}),/cannot be used/);
 for (const model of ['webxh','web-xh','webpro','web-pro','web-extra','fleet/chatgpt-web/extra-high','fleet/chatgpt-web/pro'])
  assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:{role:'worker',source:'owner-explicit',model,effort:'high',fastMode:false}}),/cannot be used/);
 const source=[['gpt-6-astra','Astra'],['gpt-6.1-sol','Sol'],['gpt-6.1-terra','Terra'],['gpt-6-luna','Luna'],['chatgpt-web/extra-high','Web Extra'],['chatgpt-web/pro','Web Pro'],['claude-fable-5-1[1m]','Fable'],['claude-opus-5-5[1m]','Opus']].map(([id,label])=>({id,label,thinkingOptions:['low','medium','high','xhigh','max'].map(id=>({id}))}));

@@ -3,6 +3,7 @@ import { MAX_CHATGPT_BROWSER_TABS } from './agent-routing.mjs';
 import { assertRepository, git, gitEnvironment, readTask, updateTask } from './task-state.mjs';
 
 export { MAX_CHATGPT_BROWSER_TABS };
+const terminal = new Set(['approved', 'changes_requested', 'failed']);
 const latest = task => task.reviewer?.rounds?.at(-1);
 const login = value => typeof value === 'string' ? value.toLowerCase() : '';
 

@@ -860,6 +860,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
       throw Error(`UI task: a ${taskClass} lane records only Fable high, Fast off (owner rule); the build goes to a code task`);
     }
   }
+  requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) {
     if (head != null && head !== recorded.head_sha) throw Error('candidate head does not match the recorded review lane');

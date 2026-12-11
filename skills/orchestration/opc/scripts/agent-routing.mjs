@@ -929,7 +929,6 @@ const routeText = route => `model=${route.model ?? route.label}; effort=${route.
 // recorded before OPC 7.66 also carries a retired key, which is read and ignored.
 const RETIRED_DEFAULT_KEY = 'pace';
 export function validateRecordedWorkerRoute(route) {
-  requireWorkerModel(route?.model);
   if (offPaceRoute(route) || devinFirstRoute(route)) return validateRecordedOffPace(route);
   const taskDefault = route?.source === 'task-default';
   const retired = taskDefault && Object.hasOwn(route, RETIRED_DEFAULT_KEY) ? [RETIRED_DEFAULT_KEY] : [];
@@ -949,6 +948,7 @@ export function validateRecordedWorkerRoute(route) {
 // A route being recorded or launched must also match today's class table: class, Fast, and level, with no retired key.
 // Fable at high with Fast off is checked on every new and launched route, not on reads, so a record stays readable.
 function validateWorkerRoute(route) {
+  requireWorkerModel(route?.model);
   const valid = validateRecordedWorkerRoute(route);
   requireFableRule(route);
   if (offPaceRoute(route)) {
@@ -1137,6 +1137,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   if (id === 'UI') {
     const rule = OWNER_RULE_ROUTES[taskKind];
     const row = resolveCatalogLabel(rows, rule.label);
+    requireWorkerModel(row.id, rows);
     if (!row.thinkingOptions?.some(option => option.id === rule.effort)) {
       throw Error(`${rule.label} does not serve required thinking ${rule.effort}; the Worker lane stops`);
     }
@@ -1144,6 +1145,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   }
   if (!Object.hasOwn(CLASS_ROW_IDS, id) || !CLASS_ROW_IDS[id].includes(taskKind)) throw workerRouteUnresolved();
   const rule = rowOutput(id), row = ruleRow(rows, rule, id === 'CODE-STOP-XH'), effort = rule.effort;
+  requireWorkerModel(row.id, rows);
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }

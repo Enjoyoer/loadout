@@ -473,6 +473,35 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
 
+    def test_retired_worker_history_reads_but_record_replay_and_launch_refuse(self):
+        route = {'role': 'worker', 'source': 'owner-explicit', 'model': 'fleet/webxh', 'effort': 'high', 'fastMode': False}
+        self.write_routes(self.task, {'old-web': route})
+        done = run('node', '--input-type=module', '-e', f"""
+            import assert from 'node:assert/strict';
+            import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
+            import {{ resolveWorkerSurface }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            const path = {json.dumps(self.task)}, task = readTask(path), route = task.routes['old-web'].route;
+            assert.equal(route.model, 'fleet/webxh');
+            assert.throws(() => recordWorkerRoute(path, {{lane:'old-web', route, reason:'owner-named, never adjusted'}}), /cannot be used/);
+            await assert.rejects(() => resolveWorkerRoute({{task, lane:'old-web'}}), /cannot be used/);
+            assert.throws(() => resolveWorkerSurface({{role:'worker', route, task, lane:'old-web'}}), /cannot be used/);
+            const opaque = {{...route, model:'fleet/opaque'}};
+            const catalog = [{{id:'fleet/opaque', label:'Web Pro'}}];
+            assert.throws(() => recordWorkerRoute(path, {{lane:'new-web', route:opaque, reason:'named', catalog}}), /cannot be used/);
+        """)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.write_routes(self.task, {'old-opaque': {**route, 'model': 'fleet/opaque'}})
+        done = run('node', '--input-type=module', '-e', f"""
+            import assert from 'node:assert/strict';
+            import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            import {{ recordWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
+            const path={json.dumps(self.task)}, route=readTask(path).routes['old-opaque'].route;
+            assert.throws(() => recordWorkerRoute(path, {{lane:'old-opaque', route, reason:'owner-named, never adjusted',
+              catalog:[{{id:'fleet/opaque',label:'Web Pro'}}]}}), /cannot be used/);
+        """)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_recorded_pre_730_code_route_rebuilds_when_catalog_serves_it(self):
         catalog = [{"id": "fleet/claude-opus-5-5", "label": "Opus", "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}]
         self.write_routes(self.task, {"code-lane": PRE_730_CODE_ROUTE})
@@ -960,6 +989,21 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(approved, ["verified", []])
         self.assertEqual(requested[0], "blocked")
         self.assertIn("current exact-head non-author CHANGES_REQUESTED review blocks delivery", requested[1])
+        # A formerly running web round can be collected and its terminal result read again.
+        round = task['reviewer']['rounds'][0]
+        round['status'] = 'running'
+        for key in ('review_id', 'reviewer_login', 'review_url'):
+            round.pop(key)
+        Path(task_path).write_text(json.dumps(task))
+        collected = run('node', '--input-type=module', '-e', f"""
+            import assert from 'node:assert/strict';
+            import {{ collectReview }} from {json.dumps((SCRIPTS / 'web-reviewer.mjs').as_uri())};
+            const path={json.dumps(task_path)}, args={{agentId:'agent-review',status:'failed',reason:'historic failure'}};
+            const first=collectReview(path,args), second=collectReview(path,args);
+            assert.equal(first.status,'failed'); assert.equal(second.status,'failed');
+            assert.equal(second.failure,'historic failure');
+        """)
+        self.assertEqual(collected.returncode, 0, collected.stderr)
         task["reviewer"]["rounds"][0]["fallback"] = True
         Path(task_path).write_text(json.dumps(task))
         refused = run("node", str(SCRIPTS / "route.mjs"), "--task", task_path, "--lane", "review", "--class", "review")
