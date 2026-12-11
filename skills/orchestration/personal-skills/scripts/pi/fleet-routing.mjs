@@ -22,6 +22,8 @@ export function enforceCodemode(pi, terminate = code => process.exit(code)) {
   }
 }
 export function preparePayload(payload, { model, sessionId, turnId, cwd, tier, requestId }) {
+  if (model?.provider === 'fleet' && ['chatgpt-web/extra-high', 'chatgpt-web/pro'].includes(model.id))
+    throw Error('retired web model cannot be used');
   if (!payload || typeof payload !== 'object') return payload;
   const result = structuredClone(payload);
   if (model?.provider === 'opencode') {

@@ -17,7 +17,7 @@ Read linked references only when their branch applies.
 
 Record outcome, checkout, owner, committed base, scope, and observable acceptance checks (prefer end-to-end/live). Escalate scope or authority changes to the user.
 
-Enable browser review only when the initial request explicitly asks; the choice is immutable through repairs, resumes, and reinvocation. Initialize the [execution mechanics](references/imp-execution.md "runtime") before launching lanes.
+The former web reviewer is retired; explicit browser-review requests fail closed and are not redirected. Initialize the [execution mechanics](references/imp-execution.md "runtime") before launching lanes.
 
 ## 2. Optional scouting
 
@@ -46,7 +46,7 @@ Verify agent/workspace identity, path, branch, commits, base ancestry, and exact
 
 ## 6. Verify
 
-Independently check required behavior and final committed deliverable bytes using the execution mechanics. Reuse a receipt only while head, bytes, command, and evidence remain unchanged; otherwise rerun. [Review rules](references/web-reviewer.md#review-rules "branch:review") bind every review; initially enabled review reads it at the published candidate head. Security-sensitive diffs review on `review-security`. A small PR (not security-sensitive, changing no live system, and under about 50 changed lines) gets no review agent unless the user asks: the Worker's own checks and the PM's readback cover it. Unrun platform or browser checks remain unverified.
+Independently check required behavior and final committed deliverable bytes using the execution mechanics. Reuse a receipt only while head, bytes, command, and evidence remain unchanged; otherwise rerun. [Review rules](references/web-reviewer.md#review-rules "branch:review") bind every review. Security-sensitive diffs review on `review-security`. A small PR (not security-sensitive, changing no live system, and under about 50 changed lines) gets no review agent unless the user asks: the Worker's own checks and the PM's readback cover it. Unrun platform or browser checks remain unverified.
 
 ## 7. Merge and cleanup
 

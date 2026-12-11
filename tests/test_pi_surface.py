@@ -1483,7 +1483,10 @@ server.close();
 import assert from 'node:assert/strict';
 const after=await import(process.argv[1]);
 // Owner-approved fixed roles follow catalog labels.
-const baseline={scout:{model:'gpt-6.1-terra',effort:'high',fastMode:false,label:'Terra'},reviewer:{model:'chatgpt-web/pro',effort:null,fastMode:false,label:'Web Pro'}};
+const baseline={scout:{model:'gpt-6.1-terra',effort:'high',fastMode:false,label:'Terra'}};
+assert.throws(()=>after.resolveAgentSurface('reviewer',{},[]),/unknown OPC role/);
+for (const model of ['webxh','web-xh','webpro','web-pro','web-extra','fleet/chatgpt-web/extra-high','fleet/chatgpt-web/pro'])
+ assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:{role:'worker',source:'owner-explicit',model,effort:'high',fastMode:false}}),/cannot be used/);
 const source=[['gpt-6-astra','Astra'],['gpt-6.1-sol','Sol'],['gpt-6.1-terra','Terra'],['gpt-6-luna','Luna'],['chatgpt-web/extra-high','Web Extra'],['chatgpt-web/pro','Web Pro'],['claude-fable-5-1[1m]','Fable'],['claude-opus-5-5[1m]','Opus']].map(([id,label])=>({id,label,thinkingOptions:['low','medium','high','xhigh','max'].map(id=>({id}))}));
 const catalog=source.map(row=>({...row,id:'route/'+row.id}));
 let count=0;
@@ -1502,7 +1505,7 @@ for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','cha
  for(const effort of ['low','medium','high','xhigh','max','ultra'])for(const fastMode of [true,false]){
   const route={role:'worker',source:'owner-explicit',model,effort,fastMode};
   if(model.startsWith('chatgpt-web/')){
-   assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:route}),/reviewer-only/);continue;
+   assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:route}),/cannot be used/);continue;
   }
   const before=after.resolveAgentRoute('worker',{explicitRoute:route});
   const supports=catalog.find(row=>row.id==='route/'+model&&row.thinkingOptions.some(x=>x.id===effort));
@@ -1515,7 +1518,7 @@ for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','cha
   assert.throws(()=>after.resolveAgentSurface('worker',{explicitRoute:route},catalog,'codex'),/explicit owner authorization/);
   assert.equal(after.resolveAgentSurface('worker',native,catalog,'codex').provider,'codex/'+model);count++;
  }
-assert.equal(count,62);
+assert.equal(count,61);
 assert.throws(()=>after.resolveCatalogLabel([{id:'a',label:'Sol'},{id:'b',label:'Sol'}],'Sol'),/exactly one/);
 const next=catalog.map(row=>row.label==='Terra'?{...row,id:'route/new-catalog-id'}:row);
 assert.equal(after.resolveAgentSurface('scout',{},next).model,'route/new-catalog-id');

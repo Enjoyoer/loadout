@@ -931,7 +931,7 @@ class OpcDeliveryTest(unittest.TestCase):
         created = run("node", "--input-type=module", "-e", f"""
             import {{ createTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
             console.log(createTask({{ workingDirectory: {json.dumps(str(self.repo))}, runDirectory: {json.dumps(str(runs))}, owner: 'test',
-              baseRef: 'main', delivery: 'pr', browserReview: true }}).taskPath);
+              baseRef: 'main', delivery: 'pr' }}).taskPath);
         """)
         self.assertEqual(created.returncode, 0, created.stderr)
         task_path = created.stdout.strip()
@@ -939,6 +939,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(tested.returncode, 0, tested.stderr)
         head = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         task = json.loads(Path(task_path).read_text())
+        task["browser_review"] = True  # Historical task created before the web reviewer retired.
         task["reviewer"] = {"rounds": [{
             "id": "00000000-0000-4000-8000-000000000001", "pr": 7, "head": head, "role": "reviewer", "catalog_label": "Web Pro",
             "catalog_model_id": "gpt-pro", "provider": "codex/gpt-pro", "status": "approved", "agent_id": "agent-review",
@@ -2366,7 +2367,7 @@ class OpcDeliveryTest(unittest.TestCase):
             seen_refusals.add(result.get("refusal"))
         self.assertEqual(seen_rows, {row["id"] for row in listing["rows"]})
         self.assertEqual(seen_refusals - {None}, refusals)
-        self.assertEqual({role["id"] for role in listing["roles"]}, {"SCOUT", "REVIEWER"})
+        self.assertEqual({role["id"] for role in listing["roles"]}, {"SCOUT"})
         # Stated inputs are validated, never guessed.
         bad = root / "bad-inputs.json"
         for doc in ({"class": "code", "scope": "none"}, {"class": "review", "pace": "maybe"}, {"class": "code", "switch": True}):
@@ -2794,10 +2795,10 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', project: 'fixture', catalog: mainPmCatalog }})).rowId, 'PM-TERRA');
             const web = [{{ id: owner.model, label: 'Web Pro' }}], webPath = catalogPath + '.web';
             writeFileSync(webPath, JSON.stringify(web));
-            await assert.rejects(() => namedApi('pi/' + owner.model, web), /reviewer-only/);
+            await assert.rejects(() => namedApi('pi/' + owner.model, web), /cannot be used/);
             const webCli = namedCli('pi/' + owner.model, '--catalog', webPath);
             assert.notEqual(webCli.status, 0);
-            assert.match(webCli.stderr, /reviewer-only/);
+            assert.match(webCli.stderr, /cannot be used/);
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', ownerRoute: {{ ...owner, model: 'fleet/gpt-6.2-sol' }} }})).model, 'fleet/gpt-6.2-sol');
 
             // 448: a review of a task whose recorded code lanes ran Anthropic models takes the exact Sol row, Fast off.

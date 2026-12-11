@@ -21,7 +21,7 @@ export function isValidModelId(value) {
 
 // Every route constant below is a view of a row of the one policy table (route-table.mjs); none restates a model,
 // effort or Fast of its own.
-export const FIXED_ROLE_ROUTES = Object.freeze({ scout: rowOutput('SCOUT'), reviewer: rowOutput('REVIEWER') });
+export const FIXED_ROLE_ROUTES = Object.freeze({ scout: rowOutput('SCOUT') });
 // Fixed routes a role ran before a change (retired rows). A route recorded as one of them still validates and launches
 // on it; a new launch takes the current fixed route.
 const retiredOutputs = key => Object.freeze(Object.fromEntries([...new Set(RETIRED_ROWS.filter(row => row[key]).map(row => row[key]))]
@@ -177,13 +177,14 @@ const claudeClassOnGptModel = (rule, route) => !GPT_WEB_LABELS.includes(rule.lab
 // A catalog row serves a model named by its full id or by its id without the provider prefix.
 const namesRow = (row, model) => row.id === model || row.id?.slice(row.id.indexOf('/') + 1) === model;
 
-// Web models are reserved for the fixed reviewer, even with native authorization or an opaque catalog id.
-function requireWorkerModel(model, catalog = null) {
+// Keep the broad web guard for historical and opaque routes as well as the retired models.
+export function requireWorkerModel(model, catalog = null) {
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-  if (/(?:^|\/)chatgpt-web\//i.test(model ?? '') ||
+  if (/(?:^|\/)(?:webxh|web-xh|webpro|web-pro|web-extra)$/i.test(model ?? '') ||
+      /(?:^|\/)chatgpt-web\//i.test(model ?? '') ||
       rows?.some(row => namesRow(row, model) && (/^Web(?:\s|$)/i.test(row.label ?? '') ||
         /(?:^|\/)chatgpt-web\//i.test(row.id ?? '')))) {
-    throw Error('chatgpt-web models are reviewer-only; Workers cannot use the web lane');
+    throw Error('chatgpt-web models cannot be used by Workers');
   }
 }
 
@@ -1351,7 +1352,7 @@ export function selectTopology({ scale, independentQuestions = 0, browserReview 
   if ([browserReview, ui].some(value => typeof value !== 'boolean')) {
     throw Error('topology decisions must be explicit booleans');
   }
-  if (ui && browserReview) throw Error('UI work never uses the web reviewer (owner rule)');
+  if (browserReview) throw Error('web reviewer retired; no replacement is selected');
   // UI work runs no GPT scouts (owner rule); the PM explores itself.
   const cap = scale === 'trivial' || ui ? 0 : scale === 'normal' ? 2 : 3;
   const scoutCount = Math.min(cap, independentQuestions);
@@ -1439,6 +1440,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   if (isOpnBrowserRoute(route)) {
     throw Error('an opn-browser route launches only in place with taskClass opn-browser (buildInPlaceWorkerRequest)');
   }
+  if (role === 'reviewer') throw Error('web reviewer retired; no replacement is selected');
   const replacement = role === 'worker' && route?.source === 'replacement';
   const backup = role === 'worker' && route?.source === 'pace-backup';
   const devinFirst = role === 'worker' && route?.source === DEVIN_FIRST_SOURCE;

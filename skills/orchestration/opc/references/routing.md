@@ -42,7 +42,7 @@ Use --class pm for a project or child PM, --class main-pm for Config, Work or Pe
 
 Pass `--head SHA` (API: `head` on both `resolveWorkerRoute` and `recordWorkerRoute`; spreading the resolved decision carries it) on a primary review to bind the exact candidate commit and allow a later fallback. A task-bound security review requires it. Pass the task path to validateManagedWorkerLaunch so OPC records the primary agent and workspace. For a confirmed provider stop only, the PM uses --class review (or review-security), --task TASK --head SHA --lane ORIGINAL-fallback --fallback-of ORIGINAL --fallback-agent ID. API: `fallback: {of, agentId}`. The resolver checks the latest launch against the authenticated local daemon, its terminal error, and the candidate commit recorded on both the failed route and its launch, and refuses if the other family is weekly-stopped. It reuses the original security evidence. Missing launch evidence, network errors, RSEC-ESC, and fallback chains do not qualify. To resume an already recorded fallback, omit the fallback flags and replay it normally. No fallback is approval.
 
-R1 defines a fix check but had no Worker lane identifier. Name it `ORIGINAL-fix-check` in this task, or `fix-check` when exactly one fallback exists. It stays on the fallback family, or refuses if that family is stopped. Web Pro rounds do not change.
+R1 defines a fix check but had no Worker lane identifier. Name it `ORIGINAL-fix-check` in this task, or `fix-check` when exactly one fallback exists. It stays on the fallback family, or refuses if that family is stopped.
 
 ## Security review escalation
 

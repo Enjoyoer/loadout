@@ -3,7 +3,8 @@ import copy
 import re
 from configure import LEVELS, direct_providers
 
-CANONICAL = {'Opus','Sonnet','Fable','Haiku','Astra','Sol','Terra','Luna','Web Extra','Web Pro'}
+CANONICAL = {'Opus','Sonnet','Fable','Haiku','Astra','Sol','Terra','Luna'}
+RETIRED_WEB_IDS = {'chatgpt-web/extra-high', 'chatgpt-web/pro'}
 LEVEL_LABELS = {'off':'Off','minimal':'Minimal','low':'Low','medium':'Medium','high':'High','xhigh':'Extra High','max':'Max'}
 # The Pi provider command. The providers step replaces ${LOADOUT_PI_ROOT} with the host's expanded pi.root, and the
 # Pi deploy builds the same command inside an mcp-env.cjs wrapper (deploy.launch_command).
@@ -22,6 +23,8 @@ def derive(providers, pi):
     for provider in sources:
         for source in providers.get(provider, {}).get('models', []):
             label=source['label']
+            if any(str(source.get(key, '')).removeprefix('fleet/') in RETIRED_WEB_IDS for key in ('id', 'apiModelId')):
+                raise ValueError('retired web model must be removed from the source catalog')
             if label not in CANONICAL or label in labels:
                 raise ValueError('Pi catalog requires unique canonical model labels')
             labels.add(label)
@@ -30,7 +33,6 @@ def derive(providers, pi):
             row=copy.deepcopy(source);row['id']=namespace+'/'+model_id;row.pop('api',None);row.pop('apiModelId',None)
             row['isDefault']=False
             options=[option for option in source.get('thinkingOptions', []) if option['id'] in {'off','minimal','low','medium','high','xhigh','max'}]
-            if source['id'].startswith('chatgpt-web/'):options=[]
             row['thinkingOptions']=options
             row.pop('defaultThinkingOptionId',None)
             model={'id':model_id,'name':label,'api':api,'reasoning':bool(options),
