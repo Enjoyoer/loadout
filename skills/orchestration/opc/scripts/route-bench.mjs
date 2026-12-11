@@ -72,6 +72,5 @@ export const ROUTE_BENCH = Object.freeze({
   'CC-SONNET': NO_ROLE,
   'CC-TERRA': NO_ROLE,
   SCOUT: NO_ROLE,
-  REVIEWER: NO_ROLE,
   'PM-P-LOCAL-AI': PM,
 });
