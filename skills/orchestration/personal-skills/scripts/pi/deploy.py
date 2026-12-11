@@ -15,7 +15,7 @@ def sha(data): return hashlib.sha256(data).hexdigest()
 
 PASEO_RELEASE = re.compile(r"0\.(?:(?:15|18|19)\.\d+|20\.[123])", re.ASCII)
 # The runtime files apply writes and rollback restores, relative to the runtime root. Rollback touches no other path.
-PI_VERSION = '1.9.1'
+PI_VERSION = '1.10.0'
 RUNTIME = ('runtime.json','credential.py','launch.mjs','mcp_bridge.py','fleet-routing.mjs','service-guard.mjs','agent/models.json','agent/settings.json','agent/mcp.json')
 
 

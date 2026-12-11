@@ -258,7 +258,7 @@ if (isolated) {
 // The Pi install this launch runs: <root>/app (Pi 1.0.0) unless the one-line pointer file <root>/pi-app names a
 // sibling app-<version> folder. A new Pi is installed beside the old one and selected by rewriting the pointer, so a
 // running agent keeps the install it started with and rollback is the pointer back (or the file removed).
-const PI_VERSIONS = ['1.0.0', '1.9.1'];
+const PI_VERSIONS = ['1.0.0', '1.9.1', '1.10.0'];
 function selectedApp() {
   let name;
   try { name = readFileSync(join(root, 'pi-app'), 'utf8').trim(); }
