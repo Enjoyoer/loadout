@@ -15,6 +15,7 @@ def sha(data): return hashlib.sha256(data).hexdigest()
 
 PASEO_RELEASE = re.compile(r"0\.(?:(?:15|18|19)\.\d+|20\.[123])", re.ASCII)
 # The runtime files apply writes and rollback restores, relative to the runtime root. Rollback touches no other path.
+PI_VERSION = '1.9.1'
 RUNTIME = ('runtime.json','credential.py','launch.mjs','mcp_bridge.py','fleet-routing.mjs','service-guard.mjs','agent/models.json','agent/settings.json','agent/mcp.json')
 
 
@@ -211,12 +212,18 @@ def main():
     state.parent.mkdir(parents=True, exist_ok=True)
     # Owner-only from creation: the record holds base64 copies of the prior runtime files.
     new_file(state, (json.dumps(record,indent=2)+'\n').encode())
-    app = root / 'app'; pkg = app / 'node_modules/@earendil-works/pi-coding-agent/package.json'
+    # The current Pi goes into its own app-<version> folder beside <root>/app (Pi 1.0.0), from the lockfile in pi-app/,
+    # so every host gets the same tree. Apply never selects it: the per-host switch writes <root>/pi-app, and a running
+    # agent keeps the install it started with.
+    app = root / f'app-{PI_VERSION}'; pkg = app / 'node_modules/@earendil-works/pi-coding-agent/package.json'
     if not pkg.exists():
         app.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','install','--prefix',str(app),
-                        '--ignore-scripts','--save-exact','@earendil-works/pi-coding-agent@1.0.0'],check=True)
-    if json.loads(pkg.read_text()).get('version') != '1.0.0': raise ValueError('official Pi version differs')
+        for name in ('package.json', 'package-lock.json'):
+            (app / name).write_bytes((Path(__file__).resolve().parent / 'pi-app' / name).read_bytes())
+        # Run inside the app folder: `npm ci --prefix` can resolve the project from the caller's directory instead.
+        subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','ci','--ignore-scripts','--no-audit','--no-fund'],
+                       cwd=str(app),check=True)
+    if json.loads(pkg.read_text()).get('version') != PI_VERSION: raise ValueError('official Pi version differs')
     configure(spec, root)
     # Another controller may have written the config during the install and configure: merge onto that revision
     # instead, back it up and record it, so its change survives and rollback restores it. Replace only while the

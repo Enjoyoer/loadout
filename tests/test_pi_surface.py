@@ -2018,8 +2018,8 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
             base=Path(tmp);home=base/'daemon';home.mkdir();root=base/'pi'
             original=b'{"agents":{"providers":{"codex":{"enabled":true}}}}\n'
             (home/'config.json').write_bytes(original)
-            pkg=root/'app/node_modules/@earendil-works/pi-coding-agent/package.json'
-            pkg.parent.mkdir(parents=True);pkg.write_text('{"version":"1.0.0"}')
+            pkg=root/f'app-{deploy.PI_VERSION}/node_modules/@earendil-works/pi-coding-agent/package.json'
+            pkg.parent.mkdir(parents=True);pkg.write_text(json.dumps({'version':deploy.PI_VERSION}))
             runtime={'baseUrl':'https://router.example.test/v1','credential':{'kind':'env','name':'ROUTE_KEY'},'paseoMcp':{'url':'http://127.0.0.1:6767/mcp/agents'},'models':[{'id':'example','name':'Astra'}],'settings':{'defaultProvider':'fleet','defaultModel':'example','defaultThinkingLevel':'high'}}
             spec=base/'proposal.json';spec.write_text(json.dumps({'root':str(root),'runtime':runtime,'provider':{'models':[{'id':'fleet/example','label':'Astra'}]},'catalog_model_id':'fleet/example'}))
             state=base/'state.json'
@@ -2042,8 +2042,8 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp);home=base/'daemon';home.mkdir();root=base/'pi'
             (home/'config.json').write_bytes(b'{"agents":{"providers":{}}}\n')
-            pkg=root/'app/node_modules/@earendil-works/pi-coding-agent/package.json'
-            pkg.parent.mkdir(parents=True);pkg.write_text('{"version":"1.0.0"}')
+            pkg=root/f'app-{deploy.PI_VERSION}/node_modules/@earendil-works/pi-coding-agent/package.json'
+            pkg.parent.mkdir(parents=True);pkg.write_text(json.dumps({'version':deploy.PI_VERSION}))
             settings=root/'agent/settings.json';settings.parent.mkdir();settings.write_text('{"owner":"before apply"}')
             runtime={'baseUrl':'https://router.example.test/v1','credential':{'kind':'env','name':'ROUTE_KEY'},'paseoMcp':{'url':'http://127.0.0.1:6767/mcp/agents'},'models':[{'id':'example','name':'Astra'}],'settings':{'defaultProvider':'fleet','defaultModel':'example','defaultThinkingLevel':'high'}}
             spec=base/'proposal.json';spec.write_text(json.dumps({'root':str(root),'runtime':runtime,'provider':{'models':[{'id':'fleet/example','label':'Astra'}]},'catalog_model_id':'fleet/example'}))
@@ -2075,7 +2075,7 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp);home=base/'daemon';home.mkdir();root=base/'pi'
             original=b'{"agents":{"providers":{}}}\n';(home/'config.json').write_bytes(original)
-            pkg=root/'app/node_modules/@earendil-works/pi-coding-agent/package.json';pkg.parent.mkdir(parents=True);pkg.write_text('{"version":"1.0.0"}')
+            pkg=root/f'app-{deploy.PI_VERSION}/node_modules/@earendil-works/pi-coding-agent/package.json';pkg.parent.mkdir(parents=True);pkg.write_text(json.dumps({'version':deploy.PI_VERSION}))
             runtime={'baseUrl':'https://router.example.test/v1','credential':{'kind':'env','name':'ROUTE_KEY'},'paseoMcp':{'url':'http://127.0.0.1:6767/mcp/agents'},'models':[{'id':'example','name':'Astra'}],'settings':{'defaultProvider':'fleet','defaultModel':'example','defaultThinkingLevel':'high'}}
             spec=base/'proposal.json';spec.write_text(json.dumps({'root':str(root),'runtime':runtime,'provider':{'models':[{'id':'fleet/example','label':'Astra'}]},'catalog_model_id':'fleet/example'}))
             # Someone who could guess the temp name plants a link there; the staging must not write through it.

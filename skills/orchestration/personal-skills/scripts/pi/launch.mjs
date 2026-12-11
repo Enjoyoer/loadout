@@ -255,9 +255,21 @@ if (isolated) {
     .find(key => ISOLATED_SCRUBBED_ENV.includes(key) || /^(LD_|DYLD_|OPENSSL_|JITI_)/.test(key));
   if (preload) refuse(`remove ${preload} from the env: the isolated Pi provider takes no preload or loader variables`);
 }
-const cli = join(root, 'app/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js');
+// The Pi install this launch runs: <root>/app (Pi 1.0.0) unless the one-line pointer file <root>/pi-app names a
+// sibling app-<version> folder. A new Pi is installed beside the old one and selected by rewriting the pointer, so a
+// running agent keeps the install it started with and rollback is the pointer back (or the file removed).
+const PI_VERSIONS = ['1.0.0', '1.9.1'];
+function selectedApp() {
+  let name;
+  try { name = readFileSync(join(root, 'pi-app'), 'utf8').trim(); }
+  catch (error) { if (error.code === 'ENOENT') return 'app'; throw error; }
+  if (!/^app-\d+\.\d+\.\d+$/.test(name)) refuse(`${join(root, 'pi-app')} must name an app-<version> folder`);
+  return name;
+}
+const appDir = join(root, selectedApp());
+const cli = join(appDir, 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js');
 const piPackage = JSON.parse(readFileSync(join(dirname(dirname(cli)), '../package.json'), 'utf8'));
-if (piPackage.version !== '1.0.0') throw Error('official Pi 1.0.0 required');
+if (!PI_VERSIONS.includes(piPackage.version)) throw Error(`official Pi ${PI_VERSIONS.join(' or ')} required`);
 const env = { ...process.env, PI_CODING_AGENT_DIR: join(root, 'agent') };
 env.LOADOUT_PI_MCP_URL = spec.paseoMcp.url;
 env.LOADOUT_PI_PARENT_MODEL = '';
@@ -285,7 +297,7 @@ const PROBE_PROFILE = `(version 1)
 (allow file-write* (subpath (param "PI_HOME")) (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr") (regex #"^/dev/fd/[0-9]+$"))
 (deny file-read* (subpath (param "HOME")) (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))
 (allow file-read-metadata)
-(allow file-read* (literal (param "CWD")) (subpath (param "NODE_PREFIX")) (subpath (string-append (param "PI_ROOT") "/app")) (literal (string-append (param "PI_ROOT") "/fleet-routing.mjs")) (literal (string-append (param "PI_ROOT") "/service-guard.mjs")) (subpath (param "PI_HOME")))
+(allow file-read* (literal (param "CWD")) (subpath (param "NODE_PREFIX")) (prefix (string-append (param "PI_ROOT") "/app")) (literal (string-append (param "PI_ROOT") "/fleet-routing.mjs")) (literal (string-append (param "PI_ROOT") "/service-guard.mjs")) (subpath (param "PI_HOME")))
 (deny file-read* (literal (string-append (param "PI_HOME") "/mcp.json")))
 `;
 // A path's real path as stored on disk (realpathSync.native: the on-disk letter case and Unicode form, so a case or
@@ -355,12 +367,12 @@ if (sandboxed) {
 }
 // A profile lets Pi read only PI_ROOT/app, fleet-routing.mjs and the service-guard.mjs it imports of the Pi root, so every extension the sandboxed Pi
 // loads must be a built-in or resolve to one of those; Pi packages are refused.
-const READABLE = () => `${join(root, 'app')}/ and ${join(root, 'fleet-routing.mjs')}`;
+const READABLE = () => `${appDir}/ and ${join(root, 'fleet-routing.mjs')}`;
 // Whether Pi under a profile can load this extension path: a built-in, or a path resolving into app/ or to
 // fleet-routing.mjs.
 function readableExtension(path) {
   if (/^builtin:[a-z0-9.-]+$/.test(path)) return true;  // built into the Pi package under app/
-  const app = realPath(join(root, 'app')), routing = realPath(join(root, 'fleet-routing.mjs'));
+  const app = realPath(appDir), routing = realPath(join(root, 'fleet-routing.mjs'));
   const target = isAbsolute(path) && !/[*?]/.test(path) ? realPath(path) : null;
   return target !== null && (target === routing || (app !== null && target !== app && inside(target, app)));
 }

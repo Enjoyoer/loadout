@@ -1,7 +1,7 @@
 // Router protocol metadata and an explicit, catalog-checked service tier (Fast/Standard/Ultrafast).
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, lstatSync, readdirSync, readFileSync, statSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -1002,13 +1002,23 @@ export function compactFailure(event) {
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 // Pi's own bundled entry beside the cli.js launch.mjs starts, so its exports come from the module instances Pi runs.
 // A dynamic import of the package name would not resolve: Pi maps that name only for an extension's static imports.
-const piPackage = () => import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'app/node_modules/@earendil-works/pi-coding-agent/dist/bundle/index.js')).href);
+// The install is the one whose cli.js this process runs (launch.mjs selects app or app-<version> through <root>/pi-app),
+// so a pointer change after start never loads another Pi version into a running agent; outside Pi, <root>/app.
+const PI_BUNDLE = join('@earendil-works', 'pi-coding-agent', 'dist', 'bundle');
+function piBundleDir() {
+  try {
+    const cli = realpathSync(process.argv[1] ?? '');
+    if (basename(cli) === 'cli.js' && dirname(cli).endsWith(PI_BUNDLE)) return dirname(cli);
+  } catch {}
+  return join(dirname(fileURLToPath(import.meta.url)), 'app/node_modules', PI_BUNDLE);
+}
+const piPackage = () => import(pathToFileURL(join(piBundleDir(), 'index.js')).href);
 export const COMPACTION = {
   thinking: 'medium',
   lengthBound: 'Keep the whole summary under 8,000 words. Drop finished items that no longer affect the next steps.',
   maxRetries: 2,
   maxFiles: 100,
-  versions: ['1.0.0'],
+  versions: ['1.0.0', '1.9.1'],
   load: piPackage,
 };
 // Image size cap. Pi scales prompt images to 2000 px a side only when the agent is idle, so an image queued as a steer
