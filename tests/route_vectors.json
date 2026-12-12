@@ -1,15 +1,15 @@
 [
- {"name":"unconstrained PM codex preference","inputs":{"class":"pm","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"PM-QUOTA-SOL","refusal":null,"preview":true}},
+ {"name":"unconstrained PM codex preference","inputs":{"class":"pm","quotaPreference":"codex","sol":"served"},"expect":{"rowId":"PM-QUOTA-SOL","refusal":null,"preview":true}},
  {"name":"PM claude preference above gap alone","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
  {"name":"PM claude preference beats served Terra","inputs":{"class":"pm","terra":"served","quotaPreference":"claude"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
  {"name":"PM claude preference with Codex override stays Terra","inputs":{"class":"pm","terra":"served","quotaPreference":"claude","codexOverride":"on"},"expect":{"rowId":"PM-TERRA","refusal":null,"preview":true}},
- {"name":"ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"CODE-QUOTA-OPUS","refusal":null,"preview":false}},
+ {"name":"ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"ordinary code claude preference with Codex override","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"codex stop outranks ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served","weekly":"codex"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},
  {"name":"research claude preference","inputs":{"class":"research","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"RESEARCH-QUOTA","refusal":null,"preview":false}},
  {"name":"research codex preference stays Terra","inputs":{"class":"research","quotaPreference":"codex","codexAlt":"served"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"weekly stop outranks PM preference","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served","weekly":"claude"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
- {"name":"unbound review codex preference","inputs":{"class":"review","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"REV-QUOTA-SOL","refusal":null,"preview":false}},
+ {"name":"unbound review codex preference","inputs":{"class":"review","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
  {"name":"open override","inputs":{"class":"code","opus":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"ended override","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"stopped code verified Neon","inputs":{"class":"code","weekly":"both","bound":"local","nh":"ready","oh":"ready"},"expect":{"rowId":"CODE-STOP-NH","refusal":null,"preview":false}},
@@ -135,9 +135,10 @@
   }
  },
  {
-  "name": "pm forced with exact Sol",
+  "name": "named project PM backup with forced pace",
   "inputs": {
    "class": "pm",
+   "named": "project",
    "pace": "forced",
    "sol": "served"
   },
@@ -1423,7 +1424,7 @@
  {"name":"call-coach codex stopped sonnet not served","inputs":{"class":"call-coach","sonnet":"no","weekly":"codex"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
  {"name":"call-coach both stopped claude off pace","inputs":{"class":"call-coach","sonnet":"served","weekly":"both","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
  {"name":"no codex stop: ordinary code forced pace stays Terra high","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"default"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
- {"name":"no codex stop: PM forced pace stays Sol","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"default"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
+ {"name":"no stop or forecast: PM ignores legacy pace","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"default"},"expect":{"rowId":"PM","refusal":null,"preview":true}},
  {"name":"no codex stop: research stays Terra","inputs":{"class":"research","weekly":"default"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"no codex stop: watcher stays Sol","inputs":{"class":"watcher","weekly":"default"},"expect":{"rowId":"WATCHER","refusal":null,"preview":false}},
  {"name":"no codex stop: smoke stays Luna","inputs":{"class":"smoke","weekly":"default"},"expect":{"rowId":"SMOKE","refusal":null,"preview":false}},

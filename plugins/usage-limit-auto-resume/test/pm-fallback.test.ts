@@ -1,5 +1,6 @@
 // Owner-specified PM quota fallback cases, through the plugin's real hooks, sweep and state files. Fixture data only.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -87,7 +88,9 @@ function fixture(home: string) {
     ...(pq.codexUnproven ? [{ ...unproven(), provider: "codex" }] : []),
     { provider: "codex", fresh: true, windows: windows(pq.codex) },
   ] });
+  let serverId = "srv_fixture";
   const api = {
+    hosts: { list: async () => ({ self: { serverId }, hosts: [] }) },
     getConnectionState: () => ({ status: "connected" }), close: async () => undefined,
     providers: { listModels: async () => ({ models: [OPUS, SOL, FABLE, ASTRA].map((id) => ({ id, defaultThinkingOptionId: id === OPUS || id === ASTRA ? "medium" : "high", thinkingOptions: (id === ASTRA ? ["medium"] : ["low", "medium", "high"]).map((t) => ({ id: t })) })) }) },
     agents: { list: async (options?: { filter?: { labels?: Record<string, string> } }) => ({
@@ -158,6 +161,7 @@ function fixture(home: string) {
   const tick = async () => { mock.timers.tick(30_000); await plugin!.idle(); };
   return {
     home, agents, calls, pq, start, stop, add, endTurn, tick, handlers, unpersisted, timelines, sent,
+    server: (id: string) => { serverId = id; },
     returns: new ReturnStore(path.join(home, "pm-return.json")), records: new ResumeStore(),
     failApplies: (n: number) => { failApply = n; },
     onStored: (hook: typeof onStored) => { onStored = hook; },
@@ -177,6 +181,8 @@ async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => 
   const home = await mkdtemp(path.join(tmpdir(), "pm-fallback-"));
   const oldHome = process.env.PASEO_HOME;
   const oldProfile = process.env.USERPROFILE;
+  const oldUserHome = process.env.HOME;
+  process.env.HOME = home; process.env.USERPROFILE = home;
   const oldLog = console.log;
   const logs: string[] = [];
   process.env.PASEO_HOME = home;
@@ -192,6 +198,7 @@ async function scenario(run: (f: ReturnType<typeof fixture>, logs: string[]) => 
       console.log = oldLog;
       if (oldHome === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = oldHome;
       if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile;
+      if (oldUserHome === undefined) delete process.env.HOME; else process.env.HOME = oldUserHome;
       await rm(home, { recursive: true, force: true });
     }
   }
@@ -230,6 +237,7 @@ it("quota release restores the exact original profile, also mid-turn without int
   await f.endTurn("pm", { kind: "completed" }, "resume-1");
   // A new user turn is running on Sol when Claude frees up.
   Object.assign(f.agents.get("pm")!, { status: "running", activeTurn: { turnId: "user-turn-2" } });
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.deepEqual(f.calls.apply.at(-1), { agentId: "pm", modelId: OPUS, thinkingOptionId: "high" });
@@ -243,6 +251,7 @@ it("quota release restores the exact original profile, also mid-turn without int
 it("plugin reload and daemon restart keep the obligation; the restore still happens", () => scenario(async (f) => {
   await swapPm(f);
   await f.stop();
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.start();
   assert.equal(f.agents.get("pm")!.model, OPUS, "the restart's first sweep restores");
@@ -256,6 +265,7 @@ it("a newer user message supersedes the retry record but not the return obligati
   const pmRecords = (await f.records.read()).filter((r) => r.agentId === "pm");
   assert.ok(pmRecords.every((r) => r.state !== "parked"));
   assert.equal((await f.returns.read()).obligations.length, 1);
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.equal(f.agents.get("pm")!.model, OPUS);
@@ -265,6 +275,7 @@ it("a failing restore keeps the obligation, blocks fallback resends, and retries
   await swapPm(f);
   await f.endTurn("pm", { kind: "completed" }, "resume-1");
   const sendsBefore = f.calls.sends.length;
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   // Two restore attempts fail; meanwhile a user turn on Sol fails transiently and would normally retry at once.
   f.failApplies(2);
@@ -288,6 +299,7 @@ it("GPT also exhausted: ordinary quota hold, no swap", () => scenario(async (f, 
 
 it("a weekly-exhausted Claude pool is not restored when only its five-hour window resets; unknown quota proves nothing", () => scenario(async (f) => {
   await swapPm(f);
+  later(30);
   f.pq.claude = { five: "ok", week: "out" };
   await f.tick();
   assert.equal(f.agents.get("pm")!.model, ASTRA);
@@ -331,6 +343,7 @@ it("a crash after a settings update but before its acknowledgement is finished, 
   assert.equal((await f.returns.read()).obligations[0]!.phase, "fallback");
   assert.deepEqual(f.calls.apply, []);
   // Restore applied, then a crash before the obligation was removed.
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.returns.update((await f.returns.read()).obligations[0]!.obligationId, (o) => ({ ...o, restoreDueAt: new Date().toISOString() }));
   Object.assign(f.agents.get("pm")!, { model: OPUS, thinkingOptionId: "high", labels: { role: "pm", "opc.service-tier": "" } });
@@ -352,6 +365,7 @@ it("owner enrollment registers an already-fallen-back PM once and returns it on 
   await f.endTurn("labelled", { kind: "failed", error: { message: USAGE } }, "labelled-turn-1");
   assert.equal(f.agents.get("labelled")!.model, SOL, "the nofallback label is ignored");
   f.agents.get("manual")!.archivedAt = "2026-01-02T11:00:00.000Z";
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.equal(f.agents.get("manual")!.model, SOL, "archived agents are not touched");
@@ -372,6 +386,7 @@ it("a restore that is not persisted keeps the obligation across a restart and is
   assert.equal(f.agents.get("pm")!.model, SOL);
   // The original Fast label equals the fallback's, so only model and thinking change on return.
   f.unpersisted.set("pm", [{ model: SOL, thinkingOptionId: "medium", serviceTier: "fast" }]);
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.equal(f.agents.get("pm")!.model, OPUS, "memory reads back the original");
@@ -450,6 +465,7 @@ it("an earlier due reading never authorizes a restore on stale or unknown quota"
   await swapPm(f);
   const [obligation] = (await f.returns.read()).obligations;
   await f.returns.update(obligation!.obligationId, (o) => ({ ...o, restoreDueAt: "2026-01-01T00:00:00.000Z" }));
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.stale = true;
   await f.tick();
@@ -473,6 +489,7 @@ it("enrolling with an unset thinking option stores the catalog default, so the r
   f.setConfig({ pmFallbackEnroll: [{ agentId: "manual", model: OPUS, thinkingOptionId: null, serviceTier: null }] });
   await f.tick();
   assert.deepEqual((await f.returns.get("manual"))?.original, { model: OPUS, thinkingOptionId: "medium", serviceTier: null });
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.deepEqual(f.calls.apply.at(-1), { agentId: "manual", modelId: OPUS, thinkingOptionId: "medium" });
@@ -492,6 +509,7 @@ it("a nofallback label is ignored: the PM swaps on a quota refusal, a landed swa
   await f.tick();
   assert.deepEqual(f.calls.apply.at(-1), { agentId: "landed", modelId: ASTRA, thinkingOptionId: "medium" });
   assert.equal((await f.returns.get("landed"))?.phase, "fallback");
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.equal(f.agents.get("pm")!.model, OPUS);
@@ -640,6 +658,7 @@ it("a rolled-over or stale Claude account still returning 429 counts as out: the
     await f.endTurn("pm", { kind: "failed", error: CODE_ONLY }, "pm-turn-1");
     await f.endTurn("pm", { kind: "failed", error: CODE_ONLY }, "resume-1");
     assert.equal((await f.records.read())[0]!.refusedPool, "codex", "Astra's own refusal is codex's");
+    later(30);
     f.pq.claude = { five: "ok", week: "ok" };
     await f.tick();
     assert.equal(f.agents.get("pm")!.model, OPUS, "restored");
@@ -774,7 +793,7 @@ it("T3: a failed turn on Astra after the CPA swap changes no model and starts no
   assert.ok(f.calls.sends.length > 2 && f.calls.sends.slice(2).every((s) => s.split(":")[1] === ASTRA), "its record retries on Astra as usual");
 }));
 
-it("T4: a CPA return comes at once on a seen Claude success, and on pq alone at most once per 60 minutes", async () => {
+it("T4: a CPA return comes after the guard on a seen Claude success, and on pq alone at most once per 60 minutes", async () => {
   await scenario(async (f, logs) => {
     f.pq.claude = { five: "ok", week: "ok" };
     f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
@@ -784,6 +803,7 @@ it("T4: a CPA return comes at once on a seen Claude success, and on pq alone at 
     await f.tick();
     assert.equal(f.agents.get("pm")!.model, ASTRA, "pq capacity alone does not return it");
     assert.ok(logs.some((l) => l.includes("pm-return-waiting agentId=pm") && l.includes("reason=pq-contradicted")));
+    later(30);
     await f.endTurn("other", { kind: "completed" }, "other-turn-1", "Work completed.");
     await f.tick();
     assert.equal(f.agents.get("pm")!.model, OPUS);
@@ -917,6 +937,7 @@ it("T10: a CPA chain steps back from Sol to Opus at most once an hour; a Fable s
     const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
     await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
     assert.deepEqual(f.calls.apply.map((c) => c.modelId), [OPUS, SOL]);
+    later(30);
     await f.tick();
     await f.endTurn("other", { kind: "completed" }, "other-1", "Normal reply on Opus.");
     await f.tick();
@@ -925,6 +946,7 @@ it("T10: a CPA chain steps back from Sol to Opus at most once an hour; a Fable s
     Object.assign(f.agents.get("pm")!, { lastUserMessageAt: new Date().toISOString() });
     await fail(OPUS, "fresh-opus-failure"); await fail(OPUS);
     assert.equal(f.agents.get("pm")!.model, SOL);
+    later(30);
     await f.tick();
     await f.endTurn("other", { kind: "completed" }, "other-2", "Another normal reply on Opus.");
     await f.tick();
@@ -1055,6 +1077,7 @@ it("T14: the hour between a CPA chain's step backs counts from the step that lan
   const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
   await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
+  later(30);
   await f.tick();
   await f.endTurn("other", { kind: "completed" }, "other-1", "Normal reply on Opus.");
   // The step back's settings write is rejected until 58.5 minutes after it was first tried.
@@ -1070,10 +1093,11 @@ it("T14: the hour between a CPA chain's step backs counts from the step that lan
   Object.assign(f.agents.get("pm")!, { lastUserMessageAt: new Date().toISOString() });
   await fail(OPUS, "fresh-opus-1"); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
+  later(30);
   await f.tick();
   await f.endTurn("other", { kind: "completed" }, "other-2", "Another normal reply on Opus.");
   await f.tick();
-  assert.equal(f.agents.get("pm")!.model, SOL, "no second step back a minute after the first landed");
+  assert.equal(f.agents.get("pm")!.model, SOL, "no second step back 31 minutes after the first landed");
   assert.ok(logs.some((l) => l.includes("pm-stage-waiting agentId=pm") && l.includes("reason=stepped-back-within-interval")));
   while (Date.now() < landed + 59 * 60_000) await f.tick();
   assert.equal(f.agents.get("pm")!.model, SOL);
@@ -1127,6 +1151,7 @@ it("T16: a Fable success while the CPA chain's step back to Opus is still pendin
   const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
   await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
+  later(30);
   await f.tick();
   await f.endTurn("other", { kind: "completed" }, "other-1", "Normal reply on Opus.");
   // The step back to Opus starts; its settings write is rejected, so it stays pending.
@@ -1153,6 +1178,7 @@ it("T17: a Fable success recorded while the CPA chain's step-back write to Opus 
   const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
   await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
+  later(30);
   await f.tick();
   await f.endTurn("other", { kind: "completed" }, "other-1", "Normal reply on Opus.");
   // The step back to Opus starts on the next sweep; its settings write is held in flight.
@@ -1198,25 +1224,13 @@ const OPUS_HIGH: Profile = { model: OPUS, thinkingOptionId: "high", serviceTier:
 const PACE_ON = { paceFallback: true, pacePoolAccounts: PACE_ACCOUNTS, paceFallbackExcludedAgents: ["excl0001"] };
 const later = (minutes: number) => mock.timers.setTime(Date.now() + minutes * 60_000);
 
-it("P1: off pace, an eligible PM moves in place to Astra Medium and returns to its exact original on a fresh on-pace reading", () => scenario(async (f, logs) => {
+it("P1: off pace no longer creates any fallback", () => scenario(async (f, logs) => {
   f.setConfig(PACE_ON);
   f.pq.pace = paceAt(80);
   f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
   await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-a")!), ASTRA_MEDIUM);
-  const obligation = await f.returns.get("pm-a");
-  assert.equal(obligation?.pace, true);
-  assert.deepEqual(obligation?.original, OPUS_HIGH);
-  assert.ok(logs.some((l) => /pm-swap-start agentId=pm-a \S+ trigger=pace/.test(l)));
-  assert.ok(logs.some((l) => /pm-swap-verified agentId=pm-a \S+ trigger=pace/.test(l)));
-  f.pq.pace = paceAt(30);
-  later(31);
-  await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-a")!), OPUS_HIGH);
+  assert.deepEqual(f.calls.apply, []);
   assert.equal(await f.returns.get("pm-a"), null);
-  assert.ok(logs.some((l) => /pm-restore-verified agentId=pm-a \S+ trigger=pace/.test(l)));
-  // Booleans, reasons and times only: no account label or figure.
-  for (const line of logs.filter((l) => /pace/.test(l))) assert.doesNotMatch(line, /acct-|usedPct|gap|%/);
 }));
 
 it("P2: pace mode leaves a main PM, an excluded id prefix, a noresume PM, a worker and an API-billed Claude PM where they are", () => scenario(async (f, logs) => {
@@ -1231,9 +1245,7 @@ it("P2: pace mode leaves a main PM, an excluded id prefix, a noresume PM, a work
   await f.tick(); await f.tick();
   assert.equal(f.calls.apply.length, 0);
   assert.deepEqual((await f.returns.read()).obligations, []);
-  for (const [id, reason] of [["main", "excluded-project"], ["excl0001-fixture", "excluded-agent"], ["quiet", "excluded-label"]]) {
-    assert.ok(logs.some((l) => l.includes(`pm-pace-held agentId=${id} reason=${reason}`)), `${id} ${reason}`);
-  }
+  assert.deepEqual((await f.returns.read()).obligations, []);
 }));
 
 it("P7: a closed PM is not a pace candidate and creates no swap intent", () => scenario(async (f, logs) => {
@@ -1248,29 +1260,13 @@ it("P7: a closed PM is not a pace candidate and creates no swap intent", () => s
   assert.equal(f.agents.get("pm")!.status, "closed");
 }));
 
-it("P8: a PM closing during pace recheck gets no write and keeps its pending intent", () => scenario(async (f, logs) => {
-  f.setConfig(PACE_ON);
-  f.pq.pace = paceAt(80);
-  f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
-  f.hooks({ onPq: async () => {
-    if (await f.returns.get("pm")) f.agents.get("pm")!.status = "closed";
-  } });
+it("P8: a legacy unlanded pace intent never initiates a swap", () => scenario(async (f) => {
+  f.add("pm", "pm");
+  const pending = await f.returns.add({ ...newObligation("pm", OPUS_HIGH, ASTRA_MEDIUM, "auto", "switching"), pace: true });
+  f.setConfig(PACE_ON); f.pq.pace = paceAt(80);
   await f.tick();
   assert.deepEqual(f.calls.apply, []);
-  assert.deepEqual(f.calls.labels, []);
-  assert.ok(logs.some((line) => /pm-swap-deferred agentId=pm \S+ reason=closed/.test(line)));
-  const pending = await f.returns.get("pm");
-  assert.equal(pending?.phase, "switching");
-  assert.equal(pending?.pace, true);
-  f.hooks({});
-  f.pq.pace = paceAt(30);
-  await f.tick();
-  assert.deepEqual(await f.returns.get("pm"), pending, "a closed sweep does not drop or rewrite the intent");
-  f.pq.pace = paceAt(80);
-  f.agents.get("pm")!.status = "idle";
-  await f.tick();
-  assert.equal((await f.returns.get("pm"))?.obligationId, pending?.obligationId);
-  assert.deepEqual(profileOf(f.agents.get("pm")!), ASTRA_MEDIUM);
+  assert.deepEqual(await f.returns.get("pm"), pending);
 }));
 
 it("P9: a Claude-out Sol return survives a clamped restore and close between model and tier writes", () => scenario(async (f, logs) => {
@@ -1278,6 +1274,7 @@ it("P9: a Claude-out Sol return survives a clamped restore and close between mod
   const swapped = await f.returns.get("pm");
   assert.ok(swapped && !swapped.pace);
   const labelWrites = f.calls.labels.length;
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   f.hooks({
     onApply: (id, model) => { if (id === "pm" && model === OPUS) f.agents.get(id)!.status = "closed"; },
@@ -1307,8 +1304,6 @@ it("P9: a Claude-out Sol return survives a clamped restore and close between mod
 }));
 
 it("P10: a close after the tier write holds the exact obligation until verified without replay on reopen", () => scenario(async (f, logs) => {
-  f.setConfig(PACE_ON);
-  f.pq.pace = paceAt(80);
   f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
   const pm = f.agents.get("pm")!;
   for (const [writes, goal, target] of [[1, "swap", ASTRA_MEDIUM], [2, "restore", OPUS_HIGH]] as const) {
@@ -1318,7 +1313,8 @@ it("P10: a close after the tier write holds the exact obligation until verified 
       readback.atClose = await f.returns.get("pm");
       pm.status = snapshot.status = "closed";
     } });
-    await f.tick();
+    if (goal === "swap") await f.endTurn("pm", { kind: "failed", error: { message: USAGE } }, "pm-turn-1");
+    else await f.tick();
     const { atClose } = readback;
     assert.ok(atClose, `${goal} reached post-tier readback`);
     assert.deepEqual(profileOf(pm), target, "the profile landed before closure");
@@ -1338,83 +1334,77 @@ it("P10: a close after the tier write holds the exact obligation until verified 
       const settled = await f.returns.get("pm");
       assert.equal(settled?.phase, "fallback");
       assert.equal(settled?.obligationId, atClose.obligationId);
-      f.pq.pace = paceAt(30);
+      f.pq.claude = { five: "ok", week: "ok" };
       later(31);
     } else assert.equal(await f.returns.get("pm"), null);
   }
 }));
 
-it("P3: an undecided pq reading makes neither a pace swap nor a pace return", () => scenario(async (f, logs) => {
-  f.setConfig(PACE_ON);
-  f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
-  f.pq.pace = paceAt(80);
-  f.pq.stale = true;
-  await f.tick();
-  assert.equal(f.calls.apply.length, 0);
-  assert.ok(logs.some((l) => l === "[usage-limit-auto-resume] pm-pace-held reason=undecided"));
-  f.pq.stale = false;
-  await f.tick();
-  assert.equal(f.agents.get("pm-a")!.model, ASTRA);
-  // Past the flap guard: a stale snapshot, then no fresh weekly reading at all, keep the PM where it is.
-  later(31);
-  f.pq.pace = paceAt(30);
-  f.pq.stale = true;
-  await f.tick();
-  f.pq.stale = false;
-  f.pq.pace = [];
-  await f.tick();
-  assert.equal(f.agents.get("pm-a")!.model, ASTRA);
-  assert.equal((await f.returns.get("pm-a"))?.pace, true);
-  assert.ok(logs.some((l) => /pm-pace-held agentId=pm-a \S+ reason=undecided/.test(l)));
-}));
+it("P3: readers first, then unarmed, then matching v2 lease; mixed fleet batch never substitutes a fourth debt", async () => {
+  // Config chose the oldest three across hosts. Each daemon sees the same immutable pairs, not three local slots.
+  const pair = (n: number) => ({ serverId: "server-" + n, obligationId: "pm-return:" + String(n).padStart(24, "0") });
+  const raw = JSON.stringify({ version: 1, grants: [1,3,4,5,6,7,8,9].map(pair) });
+  const enrollmentSha256 = createHash("sha256").update(raw).digest("hex");
+  for (const n of [1,2,3,4,10,11]) await scenario(async (f) => {
+    const id = "held-" + n, pace = n === 2;
+    f.server(pair(n).serverId);
+    f.add(id, "pm", { model: SOL, thinkingOptionId: "medium", labels: { role: "pm", project: "fixture", "opc.service-tier": "standard" } });
+    f.pq.claude = { five: "ok", week: "ok" };
+    await f.returns.add({ ...newObligation(id, OPUS_HIGH, SOL_MEDIUM, "auto", "fallback", Date.now() - (90 - n) * 60000),
+      obligationId: pair(n).obligationId, postCutover: undefined, pace });
+    const file = await writeStopBundle(f, stopEntry(false), stopEntry(false));
+    const manifest = path.join(path.dirname(file), "c77-enrollment.json");
+    await f.tick(); // no pin
+    f.setConfig({ enrollmentSha256 });
+    await f.tick(); // missing manifest
+    await writeFile(manifest, raw + " ", { mode: 0o600 });
+    await f.tick(); // wrong digest
+    assert.deepEqual(f.calls.apply, []);
+    await writeFile(manifest, raw, { mode: 0o600 });
+    await f.tick(); // old publisher, no forecast
+    if (n >= 10) {
+      assert.deepEqual(profileOf(f.agents.get(id)!), OPUS_HIGH, "outside enrollment: normal proof without grant");
+      return;
+    }
+    assert.deepEqual(f.calls.apply, []);
+    const publish = async (grants: ReturnType<typeof pair>[]) => {
+      const pass = new Date().toISOString(), expires_at = new Date(Date.now() + 120000).toISOString();
+      const stop = { blocked: false, as_of: pass, hold_until: expires_at };
+      const state = { off_pace: true, as_of: pass, expires_at, forecast: { claude: "lasts", codex: "short" },
+        paceReturns: grants.length ? { version: 2, enrollmentSha256, pass, expires_at, grants } : undefined };
+      await writeFile(file, JSON.stringify({ schema: 3, published_at: pass, expires_at, routing: { antigravityFallback: { enabled: true, state },
+        replacementExcludedLaunchers: [], cursorExcludedProjects: [] }, devin: null, agy_quota: null, agy_holds: null,
+        main_pm_hold_target: null, remote_targets: null, codex_override: null, weekly_stop: { as_of: pass, providers: { claude: stop, codex: stop } } }));
+    };
+    await publish([]); await f.tick(); // new, unarmed
+    assert.deepEqual(f.calls.apply, []);
+    await publish([1,2,3].map(pair));
+    if (n === 1) f.pq.stale = true; // enrollment alone never proves Claude capacity
+    if (n === 2) f.agents.get(id)!.status = "running";
+    await f.tick();
+    assert.equal(f.calls.apply.length, n === 3 ? 1 : 0);
+    f.pq.stale = false; f.agents.get(id)!.status = "idle";
+    await f.tick(); await f.tick();
+    assert.equal(f.calls.apply.length, n <= 3 ? 1 : 0);
+    if (n === 4) { later(3); await publish([pair(4)]); await f.tick(); }
+    assert.deepEqual(profileOf(f.agents.get(id)!), OPUS_HIGH);
+    assert.ok((await f.returns.read()).paceReturns?.[id]);
+    await f.stop(); await f.start(); await f.tick();
+    assert.equal(f.calls.apply.length, 1);
+  });
+});
 
-it("P4: the flap guard holds a pace return for 30 minutes after the swap landed, and the next pace swap for 30 minutes after the return, across a restart", () => scenario(async (f, logs) => {
+it("P4: normal Claude-out needs proof and 30 minutes from landing, never an off-pace hold", () => scenario(async (f) => {
   f.setConfig(PACE_ON);
-  f.pq.pace = paceAt(80);
-  f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
-  await f.tick();
-  assert.equal(f.agents.get("pm-a")!.model, ASTRA);
-  f.pq.pace = paceAt(30);
-  later(10);
-  await f.tick();
-  assert.equal(f.agents.get("pm-a")!.model, ASTRA, "return held by the flap guard");
-  assert.ok(logs.some((l) => /pm-pace-held agentId=pm-a obligationId=\S+ reason=flap-guard/.test(l)));
-  later(21);
-  await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-a")!), OPUS_HIGH);
-  f.pq.pace = paceAt(80);
-  await f.stop();
-  await f.start();
-  await f.tick();
-  assert.equal(f.agents.get("pm-a")!.model, OPUS, "next swap held by the flap guard after a restart");
-  assert.ok(logs.some((l) => /pm-pace-held agentId=pm-a reason=flap-guard/.test(l)));
-  later(31);
-  await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-a")!), ASTRA_MEDIUM);
-}));
-
-it("P5: a PM on a Claude-out return is not returned on an on-pace reading alone, nor on Claude proof while off pace", () => scenario(async (f, logs) => {
-  // Every listed account out on its five-hour window: Claude is out, and the PM takes the usual Claude-out swap.
-  f.pq.pace = paceAt(80, 0);
   await swapPm(f);
-  const obligation = await f.returns.get("pm");
-  assert.ok(obligation && !obligation.pace);
-  assert.deepEqual(profileOf(f.agents.get("pm")!), { model: ASTRA, thinkingOptionId: "medium", serviceTier: "standard" });
-  f.setConfig(PACE_ON);
-  // On pace, but no account proves Claude capacity (no five-hour reading): the return keeps waiting.
-  f.pq.pace = paceAt(30, null);
-  await f.tick(); await f.tick();
-  assert.equal(f.agents.get("pm")!.model, ASTRA);
-  // Claude capacity proven, but off pace: still held.
+  const since = Date.parse((await f.returns.get("pm"))!.fallbackSince!);
   f.pq.pace = paceAt(80);
+  mock.timers.setTime(since + 30 * 60000 - 30001);
   await f.tick();
   assert.equal(f.agents.get("pm")!.model, ASTRA);
-  assert.ok(logs.some((l) => /pm-return-waiting agentId=pm obligationId=\S+ reason=off-pace/.test(l)));
-  // Both hold: the usual verified restore.
-  f.pq.pace = paceAt(30);
-  await f.tick();
+  mock.timers.setTime(since + 30 * 60000);
+  await f.endTurn("pm", { kind: "completed" }, "resume-1");
   assert.deepEqual(profileOf(f.agents.get("pm")!), OPUS_HIGH);
-  assert.equal(await f.returns.get("pm"), null);
 }));
 
 it("P6: an unconfigured host, with no excluded agent prefix or no pool accounts, moves nothing", () => scenario(async (f, logs) => {
@@ -1422,11 +1412,9 @@ it("P6: an unconfigured host, with no excluded agent prefix or no pool accounts,
   f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
   for (const patch of [{ paceFallbackExcludedAgents: [] }, { pacePoolAccounts: [] }]) {
     f.setConfig({ ...PACE_ON, ...patch });
-    const before = logs.filter((l) => l.endsWith("pm-pace-held reason=unconfigured")).length;
     await f.tick(); await f.tick();
     assert.equal(f.calls.apply.length, 0);
     assert.deepEqual((await f.returns.read()).obligations, []);
-    assert.equal(logs.filter((l) => l.endsWith("pm-pace-held reason=unconfigured")).length, before + 2, "once per sweep");
   }
 }));
 
@@ -1505,10 +1493,10 @@ it("M3: legacy Codex landings keep exact debt and parked records until a verifie
   await f.returns.add(newObligation("intent", original, fallback, "auto", "switching"));
   // Landed on Sol before a crash, but thinking and the Fast label were not written.
   Object.assign(f.agents.get("partial")!, { model: SOL });
-  await f.returns.add(newObligation("partial", original, fallback, "auto", "switching"));
+  await f.returns.add({ ...newObligation("partial", original, fallback, "auto", "switching"), fallbackSince: new Date().toISOString() });
   // Landed exactly, but the crash came before the swap was settled.
   Object.assign(f.agents.get("exact")!, { model: SOL, thinkingOptionId: "medium", labels: { ...f.agents.get("exact")!.labels, "opc.service-tier": "standard" } });
-  await f.returns.add(newObligation("exact", original, fallback, "auto", "switching"));
+  await f.returns.add({ ...newObligation("exact", original, fallback, "auto", "switching"), fallbackSince: new Date().toISOString() });
   // Settled on Sol before the upgrade.
   Object.assign(f.agents.get("landed")!, { model: SOL, thinkingOptionId: "medium", labels: { ...f.agents.get("landed")!.labels, "opc.service-tier": "standard" } });
   await f.returns.add(newObligation("landed", original, fallback, "auto", "fallback"));
@@ -1518,6 +1506,7 @@ it("M3: legacy Codex landings keep exact debt and parked records until a verifie
   await f.tick();
   assert.equal(await f.returns.get("intent"), null);
   assert.ok(logs.some((l) => l.includes("pm-swap-dropped agentId=intent") && l.includes("main-pm")));
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
   await f.tick();
@@ -1664,7 +1653,7 @@ it("a weekly stop between the model and tier writes preserves the partial legacy
   assert.equal(parked?.state, "parked");
   const agent = f.agents.get("main")!;
   Object.assign(agent, { model: SOL, thinkingOptionId: "medium", labels: { ...agent.labels, "opc.service-tier": "standard" } });
-  const debt = (await f.returns.add(newObligation("main", OPUS_HIGH, SOL_MEDIUM, "auto", "switching")))!;
+  const debt = (await f.returns.add({ ...newObligation("main", OPUS_HIGH, SOL_MEDIUM, "auto", "switching"), fallbackSince: new Date(Date.now() - 30 * 60000).toISOString() }))!;
   let stop: WeeklyStop = "clear";
   f.setWeeklyStop(async pool => pool === "claude" ? stop : "clear");
   f.hooks({ onApply: (id, model) => { if (id === "main" && model === OPUS) stop = "blocked"; } });
@@ -1695,6 +1684,7 @@ it("a weekly stop during an already-home rebind stops settlement and is checked 
   assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
   f.agents.get("main")!.model = FABLE;
   const debt = (await f.returns.add(newObligation("main", FABLE_HIGH, OPUS_HIGH, "auto", "fallback")))!;
+  later(30);
   let stop: WeeklyStop = "clear";
   f.setWeeklyStop(async pool => pool === "claude" ? stop : "clear");
   const update = ResumeStore.prototype.update;
@@ -1754,6 +1744,7 @@ for (const boundary of ["before-rebind", "after-rebind"] as const) {
     assert.equal(parked?.state, "parked");
     f.agents.get("main")!.model = FABLE;
     const debt = await f.returns.add(newObligation("main", FABLE_HIGH, OPUS_HIGH, "auto", "fallback"));
+    later(30);
     let verified = false, settlement = false, rebound = false, closed = false;
     const debtAtClose: { value: typeof debt } = { value: null };
     f.onStored(id => { if (id === "main") verified = true; });
@@ -1835,6 +1826,7 @@ it("M4: a main PM on a chain's first stage refused there is not stepped on to So
   assert.equal(capAlerts(logs, "main").length, 1);
   assert.ok(capAlerts(logs, "main")[0]!.includes("would=step"));
   assert.equal(f.agents.get("child")!.model, SOL, "a child PM steps on as before");
+  later(30);
   f.add("fable-worker", "worker", { model: FABLE });
   await f.endTurn("fable-worker", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
   await f.tick();
@@ -1842,7 +1834,7 @@ it("M4: a main PM on a chain's first stage refused there is not stepped on to So
   assert.equal(await f.returns.get("main"), null);
 }));
 
-it("M5: pace mode leaves all three main PMs alone and still moves PMs whose labels only look alike", () => scenario(async (f, logs) => {
+it("M5: pace mode leaves all three main PMs alone and also ignores PMs whose labels only look alike", () => scenario(async (f, logs) => {
   f.setConfig(PACE_ON);
   f.pq.pace = paceAt(80);
   for (const [id, project] of MAIN_PMS) f.add(id, "pm", { labels: { role: "pm", project } });
@@ -1851,9 +1843,9 @@ it("M5: pace mode leaves all three main PMs alone and still moves PMs whose labe
   await f.tick();
   for (const [id] of MAIN_PMS) {
     assert.equal(f.agents.get(id)!.model, OPUS);
-    assert.ok(logs.some((l) => l.includes(`pm-pace-held agentId=${id} reason=excluded-project`)));
+    assert.equal(await f.returns.get(id), null);
   }
-  for (const id of ["config-worker", "cased"]) assert.deepEqual(profileOf(f.agents.get(id)!), ASTRA_MEDIUM, `${id} moves`);
+  for (const id of ["config-worker", "cased"]) assert.deepEqual(profileOf(f.agents.get(id)!), OPUS_HIGH);
 }));
 
 it("M6: a child PM relabelled to a main project after its swap keeps its return and goes back to Opus; a main PM relabelled to a child project falls back as a child PM", () => scenario(async (f, logs) => {
@@ -1868,6 +1860,7 @@ it("M6: a child PM relabelled to a main project after its swap keeps its return 
   await f.tick();
   assert.equal(f.agents.get("moved-out")!.model, ASTRA, "now a child PM: the usual fallback");
   assert.ok(await f.returns.get("moved-in"), "the relabelled PM keeps its return");
+  later(30);
   f.pq.claude = { five: "ok", week: "ok" };
   await f.tick();
   assert.deepEqual(profileOf(f.agents.get("moved-in")!), OPUS_HIGH);
@@ -1893,6 +1886,7 @@ it("M7: a main PM's chain never writes its first stage: no new or stored step ba
     await f.tick();
     assert.equal(f.calls.apply.length, 0, "the stored step back is not written");
     assert.deepEqual(await f.returns.get("main"), intent, "leave the existing debt unchanged while on Codex");
+    later(30);
     f.add("fable-worker", "worker", { model: FABLE });
     await f.endTurn("fable-worker", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
     await f.tick();
@@ -1903,11 +1897,12 @@ it("M7: a main PM's chain never writes its first stage: no new or stored step ba
   await scenario(async (f, logs) => {
     f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
     f.add("onward", "pm", { model: SOL, thinkingOptionId: "high", labels: { role: "pm", project: "work" } });
-    await f.returns.add({ ...newObligation("onward", FABLE_HIGH, SOL_MEDIUM, "auto", "switching", Date.now(), { ...CHAIN, stage: "last" }) });
+    await f.returns.add({ ...newObligation("onward", FABLE_HIGH, SOL_MEDIUM, "auto", "switching", Date.now(), { ...CHAIN, stage: "last" }), fallbackSince: new Date().toISOString() });
     f.add("back", "pm", { model: OPUS, thinkingOptionId: "medium", labels: { role: "pm", project: "personal", "opc.service-tier": "standard" } });
     await f.returns.add({ ...newObligation("back", FABLE_HIGH, OPUS_HIGH, "auto", "switching", Date.now(), { ...CHAIN, stage: "first" }), stepBackPending: true });
     f.add("home", "pm", { model: FABLE, labels: { role: "pm", project: "personal" } });
     const home = await f.returns.add(newObligation("home", FABLE_HIGH, OPUS_HIGH, "auto", "fallback"));
+    later(30);
     f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
     await f.tick();
     assert.equal(f.calls.apply.length, 0);
@@ -1991,44 +1986,12 @@ const REMOTE_PACE_ON = {
   paceFallbackExcludedAgents: [] as string[],
 };
 
-it("R1: remote tri-state pace swaps and restores a project PM with both exclusion lists empty, without local pq or retained pace state", () => scenario(async (f, logs) => {
-  f.setPqUnavailable(true);
-  f.setConfig(REMOTE_PACE_ON);
-  let wire: RemotePaceRunResult = { stdout: `${JSON.stringify(formatRemotePace({ state: "undecided", reason: "pq-stale" }, Date.now()))}\n` };
-  f.setRemotePace(async () => wire);
-  f.add("pm-proj", "pm", { labels: { role: "pm", project: "fixture-proj" } });
-
-  // Undecided moves nothing.
-  await f.tick();
-  assert.equal(f.agents.get("pm-proj")!.model, OPUS);
-  assert.equal(await f.returns.get("pm-proj"), null);
-  assert.ok(logs.some((l) => l === "[usage-limit-auto-resume] pm-pace-held reason=undecided"));
-
-  // Off swaps via the exact same obligation + verified swap path.
-  wire = { stdout: `${JSON.stringify(formatRemotePace({ state: "off", reason: "behind-pace" }, Date.now()))}\n` };
-  await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-proj")!), ASTRA_MEDIUM);
-  const obligation = await f.returns.get("pm-proj");
-  assert.equal(obligation?.pace, true);
-  assert.deepEqual(obligation?.original, OPUS_HIGH);
-  assert.ok(logs.some((l) => /pm-swap-start agentId=pm-proj \S+ trigger=pace/.test(l)));
-  assert.ok(logs.some((l) => /pm-swap-verified agentId=pm-proj \S+ trigger=pace/.test(l)));
-
-  // On obeys the 30-min flap guard, then restores to the exact original profile.
-  wire = { stdout: `${JSON.stringify(formatRemotePace({ state: "on", reason: "on-pace" }, Date.now()))}\n` };
-  later(10);
-  await f.tick();
-  assert.equal(f.agents.get("pm-proj")!.model, ASTRA, "flap guard holds early restore");
-  later(21);
-  wire = { stdout: `${JSON.stringify(formatRemotePace({ state: "on", reason: "on-pace" }, Date.now()))}\n` };
-  await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-proj")!), OPUS_HIGH);
-  assert.equal(await f.returns.get("pm-proj"), null);
-  assert.ok(logs.some((l) => /pm-restore-verified agentId=pm-proj \S+ trigger=pace/.test(l)));
-
-  // No retained pace state files written to PASEO_HOME, and no quota/account text in logs.
-  assert.deepEqual(await readdir(f.home), ["pm-return.json"]);
-  for (const line of logs.filter((l) => /pace/.test(l))) assert.doesNotMatch(line, /acct-|usedPct|gap|%|pace-source-host/);
+it("R1: retired remote source is not contacted even when configured and off pace", () => scenario(async (f) => {
+  f.setPqUnavailable(true); f.setConfig(REMOTE_PACE_ON);
+  let reads = 0;
+  f.setRemotePace(async () => { reads++; return { stdout: JSON.stringify(formatRemotePace({ state: "off", reason: "behind-pace" })) }; });
+  f.add("pm-a", "pm"); await f.tick();
+  assert.equal(reads, 0); assert.deepEqual(f.calls.apply, []);
 }));
 
 it("R2: remote pace fails closed on missing, timeout, stale, invalid, duplicate-key, blank-line, or misconfigured inputs for both swap and restore", () => scenario(async (f) => {
@@ -2062,10 +2025,10 @@ it("R2: remote pace fails closed on missing, timeout, stale, invalid, duplicate-
     await f.tick();
     assert.equal(f.agents.get("pm-swap")!.model, OPUS);
   }
-  // Swap cleanly, advance past flap guard, then confirm missing/timeout/stale/invalid/duplicate-key never trigger a restore.
+  // A legacy debt cannot return on remote data alone.
   f.setConfig(REMOTE_PACE_ON);
-  await f.tick();
-  assert.equal(f.agents.get("pm-swap")!.model, ASTRA);
+  Object.assign(f.agents.get("pm-swap")!, ASTRA_MEDIUM, { labels: { role: "pm", "opc.service-tier": "standard" } });
+  await f.returns.add({ ...newObligation("pm-swap", OPUS_HIGH, ASTRA_MEDIUM, "auto", "fallback"), pace: true });
   later(31);
   for (const bad of [
     { error: "remote-unavailable" } as RemotePaceRunResult,
@@ -2082,7 +2045,7 @@ it("R2: remote pace fails closed on missing, timeout, stale, invalid, duplicate-
   }
 }));
 
-it("R3: remote pace protects hardcoded main PMs, optional user exclusions, and re-checks fresh live labels before writes", () => scenario(async (f, logs) => {
+it("R3: remote pace protects hardcoded main PMs, optional user exclusions, and makes no writes", () => scenario(async (f, logs) => {
   f.setPqUnavailable(true);
   f.setConfig({ ...REMOTE_PACE_ON, paceFallbackExcludedProjects: ["fixture-excluded"], paceFallbackExcludedAgents: ["excl0001"] });
   f.setRemotePace(async () => ({ stdout: `${JSON.stringify(formatRemotePace({ state: "off", reason: "behind-pace" }, Date.now()))}\n` }));
@@ -2095,31 +2058,13 @@ it("R3: remote pace protects hardcoded main PMs, optional user exclusions, and r
   await f.tick();
   assert.equal(f.calls.apply.length, 0);
   assert.deepEqual((await f.returns.read()).obligations, []);
-
-  // A project PM relabelled into an excluded project (or main PM) while awaiting the fresh remote SSH check is not written.
-  f.add("raced-main", "pm", { labels: { role: "pm", project: "fixture-proj" } });
-  f.add("raced-excl", "pm", { labels: { role: "pm", project: "fixture-proj" } });
-  f.setRemotePace(async () => {
-    if (await f.returns.get("raced-main")) f.agents.get("raced-main")!.labels = { role: "pm", project: "work" };
-    if (await f.returns.get("raced-excl")) f.agents.get("raced-excl")!.labels = { role: "pm", project: "fixture-excluded" };
-    return { stdout: `${JSON.stringify(formatRemotePace({ state: "off", reason: "behind-pace" }, Date.now()))}\n` };
-  });
-  await f.tick();
-  assert.equal(f.calls.apply.length, 0);
-  assert.ok(logs.some((l) => /pm-swap-deferred agentId=raced-main \S+ reason=main-pm/.test(l)));
-  assert.ok(logs.some((l) => /pm-swap-deferred agentId=raced-excl \S+ reason=excluded-project/.test(l)));
-  await f.tick();
-  assert.equal(await f.returns.get("raced-main"), null);
-  assert.equal(await f.returns.get("raced-excl"), null);
-  assert.equal(f.agents.get("raced-main")!.model, OPUS);
-  assert.equal(f.agents.get("raced-excl")!.model, OPUS);
 }));
 
 // Published weekly stop (Config PM, 2026-12-08): no swap to a provider whose route-inputs weekly_stop is blocked or not
 // proven clear. Fixture bundles only, in the scenario's scratch home.
 type StopEntry = { blocked: boolean; as_of: string; hold_until: string } | null;
 async function writeStopBundle(f: ReturnType<typeof fixture>, codex: StopEntry | undefined, claude: StopEntry = null): Promise<string> {
-  const dir = path.join(f.home, "opc");
+  const dir = path.join(f.home, ".config", "opc");
   await mkdir(dir, { recursive: true, mode: 0o700 });
   // Windows: OPC's reader requires the directory's ACL protected from inheritance and granting only this user (or
   // SYSTEM, Administrators); the file inherits it. It also binds every directory up to the profile's parent, so the
@@ -2150,7 +2095,7 @@ it("W1: a pace swap is skipped while the target provider's published weekly stop
   assert.deepEqual(profileOf(f.agents.get("pm-a")!), OPUS_HIGH);
   assert.deepEqual(f.calls.apply, []);
   assert.equal(await f.returns.get("pm-a"), null);
-  assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm-a trigger=pace reason=target-weekly-stop provider=codex stop=blocked/.test(l)));
+  assert.ok(!logs.some(l => l.includes("trigger=pace")));
 }));
 
 it("W2: a Claude-out swap is skipped while the target provider's published weekly stop is blocked", () => scenario(async (f, logs) => {
@@ -2162,7 +2107,7 @@ it("W2: a Claude-out swap is skipped while the target provider's published weekl
   assert.ok(logs.some((l) => /pm-fallback-skipped agentId=pm trigger=usage-limit-turn reason=target-weekly-stop provider=codex stop=blocked/.test(l)));
 }));
 
-it("W3: with the target's published weekly stop clear, the Claude-out and pace swaps proceed unchanged", () => scenario(async (f, logs) => {
+it("W3: with the target's published weekly stop clear, only the Claude-out swap proceeds", () => scenario(async (f, logs) => {
   await writeStopBundle(f, stopEntry(false));
   await swapPm(f);
   assert.deepEqual(f.calls.apply, [{ agentId: "pm", modelId: ASTRA, thinkingOptionId: "medium" }]);
@@ -2171,8 +2116,8 @@ it("W3: with the target's published weekly stop clear, the Claude-out and pace s
   f.pq.pace = paceAt(80);
   f.add("pm-a", "pm", { labels: { role: "pm", project: "fixture" } });
   await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("pm-a")!), ASTRA_MEDIUM);
-  assert.equal((await f.returns.get("pm-a"))?.pace, true);
+  assert.deepEqual(profileOf(f.agents.get("pm-a")!), OPUS_HIGH);
+  assert.equal(await f.returns.get("pm-a"), null);
   assert.ok(!logs.some((l) => l.includes("target-weekly-stop")));
 }));
 

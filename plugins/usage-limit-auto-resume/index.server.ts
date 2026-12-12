@@ -9,7 +9,7 @@ import { ReturnStore, type Profile } from "./server/fallback.ts";
 import { readStoredProfiles, readStoredUserMessageAt } from "./server/stored-agent.ts";
 import { daemonRun, sameDaemonRun } from "./server/daemon-run.ts";
 import { createFallbackRunner } from "./server/fallback-runner.ts";
-import { agentPool, QuotaReader, RemotePaceReader, type Pace, type PoolQuota, type QuotaPool } from "./server/quota.ts";
+import { agentPool, QuotaReader, type PoolQuota, type QuotaPool } from "./server/quota.ts";
 import { afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
@@ -53,7 +53,7 @@ const CUT_OFF = "turn cut off by a daemon stop";
 // A failed turn whose resume is due later than this is not resumed soon, and alerts (failure alert).
 const ALERT_SOON_MS = 15 * 60_000;
 
-export default function contribute(server: PluginServerContext, openClient: () => Promise<OpenedClient> = openDaemonClient, quota = new QuotaReader(), returns = new ReturnStore(), stored: (agentId: string) => Promise<Profile[]> = readStoredProfiles, daemon: () => string = currentDaemon, kill: (agentId: string) => Promise<void> = killAgent, storedUserAt: (agentId: string) => Promise<string | null> = readStoredUserMessageAt, remotePace = new RemotePaceReader(), weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = (pool) => readWeeklyStop(pool)) {
+export default function contribute(server: PluginServerContext, openClient: () => Promise<OpenedClient> = openDaemonClient, quota = new QuotaReader(), returns = new ReturnStore(), stored: (agentId: string) => Promise<Profile[]> = readStoredProfiles, daemon: () => string = currentDaemon, kill: (agentId: string) => Promise<void> = killAgent, storedUserAt: (agentId: string) => Promise<string | null> = readStoredUserMessageAt, _retiredPaceReader?: unknown, weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = (pool) => readWeeklyStop(pool)) {
   const settings = server.registerSettings(defineSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: ConfigSchema }));
   const store = new ResumeStore();
   // Each agent's running turn, noted at its start and removed at its end (noteRunning, settleRunning).
@@ -233,22 +233,6 @@ export default function contribute(server: PluginServerContext, openClient: () =
     quota: (pool: QuotaPool, currentConfig: Config, options?: { fresh?: boolean }): Promise<PoolQuota> => currentConfig.quotaAware
       ? quota.pool(pool, { ...quotaOptions(currentConfig), ...(options?.fresh ? { ttlMs: 0 } : {}) })
       : Promise.resolve({ status: "unknown", pool, reason: "quotaAware off" }),
-    // Pace mode reads the local shared pq reading, or the remote host's validated tri-state verdict over SSH when
-    // configured; with quota awareness off, or an incomplete/ambiguous remote config, it cannot decide.
-    pace: (currentConfig: Config, options?: { fresh?: boolean }): Promise<Pace> => {
-      if (!currentConfig.quotaAware) return Promise.resolve({ state: "undecided", reason: "quotaAware-off" });
-      if (currentConfig.paceRemoteHost !== null || currentConfig.paceRemoteCommand !== null) {
-        if (currentConfig.pacePoolAccounts.length > 0 || currentConfig.paceRemoteHost === null || currentConfig.paceRemoteCommand === null) {
-          return Promise.resolve({ state: "undecided", reason: "config-invalid" });
-        }
-        return remotePace.read(currentConfig.paceRemoteHost, currentConfig.paceRemoteCommand, {
-          ttlMs: options?.fresh ? 0 : currentConfig.quotaCacheSeconds * 1000,
-          timeoutMs: currentConfig.paceRemoteTimeoutSeconds * 1000,
-          maxAgeMs: currentConfig.paceRemoteMaxAgeSeconds * 1000,
-        });
-      }
-      return quota.pace(currentConfig.pacePoolAccounts, { ttlMs: options?.fresh ? 0 : currentConfig.quotaCacheSeconds * 1000, timeoutMs: currentConfig.pqTimeoutSeconds * 1000 });
-    },
     stored,
     weeklyStop,
     sending: (agentId) => inFlight.has(agentId),
@@ -1629,7 +1613,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
   track(resumeCloseChecks().catch((error) => failed("close-recheck-failed", error)));
   track(config().catch(() => null).then((currentConfig) => {
     if (stopped) return;
-    log(`started version=${VERSION} armed=${currentConfig?.armed ?? "unknown"} pmFallback=${currentConfig?.pmFallback ?? "unknown"} paceFallback=${currentConfig?.paceFallback ?? "unknown"}`);
+    log(`started version=${VERSION} armed=${currentConfig?.armed ?? "unknown"} pmFallback=${currentConfig?.pmFallback ?? "unknown"}`);
     track(inspectDaemonAtStartup());
     timer = setInterval(() => { if (!stopped) track(sweep()); }, (currentConfig ?? ConfigSchema.parse({})).pollIntervalSeconds * 1000);
     timer.unref?.();

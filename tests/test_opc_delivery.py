@@ -2530,7 +2530,7 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(stop(false,false));
             for (const bad of [full.filter(r=>r.label!=='Terra'), [...full,full.find(r=>r.label==='Terra')],
               full.map(r=>r.label==='Terra'?{...r,thinkingOptions:[{id:'medium'}]}:r)])
-              assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:bad})).rowId,'PM-SOL');
+              assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:bad})).rowId,'PM');
             assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:full})).rowId,'PM-MAIN');
             publish(stop(true,true));
             delete process.env.PASEO_AGENT_ID;
@@ -2769,10 +2769,10 @@ class OpcDeliveryTest(unittest.TestCase):
             const cli = args => spawnSync(process.execPath, [routeCli, ...args], {{ encoding: 'utf8', env: process.env }});
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
 
-            // 447a: pm is Opus medium on pace, exact Sol medium Fast off when forced off pace and served, else Opus medium.
+            // C61: no served Terra and no forecast; legacy off-pace no longer picks the fresh PM backup.
             publish(sw(true));
             const pmSol = await resolveWorkerRoute({{ taskClass: 'pm', catalog: pmCatalog }});
-            assert.deepEqual(pick(pmSol), ['PM-SOL', 'fleet/gpt-6.3-astra', 'medium', false]);
+            assert.deepEqual(pick(pmSol), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             assert.equal(liveResolutionMeta(pmSol.route), null);
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noAstra }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm' }});

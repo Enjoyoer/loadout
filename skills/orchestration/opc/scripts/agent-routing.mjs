@@ -1217,7 +1217,7 @@ export const recordedRowId = entry => entry?.rowId ?? deriveRowId(entry?.route, 
 export function validateRecordedRowId(route, rowId) {
   const row = isRowId(rowId) ? rowById(rowId) : null;
   if (typeof rowId !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,4}$/.test(rowId) ||
-      (row && !row.retired && row.source !== route?.source) ||
+      (row && (!row.retired || row.source != null) && row.source !== route?.source) ||
       (rowId.startsWith('CODE-STOP-') || rowId === 'CODE-QUOTA-OPUS' || route?.reason === STOP_XH_REASON || route?.reason === QUOTA_OPUS_REASON || route?.reason === stopReplacementReason(route?.model)) &&
         rowId !== deriveRowId(route) ||
       // A Codex-stop row id binds its route's class, Claude model, effort and Fast, and a stop-shaped route its row id.

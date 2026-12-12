@@ -25,6 +25,8 @@ const ConfigObjectSchema = z.object({
   // back once pq shows Claude usable. Off by default; turning it off stops new swaps, never a pending return. Every such
   // PM is eligible: no label opts it out.
   pmFallback: z.boolean().default(false),
+  // Private cutover witness. No pin means existing pre-cutover obligations cannot return.
+  enrollmentSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   pmFallbackModel: z.string().min(1).default("fleet/gpt-6.2-sol"),
   pmFallbackThinking: z.string().min(1).default("medium"),
   pmFallbackServiceTier: z.string().min(1).default("standard"),
@@ -44,24 +46,15 @@ const ConfigObjectSchema = z.object({
     serviceTier: z.string().min(1).nullable(),
   }).strict()).max(50).default([]),
   pmFallbackCancel: z.array(z.string().min(1)).max(50).default([]),
-  // Pace mode: while this host's pq reading shows the listed Claude accounts off pace, a live Pi PM on a Claude
-  // subscription model moves in place to the profile below, and returns to its exact original once a fresh reading
-  // shows them on pace. Off by default; turning it off stops new pace swaps, never a pending pace return.
+  // Retain old settings for deployed strict configs. No flag or remote reader can initiate a pace swap.
   paceFallback: z.boolean().default(false),
   paceFallbackModel: z.string().min(1).default("fleet/gpt-6.3-astra"),
   paceFallbackThinking: z.string().min(1).default("medium"),
   paceFallbackServiceTier: z.string().min(1).default("standard"),
-  // The pq account labels whose pace decides. Empty: pace cannot be decided and nothing moves. Real labels belong only
-  // in the host settings file.
   pacePoolAccounts: z.array(z.string().min(1)).max(50).default([]),
-  // PMs pace mode never moves: by `project` label, in addition to the built-in main PM projects (config, work,
-  // personal), which no setting removes; and by agent id prefix. The prefixes belong only in the host settings file;
-  // in host-local mode, while that list or pacePoolAccounts is empty, the host is unconfigured and pace mode moves
-  // nothing. A complete remote pace source requires no private exclusion list entries (optional exclusions still apply).
+  // Exclusions still guard legacy pace debts.
   paceFallbackExcludedProjects: z.array(z.string().min(1)).max(50).default([]),
   paceFallbackExcludedAgents: z.array(z.string().min(1)).max(50).default([]),
-  // Remote pace source (optional, off by default): reads a strictly validated tri-state pace verdict computed by
-  // another host over existing authenticated SSH instead of local pq. Local pacePoolAccounts must stay empty when set.
   paceRemoteHost: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/).nullable().default(null),
   paceRemoteCommand: z.array(z.string().min(1).max(512).refine((arg) => !/[\0\r\n]/.test(arg), "control character not allowed")).min(1).max(16).nullable().default(null),
   paceRemoteTimeoutSeconds: z.number().int().min(1).max(30).default(10),
