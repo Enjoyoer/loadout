@@ -1,6 +1,6 @@
 ---
 name: improve-codebase-architecture
-description: Review a codebase for worthwhile architectural simplifications and deeper modules. Use when the user asks for an architecture review, a codebase audit, what can be deleted, or targeted design improvement.
+description: "Review architectural simplifications and deeper modules for architecture reviews, codebase audits, \"what can be deleted\" or targeted design improvements."
 ---
 
 # Improve Codebase Architecture

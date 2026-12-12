@@ -1,6 +1,6 @@
 ---
 name: browser
-description: "Route browser work to a Codex extension browser worker, to the routed Pi Sonnet worker while Codex is weekly-stopped, with Claude in Chrome as fallback. Never use Computer Use for web pages."
+description: "Route browser work to a Codex extension browser worker; during Codex weekly stops use the routed Pi Sonnet worker. Fallback: Claude in Chrome. Never Computer Use for web pages."
 metadata:
   version: "1.4.0"
 ---
