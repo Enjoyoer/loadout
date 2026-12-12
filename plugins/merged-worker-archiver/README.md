@@ -479,28 +479,46 @@ own agents, so the pass runs on every host whose daemon loads the plugin.
 
 ## Optional hidden-work signal (off by default)
 
-Independent of archiving and `armed`. A separate version 1 host settings document,
-`hidden-dirty`, defaults to `{"target":null}`. Keep it off until the receiver and journal
-are deployed and the contract is verified. The target is either
-`{"mode":"local","path":"/opt/bin/open-page"}` or
-`{"mode":"ssh","alias":"inbox","path":"/opt/bin/open-page"}`. Use a trusted absolute
-receiver path and a preverified noninteractive SSH alias, never a command string.
-The only receiver arguments are `hidden-dirty <uuid>`. No inherited credentials,
-stdin, output capture, agent messages, timeline writes or new timers.
+This is independent of archiving and `armed`. Paseo 0.20.3 stores the host document at
+`<PASEO_HOME>/plugin-settings/<installation-id>/hidden-dirty.json` (default installation
+ID `merged-worker-archiver`). Disabled envelope: `{"version":1,"values":{"target":null}}`.
+Missing file, empty values, invalid or unreadable settings also mean off. Leave off
+until the receiver, journal and native contract are verified.
 
-On Paseo 0.20.3, `agent.turn.after` covers completed, failed and canceled turns.
-Refresh by exact agent ID; signal a PM or pass an unresolved ID for receiver lookup.
-For children also signal the direct parent ID, including on `agent.turn.before`
-(the turn-start notification) and `agent.archive.after`. No ancestry walk, title or
-workspace inference. Pending IDs coalesce; a new edge during dispatch can enqueue
-another check. Delivery is best effort, not a durable retry queue. Reset the target
-to null to disable; unloading removes hooks and cancels pending dispatch.
+The only non-null `values.target` forms are `{"mode":"local","path":"/opt/bin/open-page"}`
+and `{"mode":"ssh","alias":"inbox","path":"/opt/bin/open-page"}`. The receiver path
+is absolute on the receiving host, with no tilde or variable expansion. Arguments:
+`hidden-dirty <uuid>`. No stdin, captured output, agent messages or timeline writes.
 
-Before enabling, verify native hook delivery and argv on every participating host.
-The receiver must atomically mark per ID, consume by rename, retain failures and
-revalidate each candidate as a unique current unarchived PM by role and project
-against `sources.tsv`. It must not follow parent links. Require journaled, idempotent
-reconciliation in the existing mirror, preserving prior state on incomplete evidence.
+- POSIX: local execution or `/usr/bin/ssh`, with an empty explicit environment.
+- Windows: SSH only, `%SystemRoot%\System32\OpenSSH\ssh.exe`, not PATH. Pass
+  only the daemon account's validated `SystemRoot` (drive plus Windows directory)
+  and `USERPROFILE` (absolute drive path). Verify that exact executable, account,
+  profile, noninteractive alias, host key and key access under the daemon, not
+  merely an interactive shell. No agent forwarding or environment credentials.
+- SSH uses a 10-second connection timeout and 5-second server keepalives with
+  two missed responses allowed. Node terminates the local child after 30 seconds
+  with SIGKILL, including a stalled SSH client. This cannot undo remote work.
+
+`agent.turn.after` covers completed, failed and canceled turns. It and
+`agent.archive.after` refresh the exact agent ID and signal a PM or an unresolved
+candidate, including a PM's own archive. Both also signal a direct parent, as does
+`agent.turn.before` (turn start). No ancestry walk, title or workspace inference.
+
+Pending UUIDs coalesce until dispatch. A new edge during delivery queues a follow-up.
+A failed attempt without a queued successor stays in memory until the next valid
+external lifecycle edge, with no retry timer or immediate retry loop. No further
+edge means no retry. Reload or process exit loses this volatile state. Settings are
+checked on events and before dispatch. An SDK change notification or a read observing
+a changed revision, disable or invalid settings clears queued and failed IDs and
+aborts the current child. Manual file edits are noticed on read, not watched.
+Unload also removes hooks and the settings listener. Already delivered IDs remain.
+
+Before enabling, verify native hooks and argv on every participating host. Require
+atomic per-ID marks, consume by rename, failure retention and journaled, idempotent
+reconciliation in the existing mirror. Validate a unique current unarchived PM by
+role and project against `sources.tsv`. Never follow parent links; an archived ID
+is an invalidation hint, not an active PM. Preserve prior state on incomplete evidence.
 
 ## Triggers
 

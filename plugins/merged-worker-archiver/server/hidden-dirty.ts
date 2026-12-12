@@ -20,50 +20,102 @@ function valid(id: unknown): id is string {
   return typeof id === "string" && uuid.test(id);
 }
 
-function execute(file: string, args: string[], signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { signal, shell: false, stdio: "ignore", windowsHide: true, env: {} });
-    child.once("error", reject);
-    child.once("close", (code) => code === 0 ? resolve() : reject());
-  });
-}
-
-function command(target: Destination, id: string): [string, string[]] {
+// Use the OS OpenSSH installation, not PATH. Windows needs its system directory
+// for Winsock and the daemon account's profile for SSH configuration and keys.
+export function command(target: Destination, id: string, platform = process.platform, source = process.env) {
   if (!valid(id)) throw new Error("invalid dirty ID");
   const args = ["hidden-dirty", id];
-  if (target.mode === "local") return [target.path, args];
-  const ssh = process.platform === "win32" ? "C:\\Windows\\System32\\OpenSSH\\ssh.exe" : "/usr/bin/ssh";
-  return [ssh, ["-nT", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oForwardAgent=no",
-    "-oClearAllForwardings=yes", "-oConnectTimeout=10", "--", target.alias, target.path, ...args]];
+  const env: NodeJS.ProcessEnv = {};
+  let file = "/usr/bin/ssh";
+  if (platform === "win32") {
+    const { SystemRoot, USERPROFILE } = source;
+    if (target.mode !== "ssh" || !SystemRoot || !/^[a-z]:\\Windows$/i.test(SystemRoot) ||
+        !USERPROFILE || !/^[a-z]:(?:\\[a-z0-9_-][a-z0-9_. -]*)+$/i.test(USERPROFILE)) {
+      throw new Error("invalid Windows SSH environment");
+    }
+    env.SystemRoot = SystemRoot;
+    env.USERPROFILE = USERPROFILE;
+    file = SystemRoot + "\\System32\\OpenSSH\\ssh.exe";
+  }
+  if (target.mode === "local") return { file: target.path, args, env };
+  return { file, env, args: ["-nT", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oForwardAgent=no",
+    "-oClearAllForwardings=yes", "-oConnectTimeout=10", "-oServerAliveInterval=5", "-oServerAliveCountMax=2",
+    "--", target.alias, target.path, ...args] };
 }
 
-export function registerHiddenDirty(server: PluginServerContext, run = execute) {
+export function registerHiddenDirty(server: PluginServerContext, launch: typeof spawn = spawn) {
   const settings = server.registerSettings(settingsDefinition);
-  const controller = new AbortController();
-  const { signal } = controller;
-  const pending = new Map<string, Destination>();
+  const pending = new Set<string>();
+  const failed = new Set<string>();
+  let controller = new AbortController();
+  let revision: string | undefined;
+  let stopped = false;
   let draining = false;
-  const failed = () => {
-    if (!signal.aborted) console.warn("[merged-worker-archiver] hidden-dirty handoff failed");
-  };
 
-  // Remove before dispatch: an edge during delivery must survive a concurrent
-  // inbox drain (in particular, the last running child may just have ended).
+  function reset() {
+    controller.abort();
+    controller = new AbortController();
+    pending.clear();
+    failed.clear();
+    revision = undefined;
+  }
+  function accept(state: Awaited<ReturnType<typeof settings.read>>) {
+    if (state.status !== "ready" || !state.values.target) {
+      reset();
+      return null;
+    }
+    if (revision !== undefined && revision !== state.revision) reset();
+    revision = state.revision;
+    return state.values.target;
+  }
+  const unsubscribe = settings.subscribe((state) => { accept(state); });
+  async function currentTarget() {
+    const before = controller;
+    try {
+      const state = await settings.read();
+      if (!stopped && before === controller) {
+        const target = accept(state);
+        if (target) return { target, signal: controller.signal };
+      }
+    } catch {
+      if (before === controller) {
+        reset();
+        console.warn("[merged-worker-archiver] hidden-dirty settings unavailable");
+      }
+    }
+    return null;
+  }
+
+  function execute(target: Destination, id: string, signal: AbortSignal) {
+    return new Promise<number | null>((resolve, reject) => {
+      const { file, args, env } = command(target, id);
+      const child = launch(file, args, { signal, shell: false, stdio: "ignore", windowsHide: true, env,
+        timeout: 30_000, killSignal: "SIGKILL" });
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+  }
+
+  // Retain the key through preflight, then remove BEFORE launch: an end during
+  // delivery must enqueue another pass even if this attempt succeeds.
   async function drain() {
-    for (const [id, target] of pending) {
+    for (const id of pending) {
+      const { signal } = controller;
+      const current = await currentTarget();
+      if (!current || signal.aborted) continue;
       pending.delete(id);
-      if (signal.aborted) break;
-      try {
-        await run(...command(target, id), signal);
-      } catch {
-        failed();
+      const code = await execute(current.target, id, signal).catch(() => null);
+      if (!signal.aborted && code !== 0) {
+        if (!pending.has(id)) failed.add(id);
+        console.warn(`[merged-worker-archiver] hidden-dirty id=${id} exit=${code ?? "spawn-or-signal"}`);
       }
     }
     draining = false;
   }
-  function mark(id: string, target: Destination) {
-    if (signal.aborted) return;
-    pending.set(id.toLowerCase(), target);
+  function mark(id: string) {
+    const key = id.toLowerCase();
+    failed.delete(key);
+    pending.add(key);
     if (!draining) {
       draining = true;
       queueMicrotask(() => void drain());
@@ -71,14 +123,18 @@ export function registerHiddenDirty(server: PluginServerContext, run = execute) 
   }
 
   async function observe({ id, parentAgentId }: PluginHookAgent, context?: PluginHookContext) {
-    if (signal.aborted || !valid(id)) return;
-    const parent = valid(parentAgentId) && parentAgentId.toLowerCase() !== id.toLowerCase() ? parentAgentId : null;
-    if (!context && !parent) return;
-    const state = await settings.read();
-    if (signal.aborted || state.status !== "ready" || !state.values.target) return;
-    const target = state.values.target;
-    // A direct parent can be on another daemon. Only the receiver proves PM ownership.
-    if (parent) mark(parent, target);
+    if (stopped || !valid(id)) return;
+    // Promote only failures already known at edge arrival. Preflight checks
+    // settings again before launch, including when the edge itself has no PM.
+    const retries = new Set(failed);
+    for (const retry of retries) mark(retry);
+    function enqueue(key: string) {
+      if (!retries.has(key.toLowerCase())) mark(key);
+    }
+    const current = await currentTarget();
+    if (!current || current.signal.aborted) return;
+    const { signal } = current;
+    if (valid(parentAgentId) && parentAgentId.toLowerCase() !== id.toLowerCase()) enqueue(parentAgentId);
     if (!context) return;
     let snapshot;
     try {
@@ -87,24 +143,23 @@ export function registerHiddenDirty(server: PluginServerContext, run = execute) 
       // An unavailable snapshot is an ID-only lookup, never evidence of a PM.
     }
     const agent = snapshot?.agent;
-    if (agent && agent.id !== id) return;
+    if (signal.aborted || (agent && agent.id !== id)) return;
     const labels = agent?.labels;
-    // Unresolved candidates and confirmed PMs use the same ID-only wire format.
-    // Never substitute another agent from the same project.
     const pm = labels?.role === "pm" && labels.project?.trim();
     const unresolved = !labels?.role || (labels.role === "pm" && !pm);
-    if (pm || unresolved) mark(id, target);
+    if (pm || unresolved) enqueue(id);
   }
 
-  const childEdge = async ({ agent }: { agent: PluginHookAgent }) => { void observe(agent).catch(failed); };
-  const removeStart = server.addHook("agent.turn.before", childEdge);
-  const removeArchive = server.addHook("agent.archive.after", childEdge);
-  const removeEnd = server.addHook("agent.turn.after", async ({ agent }, context) => {
-    void observe(agent, context).catch(failed);
-  });
+  const removeStart = server.addHook("agent.turn.before", async ({ agent }) => { void observe(agent); });
+  const recheck = async ({ agent }: { agent: PluginHookAgent }, context: PluginHookContext) => {
+    void observe(agent, context);
+  };
+  const removeArchive = server.addHook("agent.archive.after", recheck);
+  const removeEnd = server.addHook("agent.turn.after", recheck);
   return () => {
-    controller.abort();
-    pending.clear();
+    stopped = true;
+    unsubscribe();
+    reset();
     removeStart();
     removeArchive();
     removeEnd();
