@@ -286,8 +286,8 @@
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3529,
-      "sha256": "05938065c994ade6f3230b2c539db776c1f988eae0b31e137db893a24a81407b"
+      "bytes": 3655,
+      "sha256": "79b5c7b471e143cd174b375c236707019e559fa78414477d4a2764581b577eff"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
