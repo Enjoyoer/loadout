@@ -34,14 +34,14 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 - Use the same model and prompt each time: once with the current text and once with the proposed text.
 - Count only what you saw happen in those runs. A reasoned prediction is not a result.
 - With no past case to replay, measure instead: run the idea once on a fresh scratch task where it should matter, next to the current way.
-- Launch every replay agent with `--new-workspace` and its cwd set to the scratch clone (no remote); from inside an agent, `paseo run --cwd` is ignored without it. Check the agent's cwd before sending the prompt. A default cwd can land in the real repo.
+- The owning PM launches every replay agent with `--title 'Worker: <plain task>' --new-workspace` and its cwd set to the scratch clone (no remote); from inside an agent, `paseo run --cwd` is ignored without it. Check the agent's cwd before sending the prompt. A default cwd can land in the real repo.
 - During a replay:
   - never push, merge, message other agents, or touch live services or real accounts;
   - stop if the replay would need any of those.
 
 ## Budget
 - Use one analysis worker. Read-only GPT is fine for this.
-- Use one reviewer at a time.
+- The owning PM launches one reviewer at a time.
 - No nested sub-agents.
 - Stop once the verdict is clear, even if you haven't used every case or replay.
 

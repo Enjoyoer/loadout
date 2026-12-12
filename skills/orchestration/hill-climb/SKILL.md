@@ -14,11 +14,11 @@ A round counts only when a score proves it. An estimate or a diff is not a resul
 - A score that a builder can raise without the work getting better is the wrong score. Fix the score with the user before climbing.
 
 ## 2. Roles
-- The builder and the judges are separate agents. The builder never scores its own work.
+- The owning PM launches the builder and each model judge directly as separate `Worker: <plain task>` agents. Workers request launches from that PM. The builder never scores its own work.
 - Each judge scores fresh every round, in a new agent, without seeing other judges' scores or earlier rounds.
 - Judges score each named category from 1 to 10, with a one-line reason per score.
 - Every judging pass also scores at least one known-good reference in the same pass: a competitor, the prior best, or a gold sample. A judge whose reference scores low is miscalibrated; report it, do not average it in.
-- Judges are not told the bar. The parent aggregates scores and decides.
+- Judges are not told the bar. The owning PM aggregates scores and decides.
 - Programmatic scores are judges too: run them the same way each round and record their raw output.
 
 ## 3. Judge ladder
@@ -83,7 +83,7 @@ Keep one table, sorted by share, largest first, with a line under it for scenari
 - Do not cut recovery waits, cold loads or safety checks to shrink a number, and do not count background work the critical path does not wait for.
 - Never book a saving twice or promise the sum of upper bounds; overlapping fixes share the same seconds.
 - Per cut, report stage and total median before and after, delta, noise floor, n, and both revisions. Keep it only if the delta beats the noise floor, workload and outcomes match, and correctness checks are green; otherwise revert and log "no win".
-- Round 0 can be one read-only scout that builds the map and a ranked target list with evidence and expected seconds. After each latency commit, run one read-only review for weakened guards.
+- The owning PM may launch one read-only scout for round 0 to build the map and a ranked target list with evidence and expected seconds. After each latency commit, the PM launches one read-only reviewer to check for weakened guards.
 - Stop when the top stage is below the noise floor, the next target costs more to prove than it saves, or the user's target is met. Claim a sustained win only after 3 comparable clean runs at the new revision.
 
 ## Related

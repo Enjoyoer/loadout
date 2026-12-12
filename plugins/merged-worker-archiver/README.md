@@ -105,7 +105,7 @@ Every decision is `skip` unless its applicable gates pass. Reasons appear verbat
 | `empty-disposable-workspace` | Archive reason: non-worktree under a disposable root, no non-archived agents, no running scripts, status and grace gates passed. |
 | `already-archiving` | Paseo is already archiving it. |
 | `no-directory` | Workspace has no directory. |
-| `pm-agent` | Any agent labelled `role=pm` (case-insensitive) or titled with a standalone `PM`. |
+| `pm-agent` | The `role` label wins for `pm` and `worker` (case-insensitive). Otherwise `Worker:` excludes a title; `MPM:`, `PPM:` or a legacy standalone `PM` identifies a PM. |
 | `no-agents` | Worktree with no live agents (opt in with `allowAgentlessWorkspaces`). In a full sweep, workspace cleanup decides it instead. |
 | `agent-running` / `agent-initializing` | Any agent running or initializing. |
 | `agent-status-<s>` | Any agent in a status other than `idle` or `closed` (for example `error`). |
@@ -339,7 +339,7 @@ adds `cleanupMode`, `cleanup` (counts by action, `alreadyNotified` included) and
 Off by default (`staleSweep`). When on, every full sweep also looks for stale items on this
 daemon and tells their PM, at most once a day:
 
-1. **Agents**: every live non-PM agent (no `role=pm` label, no standalone `PM` in its title),
+1. **Agents**: every live non-PM agent (see `pm-agent` above),
    not running or initializing, whose last activity is at least `staleAgentMinutes` ago
    (default 4320). Activity is the newest of its `createdAt`, `updatedAt`,
    `lastUserMessageAt`, `attentionTimestamp` and newest delivered message (see Activity).
@@ -420,7 +420,7 @@ these hold, on a fresh read and again right before the archive:
 
 1. **Not a PM or long-lived agent.** No `role=pm`, `role=pm-*` (for example `pm-backup`) or
    `role=relay` label; with no `role` label at
-   all, no standalone `PM` in its title (a `role=worker` agent titled "... PM ..." is a worker); no
+   all, no PM title per `pm-agent` above; no
    `tier=program` or `tier=project` label; no `keep=1` label; no `noarchive` label; not a background
    agent. Set `keep=1` (`paseo agent update <id> --label keep=1`) to hold one.
 2. **Done.** Status `closed` with no activity for 60 minutes, or `idle` with none for 24 hours.

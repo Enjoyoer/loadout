@@ -9,7 +9,7 @@ import { isAbsent } from "./vendor/fs-probe.ts";
 
 // Stale sweep (setting staleSweep, full sweeps only). It flags to their PM:
 //
-// 1. live agents that are not PMs (no role=pm label, no standalone "PM" in the title), idle at least
+// 1. live agents that are not PMs (see isPmAgent), idle at least
 //    staleAgentMinutes;
 // 2. worktree workspaces, and workspaces under a disposable root (Paseo's worktrees, fleet-scratch), with no live
 //    agent, idle at least staleWorkspaceMinutes.

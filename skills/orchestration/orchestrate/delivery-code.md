@@ -1,6 +1,6 @@
 # Orchestrate: code delivery (OPC)
 
-The PM owns scope, topology, integration in its own checkout, verification, and publication. Implementation authorizes bounded Worker lanes, never route substitution. Apply core Reporting to helpers; keep review independent. OPC ends at verified merge, required sync, and cleanup; earlier endpoints are ordinary scoped work.
+The PM owns scope, topology, integration in its own checkout, verification, and publication. Implementation authorizes bounded Worker lanes, never route substitution. The PM launches any helpers under core Reporting; keep review independent. OPC ends at verified merge, required sync, and cleanup; earlier endpoints are ordinary scoped work.
 
 Read linked references only when their branch applies.
 
