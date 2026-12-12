@@ -3869,14 +3869,14 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 47400,
-      "sha256": "0c126cb6042f4ec653d2dd60eb1d7d2eef96127b99240b7e901c9313d827ed79"
+      "bytes": 50324,
+      "sha256": "5a4a0c58a0210f2e4790f063035c444b6fb47396eebb7976b2d0160158c34e75"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7078,
-      "sha256": "026dcec074624b7d25aba8c46804961d40675c6bbaa2ef2ea66bd7e7a0e5cab0"
+      "bytes": 7251,
+      "sha256": "de6c2ccf18b9fb6fb71abfa52b6a4719e837291e4f412b241cfeecba94cc84e2"
     },
     {
       "path": "plugins/merged-worker-archiver/package-lock.json",
@@ -3931,6 +3931,12 @@
       "plugin": "merged-worker-archiver",
       "bytes": 6451,
       "sha256": "09ea47cd5e677527d73fc43f8e93cd510ec629253cd49adff6e75c62e06f5a9c"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/hidden-dirty.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 6779,
+      "sha256": "8af318c33d72a3a7e499caf9d497057df594d8d20be9e39c7b7b3dc6751c9959"
     },
     {
       "path": "plugins/merged-worker-archiver/server/io.ts",
@@ -4033,6 +4039,12 @@
       "plugin": "merged-worker-archiver",
       "bytes": 8677,
       "sha256": "9859975b9f5574abae30e52847b6e4b7570339a944db40661a8dc43f0a4df9fd"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/test/hidden-dirty.test.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 8774,
+      "sha256": "be5b4bd76be7ea2e86185f2b72e7e9170a05ddd2ed143d76f157c677fe51d68e"
     },
     {
       "path": "plugins/merged-worker-archiver/test/ignored-files.test.ts",
