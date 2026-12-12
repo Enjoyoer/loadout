@@ -20,7 +20,7 @@ OPN is how a PM runs durable non-code work (operations, configuration, research,
 ## Workers
 
 - Start one child worker per desired outcome, in the PM's own workspace. Never create a new workspace, except the managed workspace OPC gives a worker taking the managed off-pace or code-parity path below; for work on another host, the worker reaches it over ssh.
-- Include the [worker reporting reference](../opc/references/shared-pm-rules.md) in the brief. Use one one-shot check-back only when no notification is possible. Never poll.
+- Paste rule 1 from the [shared PM rules](../opc/references/shared-pm-rules.md) into the worker brief. Use one one-shot check-back only when no notification is possible. Never poll.
 - Keep Neon turns short; to change course before one ends, stop and resume it instead of steering.
 - Pick every worker's provider, model and effort fresh from `route.mjs --class <class>` for that task. Never copy them from an earlier `create_agent` call or a template. Pi-routed fleet models are the default; use native Codex only for a class that requires it (`screen` or `opn-browser`) or when the user names it.
 - Models live only in OPC's shared [model map](../opc/references/routing.md#pms). Always consult `node ../opc/scripts/route.mjs --class <class>` (or `resolveWorkerRoute`) live before launching any fresh or replayed worker (`code`, `plan`, `ui-design`, `ui-check`, `research`, `review`, `review-security`, `watcher`, `smoke`, `screen`, `opn-browser`); keep ordinary Fable/read-only defaults in the PM's workspace, and use `recordWorkerRoute` + `create_workspace` + `buildManagedWorkerRequest` for admitted `code` off-pace/parity or Devin-first managed placement. Do not ask the user to pick a model.
