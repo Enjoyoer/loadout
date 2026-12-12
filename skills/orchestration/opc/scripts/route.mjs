@@ -591,8 +591,8 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Sol medium, Fast off while Claude is off pace (resolver-only policy, decision 447a)',
-      'PM-QUOTA-SOL': 'pm default Sol medium, Fast off (published quota preference)',
+    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Astra medium, Fast off while Claude is off pace (C66a)',
+      'PM-QUOTA-SOL': 'pm default Astra medium, Fast off (published quota preference, C66a)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
       PM: 'pm default Claude Opus medium, Fast off (resolver-only policy, decision 447a)',
@@ -647,7 +647,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (kind === 'code' && scope !== 'preserved') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
-      // Owner 2026-12-08: outside a Codex stop ordinary code is the one exact Terra high row; pace and the override do not matter.
+      // C63b: ordinary code uses Astra Medium outside the existing weekly-stop and Claude-preference paths.
       if (codexStopped(inputs.weekly)) {
         inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput('CODE-STOP-XH')) ? 'served' : 'no';
         if (activeContext(context, kind) && task === context.task && lane === context.lane &&
@@ -666,7 +666,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       }
     } else if (kind === 'pm') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
-      inputs.sol = piServesRow(catalog, PACE_BACKUP_RUNTIME) ? 'served' : 'no';
+      inputs.sol = piServesRow(catalog, rowOutput('PM-SOL')) ? 'served' : 'no';
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     } else if (kind === 'call-coach') {
       // Owner 2026-12-03: Sonnet high while served and Claude on pace and not weekly-stopped, else the Terra high row;
@@ -710,7 +710,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       inputs.quotaPreference = 'claude';
       if (kind !== 'pm') inputs.codexAlt = 'served';
     } else if (quotaEligible) {
-      const target = kind === 'pm' ? PACE_BACKUP_RUNTIME : SOL_REVIEW_ROUTES.review;
+      const target = kind === 'pm' ? rowOutput('PM-QUOTA-SOL') : SOL_REVIEW_ROUTES.review;
       const pace = switchMode(publishedRouting(now), now);
       if (kind === 'pm' && !codexStopped(inputs.weekly) && Array.isArray(rows)) {
         const terra = rowOutput('PM-TERRA');

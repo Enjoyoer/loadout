@@ -51,6 +51,7 @@ const NEON_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'g
 const AGY_OPUS_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'claude-opus-5-5-high', effort: 'high', fastMode: false, mode: 'auto' });
 const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', effort: null, fastMode: false, context: '300k' });
 const TERRA_HIGH = worker('Terra', 'high', { model: PI_TERRA });
+const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/gpt-6.3-astra' });
 const SOL_MEDIUM = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'medium', fastMode: false });
 const SOL_HIGH = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'high', fastMode: false });
 const OPUS_HIGH = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'high', fastMode: false });
@@ -121,8 +122,8 @@ const ROWS = [
   // is not weekly-stopped (and, owner 2026-12-11, the quota preference is not claude).
   { order: 67.5, id: 'PM-TERRA', when: { class: ['pm'], named: ['none'], terra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
     source: 'policy-default', output: TERRA_HIGH, resolverOnly: true },
-  { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
-  { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: SOL_MEDIUM, resolverOnly: true },
+  { order: 70, id: 'PM-SOL', when: { class: ['pm'], pace: ['forced'], sol: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
+  { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], pace: ['parity'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   { order: 88, id: 'OPNB-STOP', when: { class: ['opn-browser'], ...BROWSER_STOP_WHEN }, source: 'owner-explicit', output: BROWSER_STOP },
@@ -140,8 +141,8 @@ const ROWS = [
   // Owner 2026-12-11 ("opus now"): under a claude quota preference ordinary code takes the former ordinary Opus medium output, managed-only.
   { order: 99, id: 'CODE-QUOTA-OPUS', when: { class: ['code'], scope: ['ordinary'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'], codexAlt: ['served'] },
     source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
-  // Owner 2026-12-08: ordinary code runs exact Pi Terra high, Fast off, whatever the pace.
-  { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: TERRA_HIGH },
+  // C63b: exact Pi Astra 6.3 Medium, Fast off, when no higher-priority code row applies.
+  { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
   ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }),
@@ -229,6 +230,7 @@ const RETIRED = [
   { id: 'R-BROWSER-HARD-SOL-HIGH', class: 'browser-hard', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
   { id: 'R-CODE-ORD-SOL', output: SOL_MEDIUM },
+  { id: 'R-CODE-ORD-TERRA', output: TERRA_HIGH },
   { id: 'R-CODE-ORD-ASTRA', output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },
   { id: 'R-SCOUT-SOL', role: 'scout', output: Object.freeze({ label: 'Sol', fallbackProvider: 'codex', effort: 'xhigh', fastMode: false }) },

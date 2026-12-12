@@ -825,7 +825,14 @@ export function createFallbackRunner(deps: FallbackDeps) {
       if (agent.provider === "pi") once(agentId, `pm-fallback-skipped agentId=${agentId} reason=${ineligible}`);
       return;
     }
-    const configured: Profile = { model: config.pmFallbackModel, thinkingOptionId: config.pmFallbackThinking, serviceTier: config.pmFallbackServiceTier };
+    // C66a applies only to new project-PM obligations. Keep the general Pi fallback and stored stages as they are.
+    const isProjectPm = (candidate: AgentSnapshot) => candidate.labels?.role === "pm" &&
+      !!candidate.labels.project && !isMainPm(candidate);
+    const projectPm = isProjectPm(agent);
+    const defaultFallback = { model: config.pmFallbackModel, thinkingOptionId: config.pmFallbackThinking, serviceTier: config.pmFallbackServiceTier };
+    const configured: Profile = projectPm && sameProfile(defaultFallback, { model: "fleet/gpt-6.2-sol", thinkingOptionId: "medium", serviceTier: "standard" })
+      ? { ...defaultFallback, model: "fleet/gpt-6.3-astra" }
+      : defaultFallback;
     const live = profileOf(agent)!;
     // A chained original (Fable): an account-level refusal of it moves the PM to the chain's first stage (Opus), or
     // straight to the last when pq proves every Claude account out. Any other original: the single step, as before.
@@ -875,6 +882,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const fresh = await fetchAgent(api, agentId);
     if (!fresh || fresh.status === "closed" || fallbackIneligible(fresh) || !sameSession(fresh, agent) || !matchesProfile(fresh, live)) return;
     if (isMainPm(fresh)) return mainPmHeld(fresh, why, "swap");
+    if (isProjectPm(fresh) !== projectPm) return;
     const stored = await returns.add(newObligation(agentId, original, fallback, "auto", "switching", Date.now(), chain, evidence.cpa === true));
     if (!stored) return reconcileLocked(agentId, config);
     if (held) await returns.clearCpa(agentId, held.run ?? null);

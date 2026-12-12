@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 15550,
-      "sha256": "9c115a3ad2e3c16097cb1a6b2bc2451acadc4058c433b44a30c2534a495754b6"
+      "bytes": 15330,
+      "sha256": "6ce40c70bd0deebcd75005e5cb64b537d8d32cce7cd450878324384b61ea6f99"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -244,8 +244,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 118336,
-      "sha256": "c4a5f27139d3ab82a34af5a8449f8aa5dcf81638273454a0e6c22708a8d7bedf"
+      "bytes": 118350,
+      "sha256": "6a561fbcd5bd26d3872863e5d68ba0226dea44481b84a06dfc8fe70284aa5187"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -286,8 +286,8 @@
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3529,
-      "sha256": "05938065c994ade6f3230b2c539db776c1f988eae0b31e137db893a24a81407b"
+      "bytes": 3655,
+      "sha256": "79b5c7b471e143cd174b375c236707019e559fa78414477d4a2764581b577eff"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
@@ -300,15 +300,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 30165,
-      "sha256": "a62be1ea8a77620d86a2af3169c83f68247523f76ea9f7a356a6e6655fb73624"
+      "bytes": 30301,
+      "sha256": "7dc1d72f78730b3210fe6bf66ba8483b6698e0281ba0cee62f1703ae85db3942"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 84857,
-      "sha256": "88ac23504008317915929c51b2d6604fcce3f1d3948424ccb0a0f27d4696bd27"
+      "bytes": 84819,
+      "sha256": "52c9891713952d3135b59510c59dee7298a057217485321d2c3613ba0971e75e"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
@@ -720,8 +720,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/catalog.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 9127,
-      "sha256": "63f3ad27bbbb09f8bde3f91eae23bf2678f904fcf1c2580c779c059fa5939633"
+      "bytes": 10253,
+      "sha256": "a1a6270180d3cf3b5d412b57f3478769ab83514a01b0ff9c4d299895ca81fbfb"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",
@@ -4228,8 +4228,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 67313,
-      "sha256": "c9f6114e34ddd76046adc59cb9de6a204d91ba61a28fc1fe2da8f4038515c81a"
+      "bytes": 67620,
+      "sha256": "0142be5a67a64af45148271226c517292df4fcbbd092a91b4d53d6e71cf0c3d9"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
@@ -4264,8 +4264,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/config.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 5322,
-      "sha256": "e65c730239d2a18fffa9ebfbfdf01ee07481cbcf8b62a040c9a2c50324b8f9cf"
+      "bytes": 5324,
+      "sha256": "6cf4f638634f646bc17c66b8225edb3cfc87b9590b07da75481e7a24954bc0e5"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/daemon-run.ts",
@@ -4282,8 +4282,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback-runner.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 80603,
-      "sha256": "6019c2dca2fa40a52d4f37ff7cc24067fd645bdd2275c2c29a1f3502f8e2e2af"
+      "bytes": 81199,
+      "sha256": "500561d00c555c3d569616cfadca25ea85eba0c99f8669ba1c8422edaf237db2"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
@@ -4390,8 +4390,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 144296,
-      "sha256": "8b7a6267f878f22f86e3494bfa5483da0a64e6095dce8243a05f95163f41294d"
+      "bytes": 144640,
+      "sha256": "76f36372960f45ad7fe8990878a6933620af16e71d0ffdf1d67f77ac059fe7cd"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",

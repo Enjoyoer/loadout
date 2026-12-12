@@ -2218,7 +2218,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))};
             const catalogPath = {json.dumps(str(root / 'catalog-443a.json'))};
             const catalog = [['claude-opus-5-5', 'Opus'], ['claude-fable-5-1', 'Fable'], ['gpt-6.2-sol', 'Sol'],
-              ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.2-astra', 'Astra']].map(([id, label]) =>
+              ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.3-astra', 'Astra']].map(([id, label]) =>
               ({{ id: 'fleet/' + id, label, thinkingOptions: ['low', 'medium', 'high', 'xhigh'].map(id => ({{ id }})) }}));
             writeFileSync(catalogPath, JSON.stringify(catalog));
             const preload = {json.dumps(str(root / 'fake-platform-443a.mjs'))};
@@ -2287,7 +2287,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const expectDefaults = (outs, skipped) => {{
               outs.slice(0, 4).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
               assert.deepEqual([outs[4].rowId, outs[4].model, outs[4].effort, outs[4].fast],
-                ['CODE-ORD', 'fleet/gpt-6.1-terra', 'high', false]);
+                ['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false]);
               const mainPm = outs[5];
               assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
               assert.equal(mainPm.route.effort, 'medium');
@@ -2446,7 +2446,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const row = (id, label, levels) => ({ id: 'fleet/' + id, label, thinkingOptions: levels.map(id => ({ id })) });
             const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-fable-5-2', 'Fable', ['high']),
               row('claude-sonnet-5-5', 'Sonnet', ['low', 'high']), row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']),
-              row('gpt-6.2-astra', 'Astra', ['medium']), row('gpt-6.1-terra', 'Terra', ['medium', 'high']), row('gpt-6.1-luna', 'Luna', ['low'])];
+              row('gpt-6.3-astra', 'Astra', ['medium']), row('gpt-6.1-terra', 'Terra', ['medium', 'high']), row('gpt-6.1-luna', 'Luna', ['low'])];
             const noClaudeAlt = full.filter(r => !['Fable', 'Sonnet'].includes(r.label));
             const entry = (blocked, holdUntil = now + 299_000) => blocked === null ? null
               : { blocked, as_of: iso(now - 2_000), hold_until: iso(holdUntil) };
@@ -2467,7 +2467,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
             const fresh = async (cls, lane) => resolveWorkerRoute({ taskClass: cls, catalog: full, task: readTask(taskPath), lane });
             const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls, catalog }).then(pick)));
-            const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.1-terra', 'high', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'high', false],
+            const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'high', false],
               ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.2-sol', 'low', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true]];
             const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
               ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
@@ -2558,7 +2558,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, null]);
             publish(stop(false, false));
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly })).rowId, 'PM-TERRA');
-            assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/gpt-6.2-sol']);
+            assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/gpt-6.3-astra']);
 
             // Review 2: one exact Claude check for stop selection and for fresh managed and in-place launches: a sole GPT row
             // labelled Opus, a duplicate Opus label (only one at high), or Opus without high never serves research.
@@ -2617,7 +2617,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual([codeReplay.rowId, codeReplay.recordedRowId, codeReplay.reason], ['REC', 'CODE-STOP-XH', codeStop.reason]);
             publish(stop(false, false), 2, false);
             const onPace = await fresh('code', 'code-pace');
-            assert.deepEqual([onPace.rowId, onPace.reason], ['CODE-ORD', 'code default Terra high, Fast off (ordinary OPC code, owner 2026-12-08)']);
+            assert.deepEqual([onPace.rowId, onPace.reason], ['CODE-ORD', 'code default Astra medium, Fast off (ordinary OPC code, C63b)']);
             // Stopped ordinary code validates on the exact admission; the normal on-pace row keeps its own catalog rule.
             for (const catalog of [dupIdOpus, dupLabelOpus]) {
               assert.equal((await resolveWorkerRoute({ taskClass: 'code', catalog })).reason, onPace.reason);
@@ -2752,10 +2752,10 @@ class OpcDeliveryTest(unittest.TestCase):
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))}, catalogPath = {json.dumps(str(root / 'catalog-448.json'))};
             const row = (id, label, levels) => ({{ id: 'fleet/' + id, label, thinkingOptions: levels.map(id => ({{ id }})) }});
             const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-fable-5-1', 'Fable', ['high']),
-              row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']), row('gpt-6.2-astra', 'Astra', ['medium']),
+              row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']), row('gpt-6.3-astra', 'Astra', ['medium']),
               row('gpt-6.1-terra', 'Terra', ['high'])];
             const pmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium']) : r);
-            const noSol = pmCatalog.filter(r => r.label !== 'Sol'), noOpusHigh = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['medium']) : r);
+            const noAstra = pmCatalog.filter(r => r.label !== 'Astra'), noOpusHigh = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['medium']) : r);
             writeFileSync(catalogPath, JSON.stringify(full));
             const iso = ms => new Date(ms).toISOString(), now = Date.now();
             const sw = enabled => ({{ enabled, state: {{ off_pace: enabled, as_of: iso(now - 60_000), expires_at: iso(now + 3_600_000) }} }});
@@ -2772,9 +2772,9 @@ class OpcDeliveryTest(unittest.TestCase):
             // 447a: pm is Opus medium on pace, exact Sol medium Fast off when forced off pace and served, else Opus medium.
             publish(sw(true));
             const pmSol = await resolveWorkerRoute({{ taskClass: 'pm', catalog: pmCatalog }});
-            assert.deepEqual(pick(pmSol), ['PM-SOL', 'fleet/gpt-6.2-sol', 'medium', false]);
+            assert.deepEqual(pick(pmSol), ['PM-SOL', 'fleet/gpt-6.3-astra', 'medium', false]);
             assert.equal(liveResolutionMeta(pmSol.route), null);
-            assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noSol }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
+            assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noAstra }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm' }});
             assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-opus-5-5', 'medium', false]);
             assert.ok(mainPm.fallbackChain.every(step => !/sol/.test(step.provider)));
@@ -3061,7 +3061,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const now = Date.now(), iso = ms => new Date(ms).toISOString();
             const hold = {{ recorded_at: iso(now - 1_000), until: iso(now + 3_600_000) }};
             const catalog = [['claude-opus-5-5', 'Opus'], ['claude-fable-5-1', 'Fable'], ['gpt-6.2-sol', 'Sol'],
-              ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.2-astra', 'Astra']].map(([id, label]) =>
+              ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.3-astra', 'Astra']].map(([id, label]) =>
               ({{ id: 'fleet/' + id, label, thinkingOptions: ['low', 'medium', 'high', 'xhigh'].map(id => ({{ id }})) }}));
             const bundle = (holdTarget, holds, extra = {{}}) => ({{
               schema: 1, published_at: iso(now - 1_000), expires_at: iso(now + 299_000),
@@ -3264,7 +3264,7 @@ class OpcDeliveryTest(unittest.TestCase):
               ['gpt-6.2-sol', 'Sol'],
               ['gpt-6.1-terra', 'Terra'],
               ['gpt-6-luna', 'Luna'],
-              ['gpt-6.2-astra', 'Astra'],
+              ['gpt-6.3-astra', 'Astra'],
             ].map(([id, label]) => ({{ id: 'fleet/' + id, label, thinkingOptions: [{{ id: 'low' }}, {{ id: 'medium' }}, {{ id: 'high' }}, {{ id: 'xhigh' }}] }}));
             writeFileSync(catalogPath, JSON.stringify(catalog));
             const piCaps = {{ enabled: true, status: 'available', modes: [], models: catalog }};
@@ -3295,9 +3295,9 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.notEqual(forcedRec.status, 0);
             assert.match(forcedRec.stderr, /requires exact bound target\\/workspace admission/);
             // Ordinary code honors a fresh forcing switch, ignores the ready Devin signal and selects
-            // exact Pi Terra high, Fast off, identically on a Mac and under a Linux or Windows platform, with the same
-            // catalog; the preserved scope still takes the published policy. With no exact Terra row it refuses identically, and a
-            // lookalike id or another Terra row never stands in.
+            // exact Pi Astra medium, Fast off, identically on a Mac and under a Linux or Windows platform, with the same
+            // catalog; the preserved scope still takes the published policy. With no exact Astra row it refuses identically, and a
+            // lookalike id or another Astra row never stands in.
             const devinPath = join(opcDir, 'devin-ready.json');
             // One clock read: a signal is valid only when expires_at is exactly 180 s after as_of.
             const devinAt = Date.now();
@@ -3315,27 +3315,27 @@ class OpcDeliveryTest(unittest.TestCase):
               }}`);
             const runOn = (platform, args) => spawnSync(process.execPath, ['--import', preload, routeCli, ...args],
               {{ encoding: 'utf8', env: {{ ...process.env, FAKE_PLATFORM: platform }} }});
-            const terraOnlyPath = {json.dumps(str(root / 'live-catalog-terra-only.json'))};
-            writeFileSync(terraOnlyPath, JSON.stringify([{{ id: 'fleet/gpt-6.1-terra', label: 'Terra', thinkingOptions: [{{ id: 'high' }}] }}]));
+            const astraOnlyPath = {json.dumps(str(root / 'live-catalog-astra-only.json'))};
+            writeFileSync(astraOnlyPath, JSON.stringify([{{ id: 'fleet/gpt-6.3-astra', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }}]));
             const lookalikePath = {json.dumps(str(root / 'live-catalog-lookalike.json'))};
-            writeFileSync(lookalikePath, JSON.stringify([...catalog.filter(row => row.label !== 'Terra'),
-              {{ id: 'fleet/gpt-6.1-terra-mini', label: 'Terra', thinkingOptions: [{{ id: 'high' }}] }},
-              {{ id: 'fleet/gpt-6.1-terra', label: 'Terra Mini', thinkingOptions: [{{ id: 'high' }}] }}]));
-            const terra = {{ role: 'worker', source: 'task-default', kind: 'code', model: 'fleet/gpt-6.1-terra', effort: 'high',
-              fastMode: false, reason: 'code default Terra high, Fast off (ordinary OPC code, owner 2026-12-08)' }};
-            for (const cat of [catalogPath, terraOnlyPath]) {{
+            writeFileSync(lookalikePath, JSON.stringify([...catalog.filter(row => row.label !== 'Astra'),
+              {{ id: 'fleet/gpt-6.3-astra-mini', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }},
+              {{ id: 'fleet/gpt-6.3-astra', label: 'Astra Mini', thinkingOptions: [{{ id: 'medium' }}] }}]));
+            const astra = {{ role: 'worker', source: 'task-default', kind: 'code', model: 'fleet/gpt-6.3-astra', effort: 'medium',
+              fastMode: false, reason: 'code default Astra medium, Fast off (ordinary OPC code, C63b)' }};
+            for (const cat of [catalogPath, astraOnlyPath]) {{
               for (const cls of ['code', 'mechanical']) {{
                 const outs = ['darwin', 'linux', 'win32'].map(platform => runOn(platform, ['--class', cls, '--catalog', cat]));
                 for (const out of outs) assert.equal(out.status, 0, out.stderr);
                 const [mac, ...others] = outs.map(out => JSON.parse(out.stdout));
-                assert.deepEqual(mac.route, terra);
-                assert.equal(mac.provider, 'pi/fleet/gpt-6.1-terra');
+                assert.deepEqual(mac.route, astra);
+                assert.equal(mac.provider, 'pi/fleet/gpt-6.3-astra');
                 assert.equal(mac.host, 'local');
                 for (const other of others) assert.deepEqual(other, mac);
               }}
             }}
             const scoped = JSON.parse(runOn('darwin', ['--class', 'code', '--scope', 'ordinary', '--catalog', catalogPath]).stdout);
-            assert.deepEqual(scoped.route, terra);
+            assert.deepEqual(scoped.route, astra);
             // The preserved scope and the other named selectors read the same published bundle on a Mac and on Linux.
             for (const args of [['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath], ['--class', 'plan', '--catalog', catalogPath],
               ['--class', 'ui-design', '--catalog', catalogPath], ['--class', 'main-pm']]) {{
@@ -3346,24 +3346,24 @@ class OpcDeliveryTest(unittest.TestCase):
             const refusals = ['darwin', 'linux', 'win32'].map(platform => runOn(platform, ['--class', 'code', '--catalog', lookalikePath]));
             for (const out of refusals) {{
               assert.notEqual(out.status, 0);
-              assert.equal(out.stderr.trim(), 'catalog must have exactly one fleet/gpt-6.1-terra row labelled Terra (found 0)');
+              assert.equal(out.stderr.trim(), 'catalog must have exactly one fleet/gpt-6.3-astra row labelled Astra (found 0)');
             }}
-            // In process, a replacement context is ignored: record, brief and managed build agree on the same Terra route.
+            // In process, a replacement context is ignored: record, brief and managed build agree on the same Astra route.
             const ordCtx = {{ task: readTask(taskPath), lane: 'ord-forced', target, proof: {{ provider: 'agy-opc', extends: 'acp',
               model: REPLACEMENT_RUNTIME.model, thinking: 'high', mode: 'auto', sandboxed: true, write: true, target, verified_at: new Date().toISOString() }} }};
             const ordForced = await resolveWorkerRoute({{ taskClass: 'code', catalog, replacement: ordCtx }});
-            assert.deepEqual(JSON.parse(JSON.stringify(ordForced.route)), terra);
+            assert.deepEqual(JSON.parse(JSON.stringify(ordForced.route)), astra);
             recordWorkerRoute(taskPath, {{ lane: 'ord-forced', ...ordForced, taskClass: 'code', catalog, replacement: ordCtx }});
-            assert.deepEqual(readTask(taskPath).routes['ord-forced'].route, terra);
+            assert.deepEqual(readTask(taskPath).routes['ord-forced'].route, astra);
             const ordReq = buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane: 'ord-forced', title: 'Code', initialPrompt: 'Go',
               workspace: await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'ord-forced', workspaceId: 'wks-ord', cwd: '/tmp/wt-ord' }}), capabilities: piCaps, route: ordForced.route,
               task: readTask(taskPath), taskClass: 'code' }});
-            assert.equal(ordReq.request.provider, 'pi/fleet/gpt-6.1-terra');
-            assert.deepEqual(ordReq.request.settings, {{ thinkingOptionId: 'high' }});
+            assert.equal(ordReq.request.provider, 'pi/fleet/gpt-6.3-astra');
+            assert.deepEqual(ordReq.request.settings, {{ thinkingOptionId: 'medium' }});
             assert.equal(ordReq.request.labels['opc.service-tier'], 'standard');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: readTask(taskPath).routes['ord-forced'].route,
               reason: ordForced.reason, brief: 'x', task: readTask(taskPath), lane: 'ord-forced', taskClass: 'code', catalog }}),
-              /model=fleet\\/gpt-6.1-terra; effort=high; Fast=off; route: code default Terra high/);
+              /model=fleet\\/gpt-6.3-astra; effort=medium; Fast=off; route: code default Astra medium/);
             unlinkSync(devinPath);
             publishRouteInputs();
 
@@ -3695,7 +3695,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const turns = () => JSON.parse(readFileSync(altPath, 'utf8')).launchers['live-pm-0001'].admitted;
             const turnsBefore = turns();
             const parityOuts = ['darwin', 'linux'].map(platform => JSON.parse(runOn(platform, ['--class', 'code', '--catalog', catalogPath]).stdout));
-            const ordinaryDefault = terra;
+            const ordinaryDefault = astra;
             assert.deepEqual(parityOuts[0].route, ordinaryDefault);
             assert.deepEqual(parityOuts[1], parityOuts[0]);
             const ordParCtx = {{ task: readTask(taskPath), lane: 'ord-parity', target, proof: ohProof }};
@@ -4331,7 +4331,7 @@ class OpcDeliveryTest(unittest.TestCase):
               {{ id: 'fleet/claude-fable-5-1', label: 'Fable', thinkingOptions: [{{ id: 'high' }}] }},
               {{ id: 'fleet/gpt-6.2-sol', label: 'Sol', thinkingOptions: [{{ id: 'medium' }}] }},
               {{ id: 'fleet/gpt-6.1-terra', label: 'Terra', thinkingOptions: [{{ id: 'high' }}] }},
-              {{ id: 'fleet/gpt-6.2-astra', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }},
+              {{ id: 'fleet/gpt-6.3-astra', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }},
             ];
             const catalogPath = join(opcDir, 'catalog.json');
             writeFileSync(catalogPath, JSON.stringify(catalog));
@@ -4526,11 +4526,11 @@ class OpcDeliveryTest(unittest.TestCase):
               route: exCode.route, taskClass: 'code', ...extra }});
             assert.throws(() => exBuild({{ task: null, taskId: 'another-task-0001' }}), /takes task: readTask/);
             assert.throws(() => exBuild({{ taskId: 'another-task-0001' }}), /bound task record id/);
-            assert.equal(exBuild({{}}).request.provider, 'pi/fleet/gpt-6.1-terra');
+            assert.equal(exBuild({{}}).request.provider, 'pi/fleet/gpt-6.3-astra');
             offPaceRouting([]);
-            assert.equal(exBuild({{}}).request.provider, 'pi/fleet/gpt-6.1-terra');
+            assert.equal(exBuild({{}}).request.provider, 'pi/fleet/gpt-6.3-astra');
             recordWorkerRoute(taskPath, {{ lane: 'ex-code', ...exCode, taskClass: 'code', catalog }});
-            assert.equal(readTask(taskPath).routes['ex-code'].route.model, 'fleet/gpt-6.1-terra');
+            assert.equal(readTask(taskPath).routes['ex-code'].route.model, 'fleet/gpt-6.3-astra');
             // The preserved scope still binds the live Mac policy it read (decision 443a keeps it unchanged).
             offPaceRouting([process.env.PASEO_AGENT_ID]);
             const exPres = await resolveWorkerRoute({{ task: readTask(taskPath), taskClass: 'code', scope: 'preserved', catalog, lane: 'ex-pres' }});
