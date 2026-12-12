@@ -92,7 +92,7 @@ const QUOTA_OPUS_REASON = 'code default Opus medium, Fast off (published quota p
 const STOP_XH = rowOutput('CODE-STOP-XH');
 export const stopReplacementReason = model => `code replacement ${model} high, Fast off (codex weekly stop)`;
 export const ORDINARY_CODE_ROUTE = rowOutput('CODE-ORD');
-// The ordinary code default requires the exact Terra catalog id.
+// The ordinary code default requires the exact Astra 6.3 catalog id.
 export const ORDINARY_CODE_MODEL = ORDINARY_CODE_ROUTE.model;
 export const ORDINARY_CODE_REASON = 'code default Astra medium, Fast off (ordinary OPC code, C63b)';
 // Former ordinary GPT defaults still validate and rebuild for their recorded lanes.

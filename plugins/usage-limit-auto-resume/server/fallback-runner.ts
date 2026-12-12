@@ -829,9 +829,10 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const isProjectPm = (candidate: AgentSnapshot) => candidate.labels?.role === "pm" &&
       !!candidate.labels.project && !isMainPm(candidate);
     const projectPm = isProjectPm(agent);
-    const configured: Profile = projectPm
-      ? { model: "fleet/gpt-6.3-astra", thinkingOptionId: "medium", serviceTier: "standard" }
-      : { model: config.pmFallbackModel, thinkingOptionId: config.pmFallbackThinking, serviceTier: config.pmFallbackServiceTier };
+    const defaultFallback = { model: config.pmFallbackModel, thinkingOptionId: config.pmFallbackThinking, serviceTier: config.pmFallbackServiceTier };
+    const configured: Profile = projectPm && sameProfile(defaultFallback, { model: "fleet/gpt-6.2-sol", thinkingOptionId: "medium", serviceTier: "standard" })
+      ? { ...defaultFallback, model: "fleet/gpt-6.3-astra" }
+      : defaultFallback;
     const live = profileOf(agent)!;
     // A chained original (Fable): an account-level refusal of it moves the PM to the chain's first stage (Opus), or
     // straight to the last when pq proves every Claude account out. Any other original: the single step, as before.

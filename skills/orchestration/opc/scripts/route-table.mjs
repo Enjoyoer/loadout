@@ -141,7 +141,7 @@ const ROWS = [
   // Owner 2026-12-11 ("opus now"): under a claude quota preference ordinary code takes the former ordinary Opus medium output, managed-only.
   { order: 99, id: 'CODE-QUOTA-OPUS', when: { class: ['code'], scope: ['ordinary'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'], codexAlt: ['served'] },
     source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
-  // Owner 2026-12-08: ordinary code runs exact Pi Terra high, Fast off, whatever the pace.
+  // C63b: exact Pi Astra 6.3 Medium, Fast off, when no higher-priority code row applies.
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
