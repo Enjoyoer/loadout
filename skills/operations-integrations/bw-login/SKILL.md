@@ -11,13 +11,15 @@ Sign in with the `bw-paste` helper. Values never appear in output, logs, files, 
 
 | Browser | Method |
 | --- | --- |
-| Paseo `browser_*` tools | Use path c in a separate, automation-owned Chromium on your host, or stop. Never pass credentials to `type` or `fill`, paste them into Paseo, or enable debugging on the live app. |
+| Paseo `browser_*` tools | Use path c only in an existing automation-owned Chromium session on your host that meets its checks. Otherwise stop automation and use the manual handoff below. Never pass credentials to `type` or `fill`, paste them into Paseo, or enable debugging on the live app. |
 | Codex app Browser Use | Path b |
 | Desktop browser (Chrome, Edge, Safari) | Path a only when the checks below pass; otherwise stop |
 | Playwright, `playwright-cli` or another Chromium this task launched | Path c |
 | Firefox or WebKit automation | Stop |
 
-On 2026-12-12, the installed Paseo app and CLI (0.20.3) on macOS and Windows exposed no modifiers in the `keypress` schema and no `insertText` or clipboard tool. `type` and `fill` expose values in tool calls. On Windows, typing dummy text and reading it back both timed out; the paste shortcut was not tested and CDP access was not established. On macOS, no target was registered.
+**Manual handoff:** Do not create another browser profile to work around a sign-in limitation. If none of the guarded paths below can automate sign-in safely, open the site's sign-in tab in Helium through the configured desktop browser. Leave the tab open for the user to sign in manually and tell them where it is. Do not restart the browser, attach a debugger or enter credentials for this handoff.
+
+On 2026-12-12, the installed Paseo app and CLI (0.20.3) on Windows and macOS exposed no modifiers in the `keypress` schema and no `insertText` or clipboard tool. On Windows, `Control+v`, `Ctrl+v` and `Meta+v` produced `keydown` events with neither Ctrl nor Meta set. No actual clipboard paste was tested. `browser_type(ref, text)` worked with dummy text (field length 8), but `type` and `fill` expose values in model-visible tool calls. In a dummy webview, `Fetch.enable` did not intercept a request from a pre-existing shared worker in the same partition. That result applies to the tested setup, not every webview. On macOS, no target was registered.
 
 Revisit the Paseo row only when a supported route has proven safeguards equivalent to path c, with no credentials in tool arguments or clipboard history. Modifier support alone is not enough.
 
