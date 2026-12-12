@@ -1,6 +1,6 @@
 ---
 name: uv-python
-description: Manage Python dependencies in the project's existing workflow. Use uv for new projects or when asked; never migrate a requirements.txt project just because dependencies changed.
+description: "Manage Python dependencies in the project's workflow. Use uv for new projects or on request; never migrate a requirements.txt project just because dependencies changed."
 ---
 
 # Python dependencies

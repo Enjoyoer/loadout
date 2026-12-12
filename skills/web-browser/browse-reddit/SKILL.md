@@ -1,6 +1,6 @@
 ---
 name: browse-reddit
-description: Read public Reddit search results, subreddit listings, posts, partial comment threads and user profiles through Monid's free Reddit endpoints. Use for reddit.com links or Reddit-specific retrieval; direct reddit.com fetches are blocked.
+description: "Read public Reddit search results, subreddit listings, posts, partial comment threads and profiles via Monid's free endpoints. For reddit.com links or Reddit-specific retrieval; direct reddit.com fetches blocked."
 ---
 
 # browse reddit

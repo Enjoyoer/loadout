@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Update and commit the root STATUS.html and LESSONS.md so another agent can resume. Use when asked for a handoff, resume note or context packet, or before a PM is replaced. Writes no separate file.
+description: "Update and commit root STATUS.html and LESSONS.md for handoff, resume note or context packet requests, or before PM replacement. No separate file."
 ---
 
 # Handoff

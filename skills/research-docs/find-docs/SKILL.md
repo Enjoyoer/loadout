@@ -1,6 +1,6 @@
 ---
 name: find-docs
-description: Fetch current library, framework, SDK, CLI or cloud API docs through Context7. Use for exact API syntax, configuration, migrations, version-specific behavior or library-specific debugging.
+description: "Get current library, framework, SDK, CLI or cloud API docs via Context7 for exact API syntax, configuration, migrations, version-specific behavior or library-specific debugging."
 ---
 
 # Documentation Lookup

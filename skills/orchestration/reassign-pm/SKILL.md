@@ -1,6 +1,6 @@
 ---
 name: reassign-pm
-description: Take over a project's Paseo PM role, retain its assigned workers, and archive the previous PM after verification.
+description: "Take over a project's Paseo PM role, retain assigned workers and archive the previous PM after verification."
 ---
 
 # Reassign PM

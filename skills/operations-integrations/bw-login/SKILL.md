@@ -1,6 +1,6 @@
 ---
 name: bw-login
-description: Log in to a website with Bitwarden without ever seeing the values, and save or update that site's login. Use when a user task reaches a sign-in or sign-up page, or the user says "use bw" or "sign into X".
+description: "Use Bitwarden for website login, signup and saving or updating logins without seeing values. For any sign-in or sign-up step, \"use bw\" or \"sign into X\"."
 ---
 
 # bw-login

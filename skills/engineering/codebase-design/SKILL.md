@@ -1,6 +1,6 @@
 ---
 name: codebase-design
-description: Shared vocabulary for deep modules. Use when designing a module's interface, placing a seam, or making code more testable or easier for agents to navigate.
+description: "Shared deep-module vocabulary for module interface design, seam placement, testability and easier agent navigation."
 ---
 
 # Codebase Design

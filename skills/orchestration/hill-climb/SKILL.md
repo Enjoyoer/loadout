@@ -1,6 +1,6 @@
 ---
 name: hill-climb
-description: Turn a task into an agreed score and raise it round by round with builders and separate judges. Use when the user says hill-climb, wants something measurably better or faster, or asks where the time goes.
+description: "Agree on a score; improve it iteratively with builders and separate judges. For \"hill-climb\", measurable improvement or speedups, or questions about where time goes."
 ---
 
 # Hill climb

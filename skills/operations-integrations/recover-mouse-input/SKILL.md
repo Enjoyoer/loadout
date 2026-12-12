@@ -1,6 +1,6 @@
 ---
 name: recover-mouse-input
-description: "Fix Windows mouse input after a computer-use agent was stopped: clicks ignored or working in one app only, Alt-Tab or taskbar dead, cursor invisible, or a stuck Task Switching overlay."
+description: "Fix Windows mouse input after a computer-use agent stops: ignored clicks, clicks only in one app, dead Alt-Tab/taskbar, invisible cursor or stuck Task Switching overlay."
 ---
 
 # Recover Mouse Input

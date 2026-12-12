@@ -1,6 +1,6 @@
 ---
 name: unstuck
-description: Review a stalled project with a fresh PM and get it unstuck. Use when a project has burned many hours or worker lanes without reaching its core goal, or the user says "stuck", "why isn't this done", or "scope explosion".
+description: "Fresh PM review to unblock projects after many hours or worker lanes without reaching the core goal, or on \"stuck\", \"why isn't this done\" or \"scope explosion\"."
 ---
 
 # Unstuck

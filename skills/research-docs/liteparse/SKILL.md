@@ -1,6 +1,6 @@
 ---
 name: liteparse
-description: OCR scanned or image-only PDFs, and get page screenshots, bounding boxes or coordinates. Text PDFs use `pdftotext -layout`; Office files and PDF authoring have their own skills.
+description: "OCR scanned or image-only PDFs; get PDF page screenshots, bounding boxes or coordinates. Text PDFs: pdftotext -layout. Office files and PDF authoring use separate skills."
 ---
 
 # LiteParse

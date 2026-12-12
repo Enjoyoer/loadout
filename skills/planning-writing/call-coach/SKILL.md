@@ -1,6 +1,6 @@
 ---
 name: call-coach
-description: 'Coach the user live during a phone or video call: a prep page he keeps open, plus one-line prompts as the transcript arrives. Use when he says "coach me on this call" or "live edit" a call page.'
+description: "Live phone/video coaching: prep page stays open; one-line prompts as transcripts arrive. For \"coach me on this call\" or \"live edit\" a call page."
 metadata:
   version: "1.7.0"
 ---

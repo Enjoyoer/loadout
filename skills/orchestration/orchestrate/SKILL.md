@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Run code repositories (OPC) or durable non-code work (OPN) as PM. Use for PM duties, creation or reassignment. Workers use Reporting.
+description: "PM: run code repos (OPC) or durable non-code work (OPN); PM duties, creation or reassignment. Workers use Reporting."
 ---
 
 # Orchestrate

@@ -1,6 +1,6 @@
 ---
 name: personal-skills
-description: Sync skills, Paseo plugins and provider settings from the Loadout repo to Codex, Claude Code and Paseo installs across the fleet, with verification and local-edit protection.
+description: "Sync Loadout repo skills, Paseo plugins and provider settings fleetwide to Codex, Claude Code and Paseo installs; verify and protect local edits."
 ---
 
 # Personal skills

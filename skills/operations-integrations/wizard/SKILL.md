@@ -1,6 +1,6 @@
 ---
 name: wizard
-description: "Use whenever you would ask the user to run a command or terminal steps. Write a wizard script and give one copy-paste line to run it. Also use for human-only setup, credentials or cutovers. Not for steps the agent can do itself."
+description: "Whenever you would ask the user to run commands or terminal steps, write a wizard script with one copy-paste launch line. Also for human-only setup, credentials or cutovers; not agent-doable steps."
 ---
 
 # Wizard
