@@ -720,8 +720,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/catalog.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 10253,
-      "sha256": "a1a6270180d3cf3b5d412b57f3478769ab83514a01b0ff9c4d299895ca81fbfb"
+      "bytes": 10256,
+      "sha256": "4563a56af6c4d36576a534f51e8b3560b4fbc7a6213dce63683fe48ed0fef8e5"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",

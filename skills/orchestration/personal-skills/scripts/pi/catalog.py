@@ -130,8 +130,8 @@ def derive(providers, pi):
         models.append({**copy.deepcopy(model), 'id': prior, 'name': prior, 'contextWindow': 272000})
         model['thinkingLevelMap'] = {level: 'medium' if level == 'medium' else None for level in LEVELS}
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
-        replacement['thinkingOptions'] = [x for x in replacement['thinkingOptions'] if x['id'] == 'medium']
-        replacement['thinkingOptions'][0]['isDefault'] = True
+        replacement['thinkingOptions'] = [{**x, 'isDefault': True}
+                                          for x in replacement['thinkingOptions'] if x['id'] == 'medium']
         if settings['defaultModel'] == model['id']:
             settings['defaultThinkingLevel'] = 'medium'
     runtime['models']=models
