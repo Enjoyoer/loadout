@@ -15,6 +15,11 @@ import { ownerFastSealed } from './route.mjs';
 const lanePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const idPattern = /^[A-Za-z0-9-]{8,128}$/;
 
+function workerTitle(title) {
+  const task = required(title, 'Worker title');
+  return task.startsWith('Worker: ') ? task : 'Worker: ' + task;
+}
+
 function required(value, name) {
   if (typeof value !== 'string' || !value.trim()) throw Error(`${name} required`);
   return value.trim();
@@ -145,7 +150,7 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
     throw Error('only a recorded off-pace lane launches on a remote target');
   }
   const names = managedWorkerNames({ taskId, lane });
-  const agentTitle = required(title, 'Worker title');
+  const agentTitle = workerTitle(title);
   // Every managed Worker is bound to its task record, so a live route resolved for one task never launches for another.
   if (task == null || typeof task !== 'object') throw Error('a managed Worker launch takes task: readTask(taskPath), whose id is taskId');
   if (task.id !== taskId) throw Error('Worker task id must be the bound task record id');
@@ -212,7 +217,7 @@ export function buildInPlaceWorkerRequest(options) {
 }
 function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, lane,
   workerLabels = {}, target = null, provider, agentSettings = {}, surface = 'pi', nativeAuthorization = null, ...extra }) {
-  const agentTitle = required(title, 'Worker title');
+  const agentTitle = workerTitle(title);
   const prompt = required(initialPrompt, 'initial prompt');
   const laneSlug = required(lane, 'Worker lane');
   if (!lanePattern.test(laneSlug) || laneSlug.length > 40) throw Error('Worker lane must be a lowercase hyphenated slug');

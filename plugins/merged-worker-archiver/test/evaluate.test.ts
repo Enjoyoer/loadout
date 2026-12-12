@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defaultConfig, type ArchiverConfig } from "../server/config.ts";
 import { evaluateCleanup } from "../server/cleanup.ts";
-import { evaluateWorkspace } from "../server/evaluate.ts";
+import { evaluateWorkspace, isPmAgent } from "../server/evaluate.ts";
 import type { AgentView, WorkspaceView } from "../server/types.ts";
 import { agent, CWD, fakeFs, fakeRunner, mergedPr, NOW, scenario, workspace, type GitScenario, type Recorded } from "./fakes.ts";
 
@@ -27,6 +27,22 @@ async function decide(
   );
   return { decision, calls };
 }
+
+describe("PM recognition", () => {
+  for (const [title, role, expected] of [
+    ["MPM: Operations", undefined, true],
+    ["PPM: Docs", undefined, true],
+    ["Docs PM", undefined, true],
+    ["Worker: Audit PM", undefined, false],
+    ["Worker: Audit PM", "pm", true],
+    ["Docs PM", "worker", false],
+    ["PPM: Docs", "worker", false],
+  ] as const) {
+    it(`role=${role ?? "unset"}, ${title}`, () => {
+      assert.equal(isPmAgent(agent({ title, labels: role ? { role } : {} })), expected);
+    });
+  }
+});
 
 describe("merged paths", () => {
   it("archives when HEAD is an ancestor of the local base", async () => {

@@ -3477,7 +3477,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(opnReq.modeId, 'full-access');
             assert.deepEqual(opnReq.request, {{
               // Decision 451a: the browser brief rides the OPN browser launch, as buildDelegatedBrief adds it for browser lanes.
-              title: 'Browse', provider: 'codex/gpt-6.1-terra', initialPrompt: `${{BROWSER_BRIEF}}\n\nGo`, notifyOnFinish: true,
+              title: 'Worker: Browse', provider: 'codex/gpt-6.1-terra', initialPrompt: `${{BROWSER_BRIEF}}\n\nGo`, notifyOnFinish: true,
               settings: {{ thinkingOptionId: 'high', features: {{ fast_mode: false }}, modeId: 'full-access' }},
               labels: {{ role: 'worker', 'opc.worker-lane': 'opn-br', 'opc.route-source': 'opn-browser' }},
             }});

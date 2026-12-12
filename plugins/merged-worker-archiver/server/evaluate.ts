@@ -55,7 +55,7 @@ export async function isDisposableDirectory(directory: string, deps: EvaluateDep
 
 const ELIGIBLE_AGENT_STATUSES = new Set(["idle", "closed"]);
 const BLOCKING_WORKSPACE_STATUSES = new Set(["running", "needs_input", "failed"]);
-const PM_TITLE = /(^|[^A-Za-z])PM([^A-Za-z]|$)/;
+const PM_TITLE = /^(?:MPM|PPM):|(^|[^A-Za-z])PM([^A-Za-z]|$)/;
 
 /** Opt-out for the no-PR path: an agent labelled `noarchive` (any value). */
 export function hasNoArchiveLabel(agent: AgentView): boolean {
@@ -70,7 +70,9 @@ const NO_PR_FALLTHROUGH = ["dirty(ignored=", "not-merged(", "no-branch-commits",
 export function isPmAgent(agent: AgentView): boolean {
   const role = agent.labels?.role?.trim().toLowerCase();
   if (role === "pm") return true;
-  return typeof agent.title === "string" && PM_TITLE.test(agent.title);
+  if (role === "worker" || typeof agent.title !== "string") return false;
+  const title = agent.title.trim();
+  return !title.startsWith("Worker:") && PM_TITLE.test(title);
 }
 
 function latestTimestamp(values: ReadonlyArray<string | null | undefined>): number | null {
