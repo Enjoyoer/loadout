@@ -126,7 +126,8 @@ def derive(providers, pi):
         prior = 'gpt-6.2-astra'
         if not model['thinkingLevelMap']['medium'] or any(m['id'] == prior for m in models):
             raise ValueError('Astra replacement requires Medium and a distinct retained model ID')
-        models.append({**copy.deepcopy(model), 'id': prior, 'name': prior})
+        # Retain 6.2's original window; the Astra context override controls only its replacement.
+        models.append({**copy.deepcopy(model), 'id': prior, 'name': prior, 'contextWindow': 272000})
         model['thinkingLevelMap'] = {level: 'medium' if level == 'medium' else None for level in LEVELS}
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
         replacement['thinkingOptions'] = [x for x in replacement['thinkingOptions'] if x['id'] == 'medium']
