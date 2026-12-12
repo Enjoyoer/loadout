@@ -181,8 +181,8 @@
       "path": "skills/orchestration/opc/references/imp-execution.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5928,
-      "sha256": "57f8086af931d1052d083af125bfb8c8c36ec4b8fc73e354bd10abc0c350cca4"
+      "bytes": 5936,
+      "sha256": "e484c0a9a7b529e29d9cf5874dd90c1e504e768e44b6d8370e3a080c76772a58"
     },
     {
       "path": "skills/orchestration/opc/references/lane-operation.md",
@@ -202,8 +202,8 @@
       "path": "skills/orchestration/opc/references/recovery.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5925,
-      "sha256": "31ca221314a2bc9c9a3f5eb896c75cba7ae09e01a6360436c4028e01d66f26ca"
+      "bytes": 5938,
+      "sha256": "b532d1303f16d086cd0ae1d73f5a1b3a93229da9f8b1b5be414129698966a234"
     },
     {
       "path": "skills/orchestration/opc/references/routing.md",
@@ -216,8 +216,8 @@
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 924,
-      "sha256": "36996a1de890836f1c73e936a4adf9a8bf6d005840833ab2f8b05adad6430366"
+      "bytes": 955,
+      "sha256": "7e125362d5e7eba7bdc9e0171bb1dae34a0fa5bdb91e621c9ac2c500736b8014"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -342,8 +342,8 @@
       "path": "skills/orchestration/opn/SKILL.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 8826,
-      "sha256": "a42fb25d95c026dc6d38bdc4ebdf202046611e77bc90a81f6826dec7b8dea31d"
+      "bytes": 8834,
+      "sha256": "0b27baa758efe8765c4e1c5ab07df1ff66a8811921a42eea73b01fd0d89423ee"
     },
     {
       "path": "skills/orchestration/opn/agents/openai.yaml",
