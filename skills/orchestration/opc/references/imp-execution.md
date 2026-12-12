@@ -8,7 +8,7 @@ Call `createTask({workingDirectory, runDirectory, owner, baseRef, delivery:'merg
 
 Use Paseo children that survive PM steering. Inspect providers: Pi must be available with no modes (omit `modeId`); others need one advertised unattended full-permission mode. Stop on ambiguity. Never discover or narrate Paseo profiles. CLI launch/wait lack finish callbacks; never substitute them.
 On Pi, call `tools.mcp__paseo__create_agent` / `tools.mcp__paseo__send_agent_prompt` via codemode (`exposure: codemode`) with `notifyOnFinish: true`. On finish, call `get_agent_status` and `get_agent_activity` once each.
-Tell the worker to report back with `paseo send --behavior steer` on finish. Do not schedule a check-back for a worker that can reply.
+Include the [worker reporting reference](shared-pm-rules.md) in the brief. Do not schedule a check-back for a worker that can reply.
 
 At most 5 Fable agents run at once across the fleet, PMs and `plan` lanes included; count the running ones on every host before starting one.
 

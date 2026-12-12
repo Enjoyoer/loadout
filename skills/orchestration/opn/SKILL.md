@@ -7,7 +7,7 @@ metadata:
 
 # OPN Non-Code PM
 
-Load your fleet's pm-duties skill if one is installed.
+Load your fleet's pm-duties skill if one is installed. Follow the [shared PM rules](../opc/references/shared-pm-rules.md).
 
 OPN is how a PM runs durable non-code work (operations, configuration, research, documents) so every PM works the same way. Code and pull-request work goes to `$opc`.
 
@@ -20,7 +20,7 @@ OPN is how a PM runs durable non-code work (operations, configuration, research,
 ## Workers
 
 - Start one child worker per desired outcome, in the PM's own workspace. Never create a new workspace, except the managed workspace OPC gives a worker taking the managed off-pace or code-parity path below; for work on another host, the worker reaches it over ssh.
-- Tell workers to report on finish. Use one one-shot check-back only when no notification is possible. Never poll.
+- Include the [worker reporting reference](../opc/references/shared-pm-rules.md) in the brief. Use one one-shot check-back only when no notification is possible. Never poll.
 - Keep Neon turns short; to change course before one ends, stop and resume it instead of steering.
 - Pick every worker's provider, model and effort fresh from `route.mjs --class <class>` for that task. Never copy them from an earlier `create_agent` call or a template. Pi-routed fleet models are the default; use native Codex only for a class that requires it (`screen` or `opn-browser`) or when the user names it.
 - Models live only in OPC's shared [model map](../opc/references/routing.md#pms). Always consult `node ../opc/scripts/route.mjs --class <class>` (or `resolveWorkerRoute`) live before launching any fresh or replayed worker (`code`, `plan`, `ui-design`, `ui-check`, `research`, `review`, `review-security`, `watcher`, `smoke`, `screen`, `opn-browser`); keep ordinary Fable/read-only defaults in the PM's workspace, and use `recordWorkerRoute` + `create_workspace` + `buildManagedWorkerRequest` for admitted `code` off-pace/parity or Devin-first managed placement. Do not ask the user to pick a model.
@@ -28,11 +28,11 @@ OPN is how a PM runs durable non-code work (operations, configuration, research,
 - Pace and quota information lives only with Config PM. Other PMs and workers keep no pace or quota notes, never read `pq` or usage to pick a model, and ask Config PM in one line when they think quota matters.
 - A task that mentions a browser, website, screen, clicking, a settings UI, an app window or "computer use" gets a `screen` worker, never a plain code worker (OPC routing, Screen workers); read `$browser` for the task and host decision and the visible worker recipe.
 - The brief is the outcome, the acceptance checks and the rules, pointing to source paths. Workers do not start workers of their own.
-- The worker reports to the PM in at most 5 lines, plus a `report.md` in its scratch folder.
-- When a worker's result changes a live system or goes to an outside party, the PM starts one separate reviewer agent on it, on the `review` class, under OPC's [review rules](../opc/references/web-reviewer.md#review-rules): one review round, then one fix check. The PM sends the findings to the same worker, has the fixes checked once, then archives the reviewer. Read-only research gets no reviewer.
+- The final report has at most 5 lines, plus a `report.md` in the worker's scratch folder.
+- When a worker's result changes a live system or goes to an outside party, the PM starts one separate reviewer agent on it, on the `review` class, under OPC's [review rules](../opc/references/web-reviewer.md#review-rules): one review round, then one fix check. The PM sends the findings to the same worker and has the fixes checked once. Read-only research gets no reviewer.
 - The PM verifies with its own fresh readback (a worker claim, an artifact that exists or a task status is not proof), then relays the result to the user in plain words. Send repairs to the same worker; do not redo its work or start a replacement.
 - Never estimate how long work will take: no durations, ETAs or target dates for our own work. Say what is done, the next step and what it waits on. Dates set by others (deadlines, quota resets, schedules) are facts and may be stated.
-- Once verified, close the worker in one pass: delete or transfer its heartbeats and check-backs, archive the agent (merged-worker-archiver archives a finished one later anyway), and reconcile both its Paseo workspace IDs and any raw Git worktrees from its report and `paseo.parent-agent-id` labels. Follow OPC's [workspace cleanup](../opc/references/worktree-lifecycle.md); report retained work and its disposition. Keep the worker open only while something that cannot move still reports to it.
+- For cleanup, transfer or delete heartbeats and check-backs and reconcile Paseo workspace IDs and raw Git worktrees from the report and `paseo.parent-agent-id` labels. Follow OPC's [workspace cleanup](../opc/references/worktree-lifecycle.md); report retained work and its disposition. Keep the worker open only while something that cannot move still reports to it.
 - Mark an agent that must persist (never auto-archived when finished or idle) with `paseo agent update <id> --label keep=1`; for an agent on another host, add `--host ssh://<alias>`.
 - Where the host or owner does not allow delegation, do the work directly, only within your own scope. Host mechanics: [references/host-adapters.md](references/host-adapters.md).
 
