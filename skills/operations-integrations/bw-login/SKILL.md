@@ -11,13 +11,17 @@ Sign in with the `bw-paste` helper. Values never appear in output, logs, files, 
 
 | Browser | Method |
 | --- | --- |
-| Paseo `browser_*` tools | Open the site in a Playwright browser on your own host and use path c, or stop. Never paste: Paseo's key events carry no modifier keys, so Cmd+V and Ctrl+V never paste there |
+| Paseo `browser_*` tools | Use path c only in an existing automation-owned Chromium session on your host that meets its checks. Otherwise stop automation and use the manual handoff below. Never pass credentials to `type` or `fill`, paste them into Paseo, or enable debugging on the live app. |
 | Codex app Browser Use | Path b |
 | Desktop browser (Chrome, Edge, Safari) | Path a only when the checks below pass; otherwise stop |
 | Playwright, `playwright-cli` or another Chromium this task launched | Path c |
 | Firefox or WebKit automation | Stop |
 
-Revisit the Paseo row when Paseo sends modifier keys or adds a paste tool.
+**Manual handoff:** Do not create an extra profile just to work around Paseo's in-app browser limitations. This does not change the profile steps for path c, `add` or `rotate`. If none of the guarded paths below can automate sign-in safely, use the `browser` skill's extension route to open the site's sign-in tab in the user's desktop browser (Helium). Leave the tab open for the user to sign in manually and tell them where it is. Do not restart the browser, attach a debugger or enter credentials for this handoff.
+
+On 2026-12-12, the installed Paseo app and CLI (0.20.3) on Windows and macOS exposed no modifiers in the `keypress` schema and no `insertText` or clipboard tool. On Windows, `Control+v`, `Ctrl+v` and `Meta+v` produced `keydown` events with neither Ctrl nor Meta set. No actual clipboard paste was tested. `browser_type(ref, text)` worked with dummy text (field length 8), but `type` and `fill` expose values in model-visible tool calls. In a webview in an isolated Electron 44 dummy app, not the running Paseo app, `Fetch.enable` did not intercept a request from a pre-existing shared worker in the same partition. That result applies to the tested setup, not every webview. On macOS, no target was registered.
+
+Revisit the Paseo row only when a supported route has proven safeguards equivalent to path c, with no credentials in tool arguments or clipboard history. Modifier support alone is not enough.
 
 A browser's paste reads the clipboard of the desktop it runs on. `bw-paste` copies elsewhere in two cases: on Linux it always copies to the Mac's clipboard, and over SSH on Windows to that SSH logon's clipboard, not the desktop's. Path a is allowed only when all of these hold:
 
@@ -115,6 +119,7 @@ Exit codes:
   - before writing: wrong origin, not exactly one tab, no focused field in the main frame (a field inside an iframe counts), wrong field type, page or field changed, a shared worker already running in the browser, or a tab, frame or worker it could not attach (one line for both: `refused before writing anything`). For that refusal, close the other tabs, reload the page and run it once more. If the browser's DevTools target list (`/json/list`) still shows a `shared_worker`, the site starts one itself: close the session, reopen the sign-in page with an init script that runs `delete window.SharedWorker` (Playwright `addInitScript`, or `browser.initScript` in the `playwright-cli` config) for the sign-in only, and run it again; the guard stays on. If it still refuses, stop and tell the user;
   - after writing, before bw-paste submitted anything: fill not verified, a page, focus or field change detected before submit, disabled submit button, a form it will not submit (`refused GET form submission`, see Submit); and, also after a submit: a request the guard stopped (`browser guard blocked`, which can also follow a request stopped as the guard comes off), or still filled 10 seconds after submit. `bw-paste submitted nothing` speaks for bw-paste only: a page that kept its own copy can still send it later.
   On the after-writing refusals, it cleared the fields and verified them empty. Read the page if needed, then report.
+  - **Google sign-in:** Never retry after a password submit, even on exit 5. In one case, `submitted, but the password was still in the page after 10s; cleared and verified empty` left Google at `Enter your password` with no visible error. The cause is unknown. When authorized, prefer having the user sign in on their PC in their normal persistent browser profile. Never attach a debugger to that profile.
 - 6, `UNSAFE STATE, CREDENTIAL LEAKED`: the value showed up in a URL of the browser (the page, its history, a frame, a popup or another tab), at any point while it was in the page. It closed every tab that carried it (or tells you to close the session). The credential is leaked: never print, snapshot or list that tab, the tab list or the history, stop, and ask the user to rotate it now.
 - 6, `UNSAFE STATE`, page state unknown: it could not verify the page is free of the value (a page that refills the field, a hung tab, or a lost connection).
   - Normally it has closed that tab: do not snapshot, and reopen the page if needed.
