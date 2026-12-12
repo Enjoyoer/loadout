@@ -51,6 +51,11 @@ In a user profile with a password manager extension, focusing a username or pass
 
 Tabs close at turn end. To leave a page for the user, call `await tab.markDeliverable()`, report the title and URL, and keep the worker until the user confirms. The extension cannot activate a tab for the user. Use `markHandoff()` instead to keep a tab for your own later turn. Close any other tabs you opened unless a named later step needs them; report tabs kept and why.
 
+- For an authorized local attachment in the Codex extension, start `waitForEvent("filechooser")` before clicking Attach, then await the chooser and call `await chooser.setFiles([absolutePath])`. The extension does not expose `locator.setInputFiles`.
+- Verify the attachment. After a timeout, confirm nothing attached before trying another method.
+- Stay within the authorized route: in Paseo’s in-app browser use `browser_upload` with the approved workspace file and referenced input. Otherwise use Playwright upload only in an already authorized task-owned profile that needs no user profile or session.
+- If neither applies, leave the existing page ready for the user’s native picker. Do not use Computer Use, restart the browser or submit.
+
 ## Claude Code Chrome fallback
 
 Use this only after a Codex extension failure, or during a fresh published Codex weekly stop for a task that needs the user's existing desktop browser profile. On extension failure, hand off any verified page state and stop the failed path before the fallback starts. On a weekly stop, start the fallback directly; do not launch a stopped Codex worker to invoke it.
