@@ -958,8 +958,8 @@
       "path": "skills/orchestration/wo/SKILL.md",
       "category": "orchestration",
       "skill": "wo",
-      "bytes": 15987,
-      "sha256": "8c49b769db88d66ee17e18ab5bf8e5ccba90f8b3f6cc636ac1fd950b61804d7a"
+      "bytes": 15839,
+      "sha256": "e25084ac204392cbe735b63edf1f61299b67a62eb89b2bd75da35be1bcdac795"
     },
     {
       "path": "skills/orchestration/wo/agents/openai.yaml",
