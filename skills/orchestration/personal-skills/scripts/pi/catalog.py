@@ -119,6 +119,20 @@ def derive(providers, pi):
     thinking=source.get('defaultThinkingOptionId') or next((x['id'] for x in source.get('thinkingOptions',[]) if x.get('isDefault')),None)
     settings=runtime.setdefault('settings',{})
     settings.update(defaultProvider=namespace,defaultModel=source.get('apiModelId',source['id']),defaultThinkingLevel=thinking or 'off')
+    # C63b: keep the retired picker version callable by its exact ID. The replacement is Medium-only.
+    for model in models.copy():
+        if model['id'] != 'gpt-6.3-astra' or model['name'] != 'Astra':
+            continue
+        prior = 'gpt-6.2-astra'
+        if not model['thinkingLevelMap']['medium'] or any(m['id'] == prior for m in models):
+            raise ValueError('Astra replacement requires Medium and a distinct retained model ID')
+        models.append({**copy.deepcopy(model), 'id': prior, 'name': prior})
+        model['thinkingLevelMap'] = {level: 'medium' if level == 'medium' else None for level in LEVELS}
+        replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
+        replacement['thinkingOptions'] = [x for x in replacement['thinkingOptions'] if x['id'] == 'medium']
+        replacement['thinkingOptions'][0]['isDefault'] = True
+        if settings['defaultModel'] == model['id']:
+            settings['defaultThinkingLevel'] = 'medium'
     runtime['models']=models
     return {'provider':{'enabled':True,'command':list(PI_COMMAND),'models':rows},
             'root':pi['root'],'runtime':runtime,'catalog_model_id':row['id']}

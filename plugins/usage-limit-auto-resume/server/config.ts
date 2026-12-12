@@ -48,7 +48,7 @@ const ConfigObjectSchema = z.object({
   // subscription model moves in place to the profile below, and returns to its exact original once a fresh reading
   // shows them on pace. Off by default; turning it off stops new pace swaps, never a pending pace return.
   paceFallback: z.boolean().default(false),
-  paceFallbackModel: z.string().min(1).default("fleet/gpt-6.2-sol"),
+  paceFallbackModel: z.string().min(1).default("fleet/gpt-6.3-astra"),
   paceFallbackThinking: z.string().min(1).default("medium"),
   paceFallbackServiceTier: z.string().min(1).default("standard"),
   // The pq account labels whose pace decides. Empty: pace cannot be decided and nothing moves. Real labels belong only
