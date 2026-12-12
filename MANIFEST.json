@@ -4043,8 +4043,8 @@
     {
       "path": "plugins/merged-worker-archiver/test/hidden-dirty.test.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 8206,
-      "sha256": "b427989d7332ce11a83f81219b3ad211f891e29cabea903bdcebda9ab5477823"
+      "bytes": 8774,
+      "sha256": "be5b4bd76be7ea2e86185f2b72e7e9170a05ddd2ed143d76f157c677fe51d68e"
     },
     {
       "path": "plugins/merged-worker-archiver/test/ignored-files.test.ts",
