@@ -8,7 +8,7 @@ New here and want to copy a few skills? Read [START-HERE.md](START-HERE.md) firs
 
 Agent skills for Claude Code and Codex, a fleet sync that keeps them identical across machines, and plugins for the [Paseo](https://paseo.sh) agent daemon. Together they run coding agents as a small team: you give a project manager (PM) agent an outcome; it delegates bounded work to workers, reviews their changes, lands approved work, and syncs the fleet. You remain the owner who sets scope and approves decisions.
 
-- **26 skills** for multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
+- **27 skills** (including two compatibility redirects) for multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
 - **Fleet sync**: one command installs verified skills (every file checked against a SHA256 manifest) on every host over SSH, and never overwrites a local edit.
 - **7 Paseo plugins**: four server plugins that resume agents after usage limits, archive merged worker workspaces, compact idle agents to save prompt-cache cost, and clean up orphaned projects, each only logging what it would do until you arm it; plus `workspace-folder-title`, which titles new workspaces with their folder name, `history-cwd-fallback`, which opens the history of archived agents whose Paseo worktree was deleted, and `pi-fast-toggle`, composer Fast shortcuts and a per-agent thinking level menu.
 
@@ -87,13 +87,13 @@ Skills you keep private (personal, account-bound, or holding credentials) go in 
 
 ### 3. Run the core loop
 
-Create a PM agent in your project and give it an outcome, allowed scope, acceptance checks, and publication limits. For example: "Use opc to implement this change, ask me about decisions, and open a PR without merging." Workers do bounded tasks; the PM reviews, integrates, verifies, and lands only within your authorization, then syncs where required.
+Create a PM agent in your project and give it an outcome, allowed scope, acceptance checks, and publication limits. For example: "Use orchestrate to implement this change, ask me about decisions, and open a PR without merging." Workers do bounded tasks; the PM reviews, integrates, verifies, and lands only within your authorization, then syncs where required.
 
-Invoke an installed skill by asking the agent to **use its name**. Codex also accepts `$opc`-style mentions; Claude Code uses `/opc` for a user-installed skill (marketplace installs use namespaced commands); Pi uses `/skill:opc`. Substitute the names below:
+Invoke an installed skill by asking the agent to **use its name**. Codex also accepts `$orchestrate`-style mentions; Claude Code uses `/orchestrate` for a user-installed skill (marketplace installs use namespaced commands); Pi uses `/skill:orchestrate`. Substitute the names below:
 
 | Skill | When to use it |
 |---|---|
-| [`opc`](skills/orchestration/opc/SKILL.md) | "Use opc for this change." The coding team loop: delegate, review, integrate, verify, land, and clean up. State explicitly if it must stop at a PR. |
+| [`orchestrate`](skills/orchestration/orchestrate/SKILL.md) | Run durable non-code work or use the code loop: delegate, review, integrate, verify, land, and clean up. State explicitly if it must stop at a PR. |
 | [`wo`](skills/orchestration/wo/SKILL.md) | "Use wo" or "what's open?" Lists owner decisions as short numbered questions with recommendations; replies map back in order. `/wo` works in Claude Code and Codex; Pi uses `/skill:wo`. |
 | [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md) | "Use repo-lessons to update project memory." Keeps current state in root `STATUS.html` and durable facts in `LESSONS.md`, so the team can resume without replaying a chat. |
 | [`personal-skills`](skills/orchestration/personal-skills/SKILL.md) | "Use personal-skills to sync my fleet." Reviews a dry run, then installs verified packages and opted-in configuration across hosts without overwriting unknown edits. |
@@ -108,19 +108,21 @@ Plugins are optional, trusted, unsandboxed daemon code. Read each plugin's READM
 
 ### 5. Adapt, do not copy
 
+Install `orchestrate`, `wo` and `repo-lessons` together with `opc` and `opn`. The latter two entrypoints redirect for one compatibility release; their directories still supply the scripts, references and host adapters. Keep private assignments in each skill's untracked `references/local.md`.
+
 OPC's [routing classes](skills/orchestration/opc/references/routing.md) assume the original owner's models and subscriptions. Edit the rows of the one route table, `skills/orchestration/opc/scripts/route-table.mjs`, for your own models before delegating. Use exact provider catalog IDs, not guessed names. An unavailable route is a reason to stop, not silently substitute a model.
 
 Keep secrets in a secrets manager and authenticate locally. Never commit credentials, tokens, pairing offers, real fleet configuration, or private paths. The example fleet's names are illustrations, not machines to connect to. Start small, review what the PM and plugins actually do, and expand only after the loop works for you.
 
 ## Skills
 
-All 26 active packages. Install them flat under the target client's `skills` directory, or through the Claude Code plugin that groups them. There are no archived packages in this public repository.
+All 27 active packages, including two compatibility redirects. Install them flat under the target client's `skills` directory, or through the Claude Code plugin that groups them. There are no archived packages in this public repository.
 
 | Category (`skills/<category>`) | Packages | Claude Code plugin |
 |---|---|---|
 | Engineering (`engineering`) | `codebase-design`, `improve-codebase-architecture`, `uv-python` | `loadout-engineering` |
 | Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` | `loadout-ops` |
-| Orchestration (`orchestration`) | `handoff`, `hill-climb`, `opc`, `opn`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` | `loadout-orchestration` |
+| Orchestration (`orchestration`) | `handoff`, `hill-climb`, `orchestrate`, `opc`, `opn`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` | `loadout-orchestration` |
 | Orchestration (`orchestration`) | `personal-skills` | none; install from a clone |
 | Planning and writing (`planning-writing`) | `call-coach`, `sample` | `loadout-writing` |
 | Research and documentation (`research-docs`) | `find-docs`, `liteparse`, `tco-search` | `loadout-research` |
@@ -170,12 +172,12 @@ python3 -m unittest discover -s tests
 
 CI runs these on Ubuntu, macOS, and Windows for every pull request, together with manifest verification, the `opc` package validator, and each plugin's `npm run check` (or `typecheck`) on Ubuntu and Windows.
 
-After changing [`opn`](skills/orchestration/opn/SKILL.md), run its maintainer checks from the repository root (installed hosts get no copy of these scripts or [`evals.json`](skills/orchestration/opn/evals.json)):
+After changing [non-code delivery](skills/orchestration/orchestrate/delivery-noncode.md), run its maintainer checks from the repository root (installed hosts get no copy of these scripts or [`evals.json`](skills/orchestration/opn/evals.json)):
 
 ```bash
 python3 skills/orchestration/opn/scripts/validate-opn.py
 python3 -m unittest discover -s skills/orchestration/opn/scripts -p "test_*.py"
-python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" skills/orchestration/opn
+python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" skills/orchestration/orchestrate
 ```
 
 The [`evals.json`](skills/orchestration/opn/evals.json) scenarios require a separate behavioral evaluator; without one, report them unexecuted.

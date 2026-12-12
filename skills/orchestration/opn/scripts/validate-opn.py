@@ -11,6 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DELIVERY = "../orchestrate/delivery-noncode.md"
 
 
 def read(path: Path, errors: list[str]) -> str:
@@ -22,7 +23,7 @@ def read(path: Path, errors: list[str]) -> str:
 
 def validate_links(documents: dict[str, str], errors: list[str]) -> None:
     for name, text in documents.items():
-        for target in re.findall(r"\]\(([^)#]+)(?:#[^)]+)?\)", text):
+        for target in re.findall(r'\]\(([^)#\s]+)(?:#[^)\s]+)?(?:\s+"[^"]+")?\)', text):
             if target.startswith(("http:", "https:", "plugin:", "thread:")):
                 continue
             resolved = (ROOT / name).parent / target
@@ -53,13 +54,13 @@ MODEL_TERMS = re.compile(rf"{_SETTING}|\bxhigh\b|{_LABEL}|\b(?:gpt|claude|chatgp
 
 
 def validate_model_free(text: str, errors: list[str]) -> None:
-    """Models live in OPC's shared map: SKILL.md names none outside the line that links to it."""
+    """Models live in OPC's shared map: the delivery guide names none outside the line that links to it."""
     link_lines = [line for line in text.splitlines() if MODEL_MAP_LINK in line]
     if len(link_lines) != 1:
-        errors.append(f"SKILL.md: needs exactly one line linking the OPC model map (found {len(link_lines)})")
+        errors.append(f"{DELIVERY}: needs exactly one line linking the OPC model map (found {len(link_lines)})")
     for number, line in enumerate(text.splitlines(), 1):
         if MODEL_MAP_LINK not in line and (match := MODEL_TERMS.search(line)):
-            errors.append(f"SKILL.md:{number}: names a model or thinking level ({match.group(0)}); link the OPC model map instead")
+            errors.append(f"{DELIVERY}:{number}: names a model or thinking level ({match.group(0)}); link the OPC model map instead")
 
 
 def validate_evals(raw: str, errors: list[str]) -> int:
@@ -70,9 +71,9 @@ def validate_evals(raw: str, errors: list[str]) -> int:
     except json.JSONDecodeError as exc:
         errors.append(f"evals.json: {exc}")
         return 0
-    if document.get("skill") != "opn":
-        errors.append("evals.json: skill must be opn")
-    if document.get("skill_path") != "skills/orchestration/opn/SKILL.md":
+    if document.get("skill") != "orchestrate":
+        errors.append("evals.json: skill must be orchestrate")
+    if document.get("skill_path") != "skills/orchestration/orchestrate/delivery-noncode.md":
         errors.append("evals.json: skill_path must point to the repository skill")
     cases = document.get("cases")
     if not isinstance(cases, list):
@@ -111,7 +112,12 @@ def validate_evals(raw: str, errors: list[str]) -> int:
 
 def validate_documents(documents: dict[str, str], evals_raw: str, errors: list[str]) -> int:
     validate_links(documents, errors)
-    validate_model_free(documents.get("SKILL.md", ""), errors)
+    alias = documents.get("SKILL.md", "")
+    if re.findall(r"\]\(([^)]+)\)", alias) != ["../orchestrate/SKILL.md", DELIVERY]:
+        errors.append("opn must redirect to orchestrate and its non-code delivery guide")
+    if MODEL_TERMS.search(alias):
+        errors.append("opn redirect names a model or thinking level")
+    validate_model_free(documents.get(DELIVERY, ""), errors)
     return validate_evals(evals_raw, errors)
 
 
@@ -119,6 +125,7 @@ def main() -> int:
     errors: list[str] = []
     documents = {
         "SKILL.md": read(ROOT / "SKILL.md", errors),
+        DELIVERY: read(ROOT / DELIVERY, errors),
         "references/host-adapters.md": read(ROOT / "references" / "host-adapters.md", errors),
     }
     evals = read(ROOT / "evals.json", errors)

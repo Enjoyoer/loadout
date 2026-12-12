@@ -31,6 +31,7 @@
       "repository": "https://github.com/Enjoyoer/loadout",
       "strict": false,
       "skills": [
+        "./skills/orchestration/orchestrate",
         "./skills/orchestration/opc",
         "./skills/orchestration/opn",
         "./skills/orchestration/handoff",
