@@ -14,7 +14,7 @@ const path = "/opt/tools/.local/bin/open-page";
 const windows = process.platform === "win32";
 const ssh = { target: { mode: "ssh", alias: "inbox", path } } as const;
 const enabled = windows ? ssh : { target: { mode: "local", path } };
-const winEnv = { SystemRoot: "D:\\Windows", USERPROFILE: "D:\\Profiles\\Agent User" };
+const winEnv = { SystemRoot: "D:\\Windows", ProgramData: "D:\\ProgramData", USERPROFILE: "D:\\Profiles\\Agent User" };
 // The Windows fixture exercises SSH without relying on the account running the check.
 if (windows) {
   const original = process.env;
@@ -202,7 +202,7 @@ for (const action of ["unload", "null target", "file reset"] as const) {
   });
 }
 
-it("uses the validated Windows system OpenSSH path, fixed argv and only two environment keys", () => {
+it("uses the validated Windows system OpenSSH path, fixed argv and only three environment keys", () => {
   const target = ssh.target;
   const env = winEnv;
   const result = command(target, pm, "win32", { ...env, EXTRA: "not forwarded" });
@@ -213,7 +213,12 @@ it("uses the validated Windows system OpenSSH path, fixed argv and only two envi
   assert.deepEqual(command({ mode: "local", path }, pm, "darwin", {}), {
     file: path, args: ["hidden-dirty", pm], env: {},
   });
-  for (const bad of [{}, { ...env, SystemRoot: "Windows" }, { ...env, USERPROFILE: "D:\\..\\temp" }]) {
+  for (const bad of [
+    {}, { ...env, SystemRoot: "Windows" }, { ...env, USERPROFILE: "D:\\..\\temp" },
+    { SystemRoot: env.SystemRoot, USERPROFILE: env.USERPROFILE },
+    { ...env, ProgramData: "ProgramData" }, { ...env, ProgramData: "D:\\..\\ProgramData" },
+    { ...env, ProgramData: "D:\\Other" },
+  ]) {
     assert.throws(() => command(target, pm, "win32", bad));
   }
 });

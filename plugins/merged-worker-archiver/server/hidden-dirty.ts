@@ -21,19 +21,21 @@ function valid(id: unknown): id is string {
 }
 
 // Use the OS OpenSSH installation, not PATH. Windows needs its system directory
-// for Winsock and the daemon account's profile for SSH configuration and keys.
+// for Winsock, ProgramData for system SSH configuration and the account profile for keys.
 export function command(target: Destination, id: string, platform = process.platform, source = process.env) {
   if (!valid(id)) throw new Error("invalid dirty ID");
   const args = ["hidden-dirty", id];
   const env: NodeJS.ProcessEnv = {};
   let file = "/usr/bin/ssh";
   if (platform === "win32") {
-    const { SystemRoot, USERPROFILE } = source;
+    const { SystemRoot, ProgramData, USERPROFILE } = source;
     if (target.mode !== "ssh" || !SystemRoot || !/^[a-z]:\\Windows$/i.test(SystemRoot) ||
+        !ProgramData || !/^[a-z]:\\ProgramData$/i.test(ProgramData) ||
         !USERPROFILE || !/^[a-z]:(?:\\[a-z0-9_-][a-z0-9_. -]*)+$/i.test(USERPROFILE)) {
       throw new Error("invalid Windows SSH environment");
     }
     env.SystemRoot = SystemRoot;
+    env.ProgramData = ProgramData;
     env.USERPROFILE = USERPROFILE;
     file = SystemRoot + "\\System32\\OpenSSH\\ssh.exe";
   }
