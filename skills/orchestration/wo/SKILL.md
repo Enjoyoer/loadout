@@ -1,11 +1,11 @@
 ---
 name: wo
-description: Ask the user questions and read his answers in his preferred format. Use whenever you need a decision or a step from the user, and when he types /wo or "what's open" to list everything you are waiting on him for. Use before Open, Holds, answers, user visuals or any Todoist access, including by workers.
+description: "Ask questions and read answers in the user's preferred format. For any needed user decision or step, or \"/wo\" or \"what's open\" to list everything awaiting him. Load before Open, Holds, answers, user visuals or any Todoist access, including by workers."
 ---
 
 # wo: what's open
 
-Before use, read installed `references/local.md` for prefixes, ownership, archive and mirror assignments, thread markers and visual eligibility. Follow [orchestrate](../orchestrate/SKILL.md) routing, reporting and decision rights, including its fleet assignments. This grants no PM powers. Never guess a missing assignment or write without confirmed ownership.
+Before use, read installed `references/local.md` for prefixes, ownership, archive and mirror assignments and visual eligibility. Follow [orchestrate](../orchestrate/SKILL.md) routing, reporting and decision rights, including its fleet assignments. This grants no PM powers. Never guess a missing assignment or write without confirmed ownership.
 
 ## Asking the user
 
@@ -15,8 +15,6 @@ Before use, read installed `references/local.md` for prefixes, ownership, archiv
 - Each line is in plain words, answerable with a short reply: yes/no, a pick, a value, or "done" for a step.
 - An item stays on Open until it is done or the user holds it. A draft the user needs to send stays on Open until he sends it or holds it. Do not use Todoist to get the user to do something. Sync projections below do not change this rule.
 - An item the user tracks himself, as his own Todoist task (not a Hold task) or in a Codex thread or task he works in directly, stays off the Open list. The owning agent still follows up on it, and may send him a one-line FYI when its state changes.
-- A Codex app thread also sets its own pin at the end of every turn, as the fleet's global instructions say: pinned while it needs the user, unpinned when it does not. A thread with no schedule of its own may pin itself but never unpins itself; it needs an "active check" schedule for that.
-- When a Codex app thread you own sends the configured needs marker followed by "<title> <id8>: <step>", add that step to your Open list; on "RESOLVED: <title> <id8>", remove it. The user acts on it in your chat. At `/wo`, also read the threads' pins fresh, add any pinned thread that is not on Open yet and has no active Hold task, and unpin each unscheduled thread whose need you have checked is gone.
 - **IDs.** Each item has an ID: your PM prefix and a small number, such as `C3`. See Open-list IDs below for main PM prefixes and exceptions; any other PM uses two letters from its `project` label, uppercased: the first letters of its first two words (split on `-` or `_`), or the first two letters of a one-word label (`sample-app` gives `SA`, `garden` gives `GA`). An item keeps its ID across lists; never renumber an open item. For a converted Open block, use the writer to mint IDs, which are never reused. For legacy free-text lists only, a new item takes the lowest number not used in your scope in the last 3 days: not open now and not closed less than 3 days ago. Keep a small ledger (ID, opened, closed) in the legacy STATUS.html "Waiting on you" section to find it. Options under an item keep their letters (`C3a`, `C3b`). A decision log line carries the date and the ID (`2026-12-05 C3a`), so reused legacy numbers stay unique there.
 
 ## Open-list IDs
@@ -40,10 +38,6 @@ Use the fleet's one-letter main PM prefixes and local exceptions. For a two-lett
   - **C3** Landlord reply (reply "done")
     - Send the drafted reply above.
   ```
-
-## Codex app Open lists and decisions
-
-In a Codex app thread with the user, load the bundled `visualize` skill for an inline Open list or decision form. Follow its rendering contract; do not emit GenUI fences or use Paseo GenUI tools there. Keep the same IDs, priority order, recommendations and deadlines. For a form, keep each item's controls independent and unset by default. Send only explicit selections or checked steps through the skill's confirmed follow-up action; local widget state is not an answer. Keep unanswered items open. If `visualize` is unavailable or fails to render, use the bulleted text with the same IDs. No visuals in progress notes or agent messages.
 
 ## Paseo GenUI in user replies
 
@@ -119,9 +113,9 @@ After updating or closing the item, run `open-page refresh` on the configured pa
 
 `/wo <ID>` or `wo <ID>` (a bare number means your own letter) shows that item only: its status, the ask and the options, from your Open list or Holds. If the item is not yours, name the PM that owns it and fetch it from them (check main PMs' Open and Holds lists). Show the full list only for a bare /wo.
 
-When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing and show each PM's IDs as they are), in priority order as above. Use the inline Open list from `visualize` in Codex app threads, the single Open Form card in eligible Paseo conversations, or the bulleted text list as fallback. Preserve your recommendation and any deadline in every format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
+When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing and show each PM's IDs as they are), in priority order as above. Use the single Open Form card in eligible Paseo conversations or the bulleted text list as fallback. Preserve your recommendation and any deadline in every format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
 
-When the user asks "what's open everywhere", the designated main PM merges all main PMs' Open lists into one. The PM adds or removes the item in its Open list, and the user acts on it in the PM's chat. The pin is the backstop: the PM reads the pins fresh at /wo and unpins resolved unscheduled threads itself. Only the owning main PM unpins an unscheduled thread, after checking the need is gone.
+PM decisions also stay in STATUS.html "Waiting on you". When the user asks "what's open everywhere", the designated main PM merges all main PMs' Open lists into one. The PM adds or removes the item in its Open list, and the user acts on it in the PM's chat.
 
 ## Task ownership
 

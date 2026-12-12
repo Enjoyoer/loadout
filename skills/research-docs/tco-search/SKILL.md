@@ -1,6 +1,6 @@
 ---
 name: tco-search
-description: Help choose what to buy by comparing total cost of ownership across Amazon and any installed marketplace sources. Use for shopping research, product shortlists, and upfront versus long-term cost comparisons.
+description: "Help choose purchases by total cost of ownership across Amazon and any installed marketplace sources. Shopping research only: product shortlists and upfront versus long-term cost comparisons."
 ---
 
 # TCO Search

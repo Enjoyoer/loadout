@@ -1,6 +1,6 @@
 ---
 name: browse-x
-description: Read public X posts, articles, profiles, connections, and search results. Use for public X links or X-specific retrieval requests.
+description: "Search and read public X posts, articles, profiles and connections. For public X links or X-specific retrieval."
 allowed-tools:
   - Bash(bun scripts/browse-x.ts *)
 ---
