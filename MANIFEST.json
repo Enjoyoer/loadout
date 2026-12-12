@@ -1112,8 +1112,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 8351,
-      "sha256": "85472e4dfefcb5115011f48dd132e23a77e8a5f087d3ae00ef032536eb2f5900"
+      "bytes": 9099,
+      "sha256": "919b34b1c8ae673dbf96488d1c52ee20fdddbd5a26400b46f5c964f65f62df33"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
