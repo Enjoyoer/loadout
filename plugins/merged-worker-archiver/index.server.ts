@@ -3,6 +3,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { ConfigSchema, SETTINGS_ID, SETTINGS_VERSION, type ArchiverConfig } from "./server/config.ts";
 import { openDaemonClient, resolveDaemonTarget } from "./server/daemon.ts";
 import { createCommonDirResolver, nodeFileSystem, runCommand } from "./server/io.ts";
+import { registerHiddenDirty } from "./server/hidden-dirty.ts";
 import { NotifyStore } from "./server/notify-store.ts";
 import { openPeerSession } from "./server/peer-session.ts";
 import { ReceiptReader } from "./server/receipts.ts";
@@ -112,7 +113,8 @@ export default function contribute(server: PluginServerContext) {
   };
 
   // Record and return: hooks abort after 30 s, so the evaluation runs later, coalesced.
-  const removeTurnEnded = server.on("agent.turn_ended", (event) => {
+  const removeHiddenDirty = registerHiddenDirty(server);
+  const removeTurnEnded = server.addHook("agent.turn.after", async (event) => {
     const workspaceId = event.agent.workspaceId;
     if (!workspaceId || stopped) return;
     log(
@@ -126,7 +128,7 @@ export default function contribute(server: PluginServerContext) {
     );
     scheduler.noteEvent(workspaceId);
   });
-  const removeArchived = server.on("agent.archived", (event) => {
+  const removeArchived = server.addHook("agent.archive.after", async (event) => {
     if (event.agent.workspaceId && !stopped) scheduler.noteEvent(event.agent.workspaceId);
   });
 
@@ -154,6 +156,7 @@ export default function contribute(server: PluginServerContext) {
 
   return () => {
     stopped = true;
+    removeHiddenDirty();
     removeTurnEnded();
     removeArchived();
     scheduler.stop();

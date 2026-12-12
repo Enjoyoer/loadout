@@ -477,6 +477,31 @@ nothing; `npm run dry-run -- --finished` previews it. `sweep-done` adds `finishe
 per exclusion `pm`, `relay`, `tier`, `keep`, `noarchive`, `background`). Each daemon sweeps only its
 own agents, so the pass runs on every host whose daemon loads the plugin.
 
+## Optional hidden-work signal (off by default)
+
+Independent of archiving and `armed`. A separate version 1 host settings document,
+`hidden-dirty`, defaults to `{"target":null}`. Keep it off until the receiver and journal
+are deployed and the contract is verified. The target is either
+`{"mode":"local","path":"/opt/bin/open-page"}` or
+`{"mode":"ssh","alias":"inbox","path":"/opt/bin/open-page"}`. Use a trusted absolute
+receiver path and a preverified noninteractive SSH alias, never a command string.
+The only receiver arguments are `hidden-dirty <uuid>`. No inherited credentials,
+stdin, output capture, agent messages, timeline writes or new timers.
+
+On Paseo 0.20.3, `agent.turn.after` covers completed, failed and canceled turns.
+Refresh by exact agent ID; signal a PM or pass an unresolved ID for receiver lookup.
+For children also signal the direct parent ID, including on `agent.turn.before`
+(the turn-start notification) and `agent.archive.after`. No ancestry walk, title or
+workspace inference. Pending IDs coalesce; a new edge during dispatch can enqueue
+another check. Delivery is best effort, not a durable retry queue. Reset the target
+to null to disable; unloading removes hooks and cancels pending dispatch.
+
+Before enabling, verify native hook delivery and argv on every participating host.
+The receiver must atomically mark per ID, consume by rename, retain failures and
+revalidate each candidate as a unique current unarchived PM by role and project
+against `sources.tsv`. It must not follow parent links. Require journaled, idempotent
+reconciliation in the existing mirror, preserving prior state on incomplete evidence.
+
 ## Triggers
 
 Paseo has no git, PR, or merge hook; a merge is almost always made inside a Paseo turn, so
