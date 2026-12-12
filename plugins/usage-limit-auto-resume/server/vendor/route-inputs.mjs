@@ -3,6 +3,7 @@
 // reads only this bundle through the adapters below, the same way on every platform; the raw producer readers
 // (readOwnerJson, readModelHolds, readRemoteTargets, ...) keep their own source semantics for the publisher and the hold
 // writer and are never a selection fallback. Nothing here writes the bundle.
+import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
@@ -71,7 +72,9 @@ const stringList = value => value === null || (Array.isArray(value) && value.len
   value.every(item => typeof item === 'string' && item.length > 0 && item.length <= 256));
 
 const PACE_KEYS = ['off_pace', 'as_of', 'expires_at'];
-export const validPaceKeys = state => exactKeys(state, PACE_KEYS) || exactKeys(state, [...PACE_KEYS, 'quotaBalance']);
+export const validPaceKeys = state => exactKeys(state, PACE_KEYS) || exactKeys(state, [...PACE_KEYS, 'quotaBalance']) ||
+  ['forecast', 'paceReturns'].some(key => exactKeys(state, [...PACE_KEYS, key])) ||
+  exactKeys(state, [...PACE_KEYS, 'forecast', 'paceReturns']);
 
 function validRouting(routing, published, schema) {
   if (routing === null) return true;
@@ -81,11 +84,12 @@ function validRouting(routing, published, schema) {
     if (!exactKeys(fallback, ['enabled', 'state']) || typeof fallback.enabled !== 'boolean' ||
         !(schema === 3 ? validPaceKeys(fallback.state) : exactKeys(fallback.state, PACE_KEYS)) || fallback.state.off_pace !== fallback.enabled ||
         utcTime(fallback.state.as_of) == null || utcTime(fallback.state.expires_at) == null) return false;
-    // An invalid optional projection must not erase the independently valid pace or exclusion policy.
-    const state = fallback.state, signal = state.quotaBalance;
-    if (Object.hasOwn(state, 'quotaBalance') && !(exactKeys(signal, ['preferred', 'asOf']) &&
-        [null, 'claude', 'codex'].includes(signal.preferred) && signal.asOf === state.as_of &&
-        new Date(utcTime(state.as_of)).toISOString() === signal.asOf && utcTime(state.as_of) <= published)) delete state.quotaBalance;
+    // Ignore retired preferences; malformed projections must not erase named-lane inputs.
+    const state = fallback.state;
+    delete state.quotaBalance;
+    if (!exactKeys(state.forecast, ['claude', 'codex']) ||
+        !Object.values(state.forecast).every(value => ['short', 'lasts', 'unknown'].includes(value)) ||
+        new Date(utcTime(state.as_of)).toISOString() !== state.as_of || utcTime(state.as_of) > published) delete state.forecast;
   }
   return stringList(routing.replacementExcludedLaunchers) && stringList(routing.cursorExcludedProjects);
 }
@@ -144,13 +148,18 @@ const SECTION_VALID = Object.freeze({
   remote_targets: validRemoteTargets, codex_override: validCodexOverride,
 });
 
+function parseUniqueJson(text) {
+  let doc;
+  try { doc = JSON.parse(text); if (repeatsKey(text)) return null; } catch { return null; } // probe-ok: fails closed, invalid JSON confers no authority; expires 2027-05-22
+  return doc;
+}
+
 // The versioned bundle parsed from its bytes, deep frozen. A wholly malformed bundle (unparsable, a repeated key, an
 // unknown or missing top-level key, a bad schema or publication window) is null, the same as missing; a malformed
 // section is null only for that section, so its rule is unknown while the other sections apply. Freshness is separate.
 export function parseRouteInputs(text) {
   if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
-  let doc;
-  try { doc = JSON.parse(text); if (repeatsKey(text)) return null; } catch { return null; } // probe-ok: fails closed, an unparsable bundle is missing; expires 2027-05-22
+  const doc = parseUniqueJson(text);
   if (doc?.schema === 2 || doc?.schema === ROUTE_INPUTS_SCHEMA) {
     const keys = [...ROOT_KEYS, 'weekly_stop'];
     if (doc.schema === 3) keys.push('codex_override');
@@ -308,13 +317,49 @@ export function publishedCodexOverride(now = Date.now()) {
   const window = readRouteInputs(now)?.codex_override;
   return window != null && utcTime(window.start) <= now && now < utcTime(window.end);
 }
-export function publishedQuotaPreference(now = Date.now()) {
-  const doc = readRouteInputs(now), state = doc?.routing?.antigravityFallback?.state;
-  if (state?.quotaBalance?.preferred == null || utcTime(doc.expires_at) - utcTime(doc.published_at) > 300_000) return null;
+function freshForecastState(doc, now) {
+  const state = doc?.routing?.antigravityFallback?.state;
+  if (!state?.forecast || !routeInputsFresh(doc, now) || utcTime(doc.expires_at) - utcTime(doc.published_at) > 300_000) return null;
   const start = utcTime(state.as_of), end = utcTime(state.expires_at);
-  const preferred = state.quotaBalance.preferred, stop = doc.weekly_stop?.providers?.[preferred];
-  return start <= now && now < end && end - start <= ROUTE_INPUTS_MAX_WINDOW_MS &&
-    stop?.blocked === false && utcTime(stop.as_of) <= now && now < utcTime(stop.hold_until) ? preferred : null;
+  return start <= now && now < end && end - start <= ROUTE_INPUTS_MAX_WINDOW_MS ? state : null;
+}
+
+export function publishedQuotaPreference(now = Date.now()) {
+  const doc = readRouteInputs(now), pair = freshForecastState(doc, now)?.forecast;
+  const preferred = pair?.codex === 'short' && pair.claude === 'lasts' ? 'claude'
+    : pair?.claude === 'short' && pair.codex === 'lasts' ? 'codex' : null;
+  const stop = preferred && doc.weekly_stop?.providers?.[preferred];
+  return stop?.blocked === false && utcTime(stop.as_of) <= now && now < utcTime(stop.hold_until) ? preferred : null;
+}
+
+const validPairs = (pairs, min, max) => Array.isArray(pairs) && pairs.length >= min && pairs.length <= max &&
+  pairs.every(g => exactKeys(g, ['serverId', 'obligationId']) && typeof g.serverId === 'string' && TARGET_ID.test(g.serverId) &&
+    typeof g.obligationId === 'string' && /^pm-return:[0-9a-f]{24}$/.test(g.obligationId)) &&
+  new Set(pairs.map(g => g.obligationId)).size === pairs.length;
+
+// Enrollment is independent of the live publisher. Missing evidence is never a negative match.
+export function enrolledReturn(serverId, obligationId, pin) {
+  if (!serverId || typeof pin !== 'string' || !/^[a-f0-9]{64}$/.test(pin)) return null;
+  const raw = readOwnerOnlyText(join(dirname(routeInputsPath()), 'c77-enrollment.json'), 16384)?.text;
+  if (!raw || createHash('sha256').update(raw).digest('hex') !== pin) return null;
+  const doc = parseUniqueJson(raw);
+  if (!exactKeys(doc, ['version', 'grants']) || doc.version !== 1 || !validPairs(doc.grants, 8, 8)) return null;
+  const matched = doc.grants.find(g => g.obligationId === obligationId);
+  return !matched ? false : matched.serverId === serverId ? true : null;
+}
+
+// Config owns fleet selection. Never infer permission from a forecast or allocate a host-local budget.
+export function publishedReturnPass(serverId, obligationId, pin) {
+  const doc = readRouteInputs(), now = Date.now(); // ACL verification can outlive the lease.
+  const state = freshForecastState(doc, now), lease = state?.paceReturns;
+  if (state?.forecast.claude !== 'lasts' || !exactKeys(lease, ['version', 'enrollmentSha256', 'pass', 'expires_at', 'grants']) ||
+      lease.version !== 2 || typeof pin !== 'string' || !/^[a-f0-9]{64}$/.test(pin) || lease.enrollmentSha256 !== pin || lease.pass !== state.as_of) return null;
+  const stop = doc.weekly_stop?.providers?.claude;
+  if (stop?.blocked !== false || utcTime(stop.as_of) !== utcTime(lease.pass) || utcTime(stop.hold_until) < utcTime(lease.expires_at)) return null;
+  const end = utcTime(lease.expires_at), grants = lease.grants;
+  if (end == null || new Date(end).toISOString() !== lease.expires_at || now >= end || end > utcTime(lease.pass) + 120_000 ||
+      end > utcTime(state.expires_at) || !validPairs(grants, 1, 3)) return null;
+  return grants.some(g => g.serverId === serverId && g.obligationId === obligationId) ? lease.pass : null;
 }
 export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.routing ?? null;
 export function publishedDevinReady(now = Date.now()) {

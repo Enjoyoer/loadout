@@ -72,10 +72,11 @@ export type ReturnObligation = {
   /** A step back from the last stage to the first is under way; steppedBackAt is set when it lands. Absent: false. */
   stepBackPending?: boolean;
   /**
-   * Since 0.8.0: made by pace mode (paceFallback), not by a Claude refusal. Its return is due on a fresh on-pace reading
-   * (no Claude success or capacity proof alone), at least PACE_FLAP_MS after the swap landed. Absent: false.
+   * Legacy pace debt: only a fresh fleet return grant may move it. Absent: false.
    */
   pace?: boolean;
+  /** Only set at creation, never inferred from a model, host, timestamp or absent enrollment. */
+  postCutover?: true;
   /**
    * Since 0.9.0: a main PM's move that landed partly or did not persist, found by recheckSwap. Its return to the exact
    * original is due at once (decision 333a). Absent: false.
@@ -110,7 +111,7 @@ export function storedMatches(stored: readonly Profile[], profile: Profile): boo
   return stored.length > 0 && stored.every((copy) => sameProfile(copy, profile));
 }
 
-/** The least time between a pace swap landing and its pace return, and between a pace return and the next pace swap. */
+/** Minimum age from a fallback landing before any move back. */
 export const PACE_FLAP_MS = 30 * 60_000;
 
 /** The main PMs' projects (isMainPm), for which the plugin decides no automatic move. Built in; no setting removes one. */
@@ -352,7 +353,7 @@ export function profileChanged(obligation: ReturnObligation, live: Profile): boo
 export function newObligation(agentId: string, original: Profile, fallback: Profile, source: ReturnObligation["source"], phase: ReturnObligation["phase"], now = Date.now(), chain: { stages: { first: Profile; last: Profile }; stage: "first" | "last"; pqFableDistrusted?: boolean } | null = null, cpa503 = false): ReturnObligation {
   const at = new Date(now).toISOString();
   return {
-    version: 1, obligationId: `pm-return:${createHash("sha256").update([agentId, at, randomUUID()].join("\u0000")).digest("hex").slice(0, 24)}`,
+    version: 1, postCutover: true, obligationId: `pm-return:${createHash("sha256").update([agentId, at, randomUUID()].join("\u0000")).digest("hex").slice(0, 24)}`,
     agentId, source, phase, original, fallback, ...(chain ?? {}), ...(cpa503 ? { cpa503: true, cpaResend: true } : {}), restoreDueAt: null, fallbackSince: phase === "fallback" ? at : null, attempts: 0, lastAttemptAt: null, lastError: null, createdAt: at, updatedAt: at,
   };
 }
@@ -361,7 +362,7 @@ export function newObligation(agentId: string, original: Profile, fallback: Prof
 export type Enrollment = { agentId: string; model: string; thinkingOptionId: string | null; serviceTier: string | null };
 export const enrollmentKey = (entry: Enrollment) => `enroll:${createHash("sha256").update(JSON.stringify([entry.agentId, entry.model, entry.thinkingOptionId, tier(entry.serviceTier)])).digest("hex").slice(0, 24)}`;
 
-/** `paceReturns`: per agent, when its last pace return landed (the flap guard before its next pace swap). */
+/** Verified pace landings for Config's fleet rotation readback. */
 type State = { version: 1; obligations: ReturnObligation[]; consumed: string[]; cpaStreaks?: Record<string, CpaStreak>; paceReturns?: Record<string, string> };
 const MAX_CONSUMED = 500;
 
@@ -394,7 +395,7 @@ function isObligation(value: unknown): value is ReturnObligation {
     (o.steppedBackAt === undefined || o.steppedBackAt === null || isTime(o.steppedBackAt)) &&
     (o.stepBackPending === undefined || typeof o.stepBackPending === "boolean") &&
     (o.cpaResendMessageId === undefined || isNullableString(o.cpaResendMessageId)) &&
-    (o.pace === undefined || typeof o.pace === "boolean") &&
+    (o.pace === undefined || typeof o.pace === "boolean") && (o.postCutover === undefined || o.postCutover === true) &&
     (o.mainPmPartial === undefined || typeof o.mainPmPartial === "boolean") &&
     Number.isSafeInteger(o.attempts) && (o.lastAttemptAt === null || isTime(o.lastAttemptAt)) && isNullableString(o.lastError) &&
     isTime(o.createdAt) && isTime(o.updatedAt);
@@ -414,6 +415,7 @@ export class ReturnStore {
       const state = JSON.parse(await readFile(this.filePath, "utf8")) as State;
       if (state.version !== 1 || !Array.isArray(state.obligations) || !Array.isArray(state.consumed)) throw new Error("invalid state");
       if (!state.obligations.every(isObligation)) throw new Error("invalid obligation");
+      if (new Set(state.obligations.map((o) => o.obligationId)).size !== state.obligations.length) throw new Error("duplicate obligation id");
       if (!state.consumed.every((key) => typeof key === "string")) throw new Error("invalid consumed keys");
       if (new Set(state.obligations.map((o) => o.agentId)).size !== state.obligations.length) throw new Error("two obligations for one agent");
       if (state.cpaStreaks !== undefined && (typeof state.cpaStreaks !== "object" || state.cpaStreaks === null || !Object.values(state.cpaStreaks).every(isStreak))) throw new Error("invalid cpa streaks");
@@ -468,8 +470,7 @@ export class ReturnStore {
   }
 
   /**
-   * Removes the obligation. A verified pace return passes `paceReturnedAt`: it is stored in the same write, so the flap
-   * guard survives a restart. Stamps older than the guard are pruned then.
+   * Store the verified receipt atomically with removal, including across a publisher outage.
    */
   remove(obligationId: string, paceReturnedAt?: string): Promise<ReturnObligation | null> {
     return this.change((state) => {
@@ -477,8 +478,7 @@ export class ReturnStore {
       if (!found) return null;
       const next = { ...state, obligations: state.obligations.filter((o) => o !== found) };
       if (paceReturnedAt) {
-        const since = Date.parse(paceReturnedAt) - PACE_FLAP_MS;
-        next.paceReturns = { ...Object.fromEntries(Object.entries(state.paceReturns ?? {}).filter(([, at]) => Date.parse(at) > since)), [found.agentId]: paceReturnedAt };
+        next.paceReturns = { ...state.paceReturns, [found.agentId]: paceReturnedAt };
       }
       return { state: next, result: found };
     });

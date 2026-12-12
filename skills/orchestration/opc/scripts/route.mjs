@@ -19,7 +19,7 @@ import {
   CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope, requireWorkerModel,
-  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, SOL_REVIEW_ROUTES, stampLiveResolution,
+  replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
   staticInputs, trustedPaseo, UI_CLASSES, WORKER_DEFAULT_ROUTES, CALL_COACH_FALLBACK_ROUTE, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   liveResolutionMeta, deriveRowId,
 } from './agent-routing.mjs';
@@ -591,7 +591,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Astra medium, Fast off while Claude is off pace (C66a)',
+    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Astra medium, Fast off (Claude stop or named project backup, C66a)',
       'PM-QUOTA-SOL': 'pm default Astra medium, Fast off (published quota preference, C66a)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
@@ -639,7 +639,7 @@ const STOP_ALT_ROWS = Object.freeze({ pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-S
 // The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
 const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
 function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, localSrv, now, named = null,
-  escalation = false, round = null, quotaEligible = false }) {
+  escalation = false, round = null, quotaEligible = false, projectOverride = false }) {
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
     esc: escalation ? 'yes' : 'no' };
   let ev = { now };
@@ -647,7 +647,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (kind === 'code' && scope !== 'preserved') {
       inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
       inputs.weekly = publishedWeeklyStop(now);
-      // C63b: ordinary code uses Astra Medium outside the existing weekly-stop and Claude-preference paths.
+      // C61: ordinary code stays on Astra Medium unless a hard stop applies.
       if (codexStopped(inputs.weekly)) {
         inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput('CODE-STOP-XH')) ? 'served' : 'no';
         if (activeContext(context, kind) && task === context.task && lane === context.lane &&
@@ -665,7 +665,11 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
         }
       }
     } else if (kind === 'pm') {
-      inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
+      // Only an owner-named project row retains the legacy pace-based backup.
+      if (projectOverride && !named) {
+        inputs.named = 'project';
+        inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
+      }
       inputs.sol = piServesRow(catalog, rowOutput('PM-SOL')) ? 'served' : 'no';
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     } else if (kind === 'call-coach') {
@@ -696,31 +700,27 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       }
     }
   }
-  const claudeLane = !ownerRoute && !named && (kind === 'pm' ? quotaEligible : kind === 'research' || kind === 'code' && scope !== 'preserved');
-  if (quotaEligible || claudeLane) {
+  // Only eligible PM and research defaults can change pools on a forecast.
+  if (quotaEligible || !ownerRoute && !named && kind === 'research') {
     const preferred = publishedQuotaPreference(now);
     const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-    // Owner 2026-12-11: a claude preference moves the fresh default PM, ordinary code and research off Terra onto their
-    // existing Claude rows; no weekly stop, no Codex override and exactly one served exact row for the class are required.
-    // The flap guard is the launch recheck below (the row must still be the selected one), not a new mechanism.
-    const claudeRule = kind === 'pm' ? ORDINARY_OPUS_ROUTE : kind === 'code' ? ORDINARY_OPUS_ROUTE : kind === 'research' ? rowOutput('RESEARCH-STOP') : null;
-    if (claudeLane && preferred === 'claude' && claudeRule && publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
+    const claudeRule = kind === 'pm' ? ORDINARY_OPUS_ROUTE : rowOutput('RESEARCH-STOP');
+    if (preferred === 'claude' && publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
         Array.isArray(rows) && (kind === 'pm' ? rows.filter(row => row?.id === claudeRule.model).length === 1 && piServesRow(catalog, claudeRule)
           : exactClaudeRow(rows, claudeRule) != null)) {
       inputs.quotaPreference = 'claude';
       if (kind !== 'pm') inputs.codexAlt = 'served';
     } else if (quotaEligible) {
-      const target = kind === 'pm' ? rowOutput('PM-QUOTA-SOL') : SOL_REVIEW_ROUTES.review;
-      const pace = switchMode(publishedRouting(now), now);
-      if (kind === 'pm' && !codexStopped(inputs.weekly) && Array.isArray(rows)) {
+      const target = rowOutput('PM-QUOTA-SOL');
+      if (!codexStopped(inputs.weekly) && Array.isArray(rows)) {
         const terra = rowOutput('PM-TERRA');
         if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(terra.model.indexOf('/') + 1)).length === 1 &&
             piServesRow(catalog, terra)) inputs.terra = 'served';
       }
-      if (inputs.terra !== 'served' && preferred === 'codex' && pace === 'parity' &&
+      if (inputs.terra !== 'served' && preferred === 'codex' &&
           publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
           Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
-        Object.assign(inputs, { quotaPreference: preferred, pace, sol: 'served' });
+        Object.assign(inputs, { quotaPreference: preferred, sol: 'served' });
       }
     }
   }
@@ -794,10 +794,10 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   const stopAware = !ownerRoute && (Object.hasOwn(CODEX_STOP_ROW_IDS, kind ?? '') || kind === 'opn-browser');
   const verifyLive = localSrv === undefined ? null
     : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now, localSrv, stopAware), stopAware);
-  const quotaEligible = !ownerRoute && !named && !boundTask && !replacement && !head && !round &&
-    (kind === 'review' || kind === 'pm' && !projectPmRow(kind, project));
+  const freshDefault = !ownerRoute && !named && !boundTask && !replacement && !head && !round;
+  const quotaEligible = freshDefault && kind === 'pm' && !projectPmRow(kind, project);
   const decisionArgs = { kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
-    context: replacement ?? undefined, named, escalation, round, quotaEligible };
+    context: replacement ?? undefined, named, escalation, round, quotaEligible, projectOverride: !!projectPmRow(kind, project) };
   const { selection, ev } = decide({ ...decisionArgs, localSrv, now });
   if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
     throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
@@ -859,7 +859,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     verifyLive: ordinaryCodeRoute(route) || selection.rowId.startsWith('CODE-STOP-') ? () => withRouteInputs(() => {
       const again = decide({ ...decisionArgs, now: Date.now() }).selection;
       return again.rowId === selection.rowId && stopSignature(again.inputs.weekly) === stopSignature(selection.inputs.weekly);
-    }) : quotaEligible && kind === 'review' || kind === 'research'
+    }) : freshDefault && kind === 'review' || kind === 'research'
       ? () => withRouteInputs(() => verifyLive() && decide({ ...decisionArgs, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
   });
 }
