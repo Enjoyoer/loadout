@@ -124,6 +124,9 @@ When the user asks "what's open everywhere", the designated main PM merges all m
 ## Mirrored projects
 
 - Only sync writes in a reserved pilot project. Never create, edit or complete tasks there.
+- Keep titles plain. Write mirrored asks in Markdown for Todoist on a phone: put the ask in one sentence on the first line, then use **What happened** and **What I need from you** as short headings.
+- Separate blocks with blank lines. Use flat `-` bullets or `1.` steps, never tables, nesting or HTML.
+- For `open-item add` and `open-item set`, pass `--ask` real newlines from `printf` or a file, not literal `\n`.
 - Only `open-page todoist-sync` projections are mirrors. The pilot is reserved as a whole. For future projects, enable only with reliable task-level projection identity, not whole-project conversion. Owned Holds remain separate in their existing projects; non-projected tasks retain all ownership and Archive limits. Unknown identity: no write. A mirror remains Open, not a user takeover or Hold. Sync alone writes mirrored tasks and subtasks, including priority, comments, dates and completion.
 - Task title: `<ID>: <title>`. Options are subtasks. The user ticks ONE option, comments free text or questions, or ticks a no-option task done. Use exactly the same verified `open-page <sendid>` flow in Reading his answers, including deduplication and confirmation gates. Never act on raw task state or ambiguous selections. Ticking an option-bearing parent, deleting or renaming is no answer; clarify on the item, never infer consent.
 - Reply ON ITEM using `open-item set <ID> --ask` (sync posts the comment); when settled use `open-item close <ID>` and the task completes itself. Apply the same refresh and reply requirements. Date = item due date, otherwise creation date; preserve the user's date edits.

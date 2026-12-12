@@ -34,6 +34,9 @@ When resuming a workstream or relying on earlier decisions, read the relevant ow
 4. **Done last 7 days**.
 5. **Health line**: last evidenced check, known gaps, and as-of time.
 
+- Under **Blocked**, put `<p data-pm-until="YYYY-MM-DD">Who or what: what you wait for</p>` on its own line. Keep the text plain and under 200 bytes. The date is when to look again (ET), not when work will finish.
+- Under **In flight**, put `<p data-pm-done>Nothing open.</p>` on its own line only when you know nothing is open, even between chats. Never add it when anything is stuck. Remove it when work resumes.
+
 Use open-item list/init/add/set/close/repair --file STATUS.html for section 1; never hand-edit its stamped block except as instructed by the checker for recovery, and supply kind, title, ask and p1-p4 on add.
 On checker errors preserve all items and follow its repair instructions; keep the local open-item counter-floor state and do not sync or delete it.
 
