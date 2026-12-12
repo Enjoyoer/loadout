@@ -9,8 +9,8 @@ You talk to one PM (project manager) agent per project. The PM sends workers, re
 | [Paseo](https://paseo.sh) | Runs your agents and shows them in one app | Yes |
 | A harness | Codex, Claude Code or Pi: the agent itself | Yes |
 | PM agent | One per project; you only talk to this one | Yes |
-| Workers | Short-lived agents the PM sends on small tasks | Comes with `opc` (expects Pi by default) |
-| Skills | [`opc`](skills/orchestration/opc/SKILL.md), [`wo`](skills/orchestration/wo/SKILL.md), [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md), [`handoff`](skills/orchestration/handoff/SKILL.md) | Pick a few |
+| Workers | Short-lived agents the PM sends on small tasks | Comes with `orchestrate` (expects Pi by default) |
+| Skills | [`orchestrate`](skills/orchestration/orchestrate/SKILL.md), [`wo`](skills/orchestration/wo/SKILL.md), [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md), [`handoff`](skills/orchestration/handoff/SKILL.md) | Pick a few |
 | Memory | `STATUS.html` and `LESSONS.md` in each project root | Via `repo-lessons` or `handoff` |
 | Rules | One global `AGENTS.md` all agents read | Write your own |
 | Plugins | Optional [Paseo automation](README.md#paseo-plugins) | Later |
@@ -28,9 +28,9 @@ You talk to one PM (project manager) agent per project. The PM sends workers, re
 ## Minimum to copy
 
 1. Install Paseo and one harness.
-2. Copy 2 to 4 skill folders, for example `opc`, `wo`, `repo-lessons` and `handoff` (see the [Quickstart](README.md#quickstart)).
+2. Copy `orchestrate`, `wo`, `repo-lessons` and both support folders (`opc`, `opn`) (see the [Quickstart](README.md#quickstart)).
 3. Make one PM in one project.
-4. Give it a small outcome, such as "use opc to fix X and open a PR without merging".
+4. Give it a small outcome, such as "use orchestrate to fix X and open a PR without merging".
 
 Skip fleet sync, plugins and model routing until that loop works.
 

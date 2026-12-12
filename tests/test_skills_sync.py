@@ -282,14 +282,15 @@ class RemotePreflightTest(unittest.TestCase):
 
     def test_maintainer_only_files_are_not_in_the_payload(self):
         pub = skills_sync.publication.Publication(REPO)
-        files = skills_sync.payload_files(pub, {"opn", "opc"})
+        files = skills_sync.payload_files(pub, {"opn", "opc", "orchestrate"})
         dest = lambda path: "/".join([path.split("/")[2], *path.split("/")[3:]])
         self.assertEqual(len(skills_sync.MAINTAINER_ONLY), 4)
         self.assertFalse({dest(p) for p in skills_sync.MAINTAINER_ONLY} & set(files))
         rest = {dest(e["path"]) for e in pub.manifest["files"]
-                if e["skill"] in ("opn", "opc") and e["path"] not in skills_sync.MAINTAINER_ONLY}
+                if e["skill"] in ("opn", "opc", "orchestrate") and e["path"] not in skills_sync.MAINTAINER_ONLY}
         self.assertEqual(set(files), rest)
-        self.assertTrue({"opn/SKILL.md", "opc/SKILL.md", "opc/scripts/route.mjs"} <= rest)
+        self.assertTrue({"opn/SKILL.md", "opc/SKILL.md", "opc/scripts/route.mjs",
+                         "orchestrate/SKILL.md", "orchestrate/delivery-code.md", "orchestrate/delivery-noncode.md"} <= rest)
 
     def test_skill_edited_between_preflight_and_removal_is_kept(self):
         self.run_remote({"demo/SKILL.md": entry(b"d1"), "old/SKILL.md": entry(b"o")}, keep=["demo", "old"])

@@ -1,7 +1,6 @@
 interface:
-  display_name: "OPC"
-  short_description: "Multi-agent coding through verified delivery"
-  default_prompt: "Use $opc to orchestrate this coding task with a proportional agent topology and verified completion."
-
+  display_name: "OPC (compatibility)"
+  short_description: "Redirect to orchestrate for code delivery"
+  default_prompt: "Use $orchestrate for code delivery."
 policy:
-  allow_implicit_invocation: true
+  allow_implicit_invocation: false

@@ -1,6 +1,6 @@
 # Codex Sites
 
-Codex Sites is OpenAI's hosted deployed-web-app surface in Codex, invoked with `@Sites` or by putting "website" in the prompt, and managed at chatgpt.com/sites or the desktop Sites section. Sites is a capability OPC may use, not an OPC outcome. OPC's user-facing outcome stays [merge](../SKILL.md#7-merge-and-cleanup "runtime"): repo-resident local Sites project source is delivered by merge, and the hosted Site is a separate surface whose state is reported, not merged.
+Codex Sites is OpenAI's hosted deployed-web-app surface in Codex, invoked with `@Sites` or by putting "website" in the prompt, and managed at chatgpt.com/sites or the desktop Sites section. Sites is a capability OPC may use, not an OPC outcome. OPC's user-facing outcome stays [merge](../../orchestrate/delivery-code.md#7-merge-and-cleanup "runtime"): repo-resident local Sites project source is delivered by merge, and the hosted Site is a separate surface whose state is reported, not merged.
 
 ## Route and model
 

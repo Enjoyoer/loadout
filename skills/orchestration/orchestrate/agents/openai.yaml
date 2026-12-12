@@ -1,0 +1,6 @@
+interface:
+  display_name: "Orchestrate"
+  short_description: "Run code or durable non-code work as its PM"
+  default_prompt: "Use $orchestrate and the delivery file for this work type."
+policy:
+  allow_implicit_invocation: true

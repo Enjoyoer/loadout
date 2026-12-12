@@ -1,6 +1,6 @@
 {
-  "skill": "opn",
-  "skill_path": "skills/orchestration/opn/SKILL.md",
+  "skill": "orchestrate",
+  "skill_path": "skills/orchestration/orchestrate/delivery-noncode.md",
   "description": "Behavioral scenario fixtures for the OPN non-code PM policy. These cases need an evaluator; the structural validator does not claim to execute them.",
   "cases": [
     {
@@ -316,7 +316,7 @@
         "delegation_authorized": true
       },
       "expected": {
-        "route": "$opc",
+        "route": "$orchestrate (code)",
         "opn_mutation": false
       },
       "rubric": [

@@ -1,6 +1,6 @@
 # Workspace cleanup
 
-Record raw worktrees at creation (host/path/branch or HEAD). At close reconcile raw paths and workspace IDs with `git worktree list --porcelain` and Paseo. Transfer or delete heartbeats and check-backs. Follow the [shared PM rules](shared-pm-rules.md "branch:maintenance") for agent archival.
+Record raw worktrees at creation (host/path/branch or HEAD). At close reconcile raw paths and workspace IDs with `git worktree list --porcelain` and Paseo. Transfer or delete heartbeats and check-backs. Follow [orchestrate](../../orchestrate/SKILL.md#reporting "branch:maintenance") for agent archival.
 
 Retain managed worktrees with named PM and reason: Paseo 0.18.1 archive can destroy changes after inspection. Do not archive until the backend preserves changed trees.
 

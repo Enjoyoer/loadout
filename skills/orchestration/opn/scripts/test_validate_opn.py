@@ -24,6 +24,7 @@ class OpnStructureTests(unittest.TestCase):
         errors: list[str] = []
         documents = {
             "SKILL.md": (ROOT / "SKILL.md").read_text(encoding="utf-8"),
+            VALIDATOR.DELIVERY: (ROOT / VALIDATOR.DELIVERY).read_text(encoding="utf-8"),
             "references/host-adapters.md": (ROOT / "references" / "host-adapters.md").read_text(encoding="utf-8"),
         }
         evals = (ROOT / "evals.json").read_text(encoding="utf-8")
@@ -33,13 +34,13 @@ class OpnStructureTests(unittest.TestCase):
 
     def test_phrase_presence_assertions_are_rejected(self) -> None:
         errors: list[str] = []
-        raw = '{"skill":"opn","skill_path":"skills/orchestration/opn/SKILL.md","cases":[{"id":"bad","prompt":"x","scenario":{"x":1},"expected":{"x":1},"rubric":[{"criterion":"x","observable":"y"}],"assert":{"must_contain":["x"]}}]}'
+        raw = '{"skill":"orchestrate","skill_path":"skills/orchestration/orchestrate/delivery-noncode.md","cases":[{"id":"bad","prompt":"x","scenario":{"x":1},"expected":{"x":1},"rubric":[{"criterion":"x","observable":"y"}],"assert":{"must_contain":["x"]}}]}'
         count = VALIDATOR.validate_evals(raw, errors)
         self.assertEqual(count, 1)
         self.assertTrue(any("phrase-presence" in error for error in errors))
 
     def test_model_names_and_thinking_levels_outside_the_map_link_are_rejected(self) -> None:
-        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        text = (ROOT / VALIDATOR.DELIVERY).read_text(encoding="utf-8")
         injected = ["Use Sol low.", "Use Terra high.", "Use Astra high.", "Use Haiku.", "Use thinking medium.",
                     "Use thinking low.", "Set thinkingOptionId: low on OPN workers.",
                     "Default to reasoning_effort: medium for review workers.", "Use `effort`: `low` for watchers.",
