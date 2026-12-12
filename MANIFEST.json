@@ -160,8 +160,8 @@
       "path": "skills/orchestration/opc/SKILL.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 4541,
-      "sha256": "6b3d8637b8bbab595209e0ba82bb37ed687cbb4aaae78a8362c911fb38226cb4"
+      "bytes": 4562,
+      "sha256": "789f3a76e0f87360f510217c5c04d2dce2f952f181770d359de7bdccc87306fb"
     },
     {
       "path": "skills/orchestration/opc/agents/openai.yaml",
@@ -181,8 +181,8 @@
       "path": "skills/orchestration/opc/references/imp-execution.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5907,
-      "sha256": "4e49336e960d68dda9f049927cd4bd27bbf1866389c45ee7393c8f3c265208a9"
+      "bytes": 5928,
+      "sha256": "57f8086af931d1052d083af125bfb8c8c36ec4b8fc73e354bd10abc0c350cca4"
     },
     {
       "path": "skills/orchestration/opc/references/lane-operation.md",
@@ -202,8 +202,8 @@
       "path": "skills/orchestration/opc/references/recovery.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5904,
-      "sha256": "e06295d7b2b5b1bfcf1dac5cc554dfd16b2f15831ba475c9c8b34b782bf45830"
+      "bytes": 5925,
+      "sha256": "31ca221314a2bc9c9a3f5eb896c75cba7ae09e01a6360436c4028e01d66f26ca"
     },
     {
       "path": "skills/orchestration/opc/references/routing.md",
@@ -216,8 +216,8 @@
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 943,
-      "sha256": "ad38b9d0d99d89b7b1aca80f0b43c239d22ef4983124fcdf135e3870e8f26474"
+      "bytes": 924,
+      "sha256": "36996a1de890836f1c73e936a4adf9a8bf6d005840833ab2f8b05adad6430366"
     },
     {
       "path": "skills/orchestration/opc/references/simplifier-review.md",
@@ -244,8 +244,8 @@
       "path": "skills/orchestration/opc/references/worktree-lifecycle.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 1055,
-      "sha256": "4cdb34f96a78fe395cf86a8db101b016bbad41b813352d00715bcee8e1ad3371"
+      "bytes": 1076,
+      "sha256": "a3f269daae716527d784c379ba1ed0db5688eaedd5c46cd4426457d7bed11a78"
     },
     {
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
