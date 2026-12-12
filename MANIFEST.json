@@ -13,8 +13,8 @@
       "path": "skills/engineering/codebase-design/DESIGN-IT-TWICE.md",
       "category": "engineering",
       "skill": "codebase-design",
-      "bytes": 2770,
-      "sha256": "28e391c3fed58387a00d3e882e40b5d1ecb5ac225053600fb034736e3d474f04"
+      "bytes": 2750,
+      "sha256": "48a5474150a46d02c54287b8308d01fca0dc79e20205467e87ed4a1e6f269d0b"
     },
     {
       "path": "skills/engineering/codebase-design/LICENSE.txt",
@@ -384,8 +384,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4747,
-      "sha256": "bb0b188c42a5d7fae2e65636d1d4fd198c1e4e73c86848e38e19b6a34a930d88"
+      "bytes": 4817,
+      "sha256": "a731bc3be63177827ead3b42c4ffdf0e339777fc813c436d336b384824cbfe30"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -930,8 +930,8 @@
       "path": "skills/orchestration/trial/SKILL.md",
       "category": "orchestration",
       "skill": "trial",
-      "bytes": 4520,
-      "sha256": "08434c6305cd451d1f9f7005efe9935a7ee259ab05abebdec0a00988051bb539"
+      "bytes": 4511,
+      "sha256": "ed00b345d69fed0e0c520fba3a8e3594cdb3e82fce527dff90c6cf83ee286889"
     },
     {
       "path": "skills/orchestration/trial/agents/openai.yaml",
