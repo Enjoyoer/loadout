@@ -13,7 +13,7 @@ Everyone: open $wo before asks, answers, Open, Holds, Todoist or user-facing dec
 
 1. **Worker reporting.** Report your final outcome to the PM that launched you. Resolve that PM on its host at send time with `paseo ls --host ssh://<pm-host> --label role=pm --label project=<project>`; require one active match and never guess. Send with `paseo send --host ssh://<pm-host> --behavior steer <pm-id> "<report>"`. Omit `--host` for the local daemon. Use Paseo from every worker host, including Windows. For a Paseo PM, use the PC bridge `fleet msg` only when the Paseo send fails. Its normal use is for Codex app threads and family apps. For parentless work use the explicit return route in the brief. Workers never launch agents. Ask the owning PM for any helper or independent reviewer. If unclear or unreachable, preserve the report; never guess.
 
-Only PMs launch workers, including helpers and independent reviewers. For new-agent schedules set `target.config.title` to `Worker: <plain task>` at creation, not the schedule name. Leave existing-agent targets alone.
+Only PMs launch workers, including helpers and independent reviewers. For new-agent schedules use `Worker: <plain task>` in `target.config.title` where supported; otherwise put it on the first prompt line (60 characters max), not in the schedule name. Leave existing-agent targets alone.
 
 ## PM launch and acceptance
 
