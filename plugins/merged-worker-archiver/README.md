@@ -492,8 +492,9 @@ is absolute on the receiving host, with no tilde or variable expansion. Argument
 
 - POSIX: local execution or `/usr/bin/ssh`, with an empty explicit environment.
 - Windows: SSH only, `%SystemRoot%\System32\OpenSSH\ssh.exe`, not PATH. Pass
-  only the daemon account's validated `SystemRoot` (drive plus Windows directory)
-  and `USERPROFILE` (absolute drive path). Verify that exact executable, account,
+  only the daemon account's validated `SystemRoot` (drive plus `\Windows`),
+  `ProgramData` (drive plus `\ProgramData`) and `USERPROFILE` (absolute drive path).
+  If any is missing or invalid, SSH is not launched. Verify that exact executable, account,
   profile, noninteractive alias, host key and key access under the daemon, not
   merely an interactive shell. No agent forwarding or environment credentials.
 - SSH uses a 10-second connection timeout and 5-second server keepalives with
