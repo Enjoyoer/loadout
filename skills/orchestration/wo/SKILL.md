@@ -115,7 +115,7 @@ After updating or closing the item, run `open-page refresh` on the configured pa
 
 When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing and show each PM's IDs as they are), in priority order as above. Use the single Open Form card in eligible Paseo conversations or the bulleted text list as fallback. Preserve your recommendation and any deadline in every format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
 
-PM decisions also stay in STATUS.html "Waiting on you". When the user asks "what's open everywhere", the designated main PM merges all main PMs' Open lists into one. The PM adds or removes the item in its Open list, and the user acts on it in the PM's chat.
+When the user asks "what's open everywhere", the designated main PM merges all main PMs' Open lists into one.
 
 ## Task ownership
 
