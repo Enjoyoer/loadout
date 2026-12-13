@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 17725,
-      "sha256": "9ca7d788fc1a8a23ddfefabc7c138223a83de153de63b228962a6d895fcedffc"
+      "bytes": 17894,
+      "sha256": "8e3514c8b23ca63ce7a1223e672c03bad4a0ef03cff6fa3e767b721cc49fb0d6"
     },
     {
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
@@ -314,8 +314,8 @@
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 87479,
-      "sha256": "a43f8b8e0f2ff56ad1d0488ccbfc4f27a743ce3a12d492f505e6158e2ca31aa4"
+      "bytes": 87497,
+      "sha256": "c12b480fca47c979bc41b0a1e46eed8ae78fad69b051936a7ecaf62f8f2c708c"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
