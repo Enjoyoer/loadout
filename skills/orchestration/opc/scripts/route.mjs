@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
   reviewFamily, validSecurityEvidence, assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
-  cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
+  rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
   CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
@@ -744,6 +744,7 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null, st
 // named: unstuck for pm, opn-code for preserved code, persistent for a single native code request. escalation: the explicit decision 332 intent.
 // Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
 export async function resolveWorkerRoute(options = {}) {
+  rejectRetiredClass(options.taskClass, options.ownerRoute);
   return withRouteInputs(() => resolveInScope(options));
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code', persistent: 'code' });
@@ -970,6 +971,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
 const ALTERNATION_LOCK_WAIT_MS = 10000;
 // Recording is one route decision too, on one validated bundle snapshot.
 export function recordWorkerRoute(taskPath, options) {
+  rejectRetiredClass(options.taskClass, options.route);
   return withRouteInputs(() => recordInScope(taskPath, options));
 }
 function recordInScope(taskPath, { lane, route, reason, head = null, taskClass = null, catalog = null, replacement = null }) {
@@ -1010,6 +1012,8 @@ function recordInScope(taskPath, { lane, route, reason, head = null, taskClass =
 }
 
 function replayLane(recorded, lane, flags, ownerRoute, catalog) {
+  rejectRetiredClass(flags.class, recorded.route);
+  if (flags.catalog) catalog = catalogRows(readJson(flags.catalog, 'catalog'));
   requireWorkerModel(recorded.route?.model, catalog);
   if (ownerRoute) requireWorkerModel(ownerRoute.model, catalog);
   if (['main-pm', 'pm', 'opn-browser'].includes(canonicalWorkerClass(flags.class))) {
@@ -1131,6 +1135,7 @@ async function main(argv) {
     if (argv[i].startsWith('--') && BOOLEAN_FLAGS.includes(argv[i].slice(2))) { flags[argv[i].slice(2)] = true; continue; }
     if (!argv[i].startsWith('--') || argv[i + 1] == null || argv[i + 1].startsWith('--')) throw Error(usage);
     const key = argv[i].slice(2), value = argv[++i];
+    if (key === 'class') rejectRetiredClass(value);
     if (key === 'named' && flags.named != null && [flags.named, value].includes('persistent')) throw Error('persistent requires a single named start');
     if (key === 'security') {
       const [,file,line,boundary] = /^(.*):(\d+):([^:]+)$/.exec(value) ?? [];
@@ -1169,8 +1174,7 @@ async function main(argv) {
   const fallback = flags['fallback-of'] || flags['fallback-agent'] ? {of: flags['fallback-of'], agentId: flags['fallback-agent']} : null;
   if (fallback && (!task || !flags['fallback-of'] || !flags['fallback-agent'] || task.routes?.[flags.lane])) throw Error('fallback requires a task, a new lane, --fallback-of and --fallback-agent');
   if (task?.routes && Object.hasOwn(task.routes, flags.lane)) {
-    const catalog = flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null;
-    const out = replayLane(task.routes[flags.lane], flags.lane, kind === 'main-pm' ? { ...flags, class: kind } : flags, ownerRoute, catalog);
+    const out = replayLane(task.routes[flags.lane], flags.lane, kind === 'main-pm' ? { ...flags, class: kind } : flags, ownerRoute, null);
     const note = out.reasonHistorical ? ' (recorded reason; launches Fast off, decision 452)' : '';
     return withBench(flags, { out, summary: humanSummaryLine(flags.lane, out, true) + note });
   }

@@ -110,10 +110,11 @@ export const WORKER_CLASS_ALIASES = Object.freeze({
 });
 // The pre-7.53 ui class name, kept as a compatibility alias of ui-design.
 const OWNER_RULE_ALIASES = Object.freeze({ ui: 'ui-design' });
-export function canonicalWorkerClass(kind) {
-  if (kind === 'browser-hard') throw Error('browser-hard is retired; use --class screen');
-  return Object.hasOwn(WORKER_CLASS_ALIASES, kind ?? '') ? WORKER_CLASS_ALIASES[kind]
-    : Object.hasOwn(OWNER_RULE_ALIASES, kind ?? '') ? OWNER_RULE_ALIASES[kind] : kind;
+export const canonicalWorkerClass = kind => Object.hasOwn(WORKER_CLASS_ALIASES, kind ?? '') ? WORKER_CLASS_ALIASES[kind]
+  : Object.hasOwn(OWNER_RULE_ALIASES, kind ?? '') ? OWNER_RULE_ALIASES[kind] : kind;
+// Reading a task must not depend on whether every recorded lane can still launch.
+export function rejectRetiredClass(taskClass, route) {
+  if (taskClass === 'browser-hard' || route?.kind === 'browser-hard') throw Error('browser-hard is retired; use --class screen');
 }
 const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 // Match ordinary task defaults without relaxing the preserved or owner-named code minimum.
@@ -1028,6 +1029,7 @@ function recordedFormerDefault(route, taskClass, rows) {
 // UI task's lanes are ui-design (the default) or ui-check, and any other bound lane names its taskClass. A lane with a recorded route takes only that route
 // and rebuilds under validateRebuild; a fresh lane is checked as new and against its class.
 function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClass = null, catalog = null, target = null, serverId = null } = {}) {
+  rejectRetiredClass(taskClass, route);
   requireWorkerModel(route?.model, catalog);
   if (task != null && (typeof task !== 'object' || Array.isArray(task))) throw Error('destination task must be a task record');
   if (taskClass != null && !knownClass(taskClass)) throw workerRouteUnresolved();
@@ -1119,6 +1121,7 @@ export const workerRouteUnresolved = () => Error('Worker route unresolved; ask t
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. Without a live row, static inputs do not claim Opus is served.
 export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false, pinnedReview = false } = {}) {
+  rejectRetiredClass(taskKind, ownerRoute);
   taskKind = canonicalWorkerClass(taskKind);
   requireCodeScope(scope, taskKind);
   const rows = workerRows(catalog);
@@ -1261,6 +1264,7 @@ export function validateRoleRoute(role, route) {
 export function resolveAgentRoute(role, { explicitRoute = null, taskKind = null, catalog = null } = {}) {
   if (explicitRoute) {
     if (role !== 'worker') throw Error(`${role} must use the exact fixed OPC role route`);
+    rejectRetiredClass(taskKind, explicitRoute);
     if (explicitRoute.source === 'owner-explicit') return selectWorkerRoute({ ownerRoute: explicitRoute, taskKind, catalog });
     return validateWorkerRoute(explicitRoute);
   }
@@ -1442,6 +1446,7 @@ export function resolveWorkerSurface(options = {}) {
 function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker', route, catalog, surface = 'pi',
   nativeAuthorization = null, task = null, lane = null, taskClass = null, capabilities = null, target = null,
   serverId = null, remote = null, workspace = null, inPlace = false } = {}) {
+  if (role === 'worker') rejectRetiredClass(taskClass, route);
   if (isOpnBrowserRoute(route)) {
     throw Error('an opn-browser route launches only in place with taskClass opn-browser (buildInPlaceWorkerRequest)');
   }

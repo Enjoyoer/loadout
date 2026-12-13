@@ -2376,10 +2376,36 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_retired_browser_class_refuses_before_catalog_lookup(self):
-        denied = run("node", str(SCRIPTS / "route.mjs"), "--class", "browser-hard")
-        self.assertNotEqual(denied.returncode, 0)
-        self.assertEqual(denied.stdout, "")
-        self.assertEqual(denied.stderr.splitlines(), ["browser-hard is retired; use --class screen"])
+        for flags in ([], ["--catalog", self.task + ".missing"]):
+            denied = run("node", str(SCRIPTS / "route.mjs"), "--class", "browser-hard", *flags)
+            self.assertEqual(denied.returncode, 1)
+            self.assertEqual(denied.stdout, "")
+            self.assertEqual(denied.stderr, "browser-hard is retired; use --class screen\n")
+
+    def test_retired_browser_records_read_but_never_replay(self):
+        hard = {"role": "worker", "source": "task-default", "kind": "browser-hard", "model": "gpt-6.3-astra",
+                "effort": "medium", "fastMode": False, "reason": "browser-hard default Astra medium, Fast off"}
+        stop = {**hard, "model": "fleet/claude-sonnet-5-5", "effort": "high", "reason": "browser-hard Sonnet high, Fast off (codex weekly stop)"}
+        watch = {**hard, "kind": "watcher", "model": "fleet/gpt-6.1-terra", "reason": "watcher default Terra medium, Fast off"}
+        self.write_routes(self.task, {"old": hard, "normal": hard, "stopped": stop, "watch": watch})
+        path = Path(self.task)
+        task = json.loads(path.read_text())
+        task["routes"]["normal"]["rowId"] = "BROWSER-HARD"
+        task["routes"]["stopped"]["rowId"] = "BROWSER-HARD-STOP"
+        path.write_text(json.dumps(task))
+        before = path.read_bytes()
+        cli = ["node", str(SCRIPTS / "route.mjs"), "--task", self.task, "--lane"]
+        for lane in ("old", "normal", "stopped"):
+            denied = run(*cli, lane, "--catalog", self.task + ".missing")
+            self.assertEqual(denied.returncode, 1)
+            self.assertEqual(denied.stdout, "")
+            self.assertEqual(denied.stderr, "browser-hard is retired; use --class screen\n")
+        replay = run(*cli, "watch")
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertEqual(json.loads(replay.stdout)["route"], watch)
+        built = self.launch(self.task, "watch", "recorded.watch.route", self.watcher_catalog(), task_class="watcher")
+        self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.1-terra", built)
+        self.assertEqual(path.read_bytes(), before)
 
     def test_decision_451a_route_table_vectors_and_rows(self):
         # PM-specified (decision 451a): a deterministic vector for every selected row and every refusal of the one table;
@@ -2991,6 +3017,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const browserRoute = r => selectWorkerRoute({{ taskKind: r, catalog: full }});
             assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser', catalog: full }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'browser-hard', catalog: full }}), /use --class screen/);
+            assert.throws(() => selectWorkerRoute({{ taskKind: 'browser-hard', catalog: full }}), /use --class screen/);
             assert.ok(!buildDelegatedBrief({{ role: 'worker', route: {{ role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.2-sol', effort: 'high', fastMode: false }}, brief: 'Go' }}).includes(BROWSER_BRIEF));
 
             // An agy parity turn with unknown holds refuses in the preview without writing the counter; the Opus turn keeps CP.
