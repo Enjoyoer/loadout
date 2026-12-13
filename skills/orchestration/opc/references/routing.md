@@ -39,13 +39,13 @@ Use --class pm for a project or child PM, --class main-pm for Config, Work or Pe
 
 `node scripts/route.mjs --class call-coach`, run by the PM that starts the call, resolves the single `call-coach` worker (prep through stop, including coaching and live page edits). It writes through shell commands, so it is not a read-only class.
 
-| Class | Model | Effort | Fast | Fallback |
+| Class | Model | Effort | Fast | Published Codex weekly stop only |
 |---|---|---|---|---|
-| `call-coach` | Pi Sonnet (`fleet/claude-sonnet-5-5`), row CC-SONNET | high | off | Pi Terra (`fleet/gpt-6.1-terra`) high, Fast off, row CC-TERRA |
+| `call-coach` | Pi Terra (`fleet/gpt-6.1-terra`), row CC-TERRA | high | off | Pi Sonnet (`fleet/claude-sonnet-5-5`) high, Fast off, row CC-SONNET-STOP |
 
-- Terra takes over when the catalog does not serve Sonnet high, Claude is off pace (`pace` forced), or Claude is weekly-stopped (except CC-SONNET-STOP below). If Codex is also stopped the resolver refuses (`call-coach-stopped`) and the call does not start; the PM never substitutes.
-- While only Codex is published weekly-stopped (`codex` or `codex-other-unknown`) and the catalog serves Sonnet high, row CC-SONNET-STOP selects Pi Sonnet high, Fast off, whatever Claude's pace. Claude weekly-stopped too, or Sonnet high not served, still refuses (`call-coach-stopped`). The row ends with the stop; CC-SONNET and CC-TERRA are otherwise unchanged. Owner decision C32, 2026-12-08: "C32: call coach on Sonnet high while Codex is stopped".
-- Owner decision 2026-12-03, after a live call on Pi Sonnet high: "make it a perma change i think, sonnet high first, then terra high as a fallback". It replaces call-coach 1.4.0's Pi Opus low.
+Pace and forecasts do not change the coach. An unsupported Terra profile refuses rather than switching to Sonnet. During a published Codex stop, Claude stopped too or no exact served Sonnet high row refuses (`call-coach-stopped`). Recorded Sonnet lanes keep their original profile.
+
+The `watcher` default is Pi Terra (`fleet/gpt-6.1-terra`) medium, Fast off. Its Codex-stop alternate remains Pi Sonnet low. Recorded Sol low lanes still replay.
 
 ## Terminal Pi review fallback
 
@@ -61,7 +61,7 @@ Use --class review-security --escalation --task T --head SHA --lane security-esc
 
 A task that mentions a browser, website, screen, clicking, a settings UI, an app window or "computer use" gets a `screen` Worker (`route.mjs --class screen`), never a plain `code` Worker. The `screen` default and `opn-browser`, its in-place mode, run native Codex Terra high, Fast off (owner 2026-12-08: "Routing down: browser Terra high", all browser work; it supersedes 412a's Sol medium). For its launch recipe read `$browser` (Start the Paseo worker).
 
-- `browser-hard`, the escalation for fragile `screen` work, runs native Codex Sol xhigh, Fast off (Config/Tri 12/08: "browser-hard -> Sol xhigh (frontier)"; Sol high and Terra xhigh are off-frontier). A lane recorded on its former Sol high still replays (R-BROWSER-HARD-SOL-HIGH). `sites` is unchanged ([Sites](codex-sites.md "branch:sites")).
+- `browser-hard`, the escalation for fragile `screen` work, runs native Codex `gpt-6.3-astra` medium, Fast off. Supply `{codex, pi}` for both branches, or the selected provider's rows. Only the exact native catalog id at medium qualifies, never a Pi Astra row or the model's default effort. Recorded Sol high and xhigh lanes still replay. `sites` is unchanged ([Sites](codex-sites.md "branch:sites")).
 - The browser classes run native Codex by rule. The exception is a published Codex weekly stop (`codex` or `codex-other-unknown`): `screen`, `browser-hard` and `sites` take Pi Sonnet (`fleet/claude-sonnet-5-5`) high, Fast off (rows SCREEN-STOP, BROWSER-HARD-STOP, SITES-STOP, recorded task defaults), and `opn-browser` takes the same in the PM's own workspace (row OPNB-STOP, resolver-only, launched by `buildInPlaceWorkerRequest` with Pi capabilities). High matches the Terra high normal route. Each needs exactly one served Pi Sonnet high row; when it is not served, or Claude is weekly-stopped too, the resolver refuses (`browser-codex-stop`). The rows end with the stop, and a stop starting or clearing refuses a stale launch. Source: Config/Tri 12/08 browser stop gap (native Codex browser workers hung "Reconnecting" during the stop).
 - A Pi Sonnet stop worker drives web pages with the Paseo browser tools. A task that needs the user's existing desktop browser profile uses `$browser`'s Claude Code Chrome fallback instead (#462). Never Computer Use for web pages.
 

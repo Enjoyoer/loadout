@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 17894,
-      "sha256": "8e3514c8b23ca63ce7a1223e672c03bad4a0ef03cff6fa3e767b721cc49fb0d6"
+      "bytes": 17496,
+      "sha256": "e06389a06348c0acf898aeb572aeacdb30a59257a6d7b7e99178868d8f3a117a"
     },
     {
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
@@ -251,8 +251,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 118374,
-      "sha256": "587b760bf6873f2cadbbe6185ff4fa2773b4206f67658c6bba05e762137c3a5b"
+      "bytes": 118027,
+      "sha256": "255fff47e620baa7776a1934f8a3e71127f2c46c70cd0ced47ad32a2055004ca"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -293,8 +293,8 @@
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3599,
-      "sha256": "24d01341d213ec20d5a8e5b3f68aa1a29b22d10ee743dd6be8530858bbca418b"
+      "bytes": 3575,
+      "sha256": "1de3a30b393062645c4b9d9fa578345238bd8954f3d1b056972a039ffebbe43e"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
@@ -307,15 +307,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 30462,
-      "sha256": "1d09d116ee80599db8735797ad8d283f085d9adc3f1e0e876c74fa518570ef9f"
+      "bytes": 30185,
+      "sha256": "2d0b0e0a6640d6ce6453fb03dbeb25d80849438123dbd7d4807449b915121bea"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 87497,
-      "sha256": "c12b480fca47c979bc41b0a1e46eed8ae78fad69b051936a7ecaf62f8f2c708c"
+      "bytes": 86804,
+      "sha256": "6b28615230b6f419f6188af024abc7b63685f4e1fa9683f8fdb05f62241bff60"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
