@@ -251,8 +251,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 117462,
-      "sha256": "a43fdcc17a2f7b563145de735fb44c10fc4259f6d578eba992e176667486f627"
+      "bytes": 117823,
+      "sha256": "ae173d0145937e48311eec9873d6047914f683a42cc8b9b1800c199c552ae6bc"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
@@ -314,8 +314,8 @@
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 86771,
-      "sha256": "6608c8d8526c5586160e029f678b16960e84fc55485c0b3acef9bf4f15182222"
+      "bytes": 86996,
+      "sha256": "d3156309988926a22fce54e1c3b3f45c90957bacb054d75cd7c740520e3fe061"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
