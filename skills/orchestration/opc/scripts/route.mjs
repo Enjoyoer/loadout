@@ -305,7 +305,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') return `${route.receipt?.provider ?? REPLACEMENT_RUNTIME.provider}/${route.model}`;
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
-  if (['screen', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
+  if (['screen', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
 
@@ -525,7 +525,7 @@ const REFUSALS = Object.freeze({
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
-  'browser-codex-stop': () => 'browser worker (screen, opn-browser, browser-hard or sites): Codex is weekly-stopped, and the Pi catalog serves no exact Sonnet high row or Claude is weekly-stopped too; no native Codex browser worker can run and there is no other fallback; report the refusal',
+  'browser-codex-stop': () => 'browser worker (screen, opn-browser, or sites): Codex is weekly-stopped, and the Pi catalog serves no exact Sonnet high row or Claude is weekly-stopped too; no native Codex browser worker can run and there is no other fallback; report the refusal',
   'call-coach-stopped': () => 'call-coach worker: Codex is weekly-stopped for Terra, and Sonnet high is not served or Claude is weekly-stopped too; no coach can launch; report the refusal',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
@@ -1076,7 +1076,7 @@ async function readPersistentCatalog(path) {
   return { native, codex: await readCatalog(null, 'codex') };
 }
 
-// Native browser defaults need the Codex catalog, their stop alternates need Pi.
+// In-place opn-browser needs the native Codex catalog for its default and Pi for its stop alternate.
 async function readBrowserCatalog(path) {
   if (!path) return { codex: await readCatalog(null, 'codex'), pi: await readCatalog(null, 'pi') };
   const doc = readJson(path, 'catalog');
@@ -1181,7 +1181,7 @@ async function main(argv) {
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute ? !flags.catalog : kind === 'main-pm') ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
-    : ['opn-browser', 'browser-hard'].includes(flags.class) ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
+    : flags.class === 'opn-browser' ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
     project: flags.project ?? null });
