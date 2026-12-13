@@ -16,7 +16,7 @@ Default to one scout; add another only for an independent question expected to t
 
 ## 3. Worker
 
-Resolve PMs via [routing](../opc/references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only for native classes or user-named; browser, website, clicking, settings, app or computer-use tasks are `screen`.
+Resolve PMs via [routing](../opc/references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only for native classes, user-named work or the one-job `--named persistent` exception; browser, website, clicking, settings, app or computer-use tasks are `screen`.
 
 One sequential implementer by default, across server, UI and docs; never split by type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes contracts first. Fresh agents only for fresh-context review, user-flow checks or context-free research. One lineage per lane; serialize only live checks sharing resources.
 

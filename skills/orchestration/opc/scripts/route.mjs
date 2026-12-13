@@ -31,14 +31,14 @@ import {
 } from './remote-target.mjs';
 import {
   stoppedPoolReady, publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
-  lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, withRouteInputs,
+  lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
 import { evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
-  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code] [--escalation] ' +
+  '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] [--bench] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
@@ -747,12 +747,35 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null, st
 // Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads the
 // published Devin decision). Stamps every launchable route with exact task/lane/target/live-policy verification.
 // scope (code only): ordinary (the default) or preserved, the caller's explicit choice for a UI build or OPN work.
-// named: a named start (unstuck for class pm, opn-code for preserved code). escalation: the explicit decision 332 intent.
+// named: unstuck for pm, opn-code for preserved code, persistent for a single native code request. escalation: the explicit decision 332 intent.
 // Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
 export async function resolveWorkerRoute(options = {}) {
   return withRouteInputs(() => resolveInScope(options));
 }
-export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code' });
+export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code', persistent: 'code' });
+
+// A resolver-only native CLI request. Paseo lists the model but not this effort; never mint a managed launch stamp.
+function persistentRequest(catalog, now) {
+  const selection = selectRow({ class: 'code', named: 'persistent', weekly: publishedWeeklyStop(now) });
+  if (selection.refusal) throw Error('Codex weekly stop; persistent refused, no fallback');
+  const stop = readRouteInputs(now)?.weekly_stop?.providers.codex;
+  if (stop?.blocked !== false || !(Date.parse(stop.as_of) <= now && now < Date.parse(stop.hold_until))) {
+    throw Error('persistent requires a fresh explicit Codex weekly clearance');
+  }
+  const { output, note } = selection.row;
+  const { model, effort } = output;
+  const rows = catalog?.native?.models;
+  const matches = Array.isArray(rows) ? rows.filter(row => row?.slug === model) : [];
+  if (!Array.isArray(catalog?.codex) || catalog.codex.filter(row => row?.id === model).length !== 1 ||
+      catalog.native?.client_version !== '0.177.3' || matches.length !== 1 || matches[0].visibility !== 'list' ||
+      !Array.isArray(matches[0].supported_reasoning_levels) || !matches[0].supported_reasoning_levels.some(level => level?.effort === effort)) {
+    throw Error('persistent requires exact native Codex 0.177.3 Astra catalog support; no fallback');
+  }
+  const route = Object.freeze({ role: 'worker', source: selection.row.source, policy: 'persistent', ...output });
+  const decision = decisionEnvelope({ route, selection, reason: note, provider: 'codex/' + model, launchable: false, proofRequired: true });
+  return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check',
+    '--json', '-s', 'workspace-write', '-m', model, '-c', 'model_reasoning_effort="' + effort + '"', '-']) });
+}
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
   scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null } = {}) {
   const now = Date.now();
@@ -760,7 +783,13 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   requireCodeScope(scope, taskClass);
   if (named != null && (!Object.hasOwn(NAMED_STARTS, named) || NAMED_STARTS[named] !== kind ||
       (named === 'opn-code' && scope !== 'preserved'))) {
-    throw Error('named start must be unstuck (class pm) or opn-code (class code, scope preserved)');
+    throw Error('named start must be unstuck (class pm), opn-code (class code, scope preserved) or persistent (class code)');
+  }
+  if (named === 'persistent') {
+    if (taskClass !== 'code' || escalation !== false || [scope, ownerRoute, task, lane, replacement, security, fallback, head].some(x => x != null)) {
+      throw Error('persistent takes only --class code --named persistent and optional catalog or bench');
+    }
+    return persistentRequest(catalog, now);
   }
   if (escalation !== false && (escalation !== true || kind !== 'review-security' || ownerRoute)) {
     throw Error('escalation is the explicit decision 332 intent of a review-security lane (true) and nothing else');
@@ -1046,6 +1075,13 @@ const readJson = (path, what) => {
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch (error) { throw Error(`${what} ${path} unreadable (${error.message})`); }
 };
 
+async function readPersistentCatalog(path) {
+  if (path) return readJson(path, 'catalog');
+  const home = process.env.CODEX_HOME || join(homedir(), '.codex');
+  const native = readJson(join(home, 'models_cache.json'), 'native catalog');
+  return { native, codex: await readCatalog(null, 'codex') };
+}
+
 // provider is pi or codex. opn-browser reads {codex, pi}: native Codex rows for OPNB and Pi rows for its Codex-stop row
 // (OPNB-STOP); its --catalog FILE holds native Codex rows only, or {codex, pi}.
 async function readOpnBrowserCatalog(path) {
@@ -1102,6 +1138,7 @@ async function main(argv) {
     if (argv[i].startsWith('--') && BOOLEAN_FLAGS.includes(argv[i].slice(2))) { flags[argv[i].slice(2)] = true; continue; }
     if (!argv[i].startsWith('--') || argv[i + 1] == null || argv[i + 1].startsWith('--')) throw Error(usage);
     const key = argv[i].slice(2), value = argv[++i];
+    if (key === 'named' && flags.named != null && [flags.named, value].includes('persistent')) throw Error('persistent requires a single named start');
     if (key === 'security') {
       const [,file,line,boundary] = /^(.*):(\d+):([^:]+)$/.exec(value) ?? [];
       (flags.security ??= []).push({ file, line: Number(line), boundary });
@@ -1130,6 +1167,9 @@ async function main(argv) {
   if (flags.class === 'opn-browser' && ['owner-model', 'owner-effort', 'owner-fast'].some(key => flags[key] != null)) {
     throw Error('opn-browser takes no --owner-model, --owner-effort, or --owner-fast; owner decisions 412a and 452 fix its route');
   }
+  if (flags.named === 'persistent' && (flags.class !== 'code' || Object.keys(flags).some(key => !['class', 'named', 'catalog', 'bench'].includes(key)))) {
+    throw Error('persistent takes only --class code --named persistent and optional catalog or bench');
+  }
   requireCodeScope(flags.scope, flags.class);
   const kind = routingClass(flags.class, flags.project);
   const task = flags.task && flags.lane ? readTask(resolve(flags.task)) : null;
@@ -1147,6 +1187,7 @@ async function main(argv) {
   }
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute ? !flags.catalog : kind === 'main-pm') ? null
+    : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
     : flags.class === 'opn-browser' ? await readOpnBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
@@ -1158,7 +1199,7 @@ async function main(argv) {
     recordWorkerRoute(resolve(flags.task), { lane: flags.lane, ...resolved, taskClass: flags.class ?? null, catalog });
   }
   const label = flags.class ?? 'owner';
-  return withBench(flags, { out: resolved, summary: humanSummaryLine(label, resolved, false) });
+  return withBench(flags, { out: resolved, summary: humanSummaryLine(label, resolved, false) + (flags.named === 'persistent' ? ' ' + resolved.reason : '') });
 }
 
 function withBench(flags, result) {
