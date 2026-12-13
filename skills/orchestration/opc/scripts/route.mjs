@@ -773,7 +773,7 @@ function persistentRequest(catalog, now) {
   }
   const route = Object.freeze({ role: 'worker', source: selection.row.source, policy: 'persistent', ...output });
   const decision = decisionEnvelope({ route, selection, reason: note, provider: 'codex/' + model, launchable: false, proofRequired: true });
-  return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check',
+  return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
     '--json', '-s', 'workspace-write', '-m', model, '-c', 'model_reasoning_effort="' + effort + '"', '-']) });
 }
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
