@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
-  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'browser-hard', 'sites', 'smoke',
+  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'sites', 'smoke',
     'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'call-coach', 'other'],
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
@@ -85,7 +85,7 @@ const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
 const CODEX_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'codex-weekly-stop' }];
-// Config/Tri 12/08 browser stop gap: native Codex browser workers (screen, opn-browser, browser-hard, sites) hang while
+// Config/Tri 12/08 browser stop gap: native Codex browser workers (screen, opn-browser, sites) hang while
 // Codex is weekly-stopped, so their stop rows run Pi Sonnet high, Fast off, with the Paseo browser tools; with Sonnet high
 // not served, or Claude stopped too, they refuse.
 const BROWSER_STOP = worker('Sonnet', 'high', { model: PI_SONNET });
@@ -177,13 +177,9 @@ const ROWS = [
   { order: 396, id: 'RESEARCH-QUOTA', when: { class: ['research'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
-  // full-access; browser-hard is its escalation for hard pages. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
+  // full-access. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
   { order: 405, id: 'SCREEN-STOP', when: { class: ['screen'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
   { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high'),
-    refuses: BROWSER_STOPPED },
-  // Native Codex catalog id, not the Pi Astra row or the native default effort.
-  { order: 415, id: 'BROWSER-HARD-STOP', when: { class: ['browser-hard'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
-  { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Astra', 'medium', { model: 'gpt-6.3-astra' }),
     refuses: BROWSER_STOPPED },
   { order: 425, id: 'SITES-STOP', when: { class: ['sites'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
@@ -220,10 +216,8 @@ const RETIRED = [
   // A screen lane recorded at the former SCREEN ceiling (Sol high) still rebuilds.
   { id: 'R-SCREEN-SOL-HIGH', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   { id: 'R-WATCHER-SOL', class: 'watcher', output: worker('Sol', 'low', { model: 'fleet/gpt-6.2-sol' }) },
-  { id: 'R-BROWSER-HARD-SOL-XHIGH', class: 'browser-hard', output: worker('Sol', 'xhigh', { model: 'gpt-6.2-sol' }) },
   // Former CC-SONNET records have the exact CC-SONNET-STOP profile.
   { id: 'CC-SONNET', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
-  { id: 'R-BROWSER-HARD-SOL-HIGH', class: 'browser-hard', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   // C61: preserve recorded quota routes by exact id, never as fresh defaults.
   { id: 'CODE-QUOTA-OPUS', source: 'task-default', output: OPUS_MEDIUM },
   { id: 'REV-QUOTA-SOL', source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },

@@ -1360,17 +1360,6 @@
   }
  },
  {
-  "name": "browser-hard",
-  "inputs": {
-   "class": "browser-hard"
-  },
-  "expect": {
-   "rowId": "BROWSER-HARD",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
   "name": "sites",
   "inputs": {
    "class": "sites"
@@ -1469,11 +1458,6 @@
  {"name":"codex stop, Sonnet high not served: opn-browser refuses","inputs":{"class":"opn-browser","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"OPNB","refusal":"browser-codex-stop","preview":false}},
  {"name":"both stopped: opn-browser refuses","inputs":{"class":"opn-browser","weekly":"both","codexAlt":"served"},"expect":{"rowId":"OPNB","refusal":"browser-codex-stop","preview":false}},
  {"name":"claude stopped only: opn-browser unchanged","inputs":{"class":"opn-browser","weekly":"claude"},"expect":{"rowId":"OPNB","refusal":null,"preview":false}},
- {"name":"codex stop: browser-hard Pi Sonnet high","inputs":{"class":"browser-hard","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"BROWSER-HARD-STOP","refusal":null,"preview":false}},
- {"name":"codex-other-unknown stop, off pace: browser-hard Pi Sonnet high","inputs":{"class":"browser-hard","weekly":"codex-other-unknown","codexAlt":"served","pace":"forced"},"expect":{"rowId":"BROWSER-HARD-STOP","refusal":null,"preview":false}},
- {"name":"codex stop, Sonnet high not served: browser-hard refuses","inputs":{"class":"browser-hard","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"BROWSER-HARD","refusal":"browser-codex-stop","preview":false}},
- {"name":"both stopped: browser-hard refuses","inputs":{"class":"browser-hard","weekly":"both","codexAlt":"served"},"expect":{"rowId":"BROWSER-HARD","refusal":"browser-codex-stop","preview":false}},
- {"name":"claude stopped only: browser-hard unchanged","inputs":{"class":"browser-hard","weekly":"claude"},"expect":{"rowId":"BROWSER-HARD","refusal":null,"preview":false}},
  {"name":"codex stop: sites Pi Sonnet high","inputs":{"class":"sites","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"SITES-STOP","refusal":null,"preview":false}},
  {"name":"codex-other-unknown stop, off pace: sites Pi Sonnet high","inputs":{"class":"sites","weekly":"codex-other-unknown","codexAlt":"served","pace":"forced"},"expect":{"rowId":"SITES-STOP","refusal":null,"preview":false}},
  {"name":"codex stop, Sonnet high not served: sites refuses","inputs":{"class":"sites","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"SITES","refusal":"browser-codex-stop","preview":false}},

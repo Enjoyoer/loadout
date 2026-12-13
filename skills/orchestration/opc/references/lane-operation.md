@@ -12,7 +12,6 @@
 | `review` | read-only simplifier review of the exact PR head |
 | `review-security` | read-only correctness review of a diff touching auth, secrets or credentials, permissions or sandboxing, firewall or network exposure, backups, or deletion and archive paths |
 | `screen` | browser and computer use: websites, data entry, browser automation, desktop applications, OS settings and dialogs, remote GUI sessions; `opn-browser` is its in-place mode in the PM's workspace |
-| `browser-hard` | fragile, ambiguous or repeatedly failing `screen` workflows only; the PM records why |
 | `sites` | hosted Codex Sites interaction ([Sites](codex-sites.md "branch:sites")) |
 | `smoke` | smokes, canaries |
 | `watcher` | watchers, heartbeats, scheduled jobs |

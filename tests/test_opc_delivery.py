@@ -2375,6 +2375,38 @@ class OpcDeliveryTest(unittest.TestCase):
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_retired_browser_class_refuses_before_catalog_lookup(self):
+        for flags in ([], ["--catalog", self.task + ".missing"]):
+            denied = run("node", str(SCRIPTS / "route.mjs"), "--class", "browser-hard", *flags)
+            self.assertEqual(denied.returncode, 1)
+            self.assertEqual(denied.stdout, "")
+            self.assertEqual(denied.stderr, "browser-hard is retired; use --class screen\n")
+
+    def test_retired_browser_records_read_but_never_replay(self):
+        hard = {"role": "worker", "source": "task-default", "kind": "browser-hard", "model": "gpt-6.3-astra",
+                "effort": "medium", "fastMode": False, "reason": "browser-hard default Astra medium, Fast off"}
+        stop = {**hard, "model": "fleet/claude-sonnet-5-5", "effort": "high", "reason": "browser-hard Sonnet high, Fast off (codex weekly stop)"}
+        watch = {**hard, "kind": "watcher", "model": "fleet/gpt-6.1-terra", "reason": "watcher default Terra medium, Fast off"}
+        self.write_routes(self.task, {"old": hard, "normal": hard, "stopped": stop, "watch": watch})
+        path = Path(self.task)
+        task = json.loads(path.read_text())
+        task["routes"]["normal"]["rowId"] = "BROWSER-HARD"
+        task["routes"]["stopped"]["rowId"] = "BROWSER-HARD-STOP"
+        path.write_text(json.dumps(task))
+        before = path.read_bytes()
+        cli = ["node", str(SCRIPTS / "route.mjs"), "--task", self.task, "--lane"]
+        for lane in ("old", "normal", "stopped"):
+            denied = run(*cli, lane, "--catalog", self.task + ".missing")
+            self.assertEqual(denied.returncode, 1)
+            self.assertEqual(denied.stdout, "")
+            self.assertEqual(denied.stderr, "browser-hard is retired; use --class screen\n")
+        replay = run(*cli, "watch")
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertEqual(json.loads(replay.stdout)["route"], watch)
+        built = self.launch(self.task, "watch", "recorded.watch.route", self.watcher_catalog(), task_class="watcher")
+        self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.1-terra", built)
+        self.assertEqual(path.read_bytes(), before)
+
     def test_decision_451a_route_table_vectors_and_rows(self):
         # PM-specified (decision 451a): a deterministic vector for every selected row and every refusal of the one table;
         # the same stated inputs give the same results, row listing and hashes under every platform, and stated inputs never
@@ -2463,18 +2495,17 @@ class OpcDeliveryTest(unittest.TestCase):
               ...(schema === 3 ? { codex_override: { start: iso(now - 60_000), end: iso(now + 3_600_000), source: 'manual', as_of: iso(now - 60_000) } } : {}),
             });
             const stop = (claude, codex, hold) => ({ as_of: iso(now - 1_000), providers: { claude: entry(claude, hold), codex: entry(codex, hold) } });
-            const classes = [['code', null], ['pm', null], ['research', null], ['watcher', null], ['smoke', null], ['browser-hard', null], ['call-coach', null]];
+            const classes = [['code', null], ['pm', null], ['research', null], ['watcher', null], ['smoke', null], ['screen', null], ['call-coach', null]];
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
             const fresh = async (cls, lane) => resolveWorkerRoute({ taskClass: cls, catalog: full, task: readTask(taskPath), lane });
-            const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls,
-              catalog: cls === 'browser-hard' ? { codex: catalog.map(r => ({ ...r, id: r.id.slice(6) })), pi: catalog } : catalog }).then(pick)));
+            const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls, catalog }).then(pick)));
             const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'high', false],
               ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.1-terra', 'medium', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true],
-              ['BROWSER-HARD', 'gpt-6.3-astra', 'medium', false], ['CC-TERRA', 'fleet/gpt-6.1-terra', 'high', false]];
+              ['SCREEN', 'gpt-6.1-terra', 'high', false], ['CC-TERRA', 'fleet/gpt-6.1-terra', 'high', false]];
             const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
               ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
               ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
-              ['BROWSER-HARD-STOP', 'fleet/claude-sonnet-5-5', 'high', false], ['CC-SONNET-STOP', 'fleet/claude-sonnet-5-5', 'high', false]];
+              ['SCREEN-STOP', 'fleet/claude-sonnet-5-5', 'high', false], ['CC-SONNET-STOP', 'fleet/claude-sonnet-5-5', 'high', false]];
             const refusesAll = async catalog => { for (const [cls] of classes) {
               await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /Codex weekly stop|Codex is weekly-stopped/, cls); } };
 
@@ -2482,9 +2513,6 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const weekly of [stop(false, false), stop(true, true, now - 10), null]) { publish(weekly); assert.deepEqual(await resolveAll(), DEFAULTS); }
             publish(null, 1);
             assert.deepEqual((await resolveAll()).slice(1), DEFAULTS.slice(1));
-            // Neither Pi Astra nor native xhigh alone authorizes a native medium launch. No implicit Sonnet fallback.
-            for (const catalog of [full, [{ id: 'gpt-6.3-astra', label: 'Astra', thinkingOptions: [{ id: 'xhigh' }] }]])
-              await assert.rejects(() => resolveWorkerRoute({ taskClass: 'browser-hard', catalog }), /exactly one|required thinking medium/);
             for (const taskClass of ['watcher', 'call-coach']) {
               for (const catalog of [full.filter(r => r.label !== 'Terra'), full.map(r => r.label === 'Terra' ? { ...r, thinkingOptions: [] } : r)])
                 await assert.rejects(() => resolveWorkerRoute({ taskClass, catalog }), /exactly one|required thinking/);
@@ -2493,7 +2521,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const weekly of [stop(false, true), stop(null, true)]) { publish(weekly); assert.deepEqual(await resolveAll(), STOPPED); }
             // No served Claude row for research, smoke and watcher, or both stopped, refuses; pm and code keep Opus or refuse.
             publish(stop(false, true));
-            for (const cls of ['watcher', 'smoke', 'browser-hard', 'call-coach']) {
+            for (const cls of ['watcher', 'smoke', 'screen', 'call-coach']) {
               await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog: noClaudeAlt }), /Codex weekly stop|Codex is weekly-stopped/, cls);
             }
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'research', catalog: full.filter(r => r.label !== 'Opus') }), /Codex weekly stop/);
@@ -2985,10 +3013,11 @@ class OpcDeliveryTest(unittest.TestCase):
             writeFileSync(taskPath, JSON.stringify(forged));
             assert.equal(readTask(taskPath).routes['sec-legacy'].rowId, 'OWNER');
 
-            // Screen brief from code for screen (alias browser) and browser-hard, not sites.
+            // Screen brief from code for screen (alias browser), not sites.
             const browserRoute = r => selectWorkerRoute({{ taskKind: r, catalog: full }});
             assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser', catalog: full }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
-            assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser-hard', catalog: full.map(r => ({{ ...r, id: r.id.slice(6) }})) }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
+            await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'browser-hard', catalog: full }}), /use --class screen/);
+            assert.throws(() => selectWorkerRoute({{ taskKind: 'browser-hard', catalog: full }}), /use --class screen/);
             assert.ok(!buildDelegatedBrief({{ role: 'worker', route: {{ role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.2-sol', effort: 'high', fastMode: false }}, brief: 'Go' }}).includes(BROWSER_BRIEF));
 
             // An agy parity turn with unknown holds refuses in the preview without writing the counter; the Opus turn keeps CP.

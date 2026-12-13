@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
   reviewFamily, validSecurityEvidence, assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
-  cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
+  rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
   CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, stopReplacementReason, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
@@ -305,7 +305,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') return `${route.receipt?.provider ?? REPLACEMENT_RUNTIME.provider}/${route.model}`;
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
-  if (['screen', 'browser-hard', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
+  if (['screen', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
 
@@ -525,7 +525,7 @@ const REFUSALS = Object.freeze({
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
-  'browser-codex-stop': () => 'browser worker (screen, opn-browser, browser-hard or sites): Codex is weekly-stopped, and the Pi catalog serves no exact Sonnet high row or Claude is weekly-stopped too; no native Codex browser worker can run and there is no other fallback; report the refusal',
+  'browser-codex-stop': () => 'browser worker (screen, opn-browser, or sites): Codex is weekly-stopped, and the Pi catalog serves no exact Sonnet high row or Claude is weekly-stopped too; no native Codex browser worker can run and there is no other fallback; report the refusal',
   'call-coach-stopped': () => 'call-coach worker: Codex is weekly-stopped for Terra, and Sonnet high is not served or Claude is weekly-stopped too; no coach can launch; report the refusal',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
@@ -744,6 +744,7 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null, st
 // named: unstuck for pm, opn-code for preserved code, persistent for a single native code request. escalation: the explicit decision 332 intent.
 // Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
 export async function resolveWorkerRoute(options = {}) {
+  rejectRetiredClass(options.taskClass, options.ownerRoute);
   return withRouteInputs(() => resolveInScope(options));
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code', persistent: 'code' });
@@ -970,6 +971,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
 const ALTERNATION_LOCK_WAIT_MS = 10000;
 // Recording is one route decision too, on one validated bundle snapshot.
 export function recordWorkerRoute(taskPath, options) {
+  rejectRetiredClass(options.taskClass, options.route);
   return withRouteInputs(() => recordInScope(taskPath, options));
 }
 function recordInScope(taskPath, { lane, route, reason, head = null, taskClass = null, catalog = null, replacement = null }) {
@@ -1010,6 +1012,8 @@ function recordInScope(taskPath, { lane, route, reason, head = null, taskClass =
 }
 
 function replayLane(recorded, lane, flags, ownerRoute, catalog) {
+  rejectRetiredClass(flags.class, recorded.route);
+  if (flags.catalog) catalog = catalogRows(readJson(flags.catalog, 'catalog'));
   requireWorkerModel(recorded.route?.model, catalog);
   if (ownerRoute) requireWorkerModel(ownerRoute.model, catalog);
   if (['main-pm', 'pm', 'opn-browser'].includes(canonicalWorkerClass(flags.class))) {
@@ -1076,7 +1080,7 @@ async function readPersistentCatalog(path) {
   return { native, codex: await readCatalog(null, 'codex') };
 }
 
-// Native browser defaults need the Codex catalog, their stop alternates need Pi.
+// In-place opn-browser needs the native Codex catalog for its default and Pi for its stop alternate.
 async function readBrowserCatalog(path) {
   if (!path) return { codex: await readCatalog(null, 'codex'), pi: await readCatalog(null, 'pi') };
   const doc = readJson(path, 'catalog');
@@ -1131,6 +1135,7 @@ async function main(argv) {
     if (argv[i].startsWith('--') && BOOLEAN_FLAGS.includes(argv[i].slice(2))) { flags[argv[i].slice(2)] = true; continue; }
     if (!argv[i].startsWith('--') || argv[i + 1] == null || argv[i + 1].startsWith('--')) throw Error(usage);
     const key = argv[i].slice(2), value = argv[++i];
+    if (key === 'class') rejectRetiredClass(value);
     if (key === 'named' && flags.named != null && [flags.named, value].includes('persistent')) throw Error('persistent requires a single named start');
     if (key === 'security') {
       const [,file,line,boundary] = /^(.*):(\d+):([^:]+)$/.exec(value) ?? [];
@@ -1169,8 +1174,7 @@ async function main(argv) {
   const fallback = flags['fallback-of'] || flags['fallback-agent'] ? {of: flags['fallback-of'], agentId: flags['fallback-agent']} : null;
   if (fallback && (!task || !flags['fallback-of'] || !flags['fallback-agent'] || task.routes?.[flags.lane])) throw Error('fallback requires a task, a new lane, --fallback-of and --fallback-agent');
   if (task?.routes && Object.hasOwn(task.routes, flags.lane)) {
-    const catalog = flags.catalog ? catalogRows(readJson(flags.catalog, 'catalog')) : null;
-    const out = replayLane(task.routes[flags.lane], flags.lane, kind === 'main-pm' ? { ...flags, class: kind } : flags, ownerRoute, catalog);
+    const out = replayLane(task.routes[flags.lane], flags.lane, kind === 'main-pm' ? { ...flags, class: kind } : flags, ownerRoute, null);
     const note = out.reasonHistorical ? ' (recorded reason; launches Fast off, decision 452)' : '';
     return withBench(flags, { out, summary: humanSummaryLine(flags.lane, out, true) + note });
   }
@@ -1181,7 +1185,7 @@ async function main(argv) {
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute ? !flags.catalog : kind === 'main-pm') ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
-    : ['opn-browser', 'browser-hard'].includes(flags.class) ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
+    : flags.class === 'opn-browser' ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
     project: flags.project ?? null });

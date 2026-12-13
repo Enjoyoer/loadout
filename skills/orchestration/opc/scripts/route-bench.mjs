@@ -61,8 +61,6 @@ export const ROUTE_BENCH = Object.freeze({
   'RESEARCH-STOP': none('owner-selected Opus high research while Codex is weekly-stopped, 2026-12-08'),
   'SCREEN-STOP': CODEX_STOP,
   SCREEN: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
-  'BROWSER-HARD-STOP': CODEX_STOP,
-  'BROWSER-HARD': NO_ROLE,
   'SITES-STOP': CODEX_STOP,
   SITES: NO_ROLE,
   'SMOKE-STOP': CODEX_STOP,

@@ -33,14 +33,14 @@ const FORMER_FIXED_ROLE_ROUTES = retiredOutputs('role');
 // at; null means the default. Routes are the minimum (owner rule): nothing lowers a route.
 export const WORKER_DEFAULT_ROUTES = Object.freeze({
   code: rowOutput('CP'), review: rowOutput('REV'), 'review-security': rowOutput('RSEC'), plan: rowOutput('PLAN'),
-  research: rowOutput('RESEARCH'), screen: rowOutput('SCREEN'), 'browser-hard': rowOutput('BROWSER-HARD'),
+  research: rowOutput('RESEARCH'), screen: rowOutput('SCREEN'),
   smoke: rowOutput('SMOKE'), watcher: rowOutput('WATCHER'), sites: rowOutput('SITES'), 'call-coach': rowOutput('CC-TERRA'),
 });
 // Claude rows for published Codex weekly stops are recorded as task defaults and replay after the stop clears. A stop route is known by its
 // class, Claude model, effort and Fast, never by its reason text; pm's (PM-STOP-OPUS) and opn-browser's (OPNB-STOP) stop
 // rows are resolver-only. The browser stop rows run on Pi, not native Codex (Config/Tri 12/08 browser stop gap).
 export const CODEX_STOP_ROW_IDS = Object.freeze({ research: 'RESEARCH-STOP', smoke: 'SMOKE-STOP', watcher: 'WATCHER-STOP', 'call-coach': 'CC-SONNET-STOP',
-  screen: 'SCREEN-STOP', 'browser-hard': 'BROWSER-HARD-STOP', sites: 'SITES-STOP' });
+  screen: 'SCREEN-STOP', sites: 'SITES-STOP' });
 const CODEX_STOP_ROUTES = Object.freeze(Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [kind, rowOutput(id)])));
 // A stop row's former shapes (retired rows): a lane recorded on one still validates and rebuilds on it under its row id.
 const FORMER_CODEX_STOP_ROUTES = Object.freeze({ research: Object.freeze([rowOutput('R-RESEARCH-STOP-FABLE')]) });
@@ -112,6 +112,10 @@ export const WORKER_CLASS_ALIASES = Object.freeze({
 const OWNER_RULE_ALIASES = Object.freeze({ ui: 'ui-design' });
 export const canonicalWorkerClass = kind => Object.hasOwn(WORKER_CLASS_ALIASES, kind ?? '') ? WORKER_CLASS_ALIASES[kind]
   : Object.hasOwn(OWNER_RULE_ALIASES, kind ?? '') ? OWNER_RULE_ALIASES[kind] : kind;
+// Reading a task must not depend on whether every recorded lane can still launch.
+export function rejectRetiredClass(taskClass, route) {
+  if (taskClass === 'browser-hard' || route?.kind === 'browser-hard') throw Error('browser-hard is retired; use --class screen');
+}
 const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 // Match ordinary task defaults without relaxing the preserved or owner-named code minimum.
 export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
@@ -139,7 +143,7 @@ function ruleRow(rows, rule, exact = false) {
   }
   if (!rule.model) return resolveCatalogLabel(rows, rule.label);
   const matches = rows?.filter(row => row?.id === rule.model && row.label === rule.label) || [];
-  if ([WORKER_DEFAULT_ROUTES['browser-hard'], WORKER_DEFAULT_ROUTES.watcher, WORKER_DEFAULT_ROUTES['call-coach']].includes(rule) &&
+  if ([WORKER_DEFAULT_ROUTES.watcher, WORKER_DEFAULT_ROUTES['call-coach']].includes(rule) &&
       matches.length === 1 && rows.some(row => row?.id === rule.model && row.label !== rule.label)) {
     throw Error(`catalog must have exactly one ${rule.model} row`);
   }
@@ -320,7 +324,7 @@ function defaultIdentityProblem(route, rows) {
 export function validateLaneClass(route, taskClass, catalog = null, { recorded = false } = {}) {
   taskClass = canonicalWorkerClass(taskClass);
   if (!knownClass(taskClass)) throw workerRouteUnresolved();
-  const rows = workerRows(catalog, route?.kind, codexStopRoute(route));
+  const rows = workerRows(catalog);
   const problem = laneProblem(route, taskClass, rows, recorded) ?? (route.source === 'task-default' ? defaultIdentityProblem(route, rows) : null);
   if (problem) throw Error(`${taskClass} lane refuses this Worker route: ${problem}`);
 }
@@ -338,15 +342,12 @@ const classReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort
 // The one-line reason recorded with a Worker route and shown in its brief.
 export const routeReason = route => route.reason ?? (legacySolReviewShape(route) ? OWNER_FAST_REASON : 'owner-named, never adjusted');
 
-// Screen, browser-hard and Sites classes have standing native Codex authorization; other native Workers need a task owner decision.
-export const BROWSER_NATIVE_AUTHORIZATION = 'owner 2026-10-14';
-export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ screen: 'owner 2026-12-06',
-  'browser-hard': BROWSER_NATIVE_AUTHORIZATION, sites: 'owner 2026-11-17' });
+// Screen and Sites have standing native Codex authorization; other native Workers need a task owner decision.
+export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ screen: 'owner 2026-12-06', sites: 'owner 2026-11-17' });
 const browserClass = kind => Object.hasOwn(NATIVE_CLASS_AUTHORIZATION, canonicalWorkerClass(kind) ?? '');
 // A browser-class route that runs native Codex: every one except a browser class's Pi Sonnet Codex-stop row.
 const nativeBrowserRoute = (route, taskClass) => browserClass(routeClass(route, taskClass)) && !codexStopRoute(route);
-const workerRows = (catalog, kind, stop) => Array.isArray(catalog) ? catalog :
-  kind === 'browser-hard' && !stop ? catalog?.codex : catalog?.pi;
+const workerRows = catalog => Array.isArray(catalog) ? catalog : catalog?.pi;
 const nativeModelId = id => id.slice(id.indexOf('/') + 1);
 const classModelId = (kind, id) => browserClass(kind) ? nativeModelId(id) : id;
 const routeClass = (route, taskClass) => taskClass ?? (route?.source === 'task-default' ? route.kind : null);
@@ -1028,12 +1029,13 @@ function recordedFormerDefault(route, taskClass, rows) {
 // UI task's lanes are ui-design (the default) or ui-check, and any other bound lane names its taskClass. A lane with a recorded route takes only that route
 // and rebuilds under validateRebuild; a fresh lane is checked as new and against its class.
 function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClass = null, catalog = null, target = null, serverId = null } = {}) {
+  rejectRetiredClass(taskClass, route);
   requireWorkerModel(route?.model, catalog);
   if (task != null && (typeof task !== 'object' || Array.isArray(task))) throw Error('destination task must be a task record');
   if (taskClass != null && !knownClass(taskClass)) throw workerRouteUnresolved();
   const laneClass = uiTaskLaneClass(task, taskClass);
   if (task != null && task.ui !== true && taskClass == null) throw Error('a Worker bound to a task record needs its lane class (taskClass)');
-  const rows = workerRows(catalog, route?.kind, codexStopRoute(route));
+  const rows = workerRows(catalog);
   if (offPaceRoute(route)) {
     const { receipt, kind } = validateRecordedWorkerRoute(route);
     if (task == null || canonicalWorkerClass(laneClass) !== kind || receipt.task !== task.id || receipt.lane !== lane ||
@@ -1119,9 +1121,10 @@ export const workerRouteUnresolved = () => Error('Worker route unresolved; ask t
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. Without a live row, static inputs do not claim Opus is served.
 export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false, pinnedReview = false } = {}) {
+  rejectRetiredClass(taskKind, ownerRoute);
   taskKind = canonicalWorkerClass(taskKind);
   requireCodeScope(scope, taskKind);
-  const rows = workerRows(catalog, taskKind, rowId === 'BROWSER-HARD-STOP');
+  const rows = workerRows(catalog);
   if (ownerRoute) {
     if (ownerRoute.source !== 'owner-explicit') throw Error('owner Worker route must have source owner-explicit');
     requireWorkerModel(ownerRoute.model, rows);
@@ -1165,7 +1168,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
 const CLASS_ROW_IDS = Object.freeze({
   'CODE-STOP-XH': ['code'], 'CODE-QUOTA-OPUS': ['code'], 'CODE-ORD': ['code'], 'RESEARCH-QUOTA': ['research'], CP: ['code'], 'CP-P-OPUS': ['code'], PLAN: ['plan'], 'REV-QUOTA-SOL': ['review'], 'REV-SOL': ['review'], REV: ['review'],
   'RSEC-ESC': ['review-security'], 'RSEC-SOL': ['review-security'], RSEC: ['review-security'], RESEARCH: ['research'],
-  SCREEN: ['screen'], 'BROWSER-HARD': ['browser-hard'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
+  SCREEN: ['screen'], SITES: ['sites'], SMOKE: ['smoke'], WATCHER: ['watcher'],
   'CC-TERRA': ['call-coach'],
   ...Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [id, [kind]])),
 });
@@ -1261,6 +1264,7 @@ export function validateRoleRoute(role, route) {
 export function resolveAgentRoute(role, { explicitRoute = null, taskKind = null, catalog = null } = {}) {
   if (explicitRoute) {
     if (role !== 'worker') throw Error(`${role} must use the exact fixed OPC role route`);
+    rejectRetiredClass(taskKind, explicitRoute);
     if (explicitRoute.source === 'owner-explicit') return selectWorkerRoute({ ownerRoute: explicitRoute, taskKind, catalog });
     return validateWorkerRoute(explicitRoute);
   }
@@ -1293,7 +1297,7 @@ const READ_ONLY_BRIEFS = Object.freeze({
   'ui-check': 'Compare the after-screenshots to the mockup once and return a fix list for the code lane. No repository edits, no PR. ',
 });
 
-// Every screen Worker brief carries this (screen and browser-hard here, opn-browser in buildInPlaceWorkerRequest): the
+// Every screen Worker brief carries this (screen here, opn-browser in buildInPlaceWorkerRequest): the
 // Paseo browser tab lives inside the owner's desktop app, and an agent's click can move keyboard focus into the page.
 // Under a Codex weekly stop the routed Pi Sonnet worker drives web pages with the Paseo browser tools (Config 12/08).
 // Code first and the off-screen check follow the browser skill (owner 12/09, Artificial Analysis browser-use article).
@@ -1303,7 +1307,6 @@ export const BROWSER_BRIEF = 'Read the browser skill first. Web pages: use the b
   'a download or upload can do the task, use them; drive the web UI only as the fallback. Off-screen check: confirm ' +
   'done with a readback that does not re-read the same screen (the saved file, an API or CLI readback, or a ' +
   'different view); if only the screen is available, zoom or crop to the exact value and say the check was visual.';
-const BROWSER_BRIEF_CLASSES = Object.freeze(['screen', 'browser-hard']);
 export const withBrowserBrief = brief => brief.includes(BROWSER_BRIEF) ? brief : `${BROWSER_BRIEF}\n\n${brief}`;
 
 // For a Worker, task, lane, and taskClass bind the brief to its destination (see validateLaunchedWorkerRoute); catalog,
@@ -1333,7 +1336,7 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
     const refs = evidence?.map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ') ?? liveResolutionMeta(route)?.securityRefs;
     if (kind === 'review-security' && refs) brief = 'Checked boundaries: ' + refs + '\n\n' + brief;
     brief = `Read-only lane: do not edit, implement, or publish. ${READ_ONLY_BRIEFS[kind] ?? ''}\n\n${brief}`;
-  } else if (role === 'worker' && BROWSER_BRIEF_CLASSES.includes(kind)) {
+  } else if (role === 'worker' && kind === 'screen') {
     brief = withBrowserBrief(brief);
   } else if (role === 'worker' && resolved?.source === CURSOR_OVERFLOW_SOURCE) {
     brief = 'One bounded Cursor overflow task (300k context, Fast off, no Max or Auto). If you changed the model in ' +
@@ -1422,7 +1425,7 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
 }
 
 export function resolveAgentSurface(role, options = {}, catalog, surface = 'pi') {
-  const rows = workerRows(catalog, options.taskKind, codexStopRoute(options.explicitRoute));
+  const rows = workerRows(catalog);
   const route = resolveAgentRoute(role, role === 'worker' ? { ...options, catalog: rows } : options);
   return role === 'worker' ? mapRouteToPi(route, rows, { surface, nativeAuthorization: options.nativeAuthorization, taskClass: options.taskKind })
     : materializeFixedRoute(role, catalog, surface);
@@ -1443,6 +1446,7 @@ export function resolveWorkerSurface(options = {}) {
 function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker', route, catalog, surface = 'pi',
   nativeAuthorization = null, task = null, lane = null, taskClass = null, capabilities = null, target = null,
   serverId = null, remote = null, workspace = null, inPlace = false } = {}) {
+  if (role === 'worker') rejectRetiredClass(taskClass, route);
   if (isOpnBrowserRoute(route)) {
     throw Error('an opn-browser route launches only in place with taskClass opn-browser (buildInPlaceWorkerRequest)');
   }
@@ -1469,7 +1473,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   if (provider && !bound && !inPlace && !standingBrowser && !fixedWithRoute && !replacement && !backup && !devinFirst && !cursor) {
     return { provider, agentSettings };
   }
-  const rows = workerRows(catalog, route?.kind, codexStopRoute(route));
+  const rows = workerRows(catalog);
   const selected = role === 'worker' ? validateLaunchedWorkerRoute(route, { task, lane, taskClass, catalog: rows, target, serverId })
     : validateRoleRoute(role, route);
   if (selected.source === DEVIN_FIRST_SOURCE) {
