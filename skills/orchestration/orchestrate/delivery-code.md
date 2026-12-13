@@ -24,6 +24,10 @@ Visual design (screen, layout, component) gets one read-only `ui-design` lane an
 
 When no Worker holds the checkout, the PM does work under about 20 tool calls itself. For hosted Sites work, read [Sites](../opc/references/codex-sites.md "branch:sites") and route it with `route.mjs --class sites`. For cancellation or uncertain execution, read [recovery](../opc/references/recovery.md "branch:recovery") before acting.
 
+### Native persistent request
+
+For one hard code job explicitly chosen by its PM, [native Codex](../opc/references/routing.md#one-native-job "branch:routing") `route.mjs --class code --named persistent` requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.3 events carry no marker).
+
 ## 4. Yield
 
 While running: no babysitting, CLI waits, terminal inspection, status narration, retries, or replacements.
