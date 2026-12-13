@@ -19,7 +19,7 @@ export const INPUTS = Object.freeze({
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
   terra: ['no', 'served'], // exact eligible default PM row
-  sonnet: ['no', 'served'], // the catalog serves Pi Sonnet high (call-coach worker)
+  sonnet: ['no', 'served'], // exact Pi Sonnet high for the call-coach Codex stop
   codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes), or for a Claude forecast alternative (research)
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
@@ -181,9 +181,9 @@ const ROWS = [
   { order: 405, id: 'SCREEN-STOP', when: { class: ['screen'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
   { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high'),
     refuses: BROWSER_STOPPED },
-  // Config/Tri 12/08 ("browser-hard -> Sol xhigh (frontier)"): Sol xhigh (Sol high before, R-BROWSER-HARD-SOL-HIGH).
+  // Native Codex catalog id, not the Pi Astra row or the native default effort.
   { order: 415, id: 'BROWSER-HARD-STOP', when: { class: ['browser-hard'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
-  { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Sol', 'xhigh'),
+  { order: 420, id: 'BROWSER-HARD', when: { class: ['browser-hard'] }, source: 'task-default', provider: 'codex', output: worker('Astra', 'medium', { model: 'gpt-6.3-astra' }),
     refuses: BROWSER_STOPPED },
   { order: 425, id: 'SITES-STOP', when: { class: ['sites'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
@@ -191,15 +191,10 @@ const ROWS = [
   { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }), refuses: CODEX_STOPPED },
   { order: 445, id: 'WATCHER-STOP', when: { class: ['watcher'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
-  { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Sol', 'low'), refuses: CODEX_STOPPED },
-  // Owner 2026-12-03: the call-coach worker runs Pi Sonnet high, Fast off, with Pi Terra high as the fallback when
-  // Sonnet high is not served or Claude is capped (off pace or weekly-stopped). Terra refuses when Codex is stopped too.
-  // Owner C32 (2026-12-08): "call coach on Sonnet high while Codex is stopped": a Codex-only weekly stop takes served
-  // Sonnet high whatever Claude's pace, and ends with the stop.
+  { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Terra', 'medium', { model: PI_TERRA }), refuses: CODEX_STOPPED },
+  // Sonnet is a stop-only alternate, never a pace or forecast preference.
   { order: 458, id: 'CC-SONNET-STOP', when: { class: ['call-coach'], sonnet: ['served'], weekly: ['codex', 'codex-other-unknown'] },
     source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
-  { order: 460, id: 'CC-SONNET', when: { class: ['call-coach'], sonnet: ['served'], pace: ['unknown', 'parity'],
-    weekly: ['default', 'codex', 'codex-other-unknown'] }, source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }),
     refuses: [{ when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
   { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
@@ -224,7 +219,10 @@ const RETIRED = [
   { id: 'R-SCREEN-SOL', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'medium', fastMode: false }) },
   // A screen lane recorded at the former SCREEN ceiling (Sol high) still rebuilds.
   { id: 'R-SCREEN-SOL-HIGH', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
-  // browser-hard ran Sol high until Config/Tri 12/08 (Sol xhigh).
+  { id: 'R-WATCHER-SOL', class: 'watcher', output: worker('Sol', 'low', { model: 'fleet/gpt-6.2-sol' }) },
+  { id: 'R-BROWSER-HARD-SOL-XHIGH', class: 'browser-hard', output: worker('Sol', 'xhigh', { model: 'gpt-6.2-sol' }) },
+  // Former CC-SONNET records have the exact CC-SONNET-STOP profile.
+  { id: 'CC-SONNET', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   { id: 'R-BROWSER-HARD-SOL-HIGH', class: 'browser-hard', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   // C61: preserve recorded quota routes by exact id, never as fresh defaults.
   { id: 'CODE-QUOTA-OPUS', source: 'task-default', output: OPUS_MEDIUM },

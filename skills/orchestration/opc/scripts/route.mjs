@@ -20,7 +20,7 @@ import {
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope, requireWorkerModel,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
-  staticInputs, trustedPaseo, UI_CLASSES, WORKER_DEFAULT_ROUTES, CALL_COACH_FALLBACK_ROUTE, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
+  staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   liveResolutionMeta, deriveRowId,
 } from './agent-routing.mjs';
 import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
@@ -98,7 +98,7 @@ function liveLocalPolicySnapshot(taskClass, now, localSrv, stopAware = false) {
   const mainPm = MAIN_PM_POLICY.fallbackChain.map(step => Boolean(step.standIn && holdTarget && holdsOk &&
     activeModelHold(holds, holdTarget, step.model, now) != null));
   return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm,
-    ['review', 'review-security', 'call-coach'].includes(taskClass) ? publishedWeeklyStop(now)
+    ['review', 'review-security'].includes(taskClass) ? publishedWeeklyStop(now)
       : stopAware ? stopSignature(publishedWeeklyStop(now)) : null]);
 }
 // The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
@@ -526,7 +526,7 @@ const REFUSALS = Object.freeze({
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
   'browser-codex-stop': () => 'browser worker (screen, opn-browser, browser-hard or sites): Codex is weekly-stopped, and the Pi catalog serves no exact Sonnet high row or Claude is weekly-stopped too; no native Codex browser worker can run and there is no other fallback; report the refusal',
-  'call-coach-stopped': () => 'call-coach worker: Codex is weekly-stopped for the Terra fallback, and Sonnet high is not served or Claude is weekly-stopped too; no coach can launch; report the refusal',
+  'call-coach-stopped': () => 'call-coach worker: Codex is weekly-stopped for Terra, and Sonnet high is not served or Claude is weekly-stopped too; no coach can launch; report the refusal',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
   'escalation-outcome-unverified': () => 'recorded Sol-first route has no verified terminal failure or blocker verdict for this head and brief; escalation refused',
@@ -630,7 +630,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch, pinnedReview: rev.startsWith('pinned-'),
   });
   return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
-    nextFallback: rowId === 'CC-SONNET' ? `pi/${CALL_COACH_FALLBACK_ROUTE.model}` : null,
+    nextFallback: null,
     parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
 }
 
@@ -672,12 +672,6 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       }
       inputs.sol = piServesRow(catalog, rowOutput('PM-SOL')) ? 'served' : 'no';
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
-    } else if (kind === 'call-coach') {
-      // Owner 2026-12-03: Sonnet high while served and Claude on pace and not weekly-stopped, else the Terra high row;
-      // owner C32 (2026-12-08): served Sonnet high whatever the pace while only Codex is weekly-stopped.
-      inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
-      inputs.weekly = publishedWeeklyStop(now);
-      inputs.sonnet = piServesRow(catalog, WORKER_DEFAULT_ROUTES['call-coach']) ? 'served' : 'no';
     } else if (kind === 'review' || kind === 'review-security') {
       inputs.rev = reviewInput(task);
       inputs.weekly = publishedWeeklyStop(now);
@@ -696,7 +690,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     if (Object.hasOwn(STOP_ALT_ROWS, kind)) {
       inputs.weekly = publishedWeeklyStop(now);
       if (['codex', 'codex-other-unknown'].includes(inputs.weekly)) {
-        inputs.codexAlt = exactClaudeRow(piRows(catalog, kind), rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
+        inputs[kind === 'call-coach' ? 'sonnet' : 'codexAlt'] = exactClaudeRow(piRows(catalog, kind), rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
       }
     }
   }
@@ -1082,9 +1076,8 @@ async function readPersistentCatalog(path) {
   return { native, codex: await readCatalog(null, 'codex') };
 }
 
-// provider is pi or codex. opn-browser reads {codex, pi}: native Codex rows for OPNB and Pi rows for its Codex-stop row
-// (OPNB-STOP); its --catalog FILE holds native Codex rows only, or {codex, pi}.
-async function readOpnBrowserCatalog(path) {
+// Native browser defaults need the Codex catalog, their stop alternates need Pi.
+async function readBrowserCatalog(path) {
   if (!path) return { codex: await readCatalog(null, 'codex'), pi: await readCatalog(null, 'pi') };
   const doc = readJson(path, 'catalog');
   return Array.isArray(doc) ? catalogRows(doc) : { codex: catalogRows(doc?.codex), pi: catalogRows(doc?.pi) };
@@ -1188,7 +1181,7 @@ async function main(argv) {
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const catalog = (ownerRoute ? !flags.catalog : kind === 'main-pm') ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
-    : flags.class === 'opn-browser' ? await readOpnBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
+    : ['opn-browser', 'browser-hard'].includes(flags.class) ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
     project: flags.project ?? null });

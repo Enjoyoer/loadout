@@ -1424,7 +1424,7 @@
    "preview": false
   }
  },
- {"name":"call-coach default","inputs":{"class":"call-coach","sonnet":"served"},"expect":{"rowId":"CC-SONNET","refusal":null,"preview":false}},
+ {"name":"call-coach default","inputs":{"class":"call-coach","sonnet":"served"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach claude weekly-stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"claude"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach claude off pace","inputs":{"class":"call-coach","sonnet":"served","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"call-coach sonnet not served","inputs":{"class":"call-coach","sonnet":"no"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
@@ -1436,7 +1436,7 @@
  {"name":"no codex stop: ordinary code forced pace stays Terra high","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"default"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"no stop or forecast: PM ignores legacy pace","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"default"},"expect":{"rowId":"PM","refusal":null,"preview":true}},
  {"name":"no codex stop: research stays Terra","inputs":{"class":"research","weekly":"default"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
- {"name":"no codex stop: watcher stays Sol","inputs":{"class":"watcher","weekly":"default"},"expect":{"rowId":"WATCHER","refusal":null,"preview":false}},
+ {"name":"no codex stop: watcher uses Terra","inputs":{"class":"watcher","weekly":"default"},"expect":{"rowId":"WATCHER","refusal":null,"preview":false}},
  {"name":"no codex stop: smoke stays Luna","inputs":{"class":"smoke","weekly":"default"},"expect":{"rowId":"SMOKE","refusal":null,"preview":false}},
  {"name":"claude stop alone: research stays Terra","inputs":{"class":"research","weekly":"claude"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"codex stop outranks forced pace: ordinary code Opus xhigh","inputs":{"class":"code","codexAlt":"served","pace":"forced","weekly":"codex"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},

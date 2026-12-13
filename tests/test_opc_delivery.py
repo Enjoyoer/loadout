@@ -587,8 +587,8 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertIn("effort high is below the review-security minimum xhigh", alone.stderr)
 
     def watcher_catalog(self):
-        return [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "low"}, {"id": "high"}, {"id": "xhigh"}]}
-                for model, label in (("gpt-6.2-sol", "Sol"), ("gpt-6-luna", "Luna"))]
+        return [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "low"}, {"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}
+                for model, label in (("gpt-6.1-terra", "Terra"), ("gpt-6.2-sol", "Sol"), ("gpt-6-luna", "Luna"))]
 
     def test_recorded_luna_watcher_route_rebuilds(self):
         luna = {"role": "worker", "source": "task-default", "kind": "watcher", "model": "fleet/gpt-6-luna", "effort": "xhigh",
@@ -664,7 +664,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout), ["recorded owner or task-default route required for worker; a recorded lane "
                                                    "rebuilds only with its destination task, lane, and class",
-                                                   "pi/fleet/gpt-6.2-sol"])
+                                                   "pi/fleet/gpt-6.1-terra"])
 
     def test_route_cli_research_resolves_to_terra_high(self):
         root = Path(self.task).parent.parent
@@ -1343,7 +1343,7 @@ class OpcDeliveryTest(unittest.TestCase):
               ['review', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['review-security', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['research', 'fleet/gpt-6.1-terra', 'high', false],
-              ['watcher', 'fleet/gpt-6.2-sol', 'low', false],
+              ['watcher', 'fleet/gpt-6.1-terra', 'medium', false],
               ['smoke', 'fleet/gpt-6-luna', 'low', true],
             ]) {{
               const res = await resolveWorkerRoute({{
@@ -1730,7 +1730,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(cliPlanBound.route.model, 'fleet/claude-fable-5-1');
             // Normal non-Claude OPN classes keep working through raw CLI unchanged.
             for (const [cls, model] of [['research', 'fleet/gpt-6.1-terra'], ['review', 'fleet/claude-opus-5-5'],
-              ['watcher', 'fleet/gpt-6.2-sol'], ['smoke', 'fleet/gpt-6-luna']]) {{
+              ['watcher', 'fleet/gpt-6.1-terra'], ['smoke', 'fleet/gpt-6-luna']]) {{
               const res = JSON.parse(execFileSync(process.execPath,
                 [routeCli, '--class', cls, '--catalog', catalogPath], {{ encoding: 'utf8' }}));
               assert.equal(res.route.model, model);
@@ -2463,28 +2463,38 @@ class OpcDeliveryTest(unittest.TestCase):
               ...(schema === 3 ? { codex_override: { start: iso(now - 60_000), end: iso(now + 3_600_000), source: 'manual', as_of: iso(now - 60_000) } } : {}),
             });
             const stop = (claude, codex, hold) => ({ as_of: iso(now - 1_000), providers: { claude: entry(claude, hold), codex: entry(codex, hold) } });
-            const classes = [['code', null], ['pm', null], ['research', null], ['watcher', null], ['smoke', null]];
+            const classes = [['code', null], ['pm', null], ['research', null], ['watcher', null], ['smoke', null], ['browser-hard', null], ['call-coach', null]];
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
             const fresh = async (cls, lane) => resolveWorkerRoute({ taskClass: cls, catalog: full, task: readTask(taskPath), lane });
-            const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls, catalog }).then(pick)));
+            const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls,
+              catalog: cls === 'browser-hard' ? { codex: catalog.map(r => ({ ...r, id: r.id.slice(6) })), pi: catalog } : catalog }).then(pick)));
             const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'high', false],
-              ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.2-sol', 'low', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true]];
+              ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.1-terra', 'medium', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true],
+              ['BROWSER-HARD', 'gpt-6.3-astra', 'medium', false], ['CC-TERRA', 'fleet/gpt-6.1-terra', 'high', false]];
             const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
               ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
-              ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false]];
+              ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
+              ['BROWSER-HARD-STOP', 'fleet/claude-sonnet-5-5', 'high', false], ['CC-SONNET-STOP', 'fleet/claude-sonnet-5-5', 'high', false]];
             const refusesAll = async catalog => { for (const [cls] of classes) {
-              await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /codex-weekly-stop|Codex weekly stop/, cls); } };
+              await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /Codex weekly stop|Codex is weekly-stopped/, cls); } };
 
             // Live blocked=false equivalent, an expired hold, no section and a schema 1 bundle keep every default.
             for (const weekly of [stop(false, false), stop(true, true, now - 10), null]) { publish(weekly); assert.deepEqual(await resolveAll(), DEFAULTS); }
             publish(null, 1);
             assert.deepEqual((await resolveAll()).slice(1), DEFAULTS.slice(1));
+            // Neither Pi Astra nor native xhigh alone authorizes a native medium launch. No implicit Sonnet fallback.
+            for (const catalog of [full, [{ id: 'gpt-6.3-astra', label: 'Astra', thinkingOptions: [{ id: 'xhigh' }] }]])
+              await assert.rejects(() => resolveWorkerRoute({ taskClass: 'browser-hard', catalog }), /exactly one|required thinking medium/);
+            for (const taskClass of ['watcher', 'call-coach']) {
+              for (const catalog of [full.filter(r => r.label !== 'Terra'), full.map(r => r.label === 'Terra' ? { ...r, thinkingOptions: [] } : r)])
+                await assert.rejects(() => resolveWorkerRoute({ taskClass, catalog }), /exactly one|required thinking/);
+            }
             // Codex stopped, Claude available or unknown: the Claude rows, Fast off.
             for (const weekly of [stop(false, true), stop(null, true)]) { publish(weekly); assert.deepEqual(await resolveAll(), STOPPED); }
             // No served Claude row for research, smoke and watcher, or both stopped, refuses; pm and code keep Opus or refuse.
             publish(stop(false, true));
-            for (const cls of ['watcher', 'smoke']) {
-              await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog: noClaudeAlt }), /Codex weekly stop/, cls);
+            for (const cls of ['watcher', 'smoke', 'browser-hard', 'call-coach']) {
+              await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog: noClaudeAlt }), /Codex weekly stop|Codex is weekly-stopped/, cls);
             }
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'research', catalog: full.filter(r => r.label !== 'Opus') }), /Codex weekly stop/);
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'code', catalog: full.filter(r => r.label !== 'Opus') }), /Codex weekly stop/);
@@ -2978,7 +2988,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // Screen brief from code for screen (alias browser) and browser-hard, not sites.
             const browserRoute = r => selectWorkerRoute({{ taskKind: r, catalog: full }});
             assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser', catalog: full }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
-            assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser-hard', catalog: full }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
+            assert.ok(buildDelegatedBrief({{ role: 'worker', route: (await resolveWorkerRoute({{ taskClass: 'browser-hard', catalog: full.map(r => ({{ ...r, id: r.id.slice(6) }})) }})).route, brief: 'Go' }}).includes(BROWSER_BRIEF));
             assert.ok(!buildDelegatedBrief({{ role: 'worker', route: {{ role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.2-sol', effort: 'high', fastMode: false }}, brief: 'Go' }}).includes(BROWSER_BRIEF));
 
             // An agy parity turn with unknown holds refuses in the preview without writing the counter; the Opus turn keeps CP.
