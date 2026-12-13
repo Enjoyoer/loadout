@@ -17,6 +17,8 @@ Only PMs launch workers, including helpers and independent reviewers. For new-ag
 
 ## PM launch and acceptance
 
+See [one-job native persistent requests](delivery-code.md#native-persistent-request "branch:code").
+
 Resolve fresh and replayed workers via [resolver](../opc/scripts/route.mjs) and [routing](../opc/references/routing.md "branch:routing"). Follow delivery placement and review triggers. Paste rule 1 in Paseo briefs; retain native return channels. For remote or parentless work name the launcher’s return route and who owns acceptance and archive. Include no-spawn, archive, global outward-action limits and finish rules even without global instructions: require notification on finish, remove replaceable polls, never schedule polling; one one-shot only if notification is impossible. Apply the delivery guide’s review triggers. Verify independently under [review rules](../opc/references/web-reviewer.md#review-rules "branch:review"); same worker repairs.
 
 **Rule 2. Archive on acceptance.** The PM archives each worker in the turn it accepts the final report, except `keep=1`. For historical worker trees, verify finished descendants are archived first, respecting `keep=1`. Preserve unmerged work and transfer pending callbacks first. This does not authorize archiving durable PMs.

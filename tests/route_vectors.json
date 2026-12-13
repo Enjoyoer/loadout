@@ -187,6 +187,16 @@
   }
  },
  {
+  "name": "one native persistent request",
+  "inputs": {"class":"code","named":"persistent"},
+  "expect": {"rowId":"CODE-PERSISTENT","refusal":null,"preview":true}
+ },
+ {
+  "name": "persistent refuses Codex stop",
+  "inputs": {"class":"code","named":"persistent","weekly":"codex"},
+  "expect": {"rowId":"CODE-PERSISTENT","refusal":"codex-weekly-stop","preview":false}
+ },
+ {
   "name": "opn-browser",
   "inputs": {
    "class": "opn-browser"

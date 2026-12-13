@@ -13,7 +13,7 @@ export const INPUTS = Object.freeze({
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
-  named: ['none', 'unstuck', 'opn-code', 'project'], // project: a PM override's own fallback, never a CLI --named start
+  named: ['none', 'unstuck', 'opn-code', 'persistent', 'project'], // project: a PM override's own fallback, never a CLI --named start
   devin: ['no', 'ready'],
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
@@ -129,6 +129,10 @@ const ROWS = [
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }),
     refuses: BROWSER_STOPPED },
+  { order: 90.5, id: 'CODE-PERSISTENT', when: { class: ['code'], named: ['persistent'] }, resolverOnly: true,
+    source: 'policy-default', provider: 'codex', refuses: CODEX_STOPPED,
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
+    note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.3 events carry no marker)' },
   // A Codex weekly stop outranks pace and the Codex override.
   ...[['NH', NEON_HIGH], ['OH', AGY_OPUS_HIGH]].map(([step, output], index) => ({ order: 91 + index, id: `CODE-STOP-${step}`,
     when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'],
@@ -288,6 +292,9 @@ export function normalizeInputs(stated = {}) {
     inputs[key] = value;
   }
   if ((inputs.class === 'code') !== (inputs.scope !== 'none')) throw Error('route input scope is ordinary or preserved for code, none otherwise');
+  if (inputs.named === 'persistent' && (inputs.class !== 'code' || inputs.scope !== 'ordinary' || inputs.owner !== 'none' || inputs.recorded !== 'no' || inputs.bound !== 'none')) {
+    throw Error('persistent requires a fresh, unbound ordinary code job without an owner override');
+  }
   return Object.freeze(inputs);
 }
 export const inputsHash = inputs => sha256(canonical(normalizeInputs(inputs)));

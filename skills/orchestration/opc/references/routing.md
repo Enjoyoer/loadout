@@ -4,7 +4,7 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 
 ## Resolve
 
-`node scripts/route.mjs --class CLASS [--scope ordinary|preserved] [--named unstuck|opn-code] [--escalation] [--catalog FILE] [--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG] [--bench]`
+`node scripts/route.mjs --class CLASS [--scope ordinary|preserved] [--named unstuck|opn-code|persistent] [--escalation] [--catalog FILE] [--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--task TASK_JSON --lane SLUG] [--bench]`
 
 - Ordinary `code` uses exact Pi Astra 6.3 medium (`fleet/gpt-6.3-astra`), Fast off. Fresh review uses Opus xhigh, Fast off, subject to the independent review safety rules. Neither follows the forecast. CODE-QUOTA-OPUS and REV-QUOTA-SOL are historical rows only. Recorded defaults still require their exact model and effort to be served. Ordinary code requires managed placement and ignores Devin and parity turns.
 - Only eligible default PM and research routes switch on a fresh forecast: when the default pool is short before reset and the other lasts, use its exact served alternative (Claude: PM Opus medium, research Opus high; Codex: Astra medium for the Opus PM backup when Terra is unavailable). Both short, either unknown, stale data or an active Codex override keeps the default. Hard stops outrank this rule. The fresh PM backup ignores legacy pace; the named project backup below retains it.
@@ -20,6 +20,14 @@ Run from the OPC skill directory. For choosing a class, UI and research work, na
 ## Launch
 
 Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. A fresh default or UI route must be at most 60 seconds old and bound to this task, lane, class, target and unchanged policy. Omit provider and agentSettings unless they match the resolved surface. For placement see [IMP execution](imp-execution.md "runtime"). Native screen (aliases browser, computer-use, cuse), browser-hard and sites have standing authorization; any other native Worker requires nativeAuthorization: 'owner-explicit'.
+
+## One native job
+
+`route.mjs --class code --named persistent` requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.3 events carry no marker). PM choice for one hard ordinary code job only, never a default, recorded lane, replacement, owner override or other class. Use the display title `Worker: <plain task>` in the task and brief. No managed builder, Paseo effort picker, Pi or CPA: Paseo lists the ID but omits this effort.
+
+- This is a request, not launch authority (`proofRequired`). The API takes `taskClass: 'code', named: 'persistent'`; its catalog or an offline `--catalog` file is `{codex, native}`: Paseo native rows and the native models cache document. A cache or bundled listing can survive logout. On the actual target rerun without a fixture, require `codex --version` exactly 0.177.3, successful `codex login status` with ChatGPT, and current account catalog support for the exact model and effort. Require owner permission, fresh matching weekly headroom and no paid fallback. Stop on any unknown, stop, mismatch or denial. Never retry, buy credits or substitute effort, provider or model.
+- Run the trusted native `codex` binary once with the returned `nativeExec` argument array verbatim (no shell); pipe the titled brief on stdin. Use a task-owned isolated scratch checkout without inherited project config, no API key or endpoint overrides, normal subscription auth only. Keep `--ignore-rules`: ignoring user config alone still loads user and project execpolicy rules. The pinned CLI accepts the deprecated `-c` override for this invocation only. If unsupported, stop; never edit shared config, copy credentials or resume. Retain the normal worker boundaries, finish report and review. Stop on any error, warning of substitution or missing `turn.completed`.
+- First real hard job: record wall time and completed usage (input, cached, output and reasoning tokens where present) against an existing comparable native Astra high job if available. Otherwise mark comparison unavailable. No extra calls; neither usage nor timing proves activation. At the next Codex version review, recheck typed events for an effective effort and documented activation marker before changing the pin. No new schedule or gate change.
 
 ## PMs
 
