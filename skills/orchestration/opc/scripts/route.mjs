@@ -21,7 +21,7 @@ import {
   parityReason, recordedLaneEntry, recordedRowId, replacementReason, REPLACEMENT_RUNTIME, requireCodeScope, requireWorkerModel,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
   staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
-  liveResolutionMeta, deriveRowId,
+  agyPool, liveResolutionMeta, deriveRowId, servesExactEffort,
 } from './agent-routing.mjs';
 import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
@@ -95,8 +95,7 @@ function liveLocalPolicySnapshot(taskClass, now, localSrv, stopAware = false) {
   const heldOH = holdsOk && localSrv ? activeModelHold(holds, localSrv, OPUS_REPLACEMENT_RUNTIME.model, now) != null : false;
   const exclusions = [sortedList(doc?.replacementExcludedLaunchers), sortedList(doc?.cursorExcludedProjects, exclusionForm)];
   const holdTarget = publishedMainPmHoldTarget(now);
-  const mainPm = MAIN_PM_POLICY.fallbackChain.map(step => Boolean(step.standIn && holdTarget && holdsOk &&
-    activeModelHold(holds, holdTarget, step.model, now) != null));
+  const mainPm = Boolean(holdTarget && holdsOk && activeModelHold(holds, holdTarget, MAIN_PM_POLICY.defaultRoute.model, now));
   return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm,
     ['review', 'review-security'].includes(taskClass) ? publishedWeeklyStop(now)
       : stopAware ? stopSignature(publishedWeeklyStop(now)) : null]);
@@ -164,7 +163,7 @@ const admissibleTarget = (context, localSrv) => context?.target?.local === false
   : validTarget(context?.target) && context?.remote === undefined && !isMappedServer(context.target.daemon) &&
     (localSrv === undefined ? localDaemonId() : localSrv) === context.target.daemon;
 
-const PROOF_KEYS = ['provider', 'extends', 'model', 'thinking', 'mode', 'sandboxed', 'write', 'target', 'verified_at'];
+const PROOF_KEYS = ['provider', 'model', 'thinking', 'mode', 'sandboxed', 'write', 'target', 'verified_at'];
 function parseProofs(proof, target, now) {
   const byModel = new Map();
   if (proof === undefined) return { valid: true, byModel };
@@ -174,8 +173,8 @@ function parseProofs(proof, target, now) {
   for (const item of list) {
     if (!exactKeys(item, PROOF_KEYS)) return { valid: false, byModel };
     const runtime = replacementRuntimeForModel(item.model);
-    if (!runtime || item.provider !== runtime.provider || item.extends !== runtime.extends ||
-        item.thinking !== runtime.effort || !isReplacementMode(item.mode) || item.sandboxed !== true ||
+    if (!runtime || item.provider !== runtime.provider || item.thinking !== runtime.effort ||
+        !isReplacementMode(item.mode) || item.sandboxed !== true ||
         item.write !== true || !isDeepStrictEqual(item.target, target) || seen.has(runtime.model)) {
       return { valid: false, byModel };
     }
@@ -255,9 +254,9 @@ function ladderEvidence({ targetId, isRemote, remote, proof, unavailable, target
   cursorEligible = false }) {
   const nhModel = REPLACEMENT_RUNTIME.model, ohModel = OPUS_REPLACEMENT_RUNTIME.model;
   const heldNH = (targetId != null && activeModelHold(holdsDoc, targetId, nhModel, now) != null) ||
-    (!isRemote && projectionHolds?.[nhModel] === true);
+    (!isRemote && projectionHolds?.[agyPool(nhModel)] === true);
   const heldOH = (targetId != null && activeModelHold(holdsDoc, targetId, ohModel, now) != null) ||
-    (!isRemote && projectionHolds?.[ohModel] === true);
+    (!isRemote && projectionHolds?.[agyPool(ohModel)] === true);
   const proofs = target ? parseProofs(proof, target, now) : { valid: true, byModel: new Map() };
   const unavails = target && !isRemote ? parseUnavailable(unavailable, target, now) : { valid: true, byModel: new Map() };
   if (!proofs.valid || !unavails.valid) return { inputs: { evidence: 'invalid' }, next: {}, modes: {} };
@@ -309,16 +308,27 @@ function providerForRoute(route, taskClass) {
   return `pi/${route.model}`;
 }
 
-// Exact model IDs and their established provider-qualified forms, independent of mutable route rows and catalog labels.
+// The provider's catalog, not the label or another provider with the same model ID, must serve the exact effort.
+function servesPm(catalog, provider, model, effort) {
+  const rows = provider === 'pi' && Array.isArray(catalog) ? catalog : catalog?.[provider];
+  return servesExactEffort(rows, provider, model, effort);
+}
+function nativePmUnavailable(catalog, { model, effort }, now) {
+  if (!servesPm(catalog, 'antigravity', model, effort)) return 'exact native model and effort unavailable or ambiguous';
+  const target = publishedMainPmHoldTarget(now);
+  if (publishedQuotaHolds(now)[agyPool(model)] || target && activeModelHold(publishedHolds(now), target, model, now)) return 'shared quota hold';
+  return null;
+}
+// Keep established owner aliases separate from provider-qualified native IDs (Cursor and Pi share their bare IDs).
 const mainPmProviders = new Map([
-  ['fleet/claude-opus-5-5', 'pi/fleet/claude-opus-5-5'],
-  ['claude-opus-5-5[1m]', 'claude/claude-opus-5-5[1m]'],
-  ['gemini-4-neon-high', 'agy-opc/gemini-4-neon-high'], ['gemini-4-neon', 'cursor/gemini-4-neon'],
-  ['claude-opus-5-5-high', 'agy-opc/claude-opus-5-5-high'],
+  ['pi/fleet/claude-opus-5-5', 'fleet/claude-opus-5-5'], ['pi/fleet/claude-fable-5-2', 'fleet/claude-fable-5-2'],
+  ['claude/claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'], ['cursor/gemini-4-neon', 'gemini-4-neon'],
+  ['antigravity/gemini-4-neon', 'gemini-4-neon'], ['antigravity/claude-opus-5-5', 'claude-opus-5-5'],
 ]);
-const mainPmAliases = new Map([['claude-opus-5-5', 'fleet/claude-opus-5-5'],
-  ...Array.from(mainPmProviders, ([model, provider]) => [provider, model])]);
-const mainPmRefusal = 'Mpms must stay on opus or neon only';
+const mainPmAliases = new Map([['claude-opus-5-5', 'pi/fleet/claude-opus-5-5'],
+  ['fleet/claude-opus-5-5', 'pi/fleet/claude-opus-5-5'], ['claude-opus-5-5[1m]', 'claude/claude-opus-5-5[1m]'],
+  ['gemini-4-neon', 'cursor/gemini-4-neon']]);
+const mainPmRefusal = 'unsupported main PM profile';
 const mainPmProjects = new Set(['config', 'work', 'personal']);
 function routingClass(taskClass, project) {
   const kind = taskClass === 'mpm' ? 'main-pm' : canonicalWorkerClass(taskClass);
@@ -333,8 +343,8 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
   fallbackChain = null, taskClass = null, taskId = null, lane = null, launchable = true, inPlaceAllowed = false,
   verifyLive = null, fast = route.fastMode, selection }) {
   if (taskClass === 'main-pm') {
-    const allowed = (model, target) => mainPmProviders.has(model) && mainPmProviders.get(model) === target;
-    if (!allowed(route.model, provider) || (nextFallback != null && !allowed(mainPmAliases.get(nextFallback), nextFallback)) ||
+    const allowed = (model, target) => mainPmProviders.has(target) && mainPmProviders.get(target) === model;
+    if (!allowed(route.model, provider) || (nextFallback != null && !mainPmProviders.has(nextFallback)) ||
         (fallbackChain ?? []).some(step => !allowed(step.model, step.provider))) throw Error(mainPmRefusal);
   }
   const stamp = selectionStamp(selection);
@@ -567,27 +577,31 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   if (rowId === 'OWNER' || rowId === 'OWNER-PM') {
     let provider;
     if (kind === 'main-pm') {
-      const model = mainPmAliases.get(ownerRoute.model) ?? ownerRoute.model;
-      provider = mainPmProviders.get(model);
-      if (!provider) throw Error(mainPmRefusal);
+      provider = mainPmAliases.get(ownerRoute.model) ?? ownerRoute.model;
+      const model = mainPmProviders.get(provider);
+      if (!model || model === 'fleet/claude-fable-5-2') throw Error(mainPmRefusal);
+      if (provider.startsWith('antigravity/')) {
+        const unavailable = nativePmUnavailable(catalog, { model, effort: ownerRoute.effort }, ev.now);
+        if (unavailable || ownerRoute.fastMode) throw Error(unavailable ?? mainPmRefusal);
+      }
       ownerRoute = { ...ownerRoute, model };
     }
     const owner = selectWorkerRoute({ ownerRoute, taskKind: kind, catalog });
     return { route: rowId === 'OWNER-PM' ? Object.freeze({ ...owner, role: 'pm' }) : owner, provider, inPlaceAllowed: rowId === 'OWNER' };
   }
   if (rowId === 'PM-MAIN') {
-    // Decision 443a: the shared 404b chain skips an agy step by the published hold target's holds and the published quota
-    // flags, the same on every host; never by the reader's own daemon.
-    const now = ev.now, holdsDoc = publishedHolds(now), projectionHolds = publishedQuotaHolds(now);
-    const holdTarget = publishedMainPmHoldTarget(now);
-    const chain = MAIN_PM_POLICY.fallbackChain.map(step => {
-      const held = step.standIn && ((holdTarget && holdsDoc && activeModelHold(holdsDoc, holdTarget, step.model, now) != null) ||
-        projectionHolds[step.model] === true);
-      return Object.freeze({ ...step, skipped: Boolean(held) });
-    });
     const def = MAIN_PM_POLICY.defaultRoute;
-    return { route: def, reason: def.reason, provider: `pi/${def.model}`, nextFallback: chain.find(step => !step.skipped)?.provider ?? null,
-      fallbackChain: Object.freeze(chain) };
+    const unavailable = nativePmUnavailable(catalog, def, ev.now);
+    const stopped = ['claude', 'claude-other-unknown', 'both'].includes(publishedWeeklyStop(ev.now));
+    const chain = MAIN_PM_POLICY.fallbackChain.map(step => Object.freeze({ ...step,
+      skipped: stopped || !servesPm(catalog, 'pi', step.model, step.effort) }));
+    const eligible = chain.filter(step => !step.skipped);
+    const selected = unavailable ? eligible.shift() : null;
+    if (unavailable && !selected) throw Error(`main-pm Neon medium: ${unavailable}; no eligible Pi Fable or Opus medium`);
+    const reason = selected ? `main-pm Neon medium: ${unavailable}; using ${selected.provider} medium, Fast off` : def.reason;
+    const route = selected ? Object.freeze({ ...def, model: selected.model, reason }) : def;
+    return { route, reason, provider: selected?.provider ?? `antigravity/${def.model}`,
+      nextFallback: eligible[0]?.provider ?? null, fallbackChain: Object.freeze(chain) };
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
@@ -657,10 +671,10 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
             holdsDoc: publishedHolds(now), projectionHolds: publishedQuotaHolds(now), now });
           inputs.bound = isRemote ? 'remote' : 'local';
           for (const [step, runtime] of [['nh', REPLACEMENT_RUNTIME], ['oh', OPUS_REPLACEMENT_RUNTIME]]) {
-            inputs[step] = ladder.inputs[step] === 'ready' && stoppedPoolReady(runtime.model, target.daemon, now) ? 'ready' : 'blocked';
+            inputs[step] = ladder.inputs[step] === 'ready' && stoppedPoolReady(agyPool(runtime.model), target.daemon, now) ? 'ready' : 'blocked';
           }
           const backup = inputs.weekly !== 'both' && inputs.codexAlt === 'served' ? 'pi/' + ORDINARY_OPUS_ROUTE.model : null;
-          ladder.next = { nh: inputs.oh === 'ready' ? 'agy-opc/' + OPUS_REPLACEMENT_RUNTIME.model : backup, oh: backup };
+          ladder.next = { nh: inputs.oh === 'ready' ? OPUS_REPLACEMENT_RUNTIME.provider + '/' + OPUS_REPLACEMENT_RUNTIME.model : backup, oh: backup };
           Object.assign(ev, { task, lane, target, host: target.daemon, branchName: managedWorkerNames({taskId: task.id, lane}).branchName, ladder });
         }
       }
@@ -865,6 +879,10 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (override) {
     // Host and the class's fallback chain stay; the fallback is the stop-aware class default, none when it refuses.
     const { provider, model, effort, fastMode } = override.output;
+    if (provider === 'antigravity') {
+      const unavailable = nativePmUnavailable(catalog, override.output, now);
+      if (unavailable) throw Error(override.id + ': ' + unavailable);
+    }
     const pmRoute = Object.freeze({ role: kind === 'main-pm' ? 'main-pm' : 'pm', source: 'project-override', model, effort, fastMode,
       reason: `${kind} ${project}: ${provider}/${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} (project row ${override.id}, ${override.source})` });
     const env = decisionEnvelope({ route: pmRoute, reason: pmRoute.reason, provider: `${provider}/${model}`, host,
@@ -1065,7 +1083,7 @@ function differingLaneFlags(stored, flags, ownerRoute) {
 
 export function catalogRows(rows) {
   if (!Array.isArray(rows)) throw Error('Pi catalog must be a JSON array of model rows');
-  return rows.map(row => ({ id: row.id, label: row.label ?? row.model,
+  return rows.map(row => ({ id: row.id, ...(row.provider != null ? { provider: row.provider } : {}), label: row.label ?? row.model,
     thinkingOptions: Array.isArray(row.thinkingOptions) ? row.thinkingOptions : (row.thinkingOptionIds ?? []).map(id => ({ id })) }));
 }
 
@@ -1085,6 +1103,15 @@ async function readBrowserCatalog(path) {
   if (!path) return { codex: await readCatalog(null, 'codex'), pi: await readCatalog(null, 'pi') };
   const doc = readJson(path, 'catalog');
   return Array.isArray(doc) ? catalogRows(doc) : { codex: catalogRows(doc?.codex), pi: catalogRows(doc?.pi) };
+}
+async function readPmCatalog(path) {
+  if (path) {
+    const doc = readJson(path, 'catalog');
+    return Array.isArray(doc) ? catalogRows(doc) : { pi: catalogRows(doc?.pi ?? []), antigravity: catalogRows(doc?.antigravity ?? []) };
+  }
+  // A disabled provider must not hide a served alternative, or vice versa.
+  const [pi, antigravity] = await Promise.all(['pi', 'antigravity'].map(id => readCatalog(null, id).catch(() => [])));
+  return { pi, antigravity };
 }
 async function readCatalog(path, provider = 'pi') {
   if (path) return catalogRows(readJson(path, 'catalog'));
@@ -1183,7 +1210,9 @@ async function main(argv) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
   if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
-  const catalog = (ownerRoute ? !flags.catalog : kind === 'main-pm') ? null
+  const nativePm = kind === 'main-pm' && (!ownerRoute || ownerRoute.model.startsWith('antigravity/')) ||
+    !ownerRoute && !flags.named && projectPmRow(kind, flags.project)?.output.provider === 'antigravity';
+  const catalog = nativePm ? await readPmCatalog(flags.catalog) : ownerRoute && !flags.catalog ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
     : flags.class === 'opn-browser' ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,

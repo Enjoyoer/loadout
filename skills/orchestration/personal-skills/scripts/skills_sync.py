@@ -214,6 +214,29 @@ def global_payload(fleet_doc: dict, fleet_dir: Path) -> Optional[dict]:
             "targets": fleet_doc["global"]}
 
 
+def antigravity_notes(directory: Path, files: dict) -> dict:
+    """Only the opted-in bundle receives these canonical, source-host-only notes."""
+    root = directory / "local-notes"
+    if root.is_symlink() or not root.is_dir():
+        raise fleet.FleetError("Antigravity needs the source fleet local-notes directory")
+    notes = {}
+    for name in ("orchestrate", "wo", "repo-lessons", "handoff", "personal-skills"):
+        if f"{name}/SKILL.md" not in files:
+            raise fleet.FleetError(f"Antigravity needs the {name} skill")
+    for name in sorted({rel.split("/")[0] for rel in files}):
+        source = root / f"{name}.md"
+        if source.is_symlink():
+            raise fleet.FleetError(f"linked Antigravity note: {name}")
+        if not source.exists() and name not in ("orchestrate", "wo", "browser"):
+            continue
+        dest = f"{name}/references/local.md"
+        if dest in files or not source.is_file() or not (data := source.read_bytes()).strip():
+            raise fleet.FleetError(f"missing, empty or conflicting Antigravity note: {name}")
+        notes[dest] = {"sha256": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode(),
+                       "private": True, "prior": []}
+    return notes
+
+
 def listed(labels: list) -> str:
     more = f" (+{len(labels) - MAX_LISTED} more)" if len(labels) > MAX_LISTED else ""
     return ", ".join(labels[:MAX_LISTED]) + more
@@ -283,16 +306,23 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
     # overlay, nor excluded on this host; a run narrowed to some skills, or one whose configured
     # overlay is missing, retires nothing.
     keep = sorted(state["names"] | exclude) if only is None and not state["retire_stopped"] else None
-    sync_bin = host.get("bin", True)
+    isolated = state.get("antigravity_only", False)
+    sync_bin = not isolated and host.get("bin", True)
     glob = state["global"]
     if glob and host.get("global"):
         targets = {**glob["targets"], **host["global"]}
         glob = {**glob, "targets": {client: target for client, target in targets.items() if target is not None}}
-    payload = {"dry_run": state["dry_run"], "clients": host.get("clients", []), "files": files,
-               "global": glob, "keep": keep,
-               "bin": {rel.split("/")[-1]: f for rel, f in state["bin"].items()
-                       if rel.split("/")[1] in ("common", host["os"])} if sync_bin else {},
-               "bin_retire": sync_bin and only is None}
+    payload = {"dry_run": state["dry_run"], "files": files, "global": glob, "keep": keep}
+    if not isolated:
+        payload.update(clients=host.get("clients", []), bin_retire=sync_bin and only is None,
+                       bin={rel.split("/")[-1]: f for rel, f in state["bin"].items()
+                            if rel.split("/")[1] in ("common", host["os"])} if sync_bin else {})
+    if host.get("antigravity_customizations") is True and only is None:
+        if not glob or keep is None or host.get("paseo_home"):
+            raise fleet.FleetError("Antigravity needs global instructions, a complete sync and the default daemon home")
+        payload["antigravity_notes"] = antigravity_notes(state["fleet_dir"], files)
+        if isolated:
+            payload.update(antigravity_only=True, clients=[], **{"global": {**glob, "targets": {}}})
     result, output = fleet.run_node(name, name == state["fleet_doc"]["source_host"], REMOTE_JS, payload,
                                     TIMEOUT_SECONDS)
     if result is None:
@@ -302,7 +332,7 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
         result = {**result, "retire_stopped": state["retire_stopped"]}
         if result["status"] in ("same", "updated", "would update"):
             result["status"] = "blocked"
-    if (not state["dry_run"] and overlay and result["status"] in ("updated", "same")
+    if (not isolated and not state["dry_run"] and overlay and result["status"] in ("updated", "same")
             and "present" in result["clients"].values()):
         record_overlay(state["fleet_dir"], overlay)
     if "include_skills" in host:
@@ -326,6 +356,8 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
         # Report only: the Pi launcher skips an unknown skillsExclude name with a warning, so these still start.
         emit(f"{name}: Pi agent overlays whose skillsExclude names a {'would-be ' if state['dry_run'] else ''}retired skill "
              f"(harmless, not edited): {listed(result['pi_excludes'])}")
+    if isolated:
+        return "FAILED" if result["status"] == "failed" else result["status"]
     if host.get("instruction_roots") and result["status"] == "failed":
         emit(f"{name}: instruction coverage partial: skipped after failed skills sync")
     elif host.get("instruction_roots"):
@@ -354,7 +386,10 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="preflight and report without writing")
     parser.add_argument("--host", help="sync only this fleet host")
     parser.add_argument("--skills", help="comma-separated skill names (default: every published skill)")
+    parser.add_argument("--antigravity-only", action="store_true", help="pre-stage only one opted-in host's native bundle")
     args = parser.parse_args(argv)
+    if args.antigravity_only and (not args.host or args.skills is not None):
+        parser.error("--antigravity-only requires --host and cannot narrow --skills")
     source = fleet.resolve()
     print(fleet.describe(source))
     try:
@@ -363,7 +398,16 @@ def main(argv: Optional[list] = None) -> int:
         fleet_doc = fleet.load(source.path)
         targets = fleet.select(fleet_doc, "skills", args.host)
         only = set(args.skills.split(",")) if args.skills else None
-        statuses = run(fleet_doc, source.path, targets, args.dry_run, lambda line: print("  " + line, flush=True), only)
+        def emit(line):
+            print("  " + line, flush=True)
+        if args.antigravity_only:
+            if len(targets) != 1 or targets[0].get("antigravity_customizations") is not True:
+                raise fleet.FleetError("Antigravity pre-stage requires one explicitly opted-in host")
+            state = preflight(fleet_doc, source.path, args.dry_run, emit)
+            state["antigravity_only"] = True
+            statuses = {args.host: run_host(state, targets[0], emit)}
+        else:
+            statuses = run(fleet_doc, source.path, targets, args.dry_run, emit, only)
     except fleet.FleetError as error:
         print(f"invalid: {error}", file=sys.stderr)
         return 2 if isinstance(error, fleet.HostSelectionError) else 1

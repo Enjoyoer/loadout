@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  isTargetId, localServerId, OPUS_REPLACEMENT_RUNTIME, readOwnerJson, repeatsKey, REPLACEMENT_RUNTIME,
+  agyPool, isTargetId, localServerId, OPUS_REPLACEMENT_RUNTIME, readOwnerJson, repeatsKey, REPLACEMENT_RUNTIME,
 } from './agent-routing.mjs';
 import {
   isRawMappedServer, readAuthenticatedAgentTerminal, readRemoteTargets, verifiedAgentTerminalError, verifiedRawRemote,
@@ -28,13 +28,14 @@ const MAX_MESSAGE_CHARS = 1024;
 const HOLDS_LOCK_WAIT_MS = 10000;
 
 const ALLOWED_MODELS = Object.freeze([REPLACEMENT_RUNTIME.model, OPUS_REPLACEMENT_RUNTIME.model]);
+const POOL_KEYS = ALLOWED_MODELS.map(agyPool);
 const PROBE_DIRECTIONS = Object.freeze(['nh_to_oh', 'oh_to_nh']);
 const TARGET_KEYS = Object.freeze(['daemon', 'local', 'platform']);
 const DEVIN_READY_KEYS = Object.freeze(['ready', 'as_of', 'expires_at', 'retry_at']);
 // Exact Config producer group labels in ~/.config/opc/agy-quota.json (Decision 399a).
 const AGY_QUOTA_BUCKETS = Object.freeze({
-  [REPLACEMENT_RUNTIME.model]: Object.freeze({ group: 'Gemini Models', keys: Object.freeze(['gemini-5h', 'gemini-weekly']) }),
-  [OPUS_REPLACEMENT_RUNTIME.model]: Object.freeze({ group: 'Claude and GPT models', keys: Object.freeze(['3p-5h', '3p-weekly']) }),
+  [agyPool(REPLACEMENT_RUNTIME.model)]: Object.freeze({ group: 'Gemini Models', keys: Object.freeze(['gemini-5h', 'gemini-weekly']) }),
+  [agyPool(OPUS_REPLACEMENT_RUNTIME.model)]: Object.freeze({ group: 'Claude and GPT models', keys: Object.freeze(['3p-5h', '3p-weekly']) }),
 });
 
 const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
@@ -102,7 +103,7 @@ export function readDevinReady(now = Date.now(), path = devinReadyPath()) {
 // cannot hold). A full bucket (left === 1) may have reset: null until its window starts, and never holds.
 // Unreadable, stale, ok !== true, or invalid projection is ignored cleanly (error holds remain active).
 export function evaluateAgyQuotaProjection(doc, now = Date.now()) {
-  const none = Object.freeze({ [REPLACEMENT_RUNTIME.model]: false, [OPUS_REPLACEMENT_RUNTIME.model]: false });
+  const none = Object.freeze({ [agyPool(REPLACEMENT_RUNTIME.model)]: false, [agyPool(OPUS_REPLACEMENT_RUNTIME.model)]: false });
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return none;
   const validRoot = exactKeys(doc, ['ok', 'as_of', 'expires_at', 'buckets']) ||
     (exactKeys(doc, ['ok', 'as_of', 'expires_at', 'reason', 'buckets']) && typeof doc.reason === 'string');
@@ -181,7 +182,7 @@ function validDoc(doc) {
   for (const [targetId, models] of Object.entries(doc.holds)) {
     if (!isTargetId(targetId) || !models || typeof models !== 'object' || Array.isArray(models)) return false;
     for (const [model, entry] of Object.entries(models)) {
-      if (!ALLOWED_MODELS.includes(model) || !validHoldEntry(entry)) return false;
+      if (!POOL_KEYS.includes(model) || !validHoldEntry(entry)) return false;
     }
   }
   for (const [targetId, dirs] of Object.entries(doc.probes)) {
@@ -251,8 +252,9 @@ function writeModelHolds(path, doc) {
 
 export function activeModelHold(doc, targetId, model, now = Date.now()) {
   if (!doc || !isTargetId(targetId) || !ALLOWED_MODELS.includes(model)) return null;
-  const entry = Object.hasOwn(doc.holds, targetId) && Object.hasOwn(doc.holds[targetId], model)
-    ? doc.holds[targetId][model] : null;
+  const key = agyPool(model);
+  const entry = Object.hasOwn(doc.holds, targetId) && Object.hasOwn(doc.holds[targetId], key)
+    ? doc.holds[targetId][key] : null;
   if (!entry || !validHoldEntry(entry)) return null;
   const recorded = parseRfc3339Utc(entry.recorded_at), until = parseRfc3339Utc(entry.until);
   return recorded <= now && now < until ? Object.freeze({ recorded_at: entry.recorded_at, until: entry.until }) : null;
@@ -291,10 +293,10 @@ function verifyProbeTarget(target, remote, localServer = undefined) {
 }
 
 // Validates an authenticated daemon terminal agent error attestation (from readAuthenticatedAgentTerminal in
-// remote-target.mjs) for an exact launched agy-opc agent/model. Never accepts a self-labelled caller object.
+// remote-target.mjs) for an exact launched antigravity agent/model. Never accepts a self-labelled caller object.
 // requireLane (default for recordAgyQuotaHold): the erroring agent must be the exact launched Worker of a recorded
 // replacement lane (daemon-reported model/provider/labels/serverId all match the lane receipt, and its agent and workspace
-// ids are a launch recorded on that lane by validateManagedWorkerLaunch), so an arbitrary agy-opc agent on the daemon, one
+// ids are a launch recorded on that lane by validateManagedWorkerLaunch), so an arbitrary antigravity agent on the daemon, one
 // that only copies the lane's labels, or one whose labels name another lane or route, can never write a hold.
 function normalizeAuthenticatedTerminalQuota({ target, terminal, task = null, lane = null }, now, { requireLane = true } = {}) {
   if (!isMacOwnerHost()) throw Error('agy model holds are macOS-only; no hold recorded');
@@ -304,7 +306,7 @@ function normalizeAuthenticatedTerminalQuota({ target, terminal, task = null, la
   }
   const { handle, lastError } = verified;
   if (handle.provider !== REPLACEMENT_RUNTIME.provider || !ALLOWED_MODELS.includes(handle.model)) {
-    throw Error('launched agent is not on an approved agy-opc model; no hold recorded');
+    throw Error('launched agent is not on an approved antigravity model; no hold recorded');
   }
   if (requireLane || task != null || lane != null) {
     if (!task || typeof task !== 'object' || typeof task.id !== 'string' || typeof lane !== 'string' || !lane) {
@@ -376,7 +378,7 @@ function pruneExpiredHolds(holds, now) {
 }
 
 // Records a normalized Mac-only owner-only per-model hold strictly from an authenticated daemon terminal error
-// attestation (readAuthenticatedAgentTerminal) for an exact launched agy-opc agent/model.
+// attestation (readAuthenticatedAgentTerminal) for an exact launched antigravity agent/model.
 export function recordAgyQuotaHold({ target, terminal, task = null, lane = null } = {},
   { now = Date.now(), path = agyHoldsPath() } = {}) {
   const normalized = normalizeAuthenticatedTerminalQuota({ target, terminal, task, lane }, now);
@@ -386,7 +388,7 @@ export function recordAgyQuotaHold({ target, terminal, task = null, lane = null 
     const holds = pruneExpiredHolds(current.holds, now);
     holds[normalized.targetId] = {
       ...(holds[normalized.targetId] ?? {}),
-      [normalized.model]: { recorded_at: normalized.recordedAt, until: normalized.until },
+      [agyPool(normalized.model)]: { recorded_at: normalized.recordedAt, until: normalized.until },
     };
     const probes = structuredClone(current.probes);
     if (!held()) throw Error('model-holds lock lost; hold not written');
@@ -469,7 +471,7 @@ export function settleOppositeModelProbe({ target, fromModel, outcome, terminal 
     if (oppositeHold) {
       holds[targetId] = {
         ...(holds[targetId] ?? {}),
-        [oppositeHold.model]: { recorded_at: oppositeHold.recordedAt, until: oppositeHold.until },
+        [agyPool(oppositeHold.model)]: { recorded_at: oppositeHold.recordedAt, until: oppositeHold.until },
       };
     }
     const settled = {
@@ -493,7 +495,7 @@ export function settleOppositeModelProbe({ target, fromModel, outcome, terminal 
   });
 }
 
-// The error backstop of the documented OPC and OPN launch workflow: when a launched agy-opc replacement Worker of a
+// The error backstop of the documented OPC and OPN launch workflow: when a launched antigravity replacement Worker of a
 // recorded lane finishes in error, the PM runs `node scripts/agy-holds.mjs record-terminal --task TASK_JSON --lane SLUG
 // --agent AGENT_ID`. The target is the lane's own recorded receipt target (never a caller's), the failure is read from
 // that daemon's own agent snapshot over the authenticated SDK, and recordAgyQuotaHold binds it to the lane's Worker.
@@ -502,7 +504,7 @@ export async function recordLaunchedWorkerQuotaHold({ taskPath, lane, agentId } 
   const task = readTask(taskPath);
   const recorded = typeof lane === 'string' && task.routes && Object.hasOwn(task.routes, lane) ? task.routes[lane].route : null;
   if (recorded?.source !== 'replacement' || !isTargetId(recorded.receipt?.target)) {
-    throw Error('the lane has no recorded agy-opc replacement route; no hold recorded');
+    throw Error('the lane has no recorded antigravity replacement route; no hold recorded');
   }
   const daemon = recorded.receipt.target;
   let target;

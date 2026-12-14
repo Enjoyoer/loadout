@@ -319,7 +319,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   });
 }
 
-// With taskPath (the documented launch workflow), an agy-opc replacement lane's created Worker agent and workspace ids are
+// With taskPath (the documented launch workflow), an Antigravity replacement lane's created Worker agent and workspace ids are
 // recorded on that lane for the error backstop (agy-holds.mjs record-terminal); other lanes record nothing.
 export function validateManagedWorkerLaunch(prepared, created, taskPath = undefined) {
   if (!prepared?.workspaceId || !prepared?.request || prepared.request.notifyOnFinish !== true) {

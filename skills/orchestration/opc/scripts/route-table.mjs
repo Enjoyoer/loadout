@@ -47,8 +47,8 @@ const PI_TERRA = 'fleet/gpt-6.1-terra';
 const worker = (label, effort, { ceiling = null, fastMode = false, model = undefined } = {}) =>
   Object.freeze({ label, effort, ceiling, fastMode, ...(model ? { model } : {}) });
 // Runtimes keep the exact shapes the launch validators compare against.
-const NEON_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'gemini-4-neon-high', effort: 'high', fastMode: false, mode: 'auto' });
-const AGY_OPUS_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'claude-opus-5-5-high', effort: 'high', fastMode: false, mode: 'auto' });
+const NEON_HIGH = Object.freeze({ provider: 'antigravity', model: 'gemini-4-neon', effort: 'high', fastMode: false, mode: 'auto' });
+const AGY_OPUS_HIGH = Object.freeze({ provider: 'antigravity', model: 'claude-opus-5-5', effort: 'high', fastMode: false, mode: 'auto' });
 const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', effort: null, fastMode: false, context: '300k' });
 const TERRA_HIGH = worker('Terra', 'high', { model: PI_TERRA });
 const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/gpt-6.3-astra' });
@@ -96,15 +96,14 @@ const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev:
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
-  // Owner-named main PM profiles are restricted to Opus or Neon; project PM profiles are unchanged.
+  // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
-  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,
-    // Owner 404b correction (2026-11-25): only Neon High or Opus High, in this order; Sol is never a main-PM fallback.
+  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false }, resolverOnly: true,
+    // C54: resolver policy only. Provider changes never move an existing PM.
     fallbackChain: [
-      { step: 'agy-neon', provider: 'agy-opc/gemini-4-neon-high', model: 'gemini-4-neon-high', effort: 'high', fast: false, standIn: true },
-      { step: 'cursor-neon', provider: 'cursor/gemini-4-neon', model: 'gemini-4-neon', effort: 'high', fast: false },
-      { step: 'agy-opus', provider: 'agy-opc/claude-opus-5-5-high', model: 'claude-opus-5-5-high', effort: 'high', fast: false, standIn: true },
+      { step: 'pi-fable', provider: 'pi/fleet/claude-fable-5-2', model: 'fleet/claude-fable-5-2', effort: 'medium', fast: false },
+      { step: 'pi-opus', provider: 'pi/' + PI_OPUS, model: PI_OPUS, effort: 'medium', fast: false },
     ] },
   // Named Sol High profiles cover catalog absence. They do not automatically substitute after an Opus launch failure
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
@@ -234,10 +233,10 @@ const RETIRED = [
 // and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next, when
 // set, is the fallback provider shown, else nextFallback is the class default (the same class without --project; for a
 // main-pm row that is PM-MAIN's model, not its chain step);
-// fallbackChain (main-pm) is the 404b chain of that class; source is the owner's decision.
+// fallbackChain (main-pm) is the C54 chain of that class; source is the owner's decision.
 const PROJECT_PM = [
   { id: 'PM-P-LOCAL-AI', class: 'pm', project: 'local-ai',
-    output: Object.freeze({ provider: 'agy-opc', model: NEON_HIGH.model, effort: 'high', fastMode: false }),
+    output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: NEON_HIGH.effort, fastMode: false },
     source: 'owner 597a (2026-12-03, "LAI should be nh"); fallback class default (owner, 2026-12-05)' },
 ];
 

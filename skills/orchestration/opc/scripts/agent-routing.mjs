@@ -385,7 +385,7 @@ function materializeRule(rule, catalog, surface) {
 // While Claude is off pace (owner decision 314a, 2026-11-21; superseded by decision 393a for code-only agy Neon High
 // -> agy Opus High -> Sol Medium Fast off, and decision 390a reverting fresh plan/ui-design/ui-check off-pace
 // admissions while keeping legacy 366a receipts readable and rebuildable), a new Worker lane on a default code route
-// runs on the generic ACP provider agy-opc in agy's native auto mode with auto_accept true. route.mjs admits it; a lane
+// runs on native Antigravity in auto mode with an explicit thinking option. route.mjs admits it; a lane
 // records it with a receipt binding task, lane, target and placement, never the routing.json state; it launches only
 // from that recorded lane, and only while the record is exactly an approved runtime.
 export const OFF_PACE_CLASSES = Object.freeze(['code']);
@@ -396,24 +396,34 @@ export const REPLACEMENT_RUNTIME = rowOutput('CP-F-NH');
 // Decision 393a order: Neon High first, then exact agy Opus High.
 export const REPLACEMENT_RUNTIMES = Object.freeze([REPLACEMENT_RUNTIME, OPUS_REPLACEMENT_RUNTIME]);
 export const replacementRuntimeForModel = id => REPLACEMENT_RUNTIMES.find(rt => rt.model === id) ?? null;
-export const OPUS_REPLACEMENT_REASON = 'code replacement for Opus high, Fast off while Claude is off pace: agy Opus high on the verified ACP runtime';
-export const REPLACEMENT_REASON = 'code replacement for Opus high, Fast off while Claude is off pace: Neon high on the verified ACP runtime';
+// Stable wire keys for the publisher and raw quota files only, never provider IDs or proof of effort.
+const AGY_POOLS = new Map([[REPLACEMENT_RUNTIME.model, 'gemini-4-neon-high'], [OPUS_REPLACEMENT_RUNTIME.model, 'claude-opus-5-5-high']]);
+export const agyPool = model => AGY_POOLS.get(model);
+export function servesExactEffort(rows, provider, model, effort) {
+  if (!Array.isArray(rows)) return false;
+  const matches = rows.filter(row => row?.id === model);
+  const row = matches[0];
+  return matches.length === 1 && (row.provider == null || row.provider === provider) &&
+    Array.isArray(row.thinkingOptions) && row.thinkingOptions.filter(option => option?.id === effort).length === 1;
+}
+export const OPUS_REPLACEMENT_REASON = 'code replacement for Opus high, Fast off while Claude is off pace: agy Opus high on the verified Antigravity runtime';
+export const REPLACEMENT_REASON = 'code replacement for Opus high, Fast off while Claude is off pace: Neon high on the verified Antigravity runtime';
 export const replacementReason = (kind, model = REPLACEMENT_RUNTIME.model) => {
   if (!LEGACY_OFF_PACE_CLASSES.includes(kind)) return null;
   if (model === OPUS_REPLACEMENT_RUNTIME.model) {
     return kind === 'code' ? OPUS_REPLACEMENT_REASON
-      : `${kind} replacement for Fable high, Fast off while Claude is off pace: agy Opus high on the verified ACP runtime`;
+      : `${kind} replacement for Fable high, Fast off while Claude is off pace: agy Opus high on the verified Antigravity runtime`;
   }
   if (model === REPLACEMENT_RUNTIME.model) {
     return kind === 'code' ? REPLACEMENT_REASON
-      : `${kind} replacement for Fable high, Fast off while Claude is off pace: Neon high on the verified ACP runtime`;
+      : `${kind} replacement for Fable high, Fast off while Claude is off pace: Neon high on the verified Antigravity runtime`;
   }
   return null;
 };
 // Decision 359: while the switch says not forced (a valid fresh false), new eligible code lanes of one launcher alternate
 // subscription Opus high vs the agy side (Neon high first, then agy Opus high, then admissible Sol backup), one each.
-export const OPUS_PARITY_REASON = 'code equal default, agy turn of the per-launcher subscription Opus and agy alternation: agy Opus high on the verified ACP runtime';
-export const PARITY_REASON = 'code equal default, Neon turn of the per-launcher Opus and Neon alternation: Neon high on the verified ACP runtime';
+export const OPUS_PARITY_REASON = 'code equal default, agy turn of the per-launcher subscription Opus and agy alternation: agy Opus high on the verified Antigravity runtime';
+export const PARITY_REASON = 'code equal default, Neon turn of the per-launcher Opus and Neon alternation: Neon high on the verified Antigravity runtime';
 export const parityReason = (model = REPLACEMENT_RUNTIME.model) => model === OPUS_REPLACEMENT_RUNTIME.model ? OPUS_PARITY_REASON
   : model === REPLACEMENT_RUNTIME.model ? PARITY_REASON : null;
 const isParityReason = reason => reason === PARITY_REASON || reason === OPUS_PARITY_REASON;
@@ -578,13 +588,12 @@ export function assertLiveResolution(route, { task = null, lane = null, taskClas
 }
 // Resolver-only policies outside the worker table: main-pm (read-only policy ladder) and opn-browser (the in-place mode
 // of the screen class, keeping the screen class unchanged and never admitting a code GPT route).
-// Owner decision 445a, restored by the user 2026-11-30 after a same-day Sonnet High trial: main PMs default to Pi Opus
-// medium, Fast off, even off pace; the 404b chain is the row's.
+// C54: PM policy only. No provider migration or live authorization.
 const pmRow = rowById('PM-MAIN');
 export const MAIN_PM_POLICY = Object.freeze({
   defaultRoute: Object.freeze({
     role: 'main-pm', source: pmRow.source, model: pmRow.output.model, effort: pmRow.output.effort, fastMode: pmRow.output.fastMode,
-    reason: 'main-pm default Claude Opus medium, Fast off (resolver-only policy, decision 445a)',
+    reason: 'main-pm preference: native Neon medium, Fast off (resolver-only policy)',
   }),
   fallbackChain: pmRow.fallbackChain,
 });
@@ -800,9 +809,8 @@ export function localDaemonId() {
   } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no local target; expires 2027-05-22
 }
 export const isReplacementMode = mode => mode === REPLACEMENT_RUNTIME.mode;
-// The request settings of every replacement launch, fixed: thinking and the one generic ACP feature, auto_accept, set
-// explicitly so nothing depends on what the launching parent would pass on; a caller cannot change or add to them.
-export const replacementSettings = () => ({ thinkingOptionId: REPLACEMENT_RUNTIME.effort, features: { auto_accept: true } });
+// Native Antigravity takes an explicit thinking option and mode, not a wrapper feature toggle.
+export const replacementSettings = () => ({ thinkingOptionId: REPLACEMENT_RUNTIME.effort });
 // A record or route that is not exactly an approved agy replacement runtime (class, provider, model, thinking, Fast, reason, mode).
 const unapprovedReplacement = route => {
   const runtime = replacementRuntimeForModel(route.model);
@@ -903,8 +911,7 @@ function replacementMode(route, capabilities, target, serverId, remote = null, w
       !Array.isArray(capabilities.models) || !Array.isArray(capabilities.modes)) {
     throw Error('available inspect_provider capabilities of the replacement provider required; the lane stops');
   }
-  const rows = capabilities.models.filter(row => row?.id === route.model);
-  if (rows.length !== 1 || !Array.isArray(rows[0].thinkingOptions) || !rows[0].thinkingOptions.some(option => option?.id === route.effort)) {
+  if (!servesExactEffort(capabilities.models, receipt.provider, route.model, route.effort)) {
     throw Error(`the target does not serve exactly ${route.model} at ${route.effort} thinking; the replacement lane stops`);
   }
   // Only the pinned mode, advertised exactly once by the target.
@@ -912,15 +919,8 @@ function replacementMode(route, capabilities, target, serverId, remote = null, w
   if (!isReplacementMode(receipt.mode) || modes.length !== 1) {
     throw Error(`the target does not advertise the pinned ${REPLACEMENT_RUNTIME.mode} mode for this record; the replacement lane stops`);
   }
-  // The capabilities are the inspect_provider draft of exactly these settings: its selected model, and each fixed feature
-  // advertised once as a toggle holding the fixed value.
-  const fixed = replacementSettings().features;
-  if (capabilities.selectedModel !== route.model || !Array.isArray(capabilities.features) ||
-      Object.entries(fixed).some(([id, value]) => {
-        const advertised = capabilities.features.filter(feature => feature?.id === id);
-        return advertised.length !== 1 || advertised[0].type !== 'toggle' || advertised[0].value !== value;
-      })) {
-    throw Error('the target\'s inspect_provider draft does not advertise the fixed replacement settings; the replacement lane stops');
+  if (capabilities.selectedModel !== route.model || !Array.isArray(capabilities.features)) {
+    throw Error('the inspect_provider draft does not select the exact replacement model; the lane stops');
   }
   return receipt.mode;
 }
@@ -1055,7 +1055,7 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
       throw Error('published agy model holds are missing, malformed, or stale; the recorded agy lane stops');
     }
     if (route.source === 'replacement' && route.reason === stopReplacementReason(route.model) &&
-        !stoppedPoolReady(route.model, receipt.target)) throw Error('stopped-Codex replacement no longer eligible; do not launch');
+        !stoppedPoolReady(agyPool(route.model), receipt.target)) throw Error('stopped-Codex replacement no longer eligible; do not launch');
     if (route.source === CURSOR_OVERFLOW_SOURCE) {
       if (!isArmedServer(route.receipt.target)) throw Error('the Cursor overflow receipt target is not an armed remote host; the lane stops');
       if (cursorEligibilityProblem({ task, lane, kind, targetDaemon: route.receipt.target })) {

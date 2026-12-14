@@ -65,7 +65,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
 CLIENTS = {"codex", "claude", "cursor", "opencode", "pi"}
 TOP_KEYS = {"schema_version", "source_host", "transport", "notes", "hosts", "global", "skills_overlay"}
 HOST_KEYS = {"name", "os", "checkout", "clients", "paseo", "transport", "sync", "paseo_offer", "paseo_home",
-             "exclude_skills", "include_skills", "bin", "global", "instruction_roots", "instruction_excludes"}
+             "exclude_skills", "include_skills", "bin", "antigravity_customizations", "global", "instruction_roots", "instruction_excludes"}
 PASEO_KEYS = {"plugin_root", "stage", "install"}
 # global.claude may name the claudeMd field of Claude Code's managed settings instead of a file.
 MANAGED_CLAUDE_MD = "managed-settings:claudeMd"
@@ -207,6 +207,8 @@ def validate(data: Any) -> dict:
             _strings(host["include_skills"], f"{where}.include_skills")
         if not isinstance(host.get("bin", True), bool):
             raise FleetError(f"{where}.bin must be true or false")
+        if not isinstance(host.get("antigravity_customizations", False), bool):
+            raise FleetError(f"{where}.antigravity_customizations must be true or false")
         if "global" in host:
             # null for a client skips its global instructions on this host.
             _global_targets(host["global"], f"{where}.global", allow_none=True)

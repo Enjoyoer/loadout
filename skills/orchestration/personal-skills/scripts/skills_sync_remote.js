@@ -195,14 +195,23 @@ function plan(file, root, want, allowed, replaceIdenticalLink = false) {
   return allowed.includes(have) ? ["changed", have] : ["conflict"];
 }
 
+function readSettings(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  try { return JSON.parse(text); } catch { throw Error('invalid settings JSON: ' + file); }
+}
+
 try {
   const p = JSON.parse(zlib.gunzipSync(Buffer.from(process.argv[2], "base64")).toString());
   // A configured Loadout Pi receives the same selected, verified skill blobs.
   // Discover its home from the host's provider command, not a second fleet list.
   const cfgPath = path.join(home, '.paseo', 'config.json');
-  let runtimeRoot = null;
+  const agy = p.antigravity_notes;
+  if (p.antigravity_only && !agy) throw Error('missing Antigravity pre-stage payload');
+  if (agy) checkConfigPath(fs, path, os, cfgPath);
+  let runtimeRoot = null, providers;
   if (fs.existsSync(cfgPath)) {
-    const provider = JSON.parse(fs.readFileSync(cfgPath, 'utf8')).agents?.providers?.pi;
+    providers = readSettings(cfgPath).agents?.providers;
+    const provider = providers?.pi;
     const launcher = provider?.command?.find(arg => path.basename(arg) === 'launch.mjs');
     if (launcher) {
       runtimeRoot = path.dirname(expand(launcher));
@@ -213,15 +222,55 @@ try {
         CLIENT_HOMES.pi = agentHome;
         SKILL_ROOTS.pi = path.join(agentHome, 'skills');
         PROMPT_ROOTS.pi = path.join(agentHome, 'prompts');
-        p.clients = [...new Set([...p.clients, 'pi'])];
+        if (!p.antigravity_only) p.clients = [...new Set([...p.clients, 'pi'])];
         if (p.global) p.global.targets.pi = path.join(agentHome, 'AGENTS.md');
       }
     }
   }
+  const bundle = path.join(home, '.gemini', 'config', 'plugins', 'loadout');
+  const marker = path.join(bundle, 'plugin.json');
+  let hooks;
+  if (agy) {
+    const row = providers?.antigravity, cmd = row?.command;
+    const plain = row?.enabled === true && Object.keys(row).every(k => ['enabled', 'command'].includes(k)) &&
+      (cmd === undefined || (Array.isArray(cmd) && cmd.length === 2 && cmd[1] === 'acp' &&
+        path.isAbsolute(cmd[0]) && path.basename(cmd[0]) === (process.platform === 'win32' ? 'agy.exe' : 'agy')));
+    if (!plain && !p.antigravity_only) throw Error('enable and verify the plain Antigravity provider before skills sync');
+    if (!plain) result.clients.antigravity_provider = 'pre-stage only; plain provider required before use';
+    const config = path.join(home, '.gemini', 'config'), settings = path.join(config, 'config.json');
+    checkConfigPath(fs, path, os, settings);
+    if (!probe(fs, config)?.isDirectory()) throw Error('missing Antigravity customization root');
+    if (probe(fs, settings) && readSettings(settings).plugins?.loadout?.enabled === false)
+      throw Error('Antigravity loadout plugin disabled; leaving settings untouched');
+    if (!CLIENT_HOMES.pi || !path.isAbsolute(runtimeRoot)) throw Error('missing managed Pi runtime');
+    const guard = path.join(runtimeRoot, 'service-guard.mjs'), runtime = path.join(runtimeRoot, 'runtime.json');
+    checkConfigPath(fs, path, os, guard);
+    checkConfigPath(fs, path, os, runtime);
+    const pin = p.files['personal-skills/scripts/pi/service-guard.mjs'].sha256;
+    if (sha(fs.readFileSync(guard)) !== pin || !Array.isArray(readSettings(runtime).guard?.protectedServices))
+      throw Error('Antigravity requires the published Pi guard and runtime settings');
+    CLIENT_HOMES.antigravity = config;
+    SKILL_ROOTS.antigravity = path.join(bundle, 'skills');
+    const rule = Buffer.from(p.global.data, 'base64');
+    if (!rule.toString().trim() || rule.length > 24000) throw Error('Antigravity rule empty or over 24000 bytes');
+    p.clients.push('antigravity');
+    p.global.targets.antigravity = path.join(bundle, 'rules', 'AGENTS.md');
+    const adapter = 'personal-skills/scripts/antigravity-hook.mjs';
+    if (!p.files[adapter]) throw Error('missing published Antigravity hook adapter');
+    // sh -c / cmd /c. Reject expansion and quote characters; no event data enters the command.
+    const quoted = [process.execPath, path.join(SKILL_ROOTS.antigravity, adapter), runtimeRoot, pin].map(arg => {
+      if (!/^[a-zA-Z0-9_./: ()+\\-]+$/.test(arg)) throw Error('unsafe Antigravity hook path');
+      return '"' + arg + '"';
+    }).join(' ');
+    // cmd /c strips the outer quote pair when the command contains several quoted words.
+    const command = process.platform === 'win32' ? '"' + quoted + '"' : quoted;
+    hooks = { 'loadout-service-guard': { PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command, timeout: 30 }] }] } };
+  }
   const data = {};
   // Portable paths, so a file stays inside its own skill directory on every host.
-  checkPaths(Object.keys(p.files));
-  for (const [rel, f] of Object.entries(p.files)) {
+  const allFiles = agy ? { ...p.files, ...agy } : p.files;
+  checkPaths(Object.keys(allFiles));
+  for (const [rel, f] of Object.entries(allFiles)) {
     if (rel.split("/").length < 2) throw new Error("invalid path from source: " + rel);
     data[rel] = Buffer.from(f.data, "base64");
     if (sha(data[rel]) !== f.sha256) throw new Error("hash mismatch in transfer: " + rel);
@@ -231,6 +280,7 @@ try {
   for (const [rel] of slash)
     if (!/^[^/]+\/slash\/[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(rel)) throw new Error('invalid slash path: ' + rel);
   checkPaths(slash.map(([rel]) => rel.split('/')[2]));
+  if (agy) checkConfigPath(fs, path, os, recordPath);
   const record = fs.existsSync(recordPath) ? JSON.parse(fs.readFileSync(recordPath, "utf8")) : {};
   const owned = record.skills || {}, pending = record.pending || {}, roots = [], drops = [], settled = [], fileDrops = [];
   const promptOwners = record.slash || {}, promptInstalls = [], promptDrops = [];
@@ -286,13 +336,28 @@ try {
     writes.push({ file, key, label, kind: plan.kind, data: g, global: true,
       managed: { plan, bytes: renderManaged(plan, claudeMd), elevate } });
   };
+  if (agy) {
+    checkAncestors(fs, path, home, marker);
+    if (probe(fs, bundle)) {
+      if (!record[marker] && !pending[marker]) throw Error('unmanaged Antigravity loadout plugin');
+      const root = SKILL_ROOTS.antigravity;
+      for (const [rel, hash] of snapshot(bundle, bundle)) {
+        if (hash === 'dir') continue;
+        const file = path.join(bundle, rel);
+        if (!hash || ![record[file], ...accepted(file, root, rel.startsWith('skills/') ? rel.slice(7) : null)].includes(hash))
+          result.conflicts.push('antigravity:' + rel);
+      }
+    }
+  }
+  const filesFor = root => root === SKILL_ROOTS.antigravity ? allFiles : p.files;
   for (const client of p.clients) {
     if (!CLIENT_HOMES[client] || !fs.existsSync(CLIENT_HOMES[client])) { result.clients[client] = "absent"; continue; }
     const root = SKILL_ROOTS[client];
     result.clients[client] = root ? "present" : "no skill directory";
     if (root) {
       roots.push(root);
-      for (const [rel, f] of Object.entries(p.files))
+      const files = filesFor(root);
+      for (const [rel, f] of Object.entries(files))
         consider(path.join(root, ...rel.split("/")), root, f.sha256, [...f.prior, ...accepted(path.join(root, ...rel.split("/")), root, rel)],
           client + ":" + rel, data[rel], false, f.private);
       // A skill renamed only in case is the kept skill itself on a macOS or Windows host, so it stays.
@@ -301,7 +366,7 @@ try {
       // A file this run's skills no longer hold. A path the payload holds in another case is the same file on a
       // macOS or Windows host, so it stays.
       const installing = new Set(Object.keys(p.files).map(rel => foldPath(rel.split("/")[0])));
-      const current = new Set(Object.keys(p.files).map(foldPath));
+      const current = new Set(Object.keys(files).map(foldPath));
       if (p.keep) for (const [rel, digest] of Object.entries(owned[root] || {})) {
         if (!installing.has(foldPath(rel.split("/")[0])) || current.has(foldPath(rel))) continue;
         checkPaths([rel]);
@@ -339,7 +404,7 @@ try {
       const target = p.global.targets[client];
       if (target === MANAGED_CLAUDE_MD && client === "claude") { considerManaged(client + ":global", g); continue; }
       const file = globalFile(client, target);
-      consider(file, path.dirname(file), sha(g), [...(record[file] ? [record[file]] : []), ...accepted(file)], client + ":global", g, true);
+      consider(file, path.dirname(file), sha(g), [...(record[file] ? [record[file]] : []), ...accepted(file)], client + ":global", g, true, client === 'antigravity');
     }
   }
   checkPaths(Object.keys(binFiles));
@@ -359,11 +424,18 @@ try {
     if (fs.existsSync(file)) result[ours ? 'retired' : 'kept'].push(label);
     binDrops.push({ name, file, label, ours, digest });
   }
+  if (agy) {
+    // The discovery marker is the last write on first install. No personal hooks or settings are merged.
+    for (const [file, value] of [[path.join(bundle, 'hooks.json'), hooks], [marker, { name: 'loadout' }]]) {
+      const bytes = Buffer.from(JSON.stringify(value, null, 2) + '\n');
+      consider(file, bundle, sha(bytes), [record[file], ...accepted(file)], 'antigravity:' + path.basename(file), bytes, true, true);
+    }
+  }
   if (result.conflicts.length) { result.status = "conflict"; done(5); }
   // Report, never edit: Pi per-agent settings overlays whose skillsExclude names a skill this run retires. The launcher
   // skips such a name with a warning, so the entry is harmless; the owner may drop it.
   const retiring = new Set(drops.filter(d => d.dir).map(d => d.skill));
-  const agentsDir = CLIENT_HOMES.pi && path.join(runtimeRoot, 'agents');
+  const agentsDir = !p.antigravity_only && CLIENT_HOMES.pi && path.join(runtimeRoot, 'agents');
   if (retiring.size && agentsDir && probe(fs, agentsDir)?.isDirectory())
     for (const agent of fs.readdirSync(agentsDir).sort()) {
       const file = path.join(agentsDir, agent, 'settings.overlay.json');
@@ -422,7 +494,7 @@ try {
     try { const mode = fs.fstatSync(fd).mode; if (mode & 0o077) fs.fchmodSync(fd, mode & 0o700); } finally { fs.closeSync(fd); }
   };
   if (process.platform !== "win32")
-    for (const root of roots) for (const [rel, f] of Object.entries(p.files)) if (f.private) {
+    for (const root of roots) for (const [rel, f] of Object.entries(filesFor(root))) if (f.private) {
       const parts = rel.split("/");
       checkAncestors(fs, path, root, path.join(root, ...parts), baseFor(path, home, root));
       for (let i = 1; i <= parts.length; i++) tighten(path.join(root, ...parts.slice(0, i)));
@@ -492,7 +564,7 @@ try {
     (owned[root] = owned[root] || {})[name] = f.sha256;
     (promptOwners[root] = promptOwners[root] || {})[name] = skill;
   }
-  for (const root of roots) for (const [rel, f] of Object.entries(p.files)) (owned[root] = owned[root] || {})[rel] = f.sha256;
+  for (const root of roots) for (const [rel, f] of Object.entries(filesFor(root))) (owned[root] = owned[root] || {})[rel] = f.sha256;
   Object.assign(record, records, Object.keys(owned).length ? { skills: owned } : {},
     Object.keys(promptOwners).length ? { slash: promptOwners } : {});
   for (const key of settled) delete pending[key];

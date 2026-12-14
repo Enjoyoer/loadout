@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
   CURSOR_HOST_PLATFORM, isTargetId, localDaemonId, localServerId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
-  readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, replacementSettings,
+  readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
 } from './agent-routing.mjs';
 import { publishedRemoteTargets } from './route-inputs.mjs';
 
@@ -152,8 +152,8 @@ async function remoteWorkspace(client, workspaceId) {
 // Reads one armed remote target now over the authenticated stock Paseo SDK. registry 'published' (the default)
 // takes the target from the published route inputs, for route policy and launch; 'raw' from the raw registry, only for the
 // Mac hold and probe writer (verifiedRawRemote).
-// Without workspace (resolve/record): reads identity, agy-opc status/models/modes, and Pi status/models/modes when ready.
-// With workspace (launch/rebuild): reads that managed worktree plus either agy-opc draft features for model or (with
+// Without workspace (resolve/record): reads identity, antigravity status/models/modes, and Pi status/models/modes when ready.
+// With workspace (launch/rebuild): reads that managed worktree plus either antigravity draft features for model or (with
 // allowBackup: true) remote Pi capabilities for a recorded remote Sol backup, or (with cursorLaunch: true, the configured Cursor host
 // only) remote Cursor capabilities and the fresh quota preflight for a recorded Cursor overflow lane.
 // On the configured Cursor host a resolve read also carries its Cursor capabilities and a boolean quota preflight.
@@ -264,7 +264,6 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       if (bound) {
         features = answered(await client.listProviderFeatures({
           provider, cwd: bound.cwd, modeId: mode, model: selectedModel, thinkingOptionId: effort,
-          featureValues: replacementSettings().features,
         }), 'the feature draft').features;
         if (!Array.isArray(features)) throw Error('the remote daemon listed no draft features; the remote lane stops');
       }
@@ -357,7 +356,7 @@ export function verifiedLocalWorkspace(value, { worktreeSlug, branchName }) {
 
 export const readRemoteNeonTarget = readRemoteAgyTarget;
 
-// Reads an authenticated terminal provider error snapshot for an exact launched agy-opc agent directly from the local
+// Reads an authenticated terminal provider error snapshot for an exact launched antigravity agent directly from the local
 // Mac daemon or an armed remote daemon via the stock Paseo SDK (never trusts caller-supplied error text,
 // provider, or model). Raw lastError is stored only in module-private memory and never exposed on the returned object.
 export async function readAuthenticatedAgentTerminal({ target, agentId } = {}) {
@@ -406,7 +405,7 @@ export async function readAuthenticatedAgentTerminal({ target, agentId } = {}) {
     }
     const runtime = replacementRuntimeForModel(agent.model);
     if (agent.provider !== REPLACEMENT_RUNTIME.provider || !runtime) {
-      throw Error('launched agent is not running an approved agy-opc model');
+      throw Error('launched agent is not running an approved antigravity model');
     }
     const labels = agent.labels && typeof agent.labels === 'object' && !Array.isArray(agent.labels)
       ? Object.fromEntries(Object.entries(agent.labels).filter(([, v]) => typeof v === 'string')) : {};
@@ -459,16 +458,14 @@ export function remoteServesModel(value, modelId) {
   const runtime = replacementRuntimeForModel(modelId);
   if (!runtime || value?.agyStatus !== 'ready') return false;
   const { models, modes } = value?.capabilities ?? {};
-  const rows = (models ?? []).filter(row => row?.id === runtime.model);
-  return rows.length === 1 && Array.isArray(rows[0].thinkingOptions) &&
-    rows[0].thinkingOptions.some(option => option?.id === runtime.effort) &&
+  return servesExactEffort(models, runtime.provider, runtime.model, runtime.effort) &&
     (modes ?? []).filter(row => row?.id === runtime.mode).length === 1;
 }
 export const remoteServesNeon = value => remoteServesModel(value, REPLACEMENT_RUNTIME.model);
 export const remoteServesOpus = value => remoteServesModel(value, OPUS_REPLACEMENT_RUNTIME.model);
 
 // Remote agy provider-level positive unavailability: only a resolve read (workspace null) of this target whose provider
-// snapshot positively shows agy-opc missing or disabled. Never inferred from a launch-only, Pi-only, or Cursor-only
+// snapshot positively shows antigravity missing or disabled. Never inferred from a launch-only, Pi-only, or Cursor-only
 // attestation, a transient not-ready status, or a partial model or mode subset.
 export function remoteAgyProviderUnavailable(value) {
   return value != null && value.workspace === null && ['missing', 'disabled'].includes(value.agyStatus);

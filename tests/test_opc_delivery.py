@@ -1181,21 +1181,21 @@ class OpcDeliveryTest(unittest.TestCase):
             const olderIso = new Date(Date.now() - 120_000).toISOString();
             const staleIso = new Date(Date.now() - 2 * 3_600_000).toISOString();
             const proofFor = (t = target, at = olderIso) => ({{
-              provider: 'agy-opc', extends: 'acp', model: 'gemini-4-neon-high', thinking: 'high',
+              provider: 'antigravity', model: 'gemini-4-neon', thinking: 'high',
               mode: 'auto', sandboxed: true, write: true, target: t, verified_at: at,
             }});
             const unavailableFor = (t = target, at = nowIso) => ({{
-              provider: 'agy-opc', target: t, checked_at: at, finding: 'not-available',
+              provider: 'antigravity', target: t, checked_at: at, finding: 'not-available',
             }});
             const fableDownFor = (t = target, at = nowIso) => ({{
               provider: 'pi', model: 'fleet/claude-fable-5-1', target: t, checked_at: at, finding: 'not-serving',
             }});
             const neonCaps = {{
-              provider: 'agy-opc', enabled: true, status: 'available',
-              models: [{{ id: 'gemini-4-neon-high', thinkingOptions: [{{ id: 'high' }}] }}],
+              provider: 'antigravity', enabled: true, status: 'available',
+              models: [{{ id: 'gemini-4-neon', thinkingOptions: [{{ id: 'high' }}] }}],
               modes: [{{ id: 'auto' }}],
-              selectedModel: 'gemini-4-neon-high',
-              features: [{{ id: 'auto_accept', type: 'toggle', value: true }}],
+              selectedModel: 'gemini-4-neon',
+              features: [],
               checked_at: new Date().toISOString(),
             }};
 
@@ -1238,15 +1238,15 @@ class OpcDeliveryTest(unittest.TestCase):
                 workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-1', cwd: '/tmp/wt-1' }}),
                 capabilities: neonCaps, route: resolved.route, task: updated, taskClass: cls, target,
               }});
-              assert.equal(req.request.provider, 'agy-opc/gemini-4-neon-high');
-              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', features: {{ auto_accept: true }}, modeId: 'auto' }});
+              assert.equal(req.request.provider, 'antigravity/gemini-4-neon');
+              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
               assert.equal(req.request.labels['opc.route-source'], 'replacement');
 
               const brief = buildDelegatedBrief({{
                 role: 'worker', route: resolved.route, reason: resolved.reason, brief: 'Inspect',
                 task: updated, lane, taskClass: cls, catalog,
               }});
-              assert.match(brief, /^Fixed route for this worker lane: model=gemini-4-neon-high; effort=high; Fast=off;/);
+              assert.match(brief, /^Fixed route for this worker lane: model=gemini-4-neon; effort=high; Fast=off;/);
               assert.match(brief, /Read-only lane: do not edit, implement, or publish\\./);
 
               // CLI replay with no route flags or matching class succeeds; mismatched class fails.
@@ -1324,10 +1324,10 @@ class OpcDeliveryTest(unittest.TestCase):
             // A hand-crafted local replacement record with a non-local daemon fails at launch.
             const fakePlanTask = readTask(taskPath);
             const forgedPlanRoute = {{
-              role: 'worker', source: 'replacement', kind: 'plan', model: 'gemini-4-neon-high', effort: 'high',
+              role: 'worker', source: 'replacement', kind: 'plan', model: 'gemini-4-neon', effort: 'high',
               fastMode: false, reason: replacementReason('plan'),
               receipt: {{
-                provider: 'agy-opc', mode: 'auto', target: 'srv-other-local', task: fakePlanTask.id,
+                provider: 'antigravity', mode: 'auto', target: 'srv-other-local', task: fakePlanTask.id,
                 lane: 'forged-plan', placement: managedWorkerNames({{ taskId: fakePlanTask.id, lane: 'forged-plan' }}).branchName,
               }},
             }};
@@ -1374,7 +1374,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const badOwner of [
               {{ role: 'worker', source: 'owner-explicit', model: 'fleet/claude-opus-5-5', effort: 'high', fastMode: false }},
               {{ role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.2-sol', effort: 'medium', fastMode: false }},
-              {{ role: 'worker', source: 'owner-explicit', model: 'gemini-4-neon-high', effort: 'high', fastMode: false }},
+              {{ role: 'worker', source: 'owner-explicit', model: 'gemini-4-neon', effort: 'high', fastMode: false }},
             ]) {{
               assert.throws(() => recordWorkerRoute(uiTaskPath, {{
                 lane: 'bad-owner-ui', route: badOwner, reason: 'owner-named, never adjusted', taskClass: 'ui-design', catalog,
@@ -1426,7 +1426,7 @@ class OpcDeliveryTest(unittest.TestCase):
               workspace: await localWorkspace({{ taskId: readTask(uiTaskPath).id, lane: 'ui-design-neon', workspaceId: 'wks-3', cwd: '/tmp/wt-3' }}),
               capabilities: neonCaps, route: uiRec.route, task: readTask(uiTaskPath), taskClass: 'ui-design', target,
             }});
-            assert.equal(rebuilt.request.provider, 'agy-opc/gemini-4-neon-high');
+            assert.equal(rebuilt.request.provider, 'antigravity/gemini-4-neon');
             // Decision 359 code parity still works (Opus first, then Neon).
             const c1Task = readTask(taskPath);
             const c1Ctx = {{ task: c1Task, lane: 'code-p1', target, proof: proofFor(target, nowIso) }};
@@ -1465,13 +1465,13 @@ class OpcDeliveryTest(unittest.TestCase):
             "      pageInfo: { hasMore: false },\n"
             "    }),\n"
             "    getProvidersSnapshot: async () => ({\n"
-            "      entries: [{ provider: 'agy-opc', enabled: true, status: 'ready' }],\n"
+            "      entries: [{ provider: 'antigravity', enabled: true, status: 'ready' }],\n"
             "    }),\n"
             "    listProviderModels: async () => ({\n"
-            "      models: [{ id: 'gemini-4-neon-high', thinkingOptions: [{ id: 'high' }] }],\n"
+            "      models: [{ id: 'gemini-4-neon', thinkingOptions: [{ id: 'high' }] }],\n"
             "    }),\n"
             "    listProviderModes: async () => ({ modes: [{ id: 'auto' }] }),\n"
-            "    listProviderFeatures: async () => ({ features: [{ id: 'auto_accept', type: 'toggle', value: true }] }),\n"
+            "    listProviderFeatures: async () => ({ features: [] }),\n"
             "    close: async () => {},\n"
             "  };\n"
             "}\n"
@@ -1541,7 +1541,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const heldTarget = {{ daemon: 'srv-held-example', local: false, platform: 'linux' }};
             const nowIso = new Date().toISOString();
             const proofFor = t => ({{
-              provider: 'agy-opc', extends: 'acp', model: 'gemini-4-neon-high', thinking: 'high',
+              provider: 'antigravity', model: 'gemini-4-neon', thinking: 'high',
               mode: 'auto', sandboxed: true, write: true, target: t, verified_at: nowIso,
             }});
 
@@ -1562,7 +1562,7 @@ class OpcDeliveryTest(unittest.TestCase):
               const withUnavailable = await resolveWorkerRoute({{
                 taskClass: cls, catalog, replacement: {{
                   task, lane, target: armedTarget, remote: resolveAttestation,
-                  unavailable: {{ provider: 'agy-opc', target: armedTarget, checked_at: nowIso, finding: 'not-available' }},
+                  unavailable: {{ provider: 'antigravity', target: armedTarget, checked_at: nowIso, finding: 'not-available' }},
                 }},
               }});
               assert.equal(withUnavailable.route.model, 'fleet/claude-fable-5-1');
@@ -1607,8 +1607,8 @@ class OpcDeliveryTest(unittest.TestCase):
                 workspace: ws, route: resolved.route, task: updated, taskClass: cls, target: armedTarget, remote: launchAttestation,
               }});
               assert.equal(req.request.serverId, 'srv-armed-example');
-              assert.equal(req.request.provider, 'agy-opc/gemini-4-neon-high');
-              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', features: {{ auto_accept: true }}, modeId: 'auto' }});
+              assert.equal(req.request.provider, 'antigravity/gemini-4-neon');
+              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
               const launched = validateManagedWorkerLaunch(req, {{ agentId: 'agt-remote-1', workspaceId: 'wks-remote-1', serverId: 'srv-armed-example' }});
               assert.equal(launched.agentId, 'agt-remote-1');
               assert.throws(() => validateManagedWorkerLaunch(req, {{ agentId: 'agt-remote-1', workspaceId: 'wks-remote-1', serverId: 'srv-wrong' }}),
@@ -1696,11 +1696,11 @@ class OpcDeliveryTest(unittest.TestCase):
             writeFileSync(catalogPath, JSON.stringify(catalog));
             const piCaps = {{ enabled: true, status: 'available', modes: [], models: catalog }};
             const neonCaps = {{
-              provider: 'agy-opc', enabled: true, status: 'available',
-              models: [{{ id: 'gemini-4-neon-high', thinkingOptions: [{{ id: 'high' }}] }}],
+              provider: 'antigravity', enabled: true, status: 'available',
+              models: [{{ id: 'gemini-4-neon', thinkingOptions: [{{ id: 'high' }}] }}],
               modes: [{{ id: 'auto' }}],
-              selectedModel: 'gemini-4-neon-high',
-              features: [{{ id: 'auto_accept', type: 'toggle', value: true }}],
+              selectedModel: 'gemini-4-neon',
+              features: [],
               checked_at: new Date().toISOString(),
             }};
             const targetA = {{ daemon: 'srv-daemon-a', local: true, platform: 'darwin' }};
@@ -1708,10 +1708,10 @@ class OpcDeliveryTest(unittest.TestCase):
             const targetMapped = {{ daemon: 'srv-remote-example', local: true, platform: 'darwin' }};
             const nowIso = new Date().toISOString();
             const proofA = {{
-              provider: 'agy-opc', extends: 'acp', model: 'gemini-4-neon-high', thinking: 'high',
+              provider: 'antigravity', model: 'gemini-4-neon', thinking: 'high',
               mode: 'auto', sandboxed: true, write: true, target: targetA, verified_at: nowIso,
             }};
-            const unavailableFor = t => ({{ provider: 'agy-opc', target: t, checked_at: nowIso, finding: 'not-available' }});
+            const unavailableFor = t => ({{ provider: 'antigravity', target: t, checked_at: nowIso, finding: 'not-available' }});
 
             // Part A: Actual documented OPN managed handoff on a git checkout.
             const {{ taskPath: opnTaskPath }} = createTask({{
@@ -1721,9 +1721,9 @@ class OpcDeliveryTest(unittest.TestCase):
             // --class plan stays Fable high under decision 390a even when forced off pace.
             const cliCode = JSON.parse(execFileSync(process.execPath,
               [routeCli, '--class', 'code', '--scope', 'preserved', '--catalog', catalogPath], {{ encoding: 'utf8' }}));
-            assert.equal(cliCode.provider, 'agy-opc/gemini-4-neon-high');
+            assert.equal(cliCode.provider, 'antigravity/gemini-4-neon');
             assert.equal(cliCode.proofRequired, true);
-            assert.equal(cliCode.nextFallback, 'agy-opc/claude-opus-5-5-high');
+            assert.equal(cliCode.nextFallback, 'antigravity/claude-opus-5-5');
             const cliPlanBound = JSON.parse(execFileSync(process.execPath,
               [routeCli, '--class', 'plan', '--catalog', catalogPath, '--task', opnTaskPath, '--lane', 'cli-plan-raw'], {{ encoding: 'utf8' }}));
             assert.equal(cliPlanBound.route.source, 'task-default');
@@ -1750,8 +1750,8 @@ class OpcDeliveryTest(unittest.TestCase):
                 workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-opn-1', cwd: '/tmp/opn-wt-1' }}),
                 capabilities: neonCaps, route: res.route, task: updated, taskClass: cls, target: targetA,
               }});
-              assert.equal(req.request.provider, 'agy-opc/gemini-4-neon-high');
-              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', features: {{ auto_accept: true }}, modeId: 'auto' }});
+              assert.equal(req.request.provider, 'antigravity/gemini-4-neon');
+              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
               assert.equal(req.request.labels['opc.route-source'], 'replacement');
             }}
 
@@ -1943,15 +1943,15 @@ class OpcDeliveryTest(unittest.TestCase):
             const target = {{ daemon: 'srv-local-393a', local: true, platform: 'darwin' }};
             const nowIso = new Date(now).toISOString();
             const proofFor = (model, at = nowIso) => ({{
-              provider: 'agy-opc', extends: 'acp', model, thinking: 'high',
+              provider: 'antigravity', model, thinking: 'high',
               mode: 'auto', sandboxed: true, write: true, target, verified_at: at,
             }});
             const agyCaps = model => ({{
-              provider: 'agy-opc', enabled: true, status: 'available',
+              provider: 'antigravity', enabled: true, status: 'available',
               models: [{{ id: model, thinkingOptions: [{{ id: 'high' }}] }}],
               modes: [{{ id: 'auto' }}],
               selectedModel: model,
-              features: [{{ id: 'auto_accept', type: 'toggle', value: true }}],
+              features: [],
               checked_at: new Date().toISOString(),
             }});
 
@@ -2016,8 +2016,8 @@ class OpcDeliveryTest(unittest.TestCase):
             }};
             writeOwner(agyQuotaPath(), quotaBase, 0o644);
             assert.deepEqual(readAgyQuotaProjectionHolds(now), {{
-              [REPLACEMENT_RUNTIME.model]: true,
-              [OPUS_REPLACEMENT_RUNTIME.model]: false,
+              ['gemini-4-neon-high']: true,
+              ['claude-opus-5-5-high']: false,
             }});
             // While gemini-5h <= 0.02 holds NH only, forced code advances to OH (distinct groups!) without leaking quota values/reason!
             const projOhRes = await resolveWorkerRoute({{
@@ -2028,11 +2028,11 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(JSON.stringify(projOhRes).includes('synthetic-secret-reason'), false);
             assert.equal(JSON.stringify(projOhRes).includes(futureReset), false);
             // Invalid / ok:false / mismatched group / stale / group-writable agy-quota.json is ignored (both unheld).
-            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, ok: false }}, now), {{ [REPLACEMENT_RUNTIME.model]: false, [OPUS_REPLACEMENT_RUNTIME.model]: false }});
-            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, expires_at: new Date(now - 1_000).toISOString() }}, now), {{ [REPLACEMENT_RUNTIME.model]: false, [OPUS_REPLACEMENT_RUNTIME.model]: false }});
-            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, buckets: {{ ...quotaBase.buckets, 'gemini-5h': {{ group: 'wrong', left: 0, reset: futureReset }} }} }}, now), {{ [REPLACEMENT_RUNTIME.model]: false, [OPUS_REPLACEMENT_RUNTIME.model]: false }});
+            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, ok: false }}, now), {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
+            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, expires_at: new Date(now - 1_000).toISOString() }}, now), {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
+            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, buckets: {{ ...quotaBase.buckets, 'gemini-5h': {{ group: 'wrong', left: 0, reset: futureReset }} }} }}, now), {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
             // Legacy short labels ('gemini' / '3p') are not the Config producer's exact strings and are ignored.
-            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, buckets: {{ ...quotaBase.buckets, 'gemini-5h': {{ group: 'gemini', left: 0, reset: futureReset }} }} }}, now), {{ [REPLACEMENT_RUNTIME.model]: false, [OPUS_REPLACEMENT_RUNTIME.model]: false }});
+            assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, buckets: {{ ...quotaBase.buckets, 'gemini-5h': {{ group: 'gemini', left: 0, reset: futureReset }} }} }}, now), {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
             writeOwner(agyQuotaPath(), {{ ...quotaBase, ok: false }}, 0o644);
 
             // 2. When Devin is NOT ready: Decision 390a keeps plan/ui on Fable High even while forced off pace.
@@ -2054,7 +2054,7 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: baseTask, lane: 'code-oh-only', target, proof: proofFor(OPUS_REPLACEMENT_RUNTIME.model) }},
-            }}), /gemini-4-neon-high.*missing or stale/);
+            }}), /gemini-4-neon.*missing or stale/);
             // Both proofs ready -> picks NH first!
             const nhCtx = {{
               task: baseTask, lane: 'code-nh', target,
@@ -2063,17 +2063,17 @@ class OpcDeliveryTest(unittest.TestCase):
             const nhRes = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: nhCtx }});
             assert.equal(nhRes.route.source, 'replacement');
             assert.equal(nhRes.route.model, REPLACEMENT_RUNTIME.model);
-            assert.equal(nhRes.nextFallback, 'agy-opc/claude-opus-5-5-high');
+            assert.equal(nhRes.nextFallback, 'antigravity/claude-opus-5-5');
 
             // 4. Unsafe quota evidence fails closed and writes no hold.
             const validResetOffset = new Date(now + 3_600_000).toISOString().replace('Z', '+00:00');
             for (const badEvent of [
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target, source: 'assistant', terminal: true, kind: 'individual_quota_reached', reset_at: validResetOffset }},
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: false, kind: 'individual_quota_reached', reset_at: validResetOffset }},
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, message: 'Temporary 503 overload at ' + validResetOffset }},
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: '2026-11-25 10:00:00' }},
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now - 5_000).toISOString() }},
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now + 10 * 24 * 3_600_000).toISOString() }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'assistant', terminal: true, kind: 'individual_quota_reached', reset_at: validResetOffset }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: false, kind: 'individual_quota_reached', reset_at: validResetOffset }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, message: 'Temporary 503 overload at ' + validResetOffset }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: '2026-11-25 10:00:00' }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now - 5_000).toISOString() }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now + 10 * 24 * 3_600_000).toISOString() }},
             ]) {{
               assert.throws(() => recordAgyQuotaHold(badEvent, {{ now }}), /self-labelled caller objects are refused/);
             }}
@@ -2084,12 +2084,12 @@ class OpcDeliveryTest(unittest.TestCase):
             // hold a prior authentic event would have written.
             const rawSecretMsg = 'Individual quota reached for acct-secret-label resets ' + validResetOffset + ' (used 100%)';
             assert.throws(() => recordAgyQuotaHold({{
-              provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target,
+              provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target,
               source: 'provider-terminal', terminal: true, message: rawSecretMsg,
             }}, {{ now }}), /self-labelled caller objects are refused/);
             assert.equal(existsSync(agyHoldsPath()), false);
             writeOwner(agyHoldsPath(), {{ schema: 1, probes: {{}}, holds: {{ [target.daemon]: {{
-              [REPLACEMENT_RUNTIME.model]: {{ recorded_at: new Date(now).toISOString(), until: new Date(now + 3_600_000).toISOString() }},
+              ['gemini-4-neon-high']: {{ recorded_at: new Date(now).toISOString(), until: new Date(now + 3_600_000).toISOString() }},
             }} }} }});
             const holdsRaw = readFileSync(agyHoldsPath(), 'utf8');
             assert.equal(statSync(agyHoldsPath()).mode & 0o777, 0o600);
@@ -2117,7 +2117,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // Missing OH proof still fails closed (never invents Sol).
             await assert.rejects(() => resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog, replacement: {{ task: baseTask, lane: 'code-oh-missing', target, proof: proofFor(REPLACEMENT_RUNTIME.model) }},
-            }}), /claude-opus-5-5-high.*missing or stale/);
+            }}), /claude-opus-5-5.*missing or stale/);
             const ohCtx = {{
               task: baseTask, lane: 'code-oh', target,
               proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)],
@@ -2133,13 +2133,13 @@ class OpcDeliveryTest(unittest.TestCase):
               workspace: await localWorkspace({{ taskId: ohTask.id, lane: 'code-oh', workspaceId: 'wks-oh', cwd: '/tmp/wt-oh' }}),
               capabilities: agyCaps(OPUS_REPLACEMENT_RUNTIME.model), route: ohRes.route, task: ohTask, taskClass: 'code', target,
             }});
-            assert.equal(ohReq.request.provider, 'agy-opc/claude-opus-5-5-high');
-            assert.deepEqual(ohReq.request.settings, {{ thinkingOptionId: 'high', features: {{ auto_accept: true }}, modeId: 'auto' }});
+            assert.equal(ohReq.request.provider, 'antigravity/claude-opus-5-5');
+            assert.deepEqual(ohReq.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
 
             // 7. When BOTH NH and OH are held (or NH held + OH positively not-serving): Sol Medium Fast off admits!
             const solCtx = {{
               task: readTask(taskPath), lane: 'code-sol-after-both', target,
-              unavailable: {{ provider: 'agy-opc', target, checked_at: nowIso, finding: 'not-serving', model: OPUS_REPLACEMENT_RUNTIME.model }},
+              unavailable: {{ provider: 'antigravity', target, checked_at: nowIso, finding: 'not-serving', model: OPUS_REPLACEMENT_RUNTIME.model }},
             }};
             const solRes = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: solCtx }});
             assert.equal(solRes.route.source, 'pace-backup');
@@ -2149,7 +2149,7 @@ class OpcDeliveryTest(unittest.TestCase):
 
             // 8. Hold expiry: once until <= now, NH is preferred again immediately!
             const expiredDoc = readModelHolds();
-            expiredDoc.holds[target.daemon][REPLACEMENT_RUNTIME.model] = {{
+            expiredDoc.holds[target.daemon]['gemini-4-neon-high'] = {{
               recorded_at: new Date(now - 7_200_000).toISOString(),
               until: new Date(now - 1_000).toISOString(),
             }};
@@ -2221,6 +2221,7 @@ class OpcDeliveryTest(unittest.TestCase):
               ['gpt-6.1-terra', 'Terra'], ['gpt-6-luna', 'Luna'], ['gpt-6.3-astra', 'Astra']].map(([id, label]) =>
               ({{ id: 'fleet/' + id, label, thinkingOptions: ['low', 'medium', 'high', 'xhigh'].map(id => ({{ id }})) }}));
             writeFileSync(catalogPath, JSON.stringify(catalog));
+            const pmPath = catalogPath + '.pm'; writeFileSync(pmPath, JSON.stringify({{pi:catalog, antigravity:[{{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}}]}}));
             const preload = {json.dumps(str(root / 'fake-platform-443a.mjs'))};
             writeFileSync(preload, "Object.defineProperty(process, 'platform', {{ value: process.env.FAKE_PLATFORM }});\\n");
             const iso = ms => new Date(ms).toISOString();
@@ -2275,7 +2276,7 @@ class OpcDeliveryTest(unittest.TestCase):
               {{ encoding: 'utf8', env: {{ ...process.env, FAKE_PLATFORM: platform }} }});
             const selectors = [['code', 'preserved'], ['plan'], ['ui-design'], ['research'], ['code'], ['main-pm']];
             const resolveAll = () => selectors.map(([cls, scope]) => {{
-              const args = ['--class', cls, ...(scope ? ['--scope', scope] : []), ...(cls === 'main-pm' ? [] : ['--catalog', catalogPath])];
+              const args = ['--class', cls, ...(scope ? ['--scope', scope] : []), '--catalog', cls === 'main-pm' ? pmPath : catalogPath];
               const outs = ['darwin', 'linux'].map(platform => runOn(platform, args));
               for (const out of outs) assert.equal(out.status, 0, cls + ': ' + out.stderr);
               const [mac, linux] = outs.map(out => JSON.parse(out.stdout));
@@ -2284,21 +2285,21 @@ class OpcDeliveryTest(unittest.TestCase):
             }});
             const defaults = selectors.slice(0, 5).map(([cls, scope]) =>
               JSON.parse(JSON.stringify(selectWorkerRoute({{ taskKind: cls, catalog, scope: scope ?? null }}))));
-            const expectDefaults = (outs, skipped) => {{
+            const expectDefaults = (outs, held) => {{
               outs.slice(0, 4).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
               assert.deepEqual([outs[4].rowId, outs[4].model, outs[4].effort, outs[4].fast],
                 ['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false]);
               const mainPm = outs[5];
-              assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
+              assert.equal(mainPm.route.model, held ? 'fleet/claude-opus-5-5' : 'gemini-4-neon');
               assert.equal(mainPm.route.effort, 'medium');
-              assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), skipped);
+              assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), [true, false]);
               assert.deepEqual(mainPm.fallbackChain.map(step => step.provider),
-                ['agy-opc/gemini-4-neon-high', 'cursor/gemini-4-neon', 'agy-opc/claude-opus-5-5-high']);
+                ['pi/fleet/claude-fable-5-2', 'pi/fleet/claude-opus-5-5']);
             }};
 
             // 1. Published policy only: class defaults despite the forced raw switch and raw Devin signal, and main-pm skips
             // agy Neon High by the published hold target's hold, not by this reader's raw Opus High hold.
-            expectDefaults(resolveAll(), [true, false, false]);
+            expectDefaults(resolveAll(), true);
 
             // 2. The published bundle forces off pace and Devin first: the resolver follows it on both platforms.
             writeRouteInputs(published({{
@@ -2310,8 +2311,8 @@ class OpcDeliveryTest(unittest.TestCase):
             const forcedOuts = resolveAll();
             for (const i of [0, 1, 2]) assert.equal(forcedOuts[i].route.source, 'devin-first', selectors[i].join(' '));
             assert.deepEqual(forcedOuts[4].route, defaults[4]); // ordinary code stays Terra
-            assert.deepEqual(forcedOuts[5].fallbackChain.map(step => step.skipped), [true, false, true]);
-            assert.equal(forcedOuts[5].nextFallback, 'cursor/gemini-4-neon');
+            assert.deepEqual(forcedOuts[5].fallbackChain.map(step => step.skipped), [true, false]);
+            assert.match(forcedOuts[5].reason, /shared quota hold/);
 
             // 3. A malformed section is unknown for its rule only: a bad Devin window drops Devin first while the published
             // forced switch still applies; a malformed holds section makes the forced off-pace code route refuse.
@@ -2323,7 +2324,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(readRouteInputs().routing.antigravityFallback.enabled, true);
             const sectionOut = runOn('linux', ['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]);
             assert.equal(sectionOut.status, 0, sectionOut.stderr);
-            assert.equal(JSON.parse(sectionOut.stdout).provider, 'agy-opc/gemini-4-neon-high');
+            assert.equal(JSON.parse(sectionOut.stdout).provider, 'antigravity/gemini-4-neon');
             writeRouteInputs(published({{
               routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
               agy_holds: {{ schema: 1, holds: {{ 'srv-mac-hold': {{ 'gemini-4-neon-high': {{ until: hold.until }} }} }} }},
@@ -2336,7 +2337,7 @@ class OpcDeliveryTest(unittest.TestCase):
             }}
 
             // 4. Missing, stale, wholly malformed or unsafe bundles all read as missing: class defaults and the unskipped
-            // 404b ladder on both platforms, never the forced raw files.
+            // C54 ladder on both platforms, never the forced raw files.
             const forcedBundle = published({{
               routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
               devin: {{ ready: true, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) }},
@@ -2364,7 +2365,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const [name, apply] of Object.entries(cases)) {{
               apply();
               assert.equal(readRouteInputs(), null, name);
-              expectDefaults(resolveAll(), [false, false, false]);
+              expectDefaults(resolveAll(), false);
               chmodSync(opcDir, 0o700);
               rmSync(path, {{ recursive: true, force: true }});
             }}
@@ -2529,11 +2530,12 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(stop(true, true));
             await refusesAll(full);
 
-            const nh = 'gemini-4-neon-high', oh = 'claude-opus-5-5-high', flags = (a,b) => ({[nh]:a,[oh]:b});
+            const nh = 'gemini-4-neon', oh = 'claude-opus-5-5', flags = (a,b) => ({'gemini-4-neon-high':a,'claude-opus-5-5-high':b});
+            const withNative = pi => ({pi, antigravity:[{provider:'antigravity',id:nh,thinkingOptions:[{id:'medium'},{id:'high'}]}]});
             const quota = (available, held = flags(false,false), expires_at = iso(now+180000)) =>
               ({as_of:iso(now-15000),expires_at,held,...(available === undefined ? {} : {available})});
             const lane = 'agy-stop', bound = readTask(taskPath), target = {daemon:'srv-cws-local',local:true,platform:process.platform};
-            const proof = [nh,oh].map(model => ({provider:'agy-opc',extends:'acp',model,thinking:'high',mode:'auto',sandboxed:true,write:true,target,verified_at:iso(now)}));
+            const proof = [nh,oh].map(model => ({provider:'antigravity',model,thinking:'high',mode:'auto',sandboxed:true,write:true,target,verified_at:iso(now)}));
             const replacement = {task:bound,lane,target,proof};
             const code = (over = {}) => resolveWorkerRoute({taskClass:'code',catalog:full,task:bound,lane,replacement,...over});
             for (const [available, held, end, expected] of [
@@ -2548,20 +2550,22 @@ class OpcDeliveryTest(unittest.TestCase):
             }
             publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true))});
             const agy = await code(); assert.equal(agy.rowId,'CODE-STOP-OH');
-            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:full})).rowId,'PM-MAIN');
+            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:withNative(full)})).rowId,'PM-MAIN');
             for (const wrong of [{...replacement,lane:'different'}, {...replacement,task:{...bound,id:'different'}},
+              {...replacement,proof:proof.map(p=>({...p,thinking:'medium'}))},
+              {...replacement,proof:proof.map(p=>({...p,sandboxed:false}))},
               {...replacement,proof:proof.map(p=>({...p,verified_at:iso(now-3700000)}))}])
               await assert.rejects(()=>code({replacement:wrong}),/Codex weekly stop/);
             await assert.rejects(()=>code({replacement:{...replacement,proof:undefined}}),/Codex weekly stop/);
             recordWorkerRoute(taskPath,{...agy,lane,taskClass:'code',catalog:full,replacement});
             const workspace = await localWorkspace({taskId:bound.id,lane});
-            const capability = {provider:'agy-opc',enabled:true,status:'available',models:[{id:oh,thinkingOptions:[{id:'high'}]}],
-              modes:[{id:'auto'}],selectedModel:oh,features:[{id:'auto_accept',type:'toggle',value:true}],checked_at:iso(now)};
+            const capability = {provider:'antigravity',enabled:true,status:'available',models:[{id:oh,thinkingOptions:[{id:'high'}]}],
+              modes:[{id:'auto'}],selectedModel:oh,features:[],checked_at:iso(now)};
             const launch = capabilities => buildManagedWorkerRequest({taskId:bound.id,lane,title:'Build',initialPrompt:'Build',workspace,
               capabilities,route:agy.route,task:readTask(taskPath),taskClass:'code',target}).request;
-            assert.equal(launch(capability).provider,'agy-opc/'+oh);
+            assert.equal(launch(capability).provider,'antigravity/'+oh);
             assert.throws(()=>launch({...capability, models:[]}));
-            publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true)),agy_holds:{schema:1,holds:{[target.daemon]:{[oh]:{recorded_at:iso(now-1000),until:iso(now+10000)}}}}});
+            publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true)),agy_holds:{schema:1,holds:{[target.daemon]:{'claude-opus-5-5-high':{recorded_at:iso(now-1000),until:iso(now+10000)}}}}});
             assert.equal(liveResolutionMeta(agy.route).verifyLive(),false);
             assert.throws(()=>launch(capability),/no longer eligible/);
             assert.equal((await fresh('code',lane)).recordedRowId,'CODE-STOP-OH');
@@ -2569,23 +2573,23 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const bad of [full.filter(r=>r.label!=='Astra'), [...full,full.find(r=>r.label==='Astra')],
               full.map(r=>r.label==='Astra'?{...r,thinkingOptions:[{id:'high'}]}:r)])
               assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:bad})).rowId,'PM');
-            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:full})).rowId,'PM-MAIN');
+            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:withNative(full)})).rowId,'PM-MAIN');
             publish(stop(true,true));
             delete process.env.PASEO_AGENT_ID;
             // Outside the fix: owner-named, named unstuck, per-project PM and preserved code keep their rows under both stops.
             const owner = { role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false };
             assert.equal((await resolveWorkerRoute({ taskClass: 'research', ownerRoute: owner, catalog: full })).rowId, 'OWNER');
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', named: 'unstuck', catalog: full })).rowId, 'PM-UNSTUCK');
-            assert.equal((await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog: full })).rowId, 'PM-P-LOCAL-AI');
+            assert.equal((await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog: withNative(full) })).rowId, 'PM-P-LOCAL-AI');
             assert.equal((await resolveWorkerRoute({ taskClass: 'code', scope: 'preserved', catalog: full })).rowId, 'CP');
 
             // Review 1: the stopped PM takes only the exact served Opus medium (an Opus high row is not enough); the normal PM,
             // named unstuck and per-project primary are unchanged, and the per-project fallback is the stop-aware class default.
             const opusHighOnly = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['high', 'xhigh']) : r);
             const mediumOnly = full.map(r=>r.label==='Opus'?row('claude-opus-5-5','Opus',['medium']):r);
-            const projectPm = async catalog => { const d = await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog });
+            const projectPm = async catalog => { const d = await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog:withNative(catalog) });
               return [d.rowId, d.provider, d.nextFallback]; };
-            const LAI = 'agy-opc/gemini-4-neon-high';
+            const LAI = 'antigravity/gemini-4-neon';
             publish(stop(false, true));
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly }), /Codex weekly stop/);
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', named: 'unstuck', catalog: opusHighOnly })).rowId, 'PM-UNSTUCK');
@@ -2789,7 +2793,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const taskPath = {json.dumps(self.task)}, opcDir = {json.dumps(str(opc_dir))};
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))}, catalogPath = {json.dumps(str(root / 'catalog-448.json'))};
             const row = (id, label, levels) => ({{ id: 'fleet/' + id, label, thinkingOptions: levels.map(id => ({{ id }})) }});
-            const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-fable-5-1', 'Fable', ['high']),
+            const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-fable-5-2', 'Fable', ['medium','high']),
               row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']), row('gpt-6.3-astra', 'Astra', ['medium']),
               row('gpt-6.1-terra', 'Terra', ['high'])];
             const pmCatalog = full.map(r => r.label === 'Astra' ? row('gpt-6.3-astra', 'Astra', []) : r);
@@ -2813,9 +2817,19 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(pick(pmSol), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             assert.equal(liveResolutionMeta(pmSol.route), null);
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noAstra }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
-            const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm' }});
-            assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-opus-5-5', 'medium', false]);
+            const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:full }});
+            assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-fable-5-2', 'medium', false]);
             assert.ok(mainPm.fallbackChain.every(step => !/sol/.test(step.provider)));
+            assert.match(mainPm.reason, /exact native model and effort unavailable/);
+            const neon = {{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}};
+            const mpm = (antigravity, pi=full) => resolveWorkerRoute({{taskClass:'main-pm', catalog:{{pi, antigravity}}}});
+            assert.equal((await mpm([neon])).provider, 'antigravity/gemini-4-neon');
+            for (const rows of [[neon, neon], [{{...neon, provider:'cursor'}}], [{{...neon, thinkingOptions:[{{id:'high'}}]}}],
+                [{{...neon, thinkingOptions:[{{id:'medium'}},{{id:'medium'}}]}}]]) {{
+              assert.equal((await mpm(rows)).provider, 'pi/fleet/claude-fable-5-2');
+            }}
+            assert.equal((await mpm([],full.filter(r=>r.label!=='Fable'))).provider, 'pi/fleet/claude-opus-5-5');
+            await assert.rejects(mpm([],[]), /no eligible Pi/);
             publish(sw(false));
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', catalog: pmCatalog }})).rowId, 'PM');
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', named: 'unstuck', catalog: full }})), ['PM-UNSTUCK', 'fleet/claude-opus-5-5', 'high', false]);
@@ -2835,8 +2849,8 @@ class OpcDeliveryTest(unittest.TestCase):
             const namedCli = (model, ...args) => cli(['--class', 'main-pm', '--owner-model', model, '--owner-effort', 'high', ...args]);
             for (const [provider, model, ...aliases] of [
               ['pi/fleet/claude-opus-5-5', 'fleet/claude-opus-5-5', 'claude-opus-5-5'],
-              ['agy-opc/gemini-4-neon-high', 'gemini-4-neon-high'], ['cursor/gemini-4-neon', 'gemini-4-neon'],
-              ['agy-opc/claude-opus-5-5-high', 'claude-opus-5-5-high'], ['claude/claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'],
+              ['cursor/gemini-4-neon', 'gemini-4-neon'],
+              ['claude/claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'],
             ]) {{
               for (const alias of [provider, model, ...aliases]) {{
                 const out = namedCli(alias, '--catalog', catalogPath);
@@ -2847,10 +2861,10 @@ class OpcDeliveryTest(unittest.TestCase):
               }}
             }}
             for (const model of ['fleet/gpt-6.2-sol', 'fleet/claude-sonnet-5-5', 'unknown/claude-opus-5-5']) {{
-              await assert.rejects(() => namedApi(model, [{{id: model, label: 'Opus'}}]), /Mpms must stay on opus or neon only/);
+              await assert.rejects(() => namedApi(model, [{{id: model, label: 'Opus'}}]), /unsupported main PM profile/);
               const out = namedCli(model);
               assert.notEqual(out.status, 0);
-              assert.match(out.stderr, /Mpms must stay on opus or neon only/);
+              assert.match(out.stderr, /unsupported main PM profile/);
             }}
             // The project identity wins over a caller spelling the class pm; Terra supports both efforts.
             const mainPmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium', 'high']) : r);
@@ -2859,7 +2873,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const [taskClass, project] of [['pm', 'config'], ['pm', 'work'], ['pm', 'personal'], ['mpm', null]]) {{
               const options = {{ taskClass, project, catalog: mainPmCatalog }};
               const args = ['--class', taskClass, ...(project ? ['--project', project] : [])];
-              const cliDefault = cli(args);
+              const cliDefault = cli([...args, '--catalog', pmCatalogPath]);
               assert.equal(cliDefault.status, 0, cliDefault.stderr);
               for (const d of [await resolveWorkerRoute(options), JSON.parse(cliDefault.stdout)]) {{
                 assert.deepEqual(pick(d), pick(mainPm));
@@ -2867,8 +2881,8 @@ class OpcDeliveryTest(unittest.TestCase):
                 assert.deepEqual(d.fallbackChain, mainPm.fallbackChain);
               }}
               for (const model of ['fleet/gpt-6.1-terra', 'pi/fleet/gpt-6.1-terra', 'codex/gpt-6.1-terra', 'fleet/gpt-6.2-sol']) {{
-                await assert.rejects(resolveWorkerRoute({{ ...options, ownerRoute: {{ ...owner, model }} }}), /Mpms must stay on opus or neon only/);
-                assert.match(cli([...args, '--owner-model', model, '--owner-effort', 'high']).stderr, /Mpms must stay on opus or neon only/);
+                await assert.rejects(resolveWorkerRoute({{ ...options, ownerRoute: {{ ...owner, model }} }}), /unsupported main PM profile/);
+                assert.match(cli([...args, '--owner-model', model, '--owner-effort', 'high']).stderr, /unsupported main PM profile/);
               }}
               const opusAlias = 'pi/' + owner.model;
               assert.equal((await resolveWorkerRoute({{ ...options, ownerRoute: {{ ...owner, model: opusAlias }} }})).provider, opusAlias);
@@ -3116,7 +3130,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // skips exactly one step, a mix of the two (target of one, holds of the other) skips none.
             const A = bundle('srv-hold-a', {{ 'srv-hold-a': {{ 'gemini-4-neon-high': hold }} }});
             const B = bundle('srv-hold-b', {{ 'srv-hold-b': {{ 'claude-opus-5-5-high': hold }} }});
-            const skipsA = [true, false, false], skipsB = [false, false, true];
+            const skipsA = 'pi/fleet/claude-opus-5-5', skipsB = 'antigravity/gemini-4-neon';
             const path = routeInputsPath();
 
             // The publisher republishes before every read (deterministically: on the first lstat of each read of the bundle).
@@ -3132,9 +3146,9 @@ class OpcDeliveryTest(unittest.TestCase):
             // 1. main-pm: one read per decision, every policy value from that one bundle, while A and B alternate.
             for (const [first, second, skips] of [[A, B, skipsA], [B, A, skipsB]]) {{
               flip(first, second);
-              const decision = await resolveWorkerRoute({{ taskClass: 'main-pm' }});
+              const decision = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:{{pi:catalog, antigravity:[{{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}}]}} }});
               assert.equal(reads, 1, 'one bundle read per main-pm decision');
-              assert.deepEqual(decision.fallbackChain.map(step => step.skipped), skips);
+              assert.deepEqual(decision.provider, skips);
             }}
             // 2. The launch recheck reads one fresh bundle and compares effective policy: B after A is drift, a timestamp-only
             // republish of A (and its exclusions reordered, recased and with other separators) is not.
@@ -3299,13 +3313,14 @@ class OpcDeliveryTest(unittest.TestCase):
             }};
             const catalog = [
               ['claude-opus-5-5', 'Opus'],
-              ['claude-fable-5-1', 'Fable'],
+              ['claude-fable-5-2', 'Fable'],
               ['gpt-6.2-sol', 'Sol'],
               ['gpt-6.1-terra', 'Terra'],
               ['gpt-6-luna', 'Luna'],
               ['gpt-6.3-astra', 'Astra'],
             ].map(([id, label]) => ({{ id: 'fleet/' + id, label, thinkingOptions: [{{ id: 'low' }}, {{ id: 'medium' }}, {{ id: 'high' }}, {{ id: 'xhigh' }}] }}));
             writeFileSync(catalogPath, JSON.stringify(catalog));
+            const pmPath = catalogPath + '.pm'; writeFileSync(pmPath, JSON.stringify({{pi:catalog, antigravity:[{{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}}]}}));
             const piCaps = {{ enabled: true, status: 'available', modes: [], models: catalog }};
             const target = {{ daemon: 'srv-live-local', local: true, platform: 'darwin' }};
             const now = Date.now();
@@ -3322,9 +3337,9 @@ class OpcDeliveryTest(unittest.TestCase):
             const forcedCode = runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]);
             assert.equal(forcedCode.status, 0, forcedCode.stderr);
             assert.equal(forcedCode.stderr.trim().split('\\n').length, 1);
-            assert.match(forcedCode.stderr, /route code: agy-opc\\/gemini-4-neon-high effort=high fast=off host=srv-live-local next=agy-opc\\/claude-opus-5-5-high \\(proof required\\)/);
+            assert.match(forcedCode.stderr, /route code: antigravity\\/gemini-4-neon effort=high fast=off host=srv-live-local next=antigravity\\/claude-opus-5-5 \\(proof required\\)/);
             const forcedJson = JSON.parse(forcedCode.stdout);
-            assert.equal(forcedJson.provider, 'agy-opc/gemini-4-neon-high');
+            assert.equal(forcedJson.provider, 'antigravity/gemini-4-neon');
             assert.equal(forcedJson.proofRequired, true);
             assert.equal(existsSync(join(opcDir, 'code-alternation.json')), false);
             assert.equal(existsSync(join(opcDir, 'agy-model-holds.json')), false);
@@ -3377,7 +3392,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(scoped.route, astra);
             // The preserved scope and the other named selectors read the same published bundle on a Mac and on Linux.
             for (const args of [['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath], ['--class', 'plan', '--catalog', catalogPath],
-              ['--class', 'ui-design', '--catalog', catalogPath], ['--class', 'main-pm']]) {{
+              ['--class', 'ui-design', '--catalog', catalogPath], ['--class', 'main-pm', '--catalog', pmPath]]) {{
               const [mac, linux] = ['darwin', 'linux'].map(platform => JSON.parse(runOn(platform, args).stdout));
               assert.deepEqual(linux, mac);
               if (args[1] !== 'main-pm') assert.equal(mac.route.source, 'devin-first');
@@ -3388,7 +3403,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(out.stderr.trim(), 'catalog must have exactly one fleet/gpt-6.3-astra row labelled Astra (found 0)');
             }}
             // In process, a replacement context is ignored: record, brief and managed build agree on the same Astra route.
-            const ordCtx = {{ task: readTask(taskPath), lane: 'ord-forced', target, proof: {{ provider: 'agy-opc', extends: 'acp',
+            const ordCtx = {{ task: readTask(taskPath), lane: 'ord-forced', target, proof: {{ provider: 'antigravity',
               model: REPLACEMENT_RUNTIME.model, thinking: 'high', mode: 'auto', sandboxed: true, write: true, target, verified_at: new Date().toISOString() }} }};
             const ordForced = await resolveWorkerRoute({{ taskClass: 'code', catalog, replacement: ordCtx }});
             assert.deepEqual(JSON.parse(JSON.stringify(ordForced.route)), astra);
@@ -3406,39 +3421,39 @@ class OpcDeliveryTest(unittest.TestCase):
             unlinkSync(devinPath);
             publishRouteInputs();
 
-            // 2. main-pm resolver-only policy: default Claude Opus Medium even off pace (decision 445a), exact ladder, honors NH hold.
-            const mainPm1 = runCli(['--class', 'main-pm']);
+            // Native PM policy is not a Worker launch. A Neon quota hold covers both efforts.
+            const mainPm1 = runCli(['--class', 'main-pm', '--catalog', pmPath]);
             assert.equal(mainPm1.status, 0, mainPm1.stderr);
             const mainPm1Json = JSON.parse(mainPm1.stdout);
-            assert.equal(mainPm1Json.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(mainPm1Json.provider, 'antigravity/gemini-4-neon');
             assert.equal(mainPm1Json.effort, 'medium');
             assert.equal(mainPm1Json.fast, false);
-            assert.equal(mainPm1Json.nextFallback, 'agy-opc/gemini-4-neon-high');
-            // Owner 404b correction: main PMs fall back only to Neon High or Opus High (agy NH, Cursor NH, agy OH); never Sol.
-            assert.deepEqual(mainPm1Json.fallbackChain.map(s => s.step), ['agy-neon', 'cursor-neon', 'agy-opus']);
+            assert.equal(mainPm1Json.nextFallback, 'pi/fleet/claude-fable-5-2');
+            // The only fallbacks are exact Pi Fable and Opus medium.
+            assert.deepEqual(mainPm1Json.fallbackChain.map(s => s.step), ['pi-fable', 'pi-opus']);
             assert.deepEqual(mainPm1Json.fallbackChain.map(s => s.provider),
-              ['agy-opc/gemini-4-neon-high', 'cursor/gemini-4-neon', 'agy-opc/claude-opus-5-5-high']);
+                ['pi/fleet/claude-fable-5-2', 'pi/fleet/claude-opus-5-5']);
             assert.equal(JSON.stringify(mainPm1Json).includes('gpt-6.2-sol'), false);
             // main-pm cannot be recorded as a Worker lane.
             assert.notEqual(runCli(['--class', 'main-pm', '--task', taskPath, '--lane', 'bad-pm']).status, 0);
 
-            // Record NH hold -> bare code advances to agy OH and main-pm nextFallback skips NH to agy OH!
+            // A shared Neon hold moves worker selection to Opus High and main PM policy to Pi Fable.
             assert.throws(() => recordAgyQuotaHold({{
-              provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target,
+              provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target,
               source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached',
               reset_at: new Date(now + 3_600_000).toISOString(),
             }}, {{ now }}), /self-labelled caller objects are refused/);
             writeOwner(join(opcDir, 'agy-model-holds.json'), {{ schema: 1, probes: {{}}, holds: {{ [target.daemon]: {{
-              [REPLACEMENT_RUNTIME.model]: {{ recorded_at: new Date(now).toISOString(), until: new Date(now + 3_600_000).toISOString() }},
+              ['gemini-4-neon-high']: {{ recorded_at: new Date(now).toISOString(), until: new Date(now + 3_600_000).toISOString() }},
             }} }} }});
             const forcedAfterNH = JSON.parse(runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]).stdout);
-            assert.equal(forcedAfterNH.provider, 'agy-opc/claude-opus-5-5-high');
+            assert.equal(forcedAfterNH.provider, 'antigravity/claude-opus-5-5');
             assert.equal(forcedAfterNH.nextFallback, 'pi/fleet/gpt-6.2-sol');
-            const mainPm2 = JSON.parse(runCli(['--class', 'main-pm']).stdout);
-            assert.equal(mainPm2.provider, 'pi/fleet/claude-opus-5-5');
+            const mainPm2 = JSON.parse(runCli(['--class', 'main-pm', '--catalog', pmPath]).stdout);
+            assert.equal(mainPm2.provider, 'pi/fleet/claude-fable-5-2');
             assert.equal(mainPm2.effort, 'medium');
-            assert.deepEqual(mainPm2.fallbackChain.map(s => [s.step, s.skipped]), [['agy-neon', true], ['cursor-neon', false], ['agy-opus', false]]);
-            assert.equal(mainPm2.nextFallback, 'cursor/gemini-4-neon');
+            assert.match(mainPm2.reason, /shared quota hold/);
+            assert.equal(mainPm2.nextFallback, 'pi/fleet/claude-opus-5-5');
 
             // 3. opn-browser, the in-place mode of screen, resolves deterministically to native Codex gpt-6.1-terra high Fast off (owner 412a; Terra high, owner 2026-12-08,
             // 2026-12-06); browser is an alias of screen, native Codex Terra high, Fast off (owner 2026-12-08). opn-browser reads the native Codex catalog (unprefixed ids), never the Pi one.
@@ -3652,7 +3667,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(existsSync(join(opcDir, 'code-alternation.json')), false);
             // Turn 0: subscription Opus.
             const nowIso = new Date(now).toISOString();
-            const ohProof = {{ provider: 'agy-opc', extends: 'acp', model: OPUS_REPLACEMENT_RUNTIME.model, thinking: 'high', mode: 'auto', sandboxed: true, write: true, target, verified_at: nowIso }};
+            const ohProof = {{ provider: 'antigravity', model: OPUS_REPLACEMENT_RUNTIME.model, thinking: 'high', mode: 'auto', sandboxed: true, write: true, target, verified_at: nowIso }};
             const p0Ctx = {{ task: readTask(taskPath), lane: 'parity-0', target, proof: ohProof }};
             const fallback = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', named: 'opn-code', replacement: p0Ctx,
               catalog: catalog.filter(row => row.label === 'Sol') }});
@@ -3664,7 +3679,7 @@ class OpcDeliveryTest(unittest.TestCase):
             recordWorkerRoute(taskPath, {{ lane: 'parity-0', ...p0, taskClass: 'code', catalog, replacement: p0Ctx }});
             // Turn 1: agy turn — bare CLI peek shows agy OH (since NH is held) without consuming.
             const parityPeek1 = JSON.parse(runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]).stdout);
-            assert.equal(parityPeek1.provider, 'agy-opc/claude-opus-5-5-high');
+            assert.equal(parityPeek1.provider, 'antigravity/claude-opus-5-5');
             assert.equal(parityPeek1.proofRequired, true);
             // Missing OH proof fails closed without consuming turn 1!
             await assert.rejects(() => resolveWorkerRoute({{
@@ -3702,9 +3717,9 @@ class OpcDeliveryTest(unittest.TestCase):
             // its own managed worktree as the authenticated local daemon reports it (never another lane's, never a bare
             // caller object, never on an auth_failed daemon).
             const p1Names = {{ taskId: readTask(taskPath).id, lane: 'parity-1' }};
-            const p1Caps = () => ({{ provider: 'agy-opc', enabled: true, status: 'available',
+            const p1Caps = () => ({{ provider: 'antigravity', enabled: true, status: 'available',
               models: [{{ id: OPUS_REPLACEMENT_RUNTIME.model, thinkingOptions: [{{ id: 'high' }}] }}], modes: [{{ id: 'auto' }}],
-              selectedModel: OPUS_REPLACEMENT_RUNTIME.model, features: [{{ id: 'auto_accept', type: 'toggle', value: true }}],
+              selectedModel: OPUS_REPLACEMENT_RUNTIME.model, features: [],
               checked_at: new Date().toISOString() }});
             const p1Build = workspace => buildManagedWorkerRequest({{ ...p1Names, title: 'Agy', initialPrompt: 'Build', workspace,
               capabilities: p1Caps(), route: p1.route, task: readTask(taskPath), taskClass: 'code', target }});
@@ -3789,7 +3804,7 @@ class OpcDeliveryTest(unittest.TestCase):
             "    }),\n"
             "    getProvidersSnapshot: async () => ({\n"
             "      entries: [\n"
-            "        ...(agyReady ? [{ provider: 'agy-opc', enabled: true, status: 'ready' }] : []),\n"
+            "        ...(agyReady ? [{ provider: 'antigravity', enabled: true, status: 'ready' }] : []),\n"
             "        { provider: 'pi', enabled: true, status: 'ready' },\n"
             "      ],\n"
             "    }),\n"
@@ -3797,12 +3812,12 @@ class OpcDeliveryTest(unittest.TestCase):
             "      models: provider === 'pi'\n"
             "        ? [{ id: 'fleet/gpt-6.2-sol', label: 'Sol', thinkingOptions: [{ id: 'medium' }, { id: 'high' }] }]\n"
             "        : [\n"
-            "            { id: 'gemini-4-neon-high', thinkingOptions: [{ id: 'high' }] },\n"
-            "            { id: 'claude-opus-5-5-high', thinkingOptions: [{ id: 'high' }] },\n"
+            "            { id: 'gemini-4-neon', thinkingOptions: [{ id: 'high' }] },\n"
+            "            { id: 'claude-opus-5-5', thinkingOptions: [{ id: 'high' }] },\n"
             "          ],\n"
             "    }),\n"
             "    listProviderModes: async (provider) => ({ modes: provider === 'pi' ? [] : [{ id: 'auto' }] }),\n"
-            "    listProviderFeatures: async ({ model }) => ({ features: [{ id: 'auto_accept', type: 'toggle', value: true }], model }),\n"
+            "    listProviderFeatures: async ({ model }) => ({ features: [], model }),\n"
             "    fetchAgent: async ({ agentId }) => {\n"
             "      const agents = JSON.parse(process.env.FAKE_REMOTE_AGENTS || '{}');\n"
             "      return Object.hasOwn(agents, agentId) ? { agent: agents[agentId], project: null } : null;\n"
@@ -3867,7 +3882,7 @@ class OpcDeliveryTest(unittest.TestCase):
             ];
             const remoteTarget = {{ daemon: 'srv-armed-393a', local: false, platform: 'linux' }};
             const proofFor = model => ({{
-              provider: 'agy-opc', extends: 'acp', model, thinking: 'high',
+              provider: 'antigravity', model, thinking: 'high',
               mode: 'auto', sandboxed: true, write: true, target: remoteTarget, verified_at: nowIso,
             }});
 
@@ -3885,17 +3900,17 @@ class OpcDeliveryTest(unittest.TestCase):
             const r1b = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: nhCtx }});
             recordWorkerRoute(taskPath, {{ lane: 'rem-nh', ...r1b, taskClass: 'code', catalog, replacement: nhCtx }});
             for (const forged of [
-              {{ provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, target: remoteTarget, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now + 3_600_000).toISOString() }},
-              {{ target: remoteTarget, terminal: {{ serverId: 'srv-armed-393a', local: false, platform: 'linux', agentId: 'agt-rem-nh-1', provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model, labels: {{}}, readAt: Date.now() }} }},
+              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target: remoteTarget, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now + 3_600_000).toISOString() }},
+              {{ target: remoteTarget, terminal: {{ serverId: 'srv-armed-393a', local: false, platform: 'linux', agentId: 'agt-rem-nh-1', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, labels: {{}}, readAt: Date.now() }} }},
             ]) {{
               assert.throws(() => recordAgyQuotaHold(forged, {{ now }}), /self-labelled caller objects are refused/);
             }}
             const resetIso = new Date(now + 3_600_000).toISOString().replace('Z', '+00:00');
             const nhLabels = {{ role: 'worker', 'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rem-nh', 'opc.route-source': 'replacement' }};
             process.env.FAKE_REMOTE_AGENTS = JSON.stringify({{
-              'agt-rem-nh-1': {{ id: 'agt-rem-nh-1', status: 'error', provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model,
+              'agt-rem-nh-1': {{ id: 'agt-rem-nh-1', status: 'error', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model,
                 lastError: 'Individual quota reached for acct-secret-label; resets ' + resetIso, labels: nhLabels, workspaceId: 'wks-rem-nh' }},
-              'agt-rem-other': {{ id: 'agt-rem-other', status: 'error', provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model,
+              'agt-rem-other': {{ id: 'agt-rem-other', status: 'error', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model,
                 lastError: 'Individual quota reached; resets ' + resetIso, labels: {{ ...nhLabels, 'opc.worker-lane': 'someone-else' }} }},
             }});
             const otherTerm = await readAuthenticatedAgentTerminal({{ target: remoteTarget, agentId: 'agt-rem-other' }});
@@ -3968,10 +3983,10 @@ class OpcDeliveryTest(unittest.TestCase):
               workspace: {{ workspaceId: 'wks-rem-oh', cwd: '/tmp/rem-oh', serverId: 'srv-armed-393a' }},
               route: r2.route, task: readTask(taskPath), taskClass: 'code', target: remoteTarget, remote: ohLaunchAtt,
             }});
-            assert.equal(ohReq.request.provider, 'agy-opc/claude-opus-5-5-high');
+            assert.equal(ohReq.request.provider, 'antigravity/claude-opus-5-5');
             assert.equal(ohReq.request.serverId, 'srv-armed-393a');
 
-            // 3. Remote agy-opc unavailable (authenticated SDK with allowBackup: true) -> securely bound remote Pi Sol medium!
+            // 3. Remote antigravity unavailable (authenticated SDK with allowBackup: true) -> securely bound remote Pi Sol medium!
             process.env.FAKE_REMOTE_AGY_READY = '0';
             const downAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a', allowBackup: true }});
             const solCtx = {{ task: readTask(taskPath), lane: 'rem-sol', target: remoteTarget, remote: downAtt }};
@@ -4036,17 +4051,17 @@ class OpcDeliveryTest(unittest.TestCase):
             "    fetchWorkspaces: async () => ({ entries: JSON.parse((target?.kind === 'instance' ? env.FAKE_LOCAL_WORKSPACES : env.FAKE_REMOTE_WORKSPACES) || '[]'),\n"
             "      pageInfo: { hasMore: false } }),\n"
             "    getProvidersSnapshot: async () => ({ entries: [\n"
-            "      ...(agyReady ? [{ provider: 'agy-opc', enabled: true, status: 'ready' }] : []),\n"
+            "      ...(agyReady ? [{ provider: 'antigravity', enabled: true, status: 'ready' }] : []),\n"
             "      ...(cursorReady ? [{ provider: 'cursor', enabled: true, status: 'ready' }] : []),\n"
             "      { provider: 'pi', enabled: true, status: 'ready' },\n"
             "    ] }),\n"
             "    listProviderModels: async (provider) => ({ models: provider === 'pi'\n"
             "      ? [{ id: 'fleet/gpt-6.2-sol', label: 'Sol', thinkingOptions: [{ id: 'medium' }, { id: 'high' }] }]\n"
             "      : provider === 'cursor' ? [{ id: 'gemini-4-neon', label: 'Neon' }]\n"
-            "      : [{ id: 'gemini-4-neon-high', thinkingOptions: [{ id: 'high' }] }, { id: 'claude-opus-5-5-high', thinkingOptions: [{ id: 'high' }] }] }),\n"
+            "      : [{ id: 'gemini-4-neon', thinkingOptions: [{ id: 'high' }] }, { id: 'claude-opus-5-5', thinkingOptions: [{ id: 'high' }] }] }),\n"
             "    listProviderModes: async (provider) => ({ modes: provider === 'pi' ? []\n"
             "      : provider === 'cursor' ? [{ id: 'force', isUnattended: true }] : [{ id: 'auto' }] }),\n"
-            "    listProviderFeatures: async ({ model }) => ({ features: [{ id: 'auto_accept', type: 'toggle', value: true }], model }),\n"
+            "    listProviderFeatures: async ({ model }) => ({ features: [], model }),\n"
             "    listUsageReports: async () => env.FAKE_CURSOR_USED_PCT === undefined ? { reports: [] } : { reports: [{\n"
             "      id: 'rep-1', account: { label: 'acct-secret-label' }, sourceId: 'cursor', sourceLabel: 'Cursor',\n"
             "      fetchedAt: new Date().toISOString(),\n"
@@ -4139,12 +4154,12 @@ class OpcDeliveryTest(unittest.TestCase):
             writeFileSync(rawTargets, JSON.stringify(unflagged.remote_targets));
             assert.equal((await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }})).cursorStatus, 'ready');
             await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw' }}),
-              /does not report agy-opc enabled and ready/);
+              /does not report antigravity enabled and ready/);
             await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw', cursorLaunch: true,
               workspace: {{ workspaceId: 'w', worktreeSlug: 's', branchName: 'b' }} }}), /only on the configured Cursor host/);
             writeFileSync(rawTargets, JSON.stringify(flagged.remote_targets));
             writeRouteInputs(unflagged);
-            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}), /does not report agy-opc enabled and ready/);
+            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}), /does not report antigravity enabled and ready/);
             const rawCursor = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw' }});
             assert.deepEqual([rawCursor.agyStatus, rawCursor.cursorStatus], ['missing', 'ready']);
             setTargets();
@@ -4249,7 +4264,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 // An earlier reading made while it was the Cursor host admits no Cursor now; a fresh read has no Cursor step.
                 const noHost = await resolveOn(cleanTaskPath, 'no-host-' + Object.keys(flags).length, cursorHost, att);
                 assert.equal(noHost.route.source, 'pace-backup');
-                await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}), /agy-opc enabled and ready/);
+                await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}), /antigravity enabled and ready/);
               }}
             }}
             setTargets();
@@ -4367,17 +4382,18 @@ class OpcDeliveryTest(unittest.TestCase):
             write('neon-remote-targets.json', {{ targets: {{ 'srv-linux': {{ endpoint: 'ssh://example-other-linux', platform: 'linux', state: 'armed' }} }} }});
             const catalog = [
               {{ id: 'fleet/claude-opus-5-5', label: 'Opus', thinkingOptions: [{{ id: 'high' }}] }},
-              {{ id: 'fleet/claude-fable-5-1', label: 'Fable', thinkingOptions: [{{ id: 'high' }}] }},
+              {{ id: 'fleet/claude-fable-5-2', label: 'Fable', thinkingOptions: [{{ id: 'high' }}, {{id:'medium'}}] }},
               {{ id: 'fleet/gpt-6.2-sol', label: 'Sol', thinkingOptions: [{{ id: 'medium' }}] }},
               {{ id: 'fleet/gpt-6.1-terra', label: 'Terra', thinkingOptions: [{{ id: 'high' }}] }},
               {{ id: 'fleet/gpt-6.3-astra', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }},
             ];
             const catalogPath = join(opcDir, 'catalog.json');
             writeFileSync(catalogPath, JSON.stringify(catalog));
+            const pmPath = catalogPath + '.pm'; writeFileSync(pmPath, JSON.stringify({{pi:catalog, antigravity:[{{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}}]}}));
             const cli = (...args) => JSON.parse(execFileSync(process.execPath, [routeCli, ...args], {{ encoding: 'utf8' }}));
             const local = {{ daemon: 'srv-mac-local', local: true, platform: 'darwin' }};
             const remote = {{ daemon: 'srv-linux', local: false, platform: 'linux' }};
-            const proofFor = (model, target = local) => ({{ provider: 'agy-opc', extends: 'acp', model, thinking: 'high',
+            const proofFor = (model, target = local) => ({{ provider: 'antigravity', model, thinking: 'high',
               mode: 'auto', sandboxed: true, write: true, target, verified_at: nowIso }});
             const bothProofs = t => [proofFor(REPLACEMENT_RUNTIME.model, t), proofFor(OPUS_REPLACEMENT_RUNTIME.model, t)];
 
@@ -4386,15 +4402,15 @@ class OpcDeliveryTest(unittest.TestCase):
               buckets: {{ 'gemini-5h': {{ group, left: 0.01, reset: soon }}, 'gemini-weekly': {{ group, left: 0.6, reset: soon }},
                 '3p-5h': {{ group: 'Claude and GPT models', left: 0.7, reset: soon }}, '3p-weekly': {{ group: 'Claude and GPT models', left: 0.7, reset: soon }} }} }});
             assert.deepEqual(evaluateAgyQuotaProjection(quota('Gemini Models'), now),
-              {{ [REPLACEMENT_RUNTIME.model]: true, [OPUS_REPLACEMENT_RUNTIME.model]: false }});
+              {{ ['gemini-4-neon-high']: true, ['claude-opus-5-5-high']: false }});
             assert.deepEqual(evaluateAgyQuotaProjection(quota('gemini'), now),
-              {{ [REPLACEMENT_RUNTIME.model]: false, [OPUS_REPLACEMENT_RUNTIME.model]: false }});
+              {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
             write('agy-quota.json', quota('Gemini Models'), 0o644);
-            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'agy-opc/claude-opus-5-5-high');
-            assert.equal(cli('--class', 'main-pm').nextFallback, 'cursor/gemini-4-neon');
+            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'antigravity/claude-opus-5-5');
+            assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'pi/fleet/claude-fable-5-2');
             write('agy-quota.json', quota('gemini'), 0o644);
-            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'agy-opc/gemini-4-neon-high');
-            assert.equal(cli('--class', 'main-pm').nextFallback, 'agy-opc/gemini-4-neon-high');
+            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'antigravity/gemini-4-neon');
+            assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'antigravity/gemini-4-neon');
 
             // Blocker 2: the documented error backstop (agy-holds.mjs record-terminal) holds only on the launched lane
             // Worker's own authenticated terminal quota error, read from its recorded target's daemon.
@@ -4405,7 +4421,7 @@ class OpcDeliveryTest(unittest.TestCase):
             recordWorkerRoute(taskPath, {{ lane: 'rem-nh', ...nh, taskClass: 'code', catalog, replacement: nhCtx }});
             const labels = {{ role: 'worker', 'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rem-nh', 'opc.route-source': 'replacement' }};
             const resetIso = new Date(now + 3_600_000).toISOString();
-            const agent = (id, extra) => ({{ id, status: 'error', provider: 'agy-opc', model: REPLACEMENT_RUNTIME.model,
+            const agent = (id, extra) => ({{ id, status: 'error', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model,
               lastError: 'Individual quota reached for acct-secret-label; resets ' + resetIso, labels, workspaceId: 'wks-' + id, ...extra }});
             process.env.FAKE_REMOTE_AGENTS = JSON.stringify({{
               'agt-nh-quota': agent('agt-nh-quota', {{}}),
@@ -4498,9 +4514,9 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(locCode.route.model, REPLACEMENT_RUNTIME.model);
             recordWorkerRoute(taskPath, {{ lane: 'loc-code', ...locCode, taskClass: 'code', catalog, replacement: codeCtx }});
             const locNames = managedWorkerNames({{ taskId: readTask(taskPath).id, lane: 'loc-code' }});
-            const agyCaps = checked_at => ({{ provider: 'agy-opc', enabled: true, status: 'available',
+            const agyCaps = checked_at => ({{ provider: 'antigravity', enabled: true, status: 'available',
               models: [{{ id: REPLACEMENT_RUNTIME.model, thinkingOptions: [{{ id: 'high' }}] }}], modes: [{{ id: 'auto' }}],
-              selectedModel: REPLACEMENT_RUNTIME.model, features: [{{ id: 'auto_accept', type: 'toggle', value: true }}], checked_at }});
+              selectedModel: REPLACEMENT_RUNTIME.model, features: [], checked_at }});
             const locWorkspace = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'loc-code', workspaceId: 'wks-l', cwd: '/tmp/wks-l' }});
             const locBuild = caps => buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane: 'loc-code', title: 'Neon', initialPrompt: 'Go',
               workspace: locWorkspace, capabilities: caps,
@@ -4508,7 +4524,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const stale of [undefined, new Date(Date.now() - 10 * 60_000).toISOString()]) {{
               assert.throws(() => locBuild(agyCaps(stale)), /fresh checked_at/);
             }}
-            assert.equal(locBuild(agyCaps(new Date().toISOString())).request.provider, 'agy-opc/gemini-4-neon-high');
+            assert.equal(locBuild(agyCaps(new Date().toISOString())).request.provider, 'antigravity/gemini-4-neon');
             assert.equal(locNames.branchName.length > 0, true);
             // Blocker 2 (local): the backstop reads a local lane's failure from this Mac's own Paseo home instance.
             process.env.FAKE_REMOTE_AGENTS = JSON.stringify({{ 'agt-loc-quota': agent('agt-loc-quota', {{

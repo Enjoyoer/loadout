@@ -6,6 +6,12 @@ const fs = require("fs"), os = require("os"), path = require("path"), zlib = req
 const p = JSON.parse(zlib.gunzipSync(Buffer.from(process.argv[2], "base64")).toString());
 // wrote: this run changed, or may have changed, the host (its config or its Pi runtime), so a reload is owed.
 const disabled = p.disabled || [];
+const retire = p.retireProviders === undefined ? {} : p.retireProviders;
+const sortedJson = (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
+const digestOf = value => crypto.createHash('sha256').update(JSON.stringify(value, sortedJson)).digest('hex');
+const native = p.providers.antigravity?.models === null;
+const modelOverride = row => Object.keys(row).some(k => /model/i.test(k));
 // result.disabled: only the listed ids this run turns off (enabled or missing before); a row already off is not news.
 const result = { host: p.host, changed: false, wrote: false, backup: null, preserved: [], disabled: [], verified: false, prune_errors: [], error: null };
 function done(code) {
@@ -14,6 +20,8 @@ function done(code) {
 }
 // A disabled provider reads back as enabled:false with no models key, so its picker shows nothing.
 function labelsMatch(providers) {
+  if (native && (providers.antigravity?.enabled !== true || modelOverride(providers.antigravity))) return false;
+  if (Object.keys(retire).some(k => Object.hasOwn(providers, k))) return false;
   if (!disabled.every(k => providers[k] && providers[k].enabled === false && !('models' in providers[k]))) return false;
   return Object.keys(p.providers).every(k => {
     const want = p.providers[k].models, got = (providers[k] || {}).models || [];
@@ -22,6 +30,17 @@ function labelsMatch(providers) {
 }
 try {
   // paseo_providers.py refuses these first; the merge never trusts its payload alone.
+  for (const [id, row] of Object.entries(p.providers)) {
+    if (row.models === null && (id !== 'antigravity' || row.enabled !== true)) throw Error('invalid native catalog request');
+  }
+  if ('retireAntigravityModels' in p && (!native || typeof p.retireAntigravityModels !== 'string' || !/^[a-f0-9]{64}$/.test(p.retireAntigravityModels)))
+    throw Error('invalid retireAntigravityModels');
+  if (!retire || typeof retire !== 'object' || Array.isArray(retire)) throw Error('invalid retireProviders');
+  for (const [k, digest] of Object.entries(retire)) {
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(k) || ['pi','claude','codex','copilot','opencode','omp','antigravity','cursor','acp'].includes(k) ||
+        typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest) || disabled.includes(k) ||
+        [p.providers, p.env, p.required_env, p.launch].some(map => map && k in map)) throw Error('invalid retirement for ' + k);
+  }
   for (const k of disabled) {
     if (['pi', 'claude', 'codex'].includes(k)) throw Error('refusing to disable protected provider ' + k);
     if (k in p.providers) throw Error('provider ' + k + ' is both pinned and disabled');
@@ -162,6 +181,13 @@ try {
     const cfg = JSON.parse(raw), agents = cfg.agents || {}, prev = agents.providers || {};
     const merged = Object.assign({}, prev);
     for (const k of Object.keys(p.providers)) merged[k] = Object.assign({}, prev[k] || {}, p.providers[k]);
+    if (native) {
+      const prior = prev.antigravity || {};
+      if (Object.hasOwn(prior, 'models') && (!Array.isArray(prior.models) || digestOf(prior.models) !== p.retireAntigravityModels))
+        throw Error('refusing to retire divergent antigravity models');
+      delete merged.antigravity.models;
+      if (modelOverride(merged.antigravity)) throw Error('refusing residual antigravity model overrides');
+    }
     for (const k of Object.keys(p.env)) {
       merged[k] = Object.assign({}, merged[k] || {});
       merged[k].env = Object.assign({}, (prev[k] || {}).env || {}, p.env[k]);
@@ -170,6 +196,13 @@ try {
     // declares is removed, so dropping pi.isolated drops its row.
     const removed = Object.keys(prev).filter(k => !(k in p.providers) && !(k in p.env) && !disabled.includes(k)
       && prev[k] && prev[k].extends === 'pi' && [].concat(prev[k].command || []).includes('--loadout-isolated'));
+    for (const [k, digest] of Object.entries(retire)) {
+      if (!Object.hasOwn(prev, k)) continue;
+      const row = prev[k];
+      if (row?.extends !== 'acp' || digestOf(row) !== digest)
+        throw Error('refusing to retire divergent provider ' + k);
+      removed.push(k);
+    }
     for (const k of removed) delete merged[k];
     // Turned off: keep every other existing field, drop the models.
     for (const k of disabled) {

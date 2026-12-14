@@ -116,6 +116,21 @@ class PiSurfaceTest(unittest.TestCase):
         pi = {'root': str(root), 'catalogSources': ['codex'], 'runtime': {**{k: v for k, v in spec.items() if k not in ('models', 'settings')}, 'directProviders': direct}}
         rows = derive(source, pi)['provider']['models']
         self.assertEqual([r['id'] for r in rows], ['fleet/current', 'local/example-27b'])
+        variants = [model, *[{**model, 'id': model['id']+'-'+suffix, 'name': suffix.title()} for suffix in ('fast', 'smart')]]
+        extended = {**pi, 'runtime': {**pi['runtime'], 'directProviders': {'local': {**direct['local'], 'models': variants}}}}
+        sys.path.insert(0, str(PI.parent))
+        from paseo_providers import payload
+        def exclude(ids):
+            config = {'providers': source, 'pi': {**extended, 'excludeDirectPickerIds': ids}}
+            return payload(config, 'example', 'fixture', True)['pi']
+        hidden = exclude(['local/example-27b'])
+        self.assertEqual([r['id'] for r in hidden['provider']['models']],
+                         ['fleet/current', 'local/example-27b-fast', 'local/example-27b-smart'])
+        self.assertEqual(hidden['runtime'], derive(source, extended)['runtime'])
+        self.assertEqual(build(hidden['runtime'], root)['agent/models.json']['providers']['local']['models'], variants)
+        for bad in (['example-27b'], ['fleet/current'], ['local/example-27b'] * 2, ['local/example-*']):
+            with self.assertRaisesRegex(ValueError, 'excludeDirectPickerIds'):
+                exclude(bad)
         row = rows[1]
         self.assertEqual((row['label'], row['isDefault']), ('Example', False))
         self.assertEqual([o['id'] for o in row['thinkingOptions']], ['low', 'medium', 'high', 'xhigh'])

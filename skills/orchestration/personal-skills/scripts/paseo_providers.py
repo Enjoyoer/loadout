@@ -41,7 +41,7 @@ RELOAD_JS = Path(__file__).resolve().parent / "paseo_reload_remote.js"
 pack = fleet.pack
 parse_result = fleet.parse_result
 CONFIG_KEYS = {"providers", "env", "hosts", "pi", "disabledProviders", "launch", "advisor"}
-HOST_KEYS = {"env", "inherit_env", "required_env", "providers", "pi", "disabledProviders", "launch"}
+HOST_KEYS = {"env", "inherit_env", "required_env", "providers", "pi", "disabledProviders", "retireProviders", "retireAntigravityModels", "launch"}
 # Providers the launcher wraps; only these take launch settings.
 LAUNCH_PROVIDERS = {"claude", "codex", "pi"}
 # Providers the fleet itself runs on; disabledProviders never turns these off.
@@ -318,6 +318,10 @@ def _providers(providers, where):
         raise fleet.FleetError(f"{where} must be an object")
     for name, block in providers.items():
         models = block.get("models") if isinstance(block, dict) else None
+        if name == 'antigravity' and isinstance(block, dict) and 'models' in block and models is None and block.get('enabled') is True:
+            if any('model' in k.lower() and k != 'models' for k in block):
+                raise fleet.FleetError('native antigravity cannot have other model overrides')
+            continue
         if not isinstance(models, list) or not models:
             raise fleet.FleetError(f"providers.{name}.models must be a non-empty list")
         ids = set()
@@ -417,7 +421,7 @@ def isolated_id(pi: Optional[dict]) -> Optional[str]:
 
 def _pi(value, where):
     if not isinstance(value, dict): raise fleet.FleetError(f"{where} must be an object")
-    fleet._keys(value, {"root", "runtime", "catalogSources", "defaultSourceProvider", "catalogOnly", "claudeApiKeyRoute", "labelOrder", "contextWindows", "maxTokens", "options", "isolated"}, where)
+    fleet._keys(value, {"root", "runtime", "catalogSources", "defaultSourceProvider", "catalogOnly", "claudeApiKeyRoute", "labelOrder", "contextWindows", "maxTokens", "options", "isolated", "excludeDirectPickerIds"}, where)
     if "isolated" in value:
         if value.get("catalogOnly") is True:
             raise fleet.FleetError(f"{where}.isolated needs a Pi runtime, not catalogOnly")
@@ -476,6 +480,23 @@ def load_config(path: Path, fleet_doc: dict) -> dict:
             raise fleet.FleetError(f"{name}: {both} both pinned in providers and listed in disabledProviders")
         pi = data.get("hosts", {}).get(name, {}).get("pi", data.get("pi"))
         iso = isolated_id(pi)
+        settings = data.get('hosts', {}).get(name, {})
+        if 'retireAntigravityModels' in settings:
+            digest = settings['retireAntigravityModels']
+            if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest) or \
+                    providers.get('antigravity', {}).get('models', []) is not None:
+                raise fleet.FleetError(f'{name}: retireAntigravityModels needs SHA-256 and native antigravity models:null')
+        retire = settings.get('retireProviders', {})
+        if not isinstance(retire, dict):
+            raise fleet.FleetError(f'{name}: retireProviders must be an object')
+        for key, digest in retire.items():
+            if not PROVIDER_ID.fullmatch(key) or key in PASEO_BUILTIN_PROVIDERS | {'antigravity', 'cursor', 'acp'} or \
+                    not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest):
+                raise fleet.FleetError(f'{name}: retireProviders requires custom provider IDs and lowercase SHA-256 digests')
+            if key in providers or key == iso or key in disabled or key in settings.get('required_env', {}) or \
+                    key in settings.get('env', {}) or settings.get('inherit_env', True) and key in data.get('env', {}) or \
+                    key in data.get('launch', {}) or key in settings.get('launch', {}):
+                raise fleet.FleetError(f'{name}: cannot retire configured provider {key}')
         if iso and (iso in providers or iso in disabled):
             raise fleet.FleetError(f"{name}: pi.isolated.providerId {iso!r} is already a provider in providers "
                                    "or disabledProviders")
@@ -512,6 +533,15 @@ def payload(config: dict, host: str, stamp: str, dry_run: bool, paseo_home: Opti
             generated = derive(providers, pi)
             providers['pi'] = generated['provider']
             env.setdefault('pi', {})['LOADOUT_PI_ROOT'] = pi['root']
+        # Picker-only policy stays out of the Pi runtime and its shipped source payload.
+        if 'excludeDirectPickerIds' in pi:
+            excluded = pi['excludeDirectPickerIds']
+            direct = {name + '/' + model['id'] for name, cfg in pi.get('runtime', {}).get('directProviders', {}).items()
+                      for model in cfg['models']}
+            if not isinstance(excluded, list) or not all(isinstance(k, str) and k in direct for k in excluded) or \
+                    len(set(excluded)) != len(excluded):
+                raise ValueError('excludeDirectPickerIds must list distinct qualified direct model IDs')
+            providers['pi']['models'] = [row for row in providers['pi']['models'] if row['id'] not in excluded]
         if 'options' in pi: providers['pi']['options'] = pi['options']
         iso = isolated_id(pi)
         if iso:
@@ -534,6 +564,8 @@ def payload(config: dict, host: str, stamp: str, dry_run: bool, paseo_home: Opti
         "host": host,
         "providers": providers,
         "disabled": disabled,
+        **({"retireProviders": settings["retireProviders"]} if settings.get("retireProviders") else {}),
+        **({"retireAntigravityModels": settings["retireAntigravityModels"]} if "retireAntigravityModels" in settings else {}),
         "env": env,
         "required_env": settings.get("required_env", {}),
         "stamp": stamp,
