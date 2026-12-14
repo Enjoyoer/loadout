@@ -82,6 +82,8 @@ export type ReturnObligation = {
    * original is due at once (decision 333a). Absent: false.
    */
   mainPmPartial?: boolean;
+  /** A weekly-stop move to the route.mjs row: due back once the original's provider stop reads clear. Absent: false. */
+  weekly?: boolean;
   attempts: number;
   lastAttemptAt: string | null;
   lastError: string | null;
@@ -153,11 +155,11 @@ export function paceIneligible(agent: AgentSnapshot, config: { paceFallbackExclu
  * never moved). Any role counts since 0.7.0 (PMs only before); no opt-out label exists (since 0.3.0). A main PM
  * (isMainPm) is eligible here, so its resume timing is unchanged, but the runner never decides a move for it (0.9.0).
  */
-export function fallbackIneligible(agent: AgentSnapshot, originalModel = agent.model): string | null {
+export function fallbackIneligible(agent: AgentSnapshot, originalModel = agent.model, anyModel = false): string | null {
   if (agent.provider !== "pi") return "not-pi";
   if (agent.archivedAt) return "archived";
   if (!agent.persistence?.sessionId) return "no-session";
-  if (!isSubscriptionClaude(agent.provider, originalModel)) return "not-claude-subscription";
+  if (!anyModel && !isSubscriptionClaude(agent.provider, originalModel)) return "not-claude-subscription";
   return null;
 }
 
@@ -396,7 +398,7 @@ function isObligation(value: unknown): value is ReturnObligation {
     (o.stepBackPending === undefined || typeof o.stepBackPending === "boolean") &&
     (o.cpaResendMessageId === undefined || isNullableString(o.cpaResendMessageId)) &&
     (o.pace === undefined || typeof o.pace === "boolean") && (o.postCutover === undefined || o.postCutover === true) &&
-    (o.mainPmPartial === undefined || typeof o.mainPmPartial === "boolean") &&
+    (o.mainPmPartial === undefined || typeof o.mainPmPartial === "boolean") && (o.weekly === undefined || typeof o.weekly === "boolean") &&
     Number.isSafeInteger(o.attempts) && (o.lastAttemptAt === null || isTime(o.lastAttemptAt)) && isNullableString(o.lastError) &&
     isTime(o.createdAt) && isTime(o.updatedAt);
 }

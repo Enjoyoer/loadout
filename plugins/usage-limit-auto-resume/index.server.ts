@@ -13,12 +13,12 @@ import { agentPool, QuotaReader, type PoolQuota, type QuotaPool } from "./server
 import { afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
-import { readWeeklyStop, type WeeklyStop } from "./server/weekly-stop.ts";
+import { readWeeklyStop, routeProfile, type WeeklyStop } from "./server/weekly-stop.ts";
 import { AlertStore, createAlerter, errorCause, type AlertPlan } from "./server/alert.ts";
 
 const log = (line: string) => console.log(`[usage-limit-auto-resume] ${line}`);
 // Logged once at startup so a deploy can confirm what is running. Keep equal to package.json "version".
-const VERSION = "0.9.7";
+const VERSION = "0.9.8";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Thrown before anything reaches the socket, so the message was never delivered.
 const isTransportNotConnected = (error: unknown) => /^Transport not connected\b/.test(errorMessage(error));
@@ -235,6 +235,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       : Promise.resolve({ status: "unknown", pool, reason: "quotaAware off" }),
     stored,
     weeklyStop,
+    route: routeProfile,
     sending: (agentId) => inFlight.has(agentId),
     log,
     failed,
