@@ -128,10 +128,11 @@ def derive(providers, pi):
             raise ValueError('Astra replacement requires Medium and a distinct retained model ID')
         # Retain 6.2's original window; the Astra context override controls only its replacement.
         models.append({**copy.deepcopy(model), 'id': prior, 'name': prior, 'contextWindow': 272000})
-        model['thinkingLevelMap'] = {level: 'medium' if level == 'medium' else None for level in LEVELS}
+        # Owner 2026-12-14: every Astra level except Max.
+        model['thinkingLevelMap']['max'] = None
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
-        replacement['thinkingOptions'] = [{**x, 'isDefault': True}
-                                          for x in replacement['thinkingOptions'] if x['id'] == 'medium']
+        replacement['thinkingOptions'] = [{**x, 'isDefault': x['id'] == 'medium'}
+                                          for x in replacement['thinkingOptions'] if x['id'] != 'max']
         if not pi.get('catalogOnly') and namespace == 'fleet' and model['api'] == 'openai-responses':
             model['thinkingLevelMap']['persistent'] = 'persistent'
             replacement['thinkingOptions'].append({'id': 'persistent', 'label': 'Persistent', 'isDefault': False})
