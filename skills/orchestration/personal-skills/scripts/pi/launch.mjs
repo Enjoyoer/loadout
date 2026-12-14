@@ -535,7 +535,12 @@ if (caller && !probe) {
     env[ROUTER_KEY_ENV] = value;
   }
   for (const [file, data] of Object.entries(files)) writeFresh(join(home, file), data);
-  if (existsSync(join(root, 'agent/AGENTS.md'))) writeFresh(join(home, 'AGENTS.md'), readFileSync(join(root, 'agent/AGENTS.md')));
+  // Codemode-only MCP servers are absent from the tool list, so name them where the agent reads its instructions.
+  const servers = isolated ? {} : JSON.parse(readFileSync(join(root, 'agent/mcp.json'), 'utf8')).mcpServers ?? {};
+  const hidden = Object.keys(servers).filter(name => servers[name].enabled !== false && servers[name].exposure === 'codemode');
+  const note = hidden.length ? `\n\nMCP servers reachable only inside codemode (not in your tool list; find them with api()): ${hidden.join(', ')}.\n` : '';
+  const base = existsSync(join(root, 'agent/AGENTS.md')) ? readFileSync(join(root, 'agent/AGENTS.md'), 'utf8') : '';
+  if (base || note) writeFresh(join(home, 'AGENTS.md'), base + note);
   const modelIndex = args.lastIndexOf('--model');
   // Paseo 0.11 resumes with --session and applies the model over RPC.
   if (!(modelIndex >= 0 && args[modelIndex + 1]) && !args.includes('--session')) throw Error('Paseo must resolve a concrete catalog model');
