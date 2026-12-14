@@ -2499,7 +2499,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
             const fresh = async (cls, lane) => resolveWorkerRoute({ taskClass: cls, catalog: full, task: readTask(taskPath), lane });
             const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls, catalog }).then(pick)));
-            const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-TERRA', 'fleet/gpt-6.1-terra', 'high', false],
+            const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-ASTRA', 'fleet/gpt-6.3-astra', 'medium', false],
               ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.1-terra', 'medium', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true],
               ['SCREEN', 'gpt-6.1-terra', 'high', false], ['CC-TERRA', 'fleet/gpt-6.1-terra', 'high', false]];
             const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
@@ -2566,8 +2566,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.throws(()=>launch(capability),/no longer eligible/);
             assert.equal((await fresh('code',lane)).recordedRowId,'CODE-STOP-OH');
             publish(stop(false,false));
-            for (const bad of [full.filter(r=>r.label!=='Terra'), [...full,full.find(r=>r.label==='Terra')],
-              full.map(r=>r.label==='Terra'?{...r,thinkingOptions:[{id:'medium'}]}:r)])
+            for (const bad of [full.filter(r=>r.label!=='Astra'), [...full,full.find(r=>r.label==='Astra')],
+              full.map(r=>r.label==='Astra'?{...r,thinkingOptions:[{id:'high'}]}:r)])
               assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:bad})).rowId,'PM');
             assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:full})).rowId,'PM-MAIN');
             publish(stop(true,true));
@@ -2595,7 +2595,7 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(stop(true, true));
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, null]);
             publish(stop(false, false));
-            assert.equal((await resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly })).rowId, 'PM-TERRA');
+            assert.equal((await resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly })).rowId, 'PM-ASTRA');
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/gpt-6.3-astra']);
 
             // Review 2: one exact Claude check for stop selection and for fresh managed and in-place launches: a sole GPT row
@@ -2792,7 +2792,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-fable-5-1', 'Fable', ['high']),
               row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']), row('gpt-6.3-astra', 'Astra', ['medium']),
               row('gpt-6.1-terra', 'Terra', ['high'])];
-            const pmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium']) : r);
+            const pmCatalog = full.map(r => r.label === 'Astra' ? row('gpt-6.3-astra', 'Astra', []) : r);
             const noAstra = pmCatalog.filter(r => r.label !== 'Astra'), noOpusHigh = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['medium']) : r);
             writeFileSync(catalogPath, JSON.stringify(full));
             const iso = ms => new Date(ms).toISOString(), now = Date.now();
@@ -2807,7 +2807,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const cli = args => spawnSync(process.execPath, [routeCli, ...args], {{ encoding: 'utf8', env: process.env }});
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
 
-            // C61: no served Terra and no forecast; legacy off-pace no longer picks the fresh PM backup.
+            // C61: no served Astra and no forecast; legacy off-pace no longer picks the fresh PM backup.
             publish(sw(true));
             const pmSol = await resolveWorkerRoute({{ taskClass: 'pm', catalog: pmCatalog }});
             assert.deepEqual(pick(pmSol), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
@@ -2874,7 +2874,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal((await resolveWorkerRoute({{ ...options, ownerRoute: {{ ...owner, model: opusAlias }} }})).provider, opusAlias);
               assert.notEqual(cli([...args, '--named', 'unstuck', '--catalog', pmCatalogPath]).status, 0);
             }}
-            assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', project: 'fixture', catalog: mainPmCatalog }})).rowId, 'PM-TERRA');
+            assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', project: 'fixture', catalog: mainPmCatalog }})).rowId, 'PM-ASTRA');
             const web = [{{ id: owner.model, label: 'Web Pro' }}], webPath = catalogPath + '.web';
             writeFileSync(webPath, JSON.stringify(web));
             await assert.rejects(() => namedApi('pi/' + owner.model, web), /cannot be used/);
