@@ -229,7 +229,8 @@ try {
   }
   const bundle = path.join(home, '.gemini', 'config', 'plugins', 'loadout');
   const marker = path.join(bundle, 'plugin.json');
-  let hooks;
+  const oldHooks = path.join(bundle, 'hooks.json');
+  let oldHooksHash;
   if (agy) {
     const row = providers?.antigravity, cmd = row?.command;
     const plain = row?.enabled === true && Object.keys(row).every(k => ['enabled', 'command'].includes(k)) &&
@@ -242,28 +243,12 @@ try {
     if (!probe(fs, config)?.isDirectory()) throw Error('missing Antigravity customization root');
     if (probe(fs, settings) && readSettings(settings).plugins?.loadout?.enabled === false)
       throw Error('Antigravity loadout plugin disabled; leaving settings untouched');
-    if (!CLIENT_HOMES.pi || !path.isAbsolute(runtimeRoot)) throw Error('missing managed Pi runtime');
-    const guard = path.join(runtimeRoot, 'service-guard.mjs'), runtime = path.join(runtimeRoot, 'runtime.json');
-    checkConfigPath(fs, path, os, guard);
-    checkConfigPath(fs, path, os, runtime);
-    const pin = p.files['personal-skills/scripts/pi/service-guard.mjs'].sha256;
-    if (sha(fs.readFileSync(guard)) !== pin || !Array.isArray(readSettings(runtime).guard?.protectedServices))
-      throw Error('Antigravity requires the published Pi guard and runtime settings');
     CLIENT_HOMES.antigravity = config;
     SKILL_ROOTS.antigravity = path.join(bundle, 'skills');
     const rule = Buffer.from(p.global.data, 'base64');
     if (!rule.toString().trim() || rule.length > 24000) throw Error('Antigravity rule empty or over 24000 bytes');
     p.clients.push('antigravity');
     p.global.targets.antigravity = path.join(bundle, 'rules', 'AGENTS.md');
-    const adapter = 'personal-skills/scripts/antigravity-hook.mjs';
-    if (!p.files[adapter]) throw Error('missing published Antigravity hook adapter');
-    // sh -c / cmd /c. Reject expansion and quote characters; no event data enters the command.
-    const command = [process.execPath, path.join(SKILL_ROOTS.antigravity, adapter), runtimeRoot, pin].map(arg => {
-      if (!/^[a-zA-Z0-9_./: ()+\\-]+$/.test(arg)) throw Error('unsafe Antigravity hook path');
-      return '"' + arg + '"';
-    }).join(' ');
-    // Antigravity supplies the outer cmd /c quoting on Windows. Quote only individual arguments.
-    hooks = { 'loadout-service-guard': { PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command, timeout: 30 }] }] } };
   }
   const data = {};
   // Portable paths, so a file stays inside its own skill directory on every host.
@@ -345,6 +330,10 @@ try {
         const file = path.join(bundle, rel);
         if (!hash || ![record[file], ...accepted(file, root, rel.startsWith('skills/') ? rel.slice(7) : null)].includes(hash))
           result.conflicts.push('antigravity:' + rel);
+        else if (file === oldHooks) {
+          oldHooksHash = hash;
+          result.retired_files.push('antigravity:' + rel);
+        }
       }
     }
   }
@@ -424,11 +413,9 @@ try {
     binDrops.push({ name, file, label, ours, digest });
   }
   if (agy) {
-    // The discovery marker is the last write on first install. No personal hooks or settings are merged.
-    for (const [file, value] of [[path.join(bundle, 'hooks.json'), hooks], [marker, { name: 'loadout' }]]) {
-      const bytes = Buffer.from(JSON.stringify(value, null, 2) + '\n');
-      consider(file, bundle, sha(bytes), [record[file], ...accepted(file)], 'antigravity:' + path.basename(file), bytes, true, true);
-    }
+    // The discovery marker is the last write on first install.
+    const bytes = Buffer.from(JSON.stringify({ name: 'loadout' }, null, 2) + '\n');
+    consider(marker, bundle, sha(bytes), [record[marker], ...accepted(marker)], 'antigravity:plugin.json', bytes, true, true);
   }
   if (result.conflicts.length) { result.status = "conflict"; done(5); }
   // Report, never edit: Pi per-agent settings overlays whose skillsExclude names a skill this run retires. The launcher
@@ -459,6 +446,14 @@ try {
   // recognizes its own writes next time instead of reporting them as local edits.
   for (const w of writes) pending[w.key] = [...new Set([...(pending[w.key] || []), sha(w.data)])];
   if (writes.length) { record.pending = pending; save(); }
+  if (agy) {
+    if (oldHooksHash) {
+      checkAncestors(fs, path, home, oldHooks);
+      removeFile(fs, oldHooks, [oldHooksHash]);
+    }
+    delete record[oldHooks];
+    delete pending[oldHooks];
+  }
   const written = new Set();
   for (const w of writes) {
     // Two clients can share one global target: the first write installs it for both.
