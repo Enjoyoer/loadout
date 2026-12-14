@@ -20,7 +20,7 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 - Collect both kinds:
   - **Help cases:** the symptom happened.
   - **Harm cases:** the rule would have stopped something that turned out to be useful.
-- If a rule has no help cases, do not drop it yet. Ask Fable ($ask-fable) where it could help, then look for that or measure it directly (step 4).
+- If a rule has no help cases, do not drop it yet. Ask the advisor ($ask-fable) where it could help, then look for that or measure it directly (step 4).
 - Listings are capped. If a host returns exactly the cap (200), page through with `--since` windows and also read that host's own stored agent records under its Paseo home, until you have the whole 14 days. List any agent whose log can't be read as a coverage gap.
 - Touch a file in the trial folder at least every 5 days, so the 7-day scratch expiry doesn't delete the evidence.
 
@@ -40,7 +40,7 @@ Start open: assume the idea might help until a replay or a measurement shows oth
   - stop if the replay would need any of those.
 
 ## Budget
-- Use one analysis worker. Read-only GPT is fine for this.
+- Use one analysis worker.
 - The owning PM launches one reviewer at a time.
 - No nested sub-agents.
 - Stop once the verdict is clear, even if you haven't used every case or replay.
@@ -49,7 +49,7 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 - Write a table to the scratch folder with these columns: rule, help cases, harm cases, unknown, replay result, verdict.
 - Each verdict is one of Adopt, Adopt modified (say what changed), Drop or Untested (say which replay or measurement would settle it).
 - Every verdict needs a replay or a measurement. Without one, the verdict is Untested, never Drop.
-- Before any Drop, ask Fable ($ask-fable) with the table and the evidence. Drop only if Fable sees no case worth testing further; otherwise test what Fable names, within that budget; past it, the verdict is Untested (name the test). Put Fable's view in the report.
+- Before any Drop, ask the advisor ($ask-fable) with the table and the evidence. Drop only if the advisor sees no case worth testing further; otherwise test what it names, within that budget; past it, the verdict is Untested (name the test). Put the advisor's view in the report.
 - A help case only shows that the symptom happened. Adopt and Adopt modified need a replay or a measurement that shows the improvement; help cases alone give Untested. Report coverage gaps next to the verdicts.
 - Report to the owning PM in at most 6 lines. Include harms and unknowns plainly; never hide a rule that did harm.
 - End the report with: `Trial: N cases, R replays, verdicts: ...`.
@@ -59,4 +59,4 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 Ask only if you are blocked. Put all the context in the question: what blocks you, the options, and your recommendation.
 
 ## X bookmarks
-A bookmark that proposes a tool or workflow change uses this skill as its A/B plan. No help cases is not a Drop: ask Fable, then measure as in step 4, or report it as Untested.
+A bookmark that proposes a tool or workflow change uses this skill as its A/B plan. No help cases is not a Drop: ask the advisor, then measure as in step 4, or report it as Untested.

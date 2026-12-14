@@ -5,7 +5,7 @@ description: "Fresh PM review to unblock projects after many hours or worker lan
 
 # Unstuck
 
-A fresh PM, on the PM model and the named `unstuck` fallback in OPC's [model map](../opc/references/routing.md#pms) unless the user names another model. Where the advisor tool is on, that PM calls it once before it settles its main findings. That PM reviews a stalled project and returns a plan the user can approve in one reply. The usual cause is a design or process loop, such as fail-closed code plus a review loop that rewards finding new refusals, so the core cycle never runs.
+Resolve a fresh PM with [`route.mjs --class pm --named unstuck`](../opc/references/routing.md#pms). Where the advisor tool is on, that PM calls it once before it settles its main findings. That PM reviews a stalled project and returns a plan the user can approve in one reply. The usual cause is a design or process loop, such as fail-closed code plus a review loop that rewards finding new refusals, so the core cycle never runs.
 
 ## 1. Review only
 

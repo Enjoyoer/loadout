@@ -1,4 +1,4 @@
-// Test stand-in for Config's route-inputs publisher (decision 443a): builds ~/.config/opc/route-inputs.json (schema 1) from
+// Test stand-in for Config's route-inputs publisher (decision 443a): builds ~/.config/opc/route-inputs.json from
 // the raw producer files under HOME with the raw exported readers, the way the contract describes, and writes it owner-only.
 // Tests call publishRouteInputs() after changing a raw file, as the publisher's next run would.
 import { chmodSync, renameSync, writeFileSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readOwnerJson } from '../skills/orchestration/opc/scripts/agent-routing.mjs';
 import { readRemoteTargets } from '../skills/orchestration/opc/scripts/remote-target.mjs';
-import { evaluateAgyQuotaProjection, parseRouteInputs, routeInputsPath } from '../skills/orchestration/opc/scripts/route-inputs.mjs';
+import { evaluateAgyQuotaProjection, parseRouteInputs, ROUTE_INPUTS_SCHEMA, routeInputsPath } from '../skills/orchestration/opc/scripts/route-inputs.mjs';
 
 const iso = ms => new Date(ms).toISOString();
 const DEVIN_KEYS = ['as_of', 'expires_at', 'ready', 'retry_at'];
@@ -28,8 +28,9 @@ export function buildRouteInputs({ now = Date.now() } = {}) {
   const agyQuota = quotaFresh ? { as_of: quotaDoc.as_of, expires_at: quotaDoc.expires_at,
     held: { ...evaluateAgyQuotaProjection(quotaDoc, now) } } : null;
   const bundle = {
-    schema: 1, published_at: iso(now - 1000), expires_at: iso(now + 299_000),
-    routing, devin, agy_quota: agyQuota, agy_holds: null, main_pm_hold_target: null, remote_targets: readRemoteTargets(),
+    schema: ROUTE_INPUTS_SCHEMA, published_at: iso(now - 1000), expires_at: iso(now + 299_000),
+    routing, devin, agy_quota: agyQuota, remote_targets: readRemoteTargets(),
+    weekly_stop: null, burn: readOwnerJson(join(opc, 'burn.json')) ?? { provider: 'off' },
   };
   const parsed = parseRouteInputs(JSON.stringify(bundle));
   for (const key of Object.keys(bundle)) if (parsed[key] === null) bundle[key] = null;

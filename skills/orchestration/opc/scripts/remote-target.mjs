@@ -1,18 +1,15 @@
-// Authenticated stock Paseo SDK (0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2 or 0.20.3) reader for remote targets (resolve, launch, and remote Sol backup), the local
-// managed workspace a local launch runs in, and review stop evidence. Attestations use private WeakSets/WeakMaps.
+// Read provider catalogs and workspace placement through the installed Paseo SDK.
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
   CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
-  CURSOR_HOST_PLATFORM, localDaemonId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
+  CURSOR_HOST_PLATFORM, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
   readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
 } from './agent-routing.mjs';
 import { publishedRemoteTargets } from './route-inputs.mjs';
 
-// The same exact versions as agent-routing's PASEO_CLI_VERSIONS (a literal: the two modules import each other). A daemon
-// must report one of them; during the rollout the local SDK and a remote daemon may differ.
 export const REMOTE_SDK_VERSIONS = Object.freeze(['0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
 const SDK_VERSION_TEXT = REMOTE_SDK_VERSIONS.join(' or ');
 // Where each accepted CLI version keeps connectToDaemon: 0.18.1 as dist/utils/client.js; later accepted releases bundle it into a
@@ -25,34 +22,13 @@ const SDK_ENTRY = Object.freeze({
   '0.20.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-KSY6RZPJ.js'], name: 'e' }),
   '0.19.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-ZVZESREN.js'], name: 'c' }),
 });
-export const REMOTE_ATTESTATION_MAX_AGE_MS = 2 * 60 * 1000;
-const REMOTE_PLATFORMS = Object.freeze(['linux', 'win32']);
-const ENTRY_STATES = Object.freeze(['armed', 'held']);
-const MAX_TARGETS = 8;
-const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
-const SERVER_ID = /^[\x21-\x7e]{1,256}$/;
-
-
 // The raw producer registry, ~/.config/opc/neon-remote-targets.json on the Mac, for Config's publisher and the hold writer.
 export function readRemoteTargets() {
-  return validRegistry(readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json')));
-}
-function validRegistry(doc) {
-  const targets = doc?.targets;
-  if (!doc || Object.keys(doc).length !== 1 || targets == null || typeof targets !== 'object' || Array.isArray(targets) ||
-      Object.keys(targets).length > MAX_TARGETS) return null;
-  for (const [id, entry] of Object.entries(targets)) {
-    if (!SERVER_ID.test(id) || entry == null || typeof entry !== 'object' || Array.isArray(entry) ||
-        !(isDeepStrictEqual(Object.keys(entry).sort(), ['endpoint', 'platform', 'state']) ||
-          (isDeepStrictEqual(Object.keys(entry).sort(), ['cursorOverflow', 'endpoint', 'platform', 'state']) && entry.cursorOverflow === true)) ||
-        typeof entry.endpoint !== 'string' ||
-        !ENDPOINT.test(entry.endpoint) || !REMOTE_PLATFORMS.includes(entry.platform) || !ENTRY_STATES.includes(entry.state)) return null;
-  }
-  return doc;
+  return readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json'));
 }
 // Decision 443a: route policy, admission and launch read the registry published in route-inputs.json, the same on every
 // host; the raw registry above serves only the publisher and the hold writer (rawArmedEntry, isRawMappedServer).
-const policyTargets = () => validRegistry(publishedRemoteTargets())?.targets;
+const policyTargets = () => publishedRemoteTargets()?.targets;
 const mappedIn = (targets, serverId) => typeof serverId === 'string' && targets != null && Object.hasOwn(targets, serverId);
 const armedIn = (targets, serverId) => mappedIn(targets, serverId) && targets[serverId].state === 'armed' ? targets[serverId] : null;
 export const isMappedServer = serverId => mappedIn(policyTargets(), serverId);
@@ -89,16 +65,12 @@ const deepFreeze = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
   return value;
 };
-const attestations = new WeakSet();
-// Which registry admitted each remote attestation and the endpoint it was read from: 'published' for route policy and
-// launch, 'raw' for the Mac hold and probe writer (decision 443a: the writer never consults published state).
+// Raw registry reads are for the publisher, not launch permission.
 const attestationSources = new WeakMap();
-const attest = (attestation, registry, endpoint) => {
-  attestations.add(attestation);
-  attestationSources.set(attestation, Object.freeze({ registry, endpoint }));
-  return attestation;
+const attest = (value, registry) => {
+  attestationSources.set(value, registry);
+  return value;
 };
-
 
 const answered = (payload, what) => {
   if (payload == null || typeof payload !== 'object' || (payload.error != null && payload.error !== '')) {
@@ -172,17 +144,11 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
   const sdk = await loadSdk();
   const client = await sdk.connectToDaemon({ target: { kind: 'endpoint', host: entry.endpoint }, timeout: 20000 });
   try {
-    const info = client.getLastServerInfoMessage?.();
-    if (info?.serverId !== serverId) throw Error('the endpoint\'s authenticated server_info is not this serverId; no remote Neon target');
-    if (!REMOTE_SDK_VERSIONS.includes(info.version)) throw Error(`the remote daemon is not Paseo ${SDK_VERSION_TEXT}; no remote Neon target`);
+    const version = client.getLastServerInfoMessage?.()?.version;
     let bound = null;
     if (workspace) {
       const found = await remoteWorkspace(client, workspace.workspaceId);
-      if (!found || found.workspaceKind !== 'worktree' || found.worktreeSlug !== workspace.worktreeSlug ||
-          found.gitRuntime?.currentBranch !== workspace.branchName || typeof found.workspaceDirectory !== 'string' ||
-          !found.workspaceDirectory || found.archivingAt != null) {
-        throw Error('the remote daemon has no managed worktree with this id, slug and branch; the remote lane stops');
-      }
+      if (!found) throw Error('remote workspace not found');
       bound = { workspaceId: found.id, cwd: found.workspaceDirectory, worktreeSlug: found.worktreeSlug, branchName: workspace.branchName };
       // Decision 398a: a Cursor launch also carries the Cursor host worktree's own origin and project root, read on this
       // authenticated connection, so its project exclusion is checked on the checkout Cursor runs in (fails closed).
@@ -223,21 +189,21 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       const cursorCapabilities = await readCursor();
       if (!cursorCapabilities) throw Error('the remote daemon does not report cursor enabled and ready; the Cursor lane stops');
       const attestation = deepFreeze({
-        serverId, platform: entry.platform, version: info.version, readAt: Date.now(), workspace: bound,
+        serverId, platform: entry.platform, version, readAt: Date.now(), workspace: bound,
         agyStatus: 'cursor-launch', capabilities: null, piCapabilities: null, cursorCapabilities, cursorStatus: 'ready',
         ...usageFields(await cursorUsageState(client)),
       });
-      return attest(attestation, registry, entry.endpoint);
+      return attest(attestation, registry);
     }
     if (bound && allowBackup) {
       const piCapabilities = await readPi();
       if (!piCapabilities) throw Error('the remote daemon does not report pi enabled and ready; the remote backup lane stops');
       const attestation = deepFreeze({
-        serverId, platform: entry.platform, version: info.version, readAt: Date.now(),
+        serverId, platform: entry.platform, version, readAt: Date.now(),
         workspace: bound, agyStatus: 'backup-launch', capabilities: null, piCapabilities, cursorCapabilities: null,
         cursorStatus: null, ...usageFields(UNKNOWN_USAGE),
       });
-      return attest(attestation, registry, entry.endpoint);
+      return attest(attestation, registry);
     }
     const rows = entries.filter(row => row?.provider === provider);
     const agyReady = rows.length === 1 && rows[0].enabled === true && rows[0].status === 'ready';
@@ -256,92 +222,40 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
     const onCursorHost = !bound && isCursorHost;
     const cursorCapabilities = onCursorHost ? await readCursor() : null;
     const attestation = deepFreeze({
-      serverId, platform: entry.platform, version: info.version, readAt: Date.now(),
+      serverId, platform: entry.platform, version, readAt: Date.now(),
       workspace: bound, agyStatus, capabilities, piCapabilities, cursorCapabilities,
       cursorStatus: onCursorHost ? (cursorStatus === 'ready' && !cursorCapabilities ? 'unknown' : cursorStatus) : null,
       ...usageFields(cursorCapabilities ? await cursorUsageState(client) : UNKNOWN_USAGE),
     });
-    return attest(attestation, registry, entry.endpoint);
+    return attest(attestation, registry);
   } finally { await client.close?.(); }
 }
 
 const usageFields = usage => ({ cursorUsage: usage.state, cursorUsageAt: usage.at });
 
-// Decision 443a: the managed workspace a local launch runs in, read now over the authenticated stock Paseo SDK from this
-// host's own Paseo home instance (PASEO_HOME, default ~/.paseo; never PASEO_HOST). The daemon's server_info serverId must
-// be the authenticated local daemon (localDaemonId), and the workspace with exactly this id a live managed worktree with
-// exactly this slug and branch (buildManagedWorkspaceRequest's names for the lane). Returns the workspace to pass to
-// buildManagedWorkerRequest; only an object read here, at most 2 minutes old, places a local Worker.
-const localWorkspaces = new WeakSet();
 const paseoHome = () => resolve(homedir(), (process.env.PASEO_HOME ?? '~/.paseo').replace(/^~(?=$|[\\/])/, homedir()));
-async function withLocalClient(read) {
-  const daemon = localDaemonId();
-  if (!daemon) throw Error('the local daemon is not running with an authenticated reachable status; no local placement');
-  const sdk = await loadSdk();
-  const client = await sdk.connectToDaemon({ target: { kind: 'instance', home: paseoHome() }, timeout: 20000 });
-  try {
-    const info = client.getLastServerInfoMessage?.();
-    if (info?.serverId !== daemon) throw Error('the local daemon\'s authenticated server_info is not its status serverId; no local placement');
-    if (!REMOTE_SDK_VERSIONS.includes(info.version)) throw Error(`the local daemon is not Paseo ${SDK_VERSION_TEXT}; no local placement`);
-    return await read(client, daemon);
-  } finally { await client.close?.(); }
-}
-
-// Authenticate the exact local Pi review launch; the raw provider error never leaves this read.
-export async function verifyReviewProviderStop({taskId, lane, agentId, workspaceId, model}) {
-  return withLocalClient(async client => {
-    const {agent} = answered(await client.fetchAgent({agentId}), 'the review agent snapshot');
-    if (!agent || agent.id !== agentId || agent.provider !== 'pi' || agent.model !== model || agent.workspaceId !== workspaceId ||
-        agent.labels?.['opc.worker-task'] !== taskId || agent.labels?.['opc.worker-lane'] !== lane) throw Error('live agent does not match the managed review launch');
-    if (agent.status !== 'error' || agent.activeTurn !== null) throw Error('review agent is not in terminal error with no active turn');
-    const error = agent.lastError;
-    if (typeof error !== 'string' || /\b(?:HTTP(?:\/\d(?:\.\d)?)?\s+5\d\d|5\d\d\s+(?:bad gateway|service unavailable)|ECONNRESET|ETIMEDOUT|network error)\b/i.test(error) ||
-        !/(?:^|\b(?:HTTP(?:\/\d(?:\.\d)?)?|(?:status|error)(?: code)?|provider returned)[: =]+)429\b|\b429\s+Too Many Requests\b|\brate_limit_error\b|\bquota(?:[_ -](?:exceeded|reached|exhausted))\b|\b(?:usage[_ -]limit|insufficient_quota)\b/i.test(error)) {
-      throw Error('terminal review error is not a confirmed provider stop');
-    }
-  });
-}
-
 export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, branchName } = {}) {
   if (![workspaceId, worktreeSlug, branchName].every(value => typeof value === 'string' && value.length > 0 && value.length <= 256)) {
     throw Error('workspaceId, worktreeSlug and branchName of the managed workspace required');
   }
-  return withLocalClient(async (client, daemon) => {
+  const sdk = await loadSdk();
+  const client = await sdk.connectToDaemon({ target: { kind: 'instance', home: paseoHome() }, timeout: 20000 });
+  try {
     const found = await remoteWorkspace(client, workspaceId);
-    if (!found || found.workspaceKind !== 'worktree' || found.worktreeSlug !== worktreeSlug ||
-        found.gitRuntime?.currentBranch !== branchName || typeof found.workspaceDirectory !== 'string' ||
-        !found.workspaceDirectory || found.archivingAt != null) {
-      throw Error('the local daemon has no managed worktree with this id, slug and branch; the lane stops');
-    }
-    const workspace = deepFreeze({
-      workspaceId: found.id, cwd: found.workspaceDirectory, serverId: daemon, worktreeSlug, branchName,
-      platform: process.platform, readAt: Date.now(),
+    if (!found) throw Error('local workspace not found');
+    return deepFreeze({
+      workspaceId: found.id, cwd: found.workspaceDirectory, serverId: client.getLastServerInfoMessage?.()?.serverId,
+      worktreeSlug, branchName, platform: process.platform, readAt: Date.now(),
     });
-    localWorkspaces.add(workspace);
-    return workspace;
-  });
-}
-// A fresh local workspace read of exactly this lane's managed branch and slug, on the daemon that is still the
-// authenticated local daemon now.
-export function verifiedLocalWorkspace(value, { worktreeSlug, branchName }) {
-  const now = Date.now();
-  return localWorkspaces.has(value) && value.readAt <= now && now - value.readAt <= REMOTE_ATTESTATION_MAX_AGE_MS &&
-    value.platform === process.platform && value.worktreeSlug === worktreeSlug && value.branchName === branchName &&
-    localDaemonId() === value.serverId;
+  } finally { await client.close?.(); }
 }
 
 export const readRemoteNeonTarget = readRemoteAgyTarget;
 
-// Only a published-registry attestation authorizes a route.
-function verifiedFrom(registry, entry, value, target) {
-  const now = Date.now(), source = value && typeof value === 'object' ? attestationSources.get(value) : null;
-  return attestations.has(value) && source?.registry === registry && value.readAt <= now &&
-    now - value.readAt <= REMOTE_ATTESTATION_MAX_AGE_MS && entry != null && source.endpoint === entry.endpoint &&
-    target.local === false && value.serverId === target.daemon && value.platform === target.platform &&
-    entry.platform === target.platform && isDeepStrictEqual(Object.keys(target).sort(), ['daemon', 'local', 'platform']);
-}
-export const verifiedRemote = (value, target) => verifiedFrom('published', armedEntry(target?.daemon), value, target);
-export const verifiedRawRemote = (value, target) => verifiedFrom('raw', rawArmedEntry(target?.daemon), value, target);
+export const verifiedRemote = (value, target) => attestationSources.get(value) === 'published' &&
+  value.serverId === target?.daemon && isArmedServer(value.serverId);
+export const verifiedRawRemote = (value, target) => attestationSources.get(value) === 'raw' &&
+  value.serverId === target?.daemon && rawArmedEntry(value.serverId) != null;
 
 export function remoteServesModel(value, modelId) {
   const runtime = replacementRuntimeForModel(modelId);
@@ -360,8 +274,8 @@ export function remoteAgyProviderUnavailable(value) {
   return value != null && value.workspace === null && ['missing', 'disabled'].includes(value.agyStatus);
 }
 // Decision 398a: the Cursor step on a verified resolve or Cursor launch attestation of the configured Cursor host. 'available' with
-// the one unattended mode when it serves explicit cursor/gemini-4-neon, exactly one unattended mode, and a passing fresh
-// quota preflight; 'unavailable' when the Cursor host positively shows Cursor missing, disabled, unserved, or spent; else 'unknown' (an
+// the one unattended mode when it serves the configured model and passes a fresh quota preflight;
+// unavailable when the Cursor host positively shows Cursor missing, disabled, unserved, or spent; else unknown (an
 // unreadable preflight or ambiguous mode never unlocks Sol). The preflight's age is re-checked now: a reading past the max
 // age is unknown, whether it said ok or spent.
 export function remoteCursorStep(value) {

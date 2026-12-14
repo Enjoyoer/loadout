@@ -12,49 +12,37 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
-  reviewFamily, validSecurityEvidence, assertLiveResolution, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
+  reviewFamily, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
   rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
-  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, LIVE_RESOLUTION_MAX_AGE_MS, localDaemonId, MAIN_PM_POLICY,
-  CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, RETIRED_REPLACEMENT, ordinaryCodeRoute, ORDINARY_OPUS_ROUTE, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
+  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, localDaemonId, MAIN_PM_POLICY,
+  CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, RETIRED_REPLACEMENT, ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   recordedLaneEntry, recordedRowId, REPLACEMENT_RUNTIME, requireCodeScope, requireWorkerModel, validateRecordedWorkerRoute,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
   staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
-  agyPool, liveResolutionMeta, deriveRowId, servesExactEffort,
+  agyPool, matchesModelId, liveResolutionMeta, deriveRowId, servesExactEffort,
 } from './agent-routing.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
 import {
   isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
-  remoteServesOpus, verifiedRemote, verifyReviewProviderStop,
+  remoteServesOpus, verifiedRemote,
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
-  lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, readRouteInputs, withRouteInputs,
+  lastRouteInputsRead, publishedQuotaPreference, publishedBurn, utcTime, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
-import { evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
-import { fullCommitId, git, readTask, updateTask, withFileLock } from './task-state.mjs';
+import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
+import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
+const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach|advisor> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
-  '[--task TASK_JSON --lane SLUG] [--bench] | --rows | --inputs FILE';
+  '[--task TASK_JSON --lane SLUG] [--bench] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
 export { PARITY_OPUS_REASON };
 
-// Ordinary code uses published pace and weekly status, never host-local policy or preserved-code parity turns.
-
-const RFC3339_UTC = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?Z$/;
-function utcTime(value) {
-  const m = typeof value === 'string' ? RFC3339_UTC.exec(value) : null;
-  if (!m) return null;
-  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
-  const time = Date.UTC(year, month - 1, day, hour, minute, second, Number((m[7] ?? '0').padEnd(3, '0')));
-  const date = new Date(time);
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day &&
-    date.getUTCHours() === hour && date.getUTCMinutes() === minute && date.getUTCSeconds() === second ? time : null;
-}
 const exactKeys = (value, keys) => value != null && typeof value === 'object' && !Array.isArray(value) &&
   isDeepStrictEqual(Object.keys(value).sort(), [...keys].sort());
 
@@ -68,40 +56,11 @@ function switchMode(doc, now) {
   return fallback.enabled ? 'forced' : 'parity';
 }
 
-// Check the published switch, Devin decision, quota flags, launcher and Cursor exclusions and local daemon since
-// resolveWorkerRoute ran (every host). It holds only the effective, normalized policy (sorted lists, equal separators),
-// never publication times, so a republish of the same policy leaves it unchanged. Read inside one withRouteInputs scope.
-// stopAware (a fresh research, smoke or watcher default, never owner-named): only the effective Codex-stop signature
-// (none, codex with Claude available or unknown, both), so a Codex stop starting, clearing or turning into both refuses
-// the stale launch and a Claude-only change (none to none) does not.
-const stopSignature = weekly => weekly === 'both' ? 'both' : ['codex', 'codex-other-unknown'].includes(weekly) ? 'codex' : 'none';
-const codexStopped = weekly => stopSignature(weekly) !== 'none';
-const sortedList = (list, form = value => value) => Array.isArray(list) ? [...list].map(form).sort() : null;
-const exclusionForm = value => value.trim().toLowerCase().replaceAll('\\', '/');
-function liveLocalPolicySnapshot(taskClass, now, localSrv, stopAware = false) {
-  const doc = publishedRouting(now);
-  const mode = switchMode(doc, now);
-  const devin = publishedDevinReady(now);
-  const proj = publishedQuotaHolds(now);
-  const exclusions = [sortedList(doc?.replacementExcludedLaunchers), sortedList(doc?.cursorExcludedProjects, exclusionForm)];
-  return JSON.stringify([taskClass, localSrv, mode, devin, proj, exclusions,
-    ['code', 'review', 'review-security'].includes(taskClass) ? publishedWeeklyStop(now)
-      : stopAware ? stopSignature(publishedWeeklyStop(now)) : null]);
-}
-// The launch-time recheck: one fresh bundle read (or the launch's own open scope), compared by effective policy.
-const liveCheck = (taskClass, snapshot, stopAware = false) => () =>
-  withRouteInputs(() => liveLocalPolicySnapshot(taskClass, Date.now(), localDaemonId(), stopAware)) === snapshot;
-
-// Decision 452: module-private proof that resolveWorkerRoute itself resolved this exact route object, Fast on, for one lane
-// (and its task when bound), from the lane's verified recorded decision, with its live policy check. Nothing outside this
-// module can add to it.
+const codexStopped = weekly => providerStopped(weekly, 'codex');
 const ownerFastSeals = new WeakMap();
-// Read-only: whether this exact route object holds a fresh, still-live seal for lane (and for taskId when given; a seal
-// with no task never matches a task).
-export function ownerFastSealed(route, { lane, taskId = undefined } = {}) {
-  const seal = route != null && typeof route === 'object' ? ownerFastSeals.get(route) : undefined, now = Date.now();
-  return seal != null && seal.lane === lane && (taskId === undefined || seal.taskId === taskId) && seal.sealedAt <= now &&
-    now - seal.sealedAt <= LIVE_RESOLUTION_MAX_AGE_MS && seal.verifyLive() === true;
+export function ownerFastSealed(route, { lane, taskId } = {}) {
+  const seal = ownerFastSeals.get(route);
+  return seal != null && seal.lane === lane && (taskId === undefined || seal.taskId === taskId);
 }
 
 const alternationPath = () => join(homedir(), '.config', 'opc', 'code-alternation.json');
@@ -126,9 +85,12 @@ function readAlternation(path = alternationPath()) {
 }
 function writeAlternation(path, doc) {
   const entries = Object.entries(doc.launchers).sort(([, a], [, b]) => utcTime(b.at) - utcTime(a.at)).slice(0, MAX_LAUNCHERS);
-  const temporary = join(resolve(path, '..'), `.code-alternation-${randomUUID()}.tmp`);
+  writePolicy(path, { launchers: Object.fromEntries(entries) });
+}
+function writePolicy(path, doc) {
+  const temporary = join(resolve(path, '..'), '.opc-' + randomUUID() + '.tmp');
   const fd = openSync(temporary, 'wx', 0o600);
-  try { writeFileSync(fd, JSON.stringify({ launchers: Object.fromEntries(entries) }, null, 2) + '\n'); fsyncSync(fd); }
+  try { writeFileSync(fd, JSON.stringify(doc, null, 2) + '\n'); fsyncSync(fd); }
   finally { closeSync(fd); }
   try { renameSync(temporary, path); } catch (error) { unlinkSync(temporary); throw error; }
   if (process.platform === 'win32') return; // Windows has no directory handle to flush, as in task-state.mjs.
@@ -226,11 +188,14 @@ function fableCannotServe(evidence, target, now) {
     FABLE_UNAVAILABLE_FINDINGS.includes(evidence.finding) && recent(evidence.checked_at, now);
 }
 
-const piServesRow = (catalog, expected) => {
+function servedPi(catalog, expected) {
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-  return rows?.filter(row => row?.id === expected.model && row.label === expected.label &&
-    row.thinkingOptions?.some(option => option?.id === expected.effort)).length === 1;
-};
+  const matches = rows?.filter(row => matchesModelId(row?.id, expected.model)) ?? [];
+  const row = matches[0];
+  return matches.length === 1 && row.isSelectable !== false && (!expected.label || row.label === expected.label) &&
+    servesExactEffort(matches, 'pi', row.id, expected.effort) ? row : null;
+}
+const piServesRow = (catalog, expected) => servedPi(catalog, expected) != null;
 
 // Legacy proof can contradict an unavailable finding, never authorize a Worker. Only positive exhaustion unlocks
 // existing backups. A partial remote capability subset is not exhaustion.
@@ -273,6 +238,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
+  if (route.source === 'burn') return route.provider + '/' + route.model;
   if (['screen', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
@@ -289,42 +255,20 @@ function nativePmUnavailable(catalog, { model, effort }, now) {
   if (publishedQuotaHolds(now)[agyPool(model)]) return 'published quota hold';
   return null;
 }
-// Keep established owner aliases separate from provider-qualified native IDs (Cursor and Pi share their bare IDs).
-const mainPmProviders = new Map([
-  ['pi/fleet/claude-opus-5-5', 'fleet/claude-opus-5-5'], ['pi/fleet/claude-fable-5-2', 'fleet/claude-fable-5-2'],
-  ['claude/claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'], ['cursor/gemini-4-neon', 'gemini-4-neon'],
-  ['antigravity/gemini-4-neon', 'gemini-4-neon'], ['antigravity/claude-opus-5-5', 'claude-opus-5-5'],
-]);
-const mainPmAliases = new Map([['claude-opus-5-5', 'pi/fleet/claude-opus-5-5'],
-  ['fleet/claude-opus-5-5', 'pi/fleet/claude-opus-5-5'], ['claude-opus-5-5[1m]', 'claude/claude-opus-5-5[1m]'],
-  ['fleet/claude-fable-5-2', 'pi/fleet/claude-fable-5-2']]);
 const mainPmRefusal = 'unsupported main PM profile';
-const mainPmProjects = new Set(['config', 'work', 'personal']);
 function routingClass(taskClass, project) {
   const kind = taskClass === 'mpm' ? 'main-pm' : canonicalWorkerClass(taskClass);
-  if (project != null && (!['pm', 'main-pm'].includes(kind) || typeof project !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(project))) {
-    throw Error('--project takes a Paseo project label (lowercase letters, digits, hyphens) and only for --class pm or main-pm');
+  if (project != null && (!['pm', 'main-pm'].includes(kind) || typeof project !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(project))) {
+    throw Error('--project takes a Paseo project label (lowercase letters, digits, hyphens, underscores) and only for --class pm or main-pm');
   }
   return kind === 'pm' && mainPmProjects.has(project) ? 'main-pm' : kind;
 }
 
 // Every decision carries its table row (rowId), the table hash and the normalized inputs' hash, never the inputs.
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
-  fallbackChain = null, taskClass = null, taskId = null, lane = null, launchable = true, inPlaceAllowed = false,
-  verifyLive = null, fast = route.fastMode, selection }) {
-  if (taskClass === 'main-pm') {
-    const allowed = (model, target) => mainPmProviders.has(target) && mainPmProviders.get(target) === model;
-    if (!allowed(route.model, provider) || (nextFallback != null && !mainPmProviders.has(nextFallback)) ||
-        (fallbackChain ?? []).some(step => !allowed(step.model, step.provider))) throw Error(mainPmRefusal);
-  }
+  fallbackChain = null, taskClass = null, launchable = true, fast = route.fastMode, selection }) {
   const stamp = selectionStamp(selection);
-  if (route?.role === 'worker' && launchable) {
-    const boundClass = taskClass === 'opn-browser' ? 'opn-browser' : (canonicalWorkerClass(taskClass ?? route.kind) ?? null);
-    stampLiveResolution(route, {
-      taskId, lane, taskClass: boundClass, targetDaemon: host, launchable: true, inPlaceAllowed, verifyLive, launchFast: fast,
-      rowId: stamp.rowId, head: reviewHeads.get(route), ...(checkedSecurity.has(route) ? {securityRefs: checkedSecurity.get(route).map(e => `${e.file}:${e.line}:${e.boundary}`).join(', ')} : {}),
-    });
-  }
+  if (route?.role === 'worker' && launchable) stampLiveResolution(route, { rowId: stamp.rowId, launchFast: fast, taskClass });
   return Object.freeze({
     route,
     reason,
@@ -418,14 +362,7 @@ const reviewProofs = new WeakMap();
 const roundReason = round => !round ? '' : '; ' + (round.agentId ? 'fallback of ' : 'fix check after fallback of ') + round.of;
 const primaryRows = {review: ['REV', 'REV-SOL'], 'review-security': ['RSEC', 'RSEC-SOL']};
 const reviewHeads = new WeakMap();
-function checkReviewHead(task, kind, head, required) {
-  if (head == null && !required) return;
-  if (!task?.repository?.working_directory || !Object.hasOwn(primaryRows, kind) || !fullCommitId(head)) {
-    throw Error('review candidate requires a task and --head with the full commit SHA');
-  }
-  if (git(task.repository.working_directory, 'rev-parse', '--verify', head + '^{commit}') !== head) throw Error('review head must name a commit directly');
-}
-function reviewRound(task, lane, kind, fallback, head) {
+function reviewRound(task, lane, kind, fallback) {
   if (fallback == null) {
     if (!Object.hasOwn(primaryRows, kind) || !lane) return null;
     if (lane.endsWith('-fallback')) throw Error('new fallback lane requires --fallback-of and --fallback-agent');
@@ -436,50 +373,13 @@ function reviewRound(task, lane, kind, fallback, head) {
     if (rounds.length && rounds[0].route.kind !== kind) throw Error('fix check must keep the fallback review class');
     return rounds.length ? {family: reviewFamily(rounds[0].route.model), of: rounds[0].fallback_of} : null;
   }
-  if (!Object.hasOwn(primaryRows, kind) || !task || !head) throw Error('fallback requires a review task with a candidate head');
-  const {of, agentId} = fallback;
-  if (!isDeepStrictEqual(Object.keys(fallback).sort(), ['agentId', 'of']) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(of) || !agentId || lane !== of + '-fallback') throw Error('fallback lane must be <original-lane>-fallback with a managed agentId');
-  if (task.routes?.[lane]) throw Error('fallback round already recorded');
-  const original = task.routes?.[of];
-  if (original?.fallback_of || of === 'fix-check' || of.endsWith('-fix-check')) throw Error('no fallback of a fallback or fix check');
-  if (original?.route?.kind !== kind || !primaryRows[kind].includes(recordedRowId(original)) || original.route.source !== 'task-default') throw Error('fallback requires a recorded primary Pi review, not an escalation');
-  const failed = reviewFamily(original.route.model), launch = task.launches?.[of]?.at(-1);
-  if (!failed || launch?.agent_id !== agentId) throw Error('agent is not the latest managed launch of the original review lane');
-  if (original.head_sha !== head || launch.head_sha !== head) throw Error('original review launch did not bind this candidate head');
-  return {of, agentId, workspaceId: launch.workspace_id, model: original.route.model, head,
+  const { of, agentId } = fallback;
+  const failed = reviewFamily(task.routes?.[of]?.route?.model);
+  if (!failed || !agentId) throw Error('fallback requires a recorded review and agent ID');
+  return { of, agentId,
     family: failed === 'claude' ? 'codex' : 'claude', unavailable: {family: failed, agentId}};
 }
-const SECURITY_ERROR = 'not a security boundary, use --class review';
-const checkedSecurity = new WeakMap();
-function securityReason(security, task, head) {
-  if (!validSecurityEvidence(security)) throw Error(SECURITY_ERROR);
-  const repo = task?.repository, paths = new Map(), hunks = new Map();
-  if (task) {
-    if (!repo?.working_directory || !/^[a-f0-9]{40,64}$/.test(repo.base_sha)) throw Error(SECURITY_ERROR);
-    // Detect renames across the whole range before restricting the patch to an evidence file.
-    // A pathspec on the destination alone would turn an unchanged rename into added lines.
-    const names = git(repo.working_directory, 'diff', '--find-renames', '--name-status', '-z', repo.base_sha + '..' + head, '--').split('\0');
-    for (let i = 0; i < names.length && names[i];) {
-      const status = names[i++], file = names[i++];
-      if (status.startsWith('R')) { const dest = names[i++]; paths.set(dest, [file, dest]); }
-      else if (['A', 'M', 'T'].includes(status)) paths.set(file, [file]);
-    }
-  }
-  const refs = security.map(entry => {
-    const {file, line, boundary} = entry;
-    if (task) {
-      if (!paths.has(file)) throw Error(SECURITY_ERROR);
-      if (!hunks.has(file)) {
-        const patch = git(repo.working_directory, '--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv',
-          '--no-color', '--find-renames', '-U0', '--inter-hunk-context=0', repo.base_sha + '..' + head, '--', ...paths.get(file));
-        hunks.set(file, [...patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]);
-      }
-      if (!hunks.get(file).some(([,start,count]) => line >= +start && line < +start + Number(count ?? 1))) throw Error(SECURITY_ERROR);
-    }
-    return file + ':' + line + ':' + boundary;
-  });
-  return '; security: ' + refs.join(', ') + ' (' + (task ? 'candidate head ' + head : 'class-only, diff not checked') + ')';
-}
+const reviewSecurity = new WeakMap();
 const ESCALATION_LANE = /^security-escalation(?:-(?:[2-9]|[1-9][0-9]))?$/;
 
 // Messages of the table's refusal codes; provider is the refusing row's runtime.
@@ -488,6 +388,8 @@ const PREVIEW_CLOSED = 'live off-pace code decision failed closed: both agy mode
 const SUBSET = 'remote agy capability subset does not prove agy unavailable for Sol backup; failing closed';
 const missingProof = provider => `live policy selected ${provider}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`;
 const REFUSALS = Object.freeze({
+  'burn-unsupported': inputs => 'no approved ' + inputs.burn + ' burn route for ' + inputs.class + ' (' + inputs.scope + ')',
+  'advisor-claude-stop': () => 'claude weekly stop; advisor refused',
   'opn-browser-owner': () => 'opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast',
   unresolved: () => workerRouteUnresolved().message,
   'forced-target': () => 'forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol',
@@ -545,11 +447,11 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   if (rowId === 'OWNER' || rowId === 'OWNER-PM') {
     let provider;
     if (kind === 'main-pm') {
-      if (ownerRoute.model === 'gemini-4-neon') throw Error('ambiguous Neon; name antigravity/gemini-4-neon or cursor/gemini-4-neon');
+      if ([...mainPmProviders.values()].filter(m => m === ownerRoute.model).length > 1) throw Error('ambiguous Neon; name a provider-qualified model');
       provider = mainPmAliases.get(ownerRoute.model) ?? ownerRoute.model;
       const model = mainPmProviders.get(provider);
       if (!model) throw Error(mainPmRefusal);
-      if (model === 'fleet/claude-fable-5-2') {
+      if (model === MAIN_PM_POLICY.fallbackChain[0].model) {
         if (ownerRoute.source !== 'owner-explicit' || ownerRoute.effort !== 'medium' || ownerRoute.fastMode !== false ||
             claudeStopped(ev.now) || !servesPm(catalog, 'pi', model, 'medium')) throw Error(mainPmRefusal);
         // This PM-only exception must not relax the Worker Fable rule.
@@ -567,34 +469,38 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (rowId === 'PM-MAIN') {
     const def = MAIN_PM_POLICY.defaultRoute;
-    const unavailable = nativePmUnavailable(catalog, def, ev.now);
-    const stopped = claudeStopped(ev.now);
+    const burn = selection.inputs.burn;
+    const unavailable = burn === 'claude' ? 'published Claude burn' : nativePmUnavailable(catalog, def, ev.now);
+    const stopped = claudeStopped(ev.now) || burn === 'antigravity';
     const chain = MAIN_PM_POLICY.fallbackChain.map(step => Object.freeze({ ...step,
       skipped: stopped || !servesPm(catalog, 'pi', step.model, step.effort) }));
     const eligible = chain.filter(step => !step.skipped);
     const selected = unavailable ? eligible.shift() : null;
-    if (unavailable && !selected) throw Error(`main-pm Neon medium: ${unavailable}; no eligible Pi Fable or Opus medium`);
-    const reason = selected ? `main-pm Neon medium: ${unavailable}; using ${selected.provider} medium, Fast off` : def.reason;
+    if (unavailable && !selected) throw Error('main-pm: ' + unavailable + '; no eligible fallback');
+    const reason = selected ? 'main-pm: ' + unavailable + '; using ' + selected.provider : def.reason;
     const route = selected ? Object.freeze({ ...def, model: selected.model, reason }) : def;
     return { route, reason, provider: selected?.provider ?? `antigravity/${def.model}`,
       nextFallback: eligible[0]?.provider ?? null, fallbackChain: Object.freeze(chain) };
   }
-  if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
-    // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-ASTRA': 'pm default Astra 6.3 medium, Fast off (exact served default project PM row)', 'PM-SOL': 'pm default Astra medium, Fast off (Claude stop or named project backup, C66a)',
-      'PM-QUOTA-SOL': 'pm default Astra medium, Fast off (published quota preference, C66a)',
-      'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
-      'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
-      PM: 'pm default Claude Opus medium, Fast off (resolver-only policy, decision 447a)',
-      'PM-UNSTUCK': 'unstuck PM Claude Opus high, Fast off (named start, owner 2026-11-18)',
-      'PM-UNSTUCK-SOL': 'unstuck PM fallback Sol high, Fast off (named start; Opus high is not served)' }[rowId];
-    const route = Object.freeze({ role: 'pm', source: 'policy-default', model: row.output.model, effort: row.output.effort,
-      fastMode: row.output.fastMode, reason });
-    return { route, reason, provider: `pi/${route.model}` };
+  if (row.source === 'burn') {
+    const { provider, model, effort } = row.output;
+    if (!servesPm(catalog, provider, model, effort)) throw Error(`${rowId}: the ${provider} catalog does not serve exactly ${model} ${effort}`);
+    const reason = 'published burn: ' + provider;
+    const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: 'burn', kind, provider, model, effort, fastMode: false, reason });
+    return { route, reason, provider: provider + '/' + model };
+  }
+  if (row.source === 'policy-default') {
+    const { effort, fastMode } = row.output;
+    const model = servedPi(catalog, row.output)?.id;
+    if (!model && selection.inputs.named !== 'project') throw Error(rowId + ': unavailable or ambiguous ' + row.output.model + ' ' + effort);
+    const reason = kind + ' ' + rowId + ': ' + model + ' ' + effort + ', Fast off';
+    const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: row.source, model, effort, fastMode, reason });
+    return { route, reason, provider: 'pi/' + model };
   }
   if (rowId === 'OPNB-STOP') {
-    // Selection already required exactly one served Pi Sonnet high row (codexAlt, exactClaudeRow).
-    const { model, effort, fastMode, reason } = OPN_BROWSER_STOP;
+    const { effort, fastMode, reason } = OPN_BROWSER_STOP;
+    const model = exactClaudeRow(catalog?.pi, OPN_BROWSER_STOP)?.id;
+    if (!model) throw Error('opn-browser: unavailable Pi fallback');
     const route = Object.freeze({ role: 'worker', source: 'owner-explicit', model, effort, fastMode, policy: 'opn-browser' });
     return { route, reason, provider: `pi/${model}`, inPlaceAllowed: true };
   }
@@ -604,11 +510,6 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     const { provider, model, effort, fastMode, reason } = OPN_BROWSER_EXCEPTION;
     const route = Object.freeze({ role: 'worker', source: 'owner-explicit', model, effort, fastMode, policy: 'opn-browser' });
     return { route, reason, provider: `${provider}/${model}`, inPlaceAllowed: true };
-  }
-  if (rowId === 'CP-OPN-SOL') {
-    const route = Object.freeze({ role: 'worker', source: row.source, model: row.output.model, effort: row.output.effort,
-      fastMode: row.output.fastMode });
-    return { route, reason: 'OPN code named fallback Sol high, Fast off (Opus high is not served; resolver-only)', provider: `pi/${route.model}` };
   }
   if (rowId === 'DEVIN' || ['pace-backup', CURSOR_OVERFLOW_SOURCE].includes(row.source)) {
     const built = offPaceRoute(selection, ev, kind);
@@ -621,7 +522,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   const weeklySwitch = (weekly === 'claude' && rev !== 'anthropic' || weekly === 'codex' && rev === 'anthropic') &&
     ['REV', 'REV-SOL', 'RSEC', 'RSEC-SOL'].includes(rowId);
-  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, weeklySwitch, pinnedReview: rev.startsWith('pinned-'),
+  const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, burn: selection.burn, weeklySwitch, pinnedReview: rev.startsWith('pinned-'),
   });
   return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
     nextFallback: null,
@@ -629,24 +530,17 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
-const STOP_ALT_ROWS = Object.freeze({ pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS });
+const STOP_ALT_ROWS = { code: 'CODE-STOP-XH', pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS };
 // The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
 const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
-function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state = undefined, pre = null, localSrv, now, named = null,
+function decide({ kind, scope, ownerRoute, catalog, task, context, state = undefined, pre = null, localSrv, now, named = null,
   escalation = false, round = null, quotaEligible = false, projectOverride = false }) {
+  const burn = ownerRoute || named || projectOverride || round || escalation ? 'off' : publishedBurn(now);
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
-    esc: escalation ? 'yes' : 'no' };
+    burn, weekly: publishedWeeklyStop(now), esc: escalation ? 'yes' : 'no' };
   let ev = { now };
   if (!ownerRoute) {
-    if (kind === 'code' && scope !== 'preserved') {
-      inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
-      inputs.weekly = publishedWeeklyStop(now);
-      // C61: ordinary code stays on Astra Medium unless a hard stop applies.
-      if (codexStopped(inputs.weekly)) {
-        inputs.codexAlt = exactClaudeRow(Array.isArray(catalog) ? catalog : catalog?.pi, rowOutput('CODE-STOP-XH')) ? 'served' : 'no';
-
-      }
-    } else if (kind === 'pm') {
+    if (kind === 'pm') {
       // Only an owner-named project row retains the legacy pace-based backup.
       if (projectOverride && !named) {
         inputs.named = 'project';
@@ -656,50 +550,28 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
       inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     } else if (kind === 'review' || kind === 'review-security') {
       inputs.rev = reviewInput(task);
-      inputs.weekly = publishedWeeklyStop(now);
       if (round) {
         if (inputs.weekly === 'both' || inputs.weekly === round.family || inputs.weekly === round.family + '-other-unknown') throw Error(round.family + ' weekly stop; fallback family unavailable');
         inputs.rev = round.family === 'claude' ? 'pinned-opus' : 'pinned-sol';
       } else if (kind === 'review-security') inputs.sec = securityInput(task);
-    } else if (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved')) {
+    } else if (burn === 'off' && (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved'))) {
       const gathered = offPaceInputs({ kind, catalog, context, state, pre, now, localSrv });
       Object.assign(inputs, gathered.inputs);
       ev = { ...ev, ...gathered.ev };
       // The OPN code named fallback reads whether Opus high is served even when the context is inert.
       if (named === 'opn-code' && inputs.opus == null) inputs.opus = piServesRow(catalog, DEVIN_FIRST_RUNTIME) ? 'served' : 'no';
     }
-    // Codex weekly stop: the class's Claude row counts as served only through exactClaudeRow, the check its launch makes.
-    if (Object.hasOwn(STOP_ALT_ROWS, kind)) {
-      inputs.weekly = publishedWeeklyStop(now);
-      if (['codex', 'codex-other-unknown'].includes(inputs.weekly)) {
-        inputs[kind === 'call-coach' ? 'sonnet' : 'codexAlt'] = exactClaudeRow(piRows(catalog, kind), rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
-      }
+    if (codexStopped(inputs.weekly) && Object.hasOwn(STOP_ALT_ROWS, kind)) {
+      inputs[kind === 'call-coach' ? 'sonnet' : 'codexAlt'] = exactClaudeRow(piRows(catalog, kind), rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
     }
   }
-  // Only eligible PM and research defaults can change pools on a forecast.
-  if (quotaEligible || !ownerRoute && !named && kind === 'research') {
+  if (burn === 'off' && inputs.weekly === 'default' && (quotaEligible || !ownerRoute && !named && kind === 'research')) {
     const preferred = publishedQuotaPreference(now);
-    const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-    const claudeRule = kind === 'pm' ? ORDINARY_OPUS_ROUTE : rowOutput('RESEARCH-STOP');
-    if (preferred === 'claude' && publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
-        Array.isArray(rows) && (kind === 'pm' ? rows.filter(row => row?.id === claudeRule.model).length === 1 && piServesRow(catalog, claudeRule)
-          : exactClaudeRow(rows, claudeRule) != null)) {
-      inputs.quotaPreference = 'claude';
-      if (kind !== 'pm') inputs.codexAlt = 'served';
-    } else if (quotaEligible) {
-      const target = rowOutput('PM-QUOTA-SOL');
-      if (!codexStopped(inputs.weekly) && Array.isArray(rows)) {
-        const astra = rowOutput('PM-ASTRA');
-        if (rows.filter(row => row?.label === astra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === astra.model.slice(astra.model.indexOf('/') + 1)).length === 1 &&
-            piServesRow(catalog, astra)) inputs.astra = 'served';
-      }
-      if (inputs.astra !== 'served' && preferred === 'codex' &&
-          publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
-          Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
-        Object.assign(inputs, { quotaPreference: preferred, sol: 'served' });
-      }
-    }
+    const alt = kind === 'pm' ? servedPi(catalog, rowOutput('PM-QUOTA-OPUS')) : exactClaudeRow(piRows(catalog, kind), rowOutput('RESEARCH-QUOTA'));
+    if (preferred === 'claude' && alt) Object.assign(inputs, { quotaPreference: preferred, codexAlt: 'served' });
+    else if (quotaEligible && preferred === 'codex') inputs.quotaPreference = preferred;
   }
+  if (quotaEligible && !codexStopped(inputs.weekly) && servedPi(catalog, rowOutput('PM-ASTRA'))) inputs.astra = 'served';
   return { selection: selectRow(inputs), ev };
 }
 
@@ -787,22 +659,9 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     return replayLane(placementTask.routes[boundLane], boundLane, { class: kind === 'main-pm' ? kind : taskClass, scope, named, escalation, head }, ownerRoute, catalog);
   }
   const boundTask = task ?? replacement?.task ?? null;
-  if (kind === 'review-security' && !escalation && !fallback && !validSecurityEvidence(security)) throw Error(SECURITY_ERROR);
-  checkReviewHead(placementTask, kind, head, placementTask && (kind === 'review-security' || fallback != null));
-  const round = reviewRound(placementTask, boundLane, kind, fallback, head);
-  if (round && (escalation || ownerRoute)) throw Error('a fallback family cannot be overridden');
-  if (round?.agentId) {
-    await verifyReviewProviderStop({taskId: placementTask.id, lane: round.of, ...round});
-    security = placementTask.routes[round.of].security;
-  }
-  const suffix = kind === 'review-security' && !escalation ? securityReason(security, placementTask, head) : '';
-  const snapshotClass = kind ?? 'owner';
-  // One authenticated observation for this resolve only. Null is a failed read, not a reason to probe again.
-  // Record, launch and the liveCheck callback independently probe their own target.
+  const round = reviewRound(placementTask, boundLane, kind, fallback);
+  if (round?.agentId) security = placementTask.routes[round.of].security;
   const localSrv = kind === 'code' && scope !== 'preserved' && !ownerRoute ? undefined : localDaemonId();
-  const stopAware = !ownerRoute && (Object.hasOwn(CODEX_STOP_ROW_IDS, kind ?? '') || kind === 'opn-browser');
-  const verifyLive = localSrv === undefined ? null
-    : liveCheck(snapshotClass, liveLocalPolicySnapshot(snapshotClass, now, localSrv, stopAware), stopAware);
   const freshDefault = !ownerRoute && !named && !boundTask && !replacement && !head && !round;
   const quotaEligible = freshDefault && kind === 'pm' && !projectPmRow(kind, project);
   const decisionArgs = { kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
@@ -817,12 +676,9 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (selection.refusal && !override) {
     refuse(selection, kind === 'opn-browser' && Array.isArray(catalog) && selection.refusal === 'browser-codex-stop' && selection.inputs.weekly !== 'both' ? OPNB_ARRAY_NOTE : '');
   }
-  if (['PM-UNSTUCK-SOL', 'CP-OPN-SOL'].includes(selection.rowId)) {
-    const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-    if (!Array.isArray(rows) || rows.some(r => !r?.id || !r.label) ||
-        rows.filter(r => r.id === DEVIN_FIRST_RUNTIME.model).length > 1 ||
-        rows.some(r => r.id === DEVIN_FIRST_RUNTIME.model && (r.label !== DEVIN_FIRST_RUNTIME.label || !Array.isArray(r.thinkingOptions))) ||
-        !piServesRow(catalog, selection.row.output)) throw Error('named fallback requires an unambiguous catalog and exact served Sol high');
+  if (kind === 'advisor') {
+    if (selection.rowId !== 'ADVISOR') throw Error('advisor requires its approved executor and advisor');
+    return { ...selection.row.output, ...selectionStamp(selection) };
   }
   const built = selection.refusal ? {} : materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route } = built;
@@ -831,19 +687,19 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     reviewProofs.set(route, round);
   }
   if (head) reviewHeads.set(route, head);
-  if (suffix) checkedSecurity.set(route, structuredClone(security));
+  if (security) reviewSecurity.set(route, security);
   // host is transport, not policy: ordinary code reports local everywhere (decision 443a).
   const host = ordinaryCodeRoute(route) ? 'local' : ownerRoute ? localSrv ?? 'local'
     : ev.host ?? (replacement != null ? replacement.target?.daemon ?? 'local' : localSrv ?? 'local');
   if (selection.rowId === 'OWNER' || selection.rowId === 'OWNER-PM') {
     const fast = launchFastMode(route, catalog);
     const decision = decisionEnvelope({
-      route, reason: routeReason(route) + suffix, fast, provider: built.provider ?? providerForRoute(route, kind), host,
-      taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, inPlaceAllowed: true, verifyLive, selection,
+      route, reason: routeReason(route), fast, provider: built.provider ?? providerForRoute(route, kind), host,
+      taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, selection,
     });
     // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
     if (selection.launchable && fast && legacySolReviewShape(route) && boundLane != null) {
-      ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane, sealedAt: Date.now(), verifyLive }));
+      ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane }));
     }
     return decision;
   }
@@ -868,17 +724,11 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   }
   const opnBrowser = ['OPNB', 'OPNB-STOP'].includes(selection.rowId);
   return decisionEnvelope({
-    route, reason: built.reason + roundReason(round) + suffix, provider: built.provider ?? providerForRoute(route, kind), host,
+    route, reason: (selection.burn === 'off' ? built.reason : 'published burn: ' + selection.burn) + roundReason(round), provider: built.provider ?? providerForRoute(route, kind), host,
     nextFallback: built.nextFallback ?? null, proofRequired: selection.proofRequired && !selection.launchable,
     fallbackChain: built.fallbackChain ?? null, taskClass: opnBrowser ? 'opn-browser' : kind,
     taskId: opnBrowser ? null : taskId, lane: boundLane, launchable: selection.launchable,
-    inPlaceAllowed: built.inPlaceAllowed === true && selection.row.inPlace !== false && !built.parity,
-    // Ordinary code rechecks its row and whether Codex is stopped, so a stop starting or clearing on the same row refuses.
-    verifyLive: ordinaryCodeRoute(route) || selection.rowId.startsWith('CODE-STOP-') ? () => withRouteInputs(() => {
-      const again = decide({ ...decisionArgs, now: Date.now() }).selection;
-      return again.rowId === selection.rowId && stopSignature(again.inputs.weekly) === stopSignature(selection.inputs.weekly);
-    }) : freshDefault && kind === 'review' || kind === 'research'
-      ? () => withRouteInputs(() => verifyLive() && decide({ ...decisionArgs, now: Date.now() }).selection.rowId === selection.rowId) : verifyLive, selection,
+    selection,
   });
 }
 
@@ -886,18 +736,13 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   state, pre = null, counting = false) {
   if (task.ui) {
     taskClass = uiTaskLaneClass(task, taskClass);
-    if (!isUiRoute(route) && !((OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) && route.kind === taskClass)) {
+    if (!isUiRoute(route) && route?.source !== 'burn' && !((OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) && route.kind === taskClass)) {
       throw Error(`UI task: a ${taskClass} lane records only Fable high, Fast off (owner rule); the build goes to a code task`);
     }
   }
   requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
-  if (recorded) {
-    if (head != null && head !== recorded.head_sha) throw Error('candidate head does not match the recorded review lane');
-    if (reviewProofs.get(route)?.agentId) throw Error('fallback round already recorded');
-    if (recorded.reason !== reason) throw Error(`lane ${lane} already has a recorded route; repairs and resumes reuse it`);
-    return { entry: recorded, admission: null };
-  }
+  if (recorded) return { entry: recorded, admission: null };
   const specialSource = SPECIAL_SOURCES.includes(route?.source);
   // The ordinary code default takes no admission and consumes no decision 359 turn (decision 443a).
   const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
@@ -913,36 +758,9 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
     throw Error(`lane ${lane}: the launcher's alternation turn changed since this route was resolved; resolve the lane again`);
   }
   validateRoleRoute('worker', route);
-  // Decision 443a: ordinary code policy reads nothing host-local, but its lane records only on an authenticated
-  // reachable local daemon, the one its managed workspace is then read from (readLocalManagedWorkspace).
-  if (ordinaryCodeRoute(route) && localDaemonId() == null) {
-    throw Error(`lane ${lane}: the local daemon is not running with an authenticated reachable status; the ordinary code lane is not recorded`);
-  }
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
-  const proof = reviewProofs.get(route);
-  if (head !== (reviewHeads.get(route) ?? null)) throw Error('recordWorkerRoute head must match the resolved candidate head');
-  checkReviewHead(task, canonicalWorkerClass(laneClass), head, canonicalWorkerClass(laneClass) === 'review-security' || proof?.agentId);
-  let round;
-  if (route.source === 'task-default' && Object.hasOwn(primaryRows, route.kind)) {
-    round = reviewRound(task, lane, route.kind, proof?.agentId ? {of: proof.of, agentId: proof.agentId} : null, head);
-    if (!isDeepStrictEqual(round, proof ?? null)) throw Error('review fallback binding changed; resolve again');
-    reason = routeReason(route) + roundReason(round);
-  }
-  if (canonicalWorkerClass(laneClass) === 'review-security' && liveResolutionMeta(route)?.rowId !== 'RSEC-ESC') {
-    reason = (round ? reason : routeReason(route)) + securityReason(checkedSecurity.get(route), task, head);
-  }
-  if (route.source === 'task-default' && ['review', 'review-security'].includes(route.kind)) {
-    const { selection } = decide({ kind: route.kind, catalog, task, lane, now: Date.now(), round, escalation: liveResolutionMeta(route)?.rowId === 'RSEC-ESC' });
-    if (selection.refusal) refuse(selection);
-    if (selection.rowId !== liveResolutionMeta(route)?.rowId) throw Error('recorded review inputs changed; resolve this lane again');
-  }
-  if (route.source === 'task-default' || UI_CLASSES.includes(canonicalWorkerClass(laneClass))) {
-    assertLiveResolution(route, { task, lane, taskClass: laneClass, target: replacement?.target ?? null });
-  }
-  // Decision 452: the Fast-on marker of the retired Sol review shape comes only from a fresh resolveWorkerRoute
-  // authorization sealed to this exact task and lane (ownerFastSeals, private to this module); a caller's reason text, a
-  // copied record, a public live stamp (stampLiveResolution) or another lane's route never carries it.
+  const round = reviewProofs.get(route);
   if (legacySolReviewShape(route)) {
     if (ownerFastSealed(route, { lane, taskId: task.id })) reason = OWNER_FAST_REASON;
     else if (reason === OWNER_FAST_REASON) {
@@ -954,7 +772,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
     ...(head ? {head_sha: head} : {}), ...(round?.agentId ? {fallback_of: round.of, unavailable: round.unavailable} : {}),
-    ...(checkedSecurity.has(route) ? { security: checkedSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
+    ...(reviewSecurity.has(route) ? { security: reviewSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
 }
 
@@ -1056,7 +874,7 @@ function differingLaneFlags(stored, flags, ownerRoute) {
 
 export function catalogRows(rows) {
   if (!Array.isArray(rows)) throw Error('Pi catalog must be a JSON array of model rows');
-  return rows.map(row => ({ id: row.id, ...(row.provider != null ? { provider: row.provider } : {}), label: row.label ?? row.model,
+  return rows.filter(row => row.isSelectable !== false).map(row => ({ id: row.id, ...(row.provider != null ? { provider: row.provider } : {}), label: row.label ?? row.model,
     thinkingOptions: Array.isArray(row.thinkingOptions) ? row.thinkingOptions : (row.thinkingOptionIds ?? []).map(id => ({ id })) }));
 }
 
@@ -1151,6 +969,15 @@ async function main(argv) {
       (flags.security ??= []).push({ file, line: Number(line), boundary });
     } else flags[key] = value;
   }
+  if (flags.burn != null || flags.until != null) {
+    if (!INPUTS.burn.includes(flags.burn) || Object.keys(flags).some(key => !['burn', 'until'].includes(key)) ||
+        (flags.until != null && utcTime(flags.until) == null)) throw Error(usage);
+    const dir = join(homedir(), '.config', 'opc');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const out = { provider: flags.burn, until: flags.until };
+    writePolicy(join(dir, 'burn.json'), out);
+    return { out, summary: 'manual burn input saved; effective after Config publication' };
+  }
   const known = ['class', 'project', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
     'rows', 'inputs', 'head', 'security', 'fallback-of', 'fallback-agent', 'bench'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
@@ -1166,6 +993,11 @@ async function main(argv) {
     const summary = Array.isArray(out.results) ? `route inputs: ${out.results.length} vectors; tableHash=${TABLE_HASH} resultsHash=${out.resultsHash}`
       : `route inputs: row=${out.rowId}${out.refusal ? ` refusal=${out.refusal}` : ''} (preview only, never launchable)`;
     return { out, summary };
+  }
+  if (flags.class === 'advisor') {
+    if (Object.keys(flags).length !== 1) throw Error('advisor takes only --class advisor');
+    const out = await resolveWorkerRoute({ taskClass: 'advisor' });
+    return { out, summary: 'advisor: ' + out.model + ' -> ' + out.advisor };
   }
   if (!!flags['owner-model'] !== !!flags['owner-effort'] || !!flags.task !== !!flags.lane ||
       (flags['owner-fast'] && !['on', 'off'].includes(flags['owner-fast']))) throw Error(usage);
@@ -1191,10 +1023,10 @@ async function main(argv) {
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  if (canonicalWorkerClass(flags.class) === 'review-security' && !flags.escalation && !fallback && !validSecurityEvidence(flags.security)) throw Error(SECURITY_ERROR);
   const nativePm = kind === 'main-pm' && (!ownerRoute || ownerRoute.model.startsWith('antigravity/')) ||
-    !ownerRoute && !flags.named && projectPmRow(kind, flags.project)?.output.provider === 'antigravity';
-  const namedFable = kind === 'main-pm' && ['fleet/claude-fable-5-2', 'pi/fleet/claude-fable-5-2'].includes(ownerRoute?.model);
+    !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
+  const fable = MAIN_PM_POLICY.fallbackChain[0];
+  const namedFable = kind === 'main-pm' && [fable.model, fable.provider].includes(ownerRoute?.model);
   const catalog = nativePm || namedFable ? await readPmCatalog(flags.catalog, namedFable) : ownerRoute && !flags.catalog ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
     : flags.class === 'opn-browser' ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');

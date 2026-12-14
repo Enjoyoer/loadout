@@ -9,18 +9,18 @@ import { createHash } from 'node:crypto';
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
   class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'sites', 'smoke',
-    'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'call-coach', 'other'],
+    'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'call-coach', 'advisor', 'other'],
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
   named: ['none', 'unstuck', 'opn-code', 'persistent', 'project'], // project: a PM override's own fallback, never a CLI --named start
   devin: ['no', 'ready'],
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
-  codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
+  burn: ['off', 'claude', 'codex', 'antigravity'],
   opus: ['no', 'served'],
   astra: ['no', 'served'], // exact served effort for the selected policy
   sonnet: ['no', 'served'], // exact Pi Sonnet high for the call-coach Codex stop
-  codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes), or for a Claude forecast alternative (research)
+  codexAlt: ['no', 'served'],
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
@@ -89,6 +89,9 @@ const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev:
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
+  { order: 21, id: 'ADVISOR', when: { class: ['advisor'] }, source: 'policy-default', resolverOnly: true,
+    output: { provider: 'claude', model: 'claude-haiku-5-5', advisor: 'claude-fable-5-2' },
+    refuses: [{ when: { weekly: ['claude', 'claude-other-unknown', 'both'] }, code: 'advisor-claude-stop' }] },
   // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
@@ -106,14 +109,11 @@ const ROWS = [
   // served Opus medium; with none, or Claude stopped too, it refuses.
   { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none', 'project'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none', 'project'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
-  // C61: only eligible fresh PM and research defaults follow the forecast.
-  { order: 67.2, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
-  // A fresh default project PM takes exact served Astra 6.3 medium, Fast off, whatever the pace, while Codex
-  // is not weekly-stopped (and, owner 2026-12-11, the quota preference is not claude).
+  { order: 67.2, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], weekly: ['default'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 67.5, id: 'PM-ASTRA', when: { class: ['pm'], named: ['none'], astra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
     source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], sol: ['served'] }, anyOf: [{ weekly: ['claude'] }, { named: ['project'], pace: ['forced'] }], source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
-  { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
+  { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], weekly: ['default'], sol: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   { order: 88, id: 'OPNB-STOP', when: { class: ['opn-browser'], ...BROWSER_STOP_WHEN }, source: 'owner-explicit', output: BROWSER_STOP },
@@ -168,7 +168,7 @@ const ROWS = [
   // Owner 2026-12-08 ("Research stop: Opus high"): research under a Codex stop runs Pi Opus high, Fast off (Fable high
   // before, R-RESEARCH-STOP-FABLE).
   { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
-  { order: 396, id: 'RESEARCH-QUOTA', when: { class: ['research'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
+  { order: 396, id: 'RESEARCH-QUOTA', when: { class: ['research'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
   // full-access. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
@@ -187,9 +187,36 @@ const ROWS = [
     source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }),
     refuses: [{ when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
+  // Antigravity burn rows: plain native provider, full-access mode chosen at launch; never the retired replacements.
+  { order: 896, id: 'AGY-NEON', when: { burn: [] }, source: 'burn', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'high', fastMode: false } },
+  { order: 897, id: 'AGY-PM', when: { burn: [] }, source: 'burn', resolverOnly: true, output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false } },
+  { order: 898, id: 'AGY-OPUS', when: { burn: [] }, source: 'burn', output: { provider: AGY_OPUS_HIGH.provider, model: AGY_OPUS_HIGH.model, effort: 'high', fastMode: false } },
+  { order: 899, id: 'BURN-NONE', when: { burn: [] }, refuse: 'burn-unsupported' },
   { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
 ];
-// Fixed roles outside Worker selection: the scout (owner decision 277a, adopted by decision 429a).
+// Burn chooses only existing class rows. Missing pairings are not permission to switch providers.
+const BURN = {
+  code: { claude: 'CODE-STOP-XH', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
+  pm: { claude: 'PM', codex: 'PM-ASTRA', antigravity: 'AGY-PM' }, 'main-pm': { claude: 'PM-MAIN', antigravity: 'PM-MAIN' },
+  advisor: { claude: 'ADVISOR' }, review: { claude: 'REV', codex: 'REV-SOL', antigravity: 'AGY-OPUS' },
+  'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
+  'ui-design': { claude: 'UI', antigravity: 'AGY-OPUS' }, 'ui-check': { claude: 'UI', antigravity: 'AGY-OPUS' },
+  research: { claude: 'RESEARCH-STOP', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
+  screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { claude: 'SITES-STOP', codex: 'SITES' },
+  'opn-browser': { claude: 'OPNB-STOP', codex: 'OPNB' }, smoke: { claude: 'SMOKE-STOP', codex: 'SMOKE' },
+  watcher: { claude: 'WATCHER-STOP', codex: 'WATCHER' }, 'call-coach': { claude: 'CC-SONNET-STOP', codex: 'CC-TERRA' },
+};
+export const mainPmProjects = new Set(['config', 'work', 'personal']);
+const nativeOpus = AGY_OPUS_HIGH.model + '[1m]';
+const pmChain = ROWS.find(row => row.id === 'PM-MAIN').fallbackChain;
+export const mainPmProviders = new Map([...pmChain.map(step => [step.provider, step.model]),
+  ['claude/' + nativeOpus, nativeOpus], ...[CURSOR_NEON, NEON_HIGH, AGY_OPUS_HIGH].map(r => [r.provider + '/' + r.model, r.model])]);
+export const mainPmAliases = new Map([...pmChain.map(step => [step.model, step.provider]),
+  [AGY_OPUS_HIGH.model, 'pi/' + PI_OPUS], [nativeOpus, 'claude/' + nativeOpus]]);
+export const LABEL_POOLS = Object.freeze({ Opus: 'claude', Sonnet: 'claude', Fable: 'claude', Sol: 'codex', Terra: 'codex', Luna: 'codex', Astra: 'codex' });
+export const providerStopped = (weekly, provider) => ['codex', 'claude'].includes(provider) &&
+  (weekly === 'both' || weekly === provider || weekly === provider + '-other-unknown');
+
 const ROLES = [
   { order: 910, id: 'SCOUT', role: 'scout', output: Object.freeze({ label: 'Terra', fallbackProvider: 'codex', effort: 'high', fastMode: false }) },
 ];
@@ -247,6 +274,7 @@ const deepFreeze = value => {
   }
   return value;
 };
+deepFreeze(BURN);
 export const ROUTE_ROWS = deepFreeze(ROWS);
 export const ROLE_ROWS = deepFreeze(ROLES);
 export const PROJECT_PM_ROWS = deepFreeze(PROJECT_PM);
@@ -266,7 +294,7 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
-  projectPms: PROJECT_PM_ROWS }));
+  projectPms: PROJECT_PM_ROWS, burn: BURN }));
 export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
 // Stated inputs with every omitted key at its default; an unknown key or value is refused.
@@ -295,12 +323,15 @@ const matches = (when, inputs) => Object.entries(when).every(([key, values]) => 
 // preview (shown, never launched) or consumes a parity turn for these inputs.
 export function selectRow(stated) {
   const inputs = normalizeInputs(stated);
-  const row = ROUTE_ROWS.find(candidate => matches(candidate.when, inputs) &&
+  const burn = inputs.burn !== 'off' && !providerStopped(inputs.weekly, inputs.burn) && inputs.recorded === 'no' && inputs.owner === 'none' &&
+    inputs.named === 'none' && inputs.esc === 'no' && !inputs.rev.startsWith('pinned-');
+  const id = burn && BURN[inputs.scope === 'preserved' ? 'preserved' : inputs.class]?.[inputs.burn];
+  const row = burn ? rowById(id || 'BURN-NONE') : ROUTE_ROWS.find(candidate => matches(candidate.when, inputs) &&
     (!candidate.anyOf || candidate.anyOf.some(condition => matches(condition, inputs))));
   const refusal = row.refuse ?? row.refuses?.find(entry => matches(entry.when, inputs))?.code ?? null;
   const preview = Boolean(row.resolverOnly || (row.preview && matches(row.preview, inputs)));
   return Object.freeze({
-    rowId: row.id, row, inputs, refusal, preview, launchable: !refusal && !preview,
+    rowId: row.id, row, inputs, burn: burn ? inputs.burn : 'off', refusal, preview, launchable: !refusal && !preview,
     proofRequired: row.proof != null && inputs[row.proof] !== 'ready' && inputs[row.proof] !== 'available',
     consumes: Boolean(row.consumes) && inputs.bound !== 'none',
   });
@@ -312,7 +343,7 @@ export const selectionStamp = selection => Object.freeze({ rowId: selection.rowI
 
 // `route.mjs --rows`: every row, fixed role and retired row with the table hash; reads nothing from the host.
 export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
-  projectPms: PROJECT_PM_ROWS });
+  projectPms: PROJECT_PM_ROWS, burn: BURN });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
 // refusal code, never a route object, so it can never be launched or recorded.

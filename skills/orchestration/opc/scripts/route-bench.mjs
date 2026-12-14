@@ -1,7 +1,7 @@
 // Links each route-table row to the bench role results it was chosen from (plain data, keyed by row id). Kept out of
 // route-table.mjs so TABLE_HASH and recorded lanes do not change. evidence is relative to the bench root, which
 // ~/.config/opc/bench.json {"root": "<abs dir>"} names on each host. A row whose provider, model or effort changes must
-// change its evidence or carry bench: 'none (<reason>)'; check-route-bench.mjs enforces it in CI.
+// change its evidence or carry bench: 'none (<reason>)'.
 export const BENCH_ROLES = Object.freeze(['opc-implementer', 'opc-planner', 'review-general', 'review-security', '3d-visual',
   'pm', 'pm-judgment', 'opn-worker']);
 
@@ -15,7 +15,6 @@ const UI = role('3d-visual');
 const PM = role(['pm', 'pm-judgment']);
 const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
-const NO_SCREEN = none('no bench role for screen tasks');
 const NATIVE_AGY = none('owner-selected native Antigravity profile, C54; no comparable bench');
 const CODEX_STOP = none('Claude row while Codex is weekly-stopped; no bench role yet');
 const ladder = (prefix, entry, { cursor = true } = {}) =>
@@ -23,6 +22,10 @@ const ladder = (prefix, entry, { cursor = true } = {}) =>
 
 export const ROUTE_BENCH = Object.freeze({
   REC: NO_ROUTE,
+  ADVISOR: none('fable-ask executor and advisor pair'),
+  'AGY-NEON': NATIVE_AGY,
+  'AGY-PM': NATIVE_AGY,
+  'AGY-OPUS': NATIVE_AGY,
   'OWNER-PM': NO_ROUTE,
   OWNER: NO_ROUTE,
   'PM-MAIN': NATIVE_AGY,

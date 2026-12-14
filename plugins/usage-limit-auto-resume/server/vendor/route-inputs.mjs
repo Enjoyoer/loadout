@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-export const ROUTE_INPUTS_SCHEMA = 3;
+export const ROUTE_INPUTS_SCHEMA = 4;
 export const ROUTE_INPUTS_MAX_WINDOW_MS = 600 * 1000;
 export const ROUTE_INPUTS_MAX_BYTES = 1 << 20;
 export const DEVIN_READY_WINDOW_MS = 180 * 1000;
@@ -76,7 +76,7 @@ function validRouting(routing, published, schema) {
   const fallback = routing.antigravityFallback;
   if (fallback !== null) {
     if (!exactKeys(fallback, ['enabled', 'state']) || typeof fallback.enabled !== 'boolean' ||
-        !(schema === 3 ? validPaceKeys(fallback.state) : exactKeys(fallback.state, PACE_KEYS)) || fallback.state.off_pace !== fallback.enabled ||
+        !(schema >= 3 ? validPaceKeys(fallback.state) : exactKeys(fallback.state, PACE_KEYS)) || fallback.state.off_pace !== fallback.enabled ||
         utcTime(fallback.state.as_of) == null || utcTime(fallback.state.expires_at) == null) return false;
     // Ignore retired preferences; malformed projections must not erase named-lane inputs.
     const state = fallback.state;
@@ -153,11 +153,9 @@ function validWeeklyStop(doc) {
        utcTime(entry.as_of) != null && utcTime(entry.hold_until) != null));
 }
 
-function validCodexOverride(doc, published) {
-  if (doc === null) return true;
-  if (!exactKeys(doc, ['start', 'end', 'source', 'as_of']) || !['x-reset-push', 'manual'].includes(doc.source)) return false;
-  const start = utcTime(doc.start), end = utcTime(doc.end), asOf = utcTime(doc.as_of);
-  return start != null && end != null && start < end && asOf != null && asOf <= published;
+export function validBurn(doc) {
+  return ['claude', 'codex', 'antigravity', 'off'].includes(doc?.provider) &&
+    (exactKeys(doc, ['provider']) || (exactKeys(doc, ['provider', 'until']) && utcTime(doc.until) != null));
 }
 
 const deepFreeze = value => {
@@ -167,7 +165,7 @@ const deepFreeze = value => {
 
 const SECTION_VALID = Object.freeze({
   routing: validRouting, devin: validDevin, agy_quota: validQuota,
-  remote_targets: validRemoteTargets, codex_override: validCodexOverride,
+  remote_targets: validRemoteTargets, burn: validBurn,
 });
 
 function parseUniqueJson(text) {
@@ -182,18 +180,20 @@ function parseUniqueJson(text) {
 export function parseRouteInputs(text) {
   if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
   const doc = parseUniqueJson(text);
-  if (![1, 2, ROUTE_INPUTS_SCHEMA].includes(doc?.schema)) return null;
+  if (![1, 2, 3, ROUTE_INPUTS_SCHEMA].includes(doc?.schema)) return null;
   const keys = [...ROOT_KEYS];
   if (doc.schema >= 2) {
     if (!validWeeklyStop(doc.weekly_stop)) return null;
     keys.push('weekly_stop');
   }
   if (doc.schema === 3) keys.push('codex_override');
+  if (doc.schema === 4) keys.push('burn');
   // Schema 3 publishers predating retirement still emit the pair. Never expose it to selection.
   if (doc.schema < 3 || !exactKeys(doc, keys)) {
-    if (!exactKeys(doc, [...keys, ...LEGACY_KEYS])) return null;
+    if (doc.schema > 3 || !exactKeys(doc, [...keys, ...LEGACY_KEYS])) return null;
     for (const key of LEGACY_KEYS) delete doc[key];
   }
+  delete doc.codex_override;
   const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
   if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
   for (const [section, valid] of Object.entries(SECTION_VALID)) if (Object.hasOwn(doc, section) && !valid(doc[section], published, doc.schema)) doc[section] = null;
@@ -342,9 +342,9 @@ export function publishedWeeklyStop(now = Date.now()) {
   if (claude === true) return codex === true ? 'both' : codex === false ? 'claude' : 'claude-other-unknown';
   return codex === true ? (claude === false ? 'codex' : 'codex-other-unknown') : 'default';
 }
-export function publishedCodexOverride(now = Date.now()) {
-  const window = readRouteInputs(now)?.codex_override;
-  return window != null && utcTime(window.start) <= now && now < utcTime(window.end);
+export function publishedBurn(now = Date.now()) {
+  const burn = readRouteInputs(now)?.burn;
+  return burn && (!burn.until || now < utcTime(burn.until)) ? burn.provider : 'off';
 }
 function freshForecastState(doc, now) {
   const state = doc?.routing?.antigravityFallback?.state;

@@ -32,8 +32,6 @@ For one hard code job, the PM may opt in with [`route.mjs --class code --named p
 
 While running: no babysitting, CLI waits, terminal inspection, status narration, retries, or replacements.
 
-Keep Neon turns short; stop and resume instead of steering to change course mid-turn.
-
 ## 5. Integrate
 
 Verify agent/workspace identity, path, branch, commits, base ancestry, and exact diff. Follow repository merge/cherry-pick policy; completion/idle alone is insufficient. Send repairs to the same Worker; repeat yield and integration.
