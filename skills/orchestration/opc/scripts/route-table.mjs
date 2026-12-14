@@ -18,7 +18,7 @@ export const INPUTS = Object.freeze({
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
-  astra: ['no', 'served'], // eligible Pi Astra base row; persistent still requires promptless runtime admission
+  astra: ['no', 'served'], // exact served effort for the selected policy
   sonnet: ['no', 'served'], // exact Pi Sonnet high for the call-coach Codex stop
   codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes), or for a Claude forecast alternative (research)
   sol: ['no', 'served'],
@@ -126,7 +126,7 @@ const ROWS = [
   { order: 90.4, id: 'CODE-PERSISTENT-PI', when: { class: ['code'], named: ['persistent'], astra: ['served'] }, resolverOnly: true,
     source: 'policy-default', provider: 'pi', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'pi', model: ASTRA_MEDIUM.model, effort: 'persistent', fastMode: false }),
-    note: 'Pi candidate only; require promptless runtime proof before sending. This requests persistent mode; the client cannot confirm the server activated it (Pi events carry no server activation marker)' },
+    note: 'requests persistent mode; the client cannot confirm the server activated it' },
   { order: 90.5, id: 'CODE-PERSISTENT', when: { class: ['code'], named: ['persistent'] }, resolverOnly: true,
     source: 'policy-default', provider: 'codex', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),

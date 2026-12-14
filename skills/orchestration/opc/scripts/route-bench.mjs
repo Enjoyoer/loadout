@@ -38,7 +38,7 @@ export const ROUTE_BENCH = Object.freeze({
   OPNB: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
 
   'CODE-STOP-XH': CODEX_STOP,
-  'CODE-PERSISTENT-PI': none('PM-selected Pi one-job request; no activation marker or comparable bench'),
+  'CODE-PERSISTENT-PI': none('named code request; no comparable bench'),
   'CODE-PERSISTENT': none('PM-selected native one-job request; no activation marker or comparable bench'),
   'CODE-ORD': none('owner-selected ordinary code Astra 6.3 Medium, C63b'),
   // Devin-first serves code, plan and UI classes.

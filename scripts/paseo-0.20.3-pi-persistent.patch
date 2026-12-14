@@ -1,184 +1,21 @@
 --- a/dist/server/server/agent/providers/pi/agent.js
 +++ b/dist/server/server/agent/providers/pi/agent.js
-@@ -46,6 +46,7 @@
- const DEFAULT_PI_RPC_TIMEOUT_MS = 60000;
- export const PiProviderOptionsSchema = z
-     .object({
-+    persistentJob: z.literal("CODE-PERSISTENT").optional(),
-     sessionDir: z.string().min(1).optional(),
-     rpcTimeoutMs: z.number().int().positive().default(DEFAULT_PI_RPC_TIMEOUT_MS),
-     extensionTimeoutMs: z.number().int().positive().default(DEFAULT_PI_EXTENSION_RESULT_TIMEOUT_MS),
-@@ -131,6 +132,37 @@
+@@ -105,4 +105,5 @@
+     { id: "xhigh", label: "XHigh", description: "Very deep reasoning" },
+     { id: "max", label: "Max", description: "Extreme reasoning" },
++    { id: "persistent", label: "Persistent", description: "Persistent reasoning" },
+ ];
+ const PI_INSTALL_URL = "https://pi.dev/docs/latest/quickstart";
+@@ -130,4 +131,5 @@
+         value === "high" ||
          value === "xhigh" ||
++        value === "persistent" ||
          value === "max");
  }
-+const PERSISTENT_MODEL = "fleet/gpt-6.3-astra";
-+function isPersistentModel(model) {
-+    return model?.provider === "fleet" && model.id === "gpt-6.3-astra";
-+}
-+function persistentJob(config) {
-+    const named = config.providerOptions?.persistentJob === "CODE-PERSISTENT";
-+    if (named !== (config.thinkingOptionId === "persistent") ||
-+        (named && (config.provider !== PI_PROVIDER || config.model !== PERSISTENT_MODEL))) {
-+        throw new Error("Persistent requires the named Pi Astra job and explicit effort");
-+    }
-+    return named;
-+}
-+async function checkedState(runtime, config, sessionId) {
-+    const named = persistentJob(config);
-+    if (named) {
-+        const matches = (await runtime.getAvailableModels()).filter(isPersistentModel);
-+        const [model] = matches;
-+        if (matches.length !== 1 || model.reasoning !== true || model.thinkingLevelMap?.persistent !== "persistent" ||
-+            model.persistentRuntime !== "pi-1.10.0-v1") {
-+            throw new Error("Persistent Pi runtime unavailable");
-+        }
-+    }
-+    const state = await runtime.getState();
-+    if (named !== (state.thinkingLevel === "persistent") || (named &&
-+        (!isPersistentModel(state.model) || state.model.persistentRuntime !== "pi-1.10.0-v1" ||
-+            typeof state.sessionId !== "string" || !state.sessionId.trim() ||
-+            (sessionId !== undefined && sessionId !== state.sessionId)))) {
-+        throw new Error("Persistent Pi runtime state mismatch");
-+    }
-+    return state;
-+}
- function normalizePiThinkingOption(value) {
-     if (!value) {
-         return null;
-@@ -267,7 +299,8 @@
-         env: input.launchContext?.env,
-         wrap: input.launchContext?.wrap,
-         session: input.sessionFile,
--        thinkingOptionId: normalizePiThinkingOption(input.resumeConfig.thinkingOptionId) ?? undefined,
-+        ...(persistentJob(input.resumeConfig.config) ? { model: PERSISTENT_MODEL, thinkingOptionId: "persistent" }
-+            : { thinkingOptionId: normalizePiThinkingOption(input.resumeConfig.thinkingOptionId) ?? undefined }),
-         mcpConfigPath: input.mcpConfigFile?.path,
-         extensionPaths: input.paseoExtension ? [input.paseoExtension.path] : undefined,
-         extraArgs: resolvePiProjectTrustArgs(input.launchContext, input.resumeConfig.config),
-@@ -720,7 +753,7 @@
- function isPiAgentSessionEvent(event) {
-     switch (event.type) {
-         case "thinking_level_changed":
--            return typeof event.level === "string" && normalizePiThinkingOption(event.level) !== null;
-+            return event.level === "persistent" || (typeof event.level === "string" && normalizePiThinkingOption(event.level) !== null);
-         case "agent_start":
-         case "turn_start":
-         case "message_start":
-@@ -892,6 +925,7 @@
-         this.runtimeSession = options.runtimeSession;
-         this.config = options.config;
-         this.state = options.initialState;
-+        this.persistentSession = persistentJob(this.config) ? this.state.sessionId : undefined;
-         this.config.thinkingOptionId = this.state.thinkingLevel;
-         this.capabilities = options.capabilities;
-         this.provider = PI_PROVIDER;
-@@ -980,6 +1014,11 @@
-                         return;
-                     }
-                 }
-+                if (this.persistentSession) {
-+                    await this.refreshState();
-+                    if (this.closed || this.activeTurnId !== turnId || this.interruptingTurn?.turnId === turnId)
-+                        return;
-+                }
-                 const preflight = { turnId, sawCustomMessage: false };
-                 this.promptPreflight = preflight;
-                 const ack = await this.runtimeSession.prompt(payload.text, payload.images).finally(() => {
-@@ -1135,6 +1174,7 @@
-             sessionId: this.state.sessionId,
-             model: modelToId(this.state.model),
-             thinkingOptionId: this.state.thinkingLevel,
-+            ...(this.persistentSession ? { extra: { persistentAdapter: "paseo-0.20.3-pi-1.10.0-v1" } } : {}),
-             modeId: this.currentModeId,
-         };
-     }
-@@ -1398,6 +1438,8 @@
+@@ -786,5 +788,5 @@
+             return false;
          }
-     }
-     async setModel(modelId) {
-+        if (this.persistentSession && modelId !== PERSISTENT_MODEL)
-+            throw new Error("Cannot change persistent job model");
-         const parsedReference = parseModelReference(modelId);
-         if (!parsedReference) {
-             return { model: modelToId(this.state.model) };
-@@ -1413,7 +1455,9 @@
-     }
-     async setThinkingOption(thinkingOptionId) {
-         this.requireSessionAfterStop();
--        const thinkingLevel = normalizePiThinkingOption(thinkingOptionId) ?? DEFAULT_PI_THINKING_LEVEL;
-+        if ((thinkingOptionId === "persistent") !== Boolean(this.persistentSession))
-+            throw new Error("Cannot change persistent job scope");
-+        const thinkingLevel = this.persistentSession ? "persistent" : normalizePiThinkingOption(thinkingOptionId) ?? DEFAULT_PI_THINKING_LEVEL;
-         await this.runtimeSession.setThinkingLevel(thinkingLevel);
-         await this.refreshState();
-     }
-@@ -1490,7 +1534,7 @@
-         });
-         let runtimeState;
-         try {
--            runtimeState = await this.runtimeSession.getState();
-+            runtimeState = await checkedState(this.runtimeSession, this.config, this.persistentSession);
+-        if (option.id === "xhigh" || option.id === "max") {
++        if (option.id === "xhigh" || option.id === "max" || option.id === "persistent") {
+             return mapped !== undefined;
          }
-         catch (error) {
-             if (this.activeTurnId === turnId && !this.activeTurnStarted) {
-@@ -1889,6 +1933,9 @@
-         }
-         switch (event.type) {
-             case "thinking_level_changed":
-+                // Never let a transient RPC event rewrite the requested job or its persistence.
-+                if ((event.level === "persistent") !== Boolean(this.persistentSession))
-+                    return;
-                 this.state = { ...this.state, thinkingLevel: event.level };
-                 this.config.thinkingOptionId = event.level;
-                 this.emit({
-@@ -2240,7 +2287,7 @@
-         void this.refreshAfterTurn(finalUsage);
-     }
-     async refreshState() {
--        this.state = await this.runtimeSession.getState();
-+        this.state = await checkedState(this.runtimeSession, this.config, this.persistentSession);
-         this.config.thinkingOptionId = this.state.thinkingLevel;
-     }
-     async refreshAfterTurn(finalUsage) {
-@@ -2286,7 +2333,7 @@
-             runtimeSession = await runtime.startSession({
-                 cwd: config.cwd,
-                 model: config.model,
--                thinkingOptionId: normalizePiThinkingOption(config.thinkingOptionId) ?? undefined,
-+                thinkingOptionId: persistentJob(config) ? "persistent" : normalizePiThinkingOption(config.thinkingOptionId) ?? undefined,
-                 noSession: config.internal === true,
-                 env,
-                 wrap,
-@@ -2304,7 +2351,7 @@
-             return new PiRpcAgentSession({
-                 runtimeSession,
-                 config,
--                initialState: await runtimeSession.getState(),
-+                initialState: await checkedState(runtimeSession, config),
-                 capabilities: capabilitiesForSession(mcp !== null),
-                 cleanup: combineCleanup([mcpConfigFile?.cleanup, paseoExtension?.cleanup]),
-                 extensionTimeoutMs: providerOptions.extensionTimeoutMs,
-@@ -2326,6 +2373,10 @@
-         }
-         const persistenceMetadata = parsePersistenceMetadata(handle.metadata);
-         const resumeConfig = buildResumeConfig(persistenceMetadata, overrides, this.provider);
-+        const named = persistentJob(resumeConfig.config);
-+        if (named !== (persistenceMetadata.thinkingOptionId === "persistent") ||
-+            (named && (!handle.sessionId || persistenceMetadata.model !== PERSISTENT_MODEL)))
-+            throw new Error("Persistent resume requires the original named session");
-         const processCwd = await resolveResumeProcessCwd(resumeConfig.cwd, options?.purpose);
-         const providerOptions = PiProviderOptionsSchema.parse(resumeConfig.config.providerOptions ?? {});
-         const runtime = this.resolveRuntime(providerOptions.rpcTimeoutMs);
-@@ -2365,7 +2416,10 @@
-             throw error;
-         }
-         try {
--            const initialState = await this.applyResumeModel(runtimeSession, resumeConfig.model);
-+            const initialState = named ? await checkedState(runtimeSession, resumeConfig.config, handle.sessionId)
-+                : await this.applyResumeModel(runtimeSession, resumeConfig.model);
-+            if (!named && initialState.thinkingLevel === "persistent")
-+                throw new Error("Unexpected persistent resume");
-             return new PiRpcAgentSession({
-                 runtimeSession,
-                 config: {

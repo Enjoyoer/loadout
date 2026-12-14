@@ -270,19 +270,6 @@ const appDir = join(root, selectedApp());
 const cli = join(appDir, 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js');
 const piPackage = JSON.parse(readFileSync(join(dirname(dirname(cli)), '../package.json'), 'utf8'));
 if (!PI_VERSIONS.includes(piPackage.version)) throw Error(`official Pi ${PI_VERSIONS.join(' or ')} required`);
-// Only an explicitly named RPC invocation loads the pinned adaptation. In particular,
-// an ordinary launch, catalog probe or unmarked resume runs the untouched entry.
-const persistent = args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent');
-if (persistent) {
-  const model = args.lastIndexOf('--model'), provider = args.lastIndexOf('--provider');
-  if (isolated || piPackage.version !== '1.10.0' || args.filter(a => a === '--thinking').length !== 1
-      || !args.some((a, i) => a === '--mode' && args[i + 1] === 'rpc')
-      || (provider >= 0 && args[provider + 1] !== 'fleet')
-      || (model < 0 ? !args.includes('--session') : !['fleet/gpt-6.3-astra', 'gpt-6.3-astra'].includes(args[model + 1])))
-    refuse('persistent requires the pinned Pi RPC runtime and fleet/gpt-6.3-astra');
-}
-if (args.some((arg, i) => arg === '--thinking=persistent' || args[i - 1] === '--model' && arg.endsWith(':persistent')))
-  refuse('use explicit --thinking persistent');
 const env = { ...process.env, PI_CODING_AGENT_DIR: join(root, 'agent') };
 env.LOADOUT_PI_MCP_URL = spec.paseoMcp.url;
 env.LOADOUT_PI_PARENT_MODEL = '';
@@ -593,7 +580,10 @@ if (isolated && probe) {
     '-e', 'builtin:llama.cpp', ...own(shared));
 }
 let command = process.execPath, argv = [cli, ...args];
-if (persistent) argv.unshift('--import', pathToFileURL(join(root, 'persistent.mjs')).href + '?bootstrap');
+if (args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent')) {
+  if (isolated) refuse('Persistent requires the regular Pi provider');
+  argv.unshift('--import', pathToFileURL(join(root, 'persistent.mjs')).href);
+}
 if (sandboxed) {
   // A profile lets Pi write only under PI_HOME and CWD, so its temp files go to PI_HOME/tmp, owner-only. An existing
   // tmp that is not a plain directory (a link the agent left) refuses.

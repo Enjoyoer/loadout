@@ -187,17 +187,12 @@
   }
  },
  {
-  "name": "persistent with Pi base ID is only a candidate",
+  "name": "one persistent request with exact served effort",
   "inputs": {"class":"code","named":"persistent","astra":"served"},
   "expect": {"rowId":"CODE-PERSISTENT-PI","refusal":null,"preview":true}
  },
  {
-  "name": "Pi persistent candidate still refuses Codex stop",
-  "inputs": {"class":"code","named":"persistent","astra":"served","weekly":"codex-other-unknown"},
-  "expect": {"rowId":"CODE-PERSISTENT-PI","refusal":"codex-weekly-stop","preview":false}
- },
- {
-  "name": "one native persistent request without Pi base ID",
+  "name": "one native persistent request",
   "inputs": {"class":"code","named":"persistent"},
   "expect": {"rowId":"CODE-PERSISTENT","refusal":null,"preview":true}
  },

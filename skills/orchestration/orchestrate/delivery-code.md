@@ -16,7 +16,7 @@ Default to one scout; add another only for an independent question expected to t
 
 ## 3. Worker
 
-Resolve PMs via [routing](../opc/references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only for native classes, user-named work or the one-job `--named persistent` exception; browser, website, clicking, settings, app or computer-use tasks are `screen`.
+Resolve PMs via [routing](../opc/references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker fresh with `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Browser, website, clicking, settings, app or computer-use tasks are `screen`.
 
 One sequential implementer by default, across server, UI and docs; never split by type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes contracts first. Fresh agents only for fresh-context review, user-flow checks or context-free research. One lineage per lane; serialize only live checks sharing resources.
 
@@ -26,7 +26,7 @@ When no Worker holds the checkout, the PM does work under about 20 tool calls it
 
 ### Persistent request
 
-For one hard code job explicitly chosen by its PM, [one-job routing](../opc/references/routing.md#one-persistent-job "branch:routing") `route.mjs --class code --named persistent` requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.4 events carry no marker). Use verified Pi first or proof-required native Codex before launch only. Never substitute Medium, retry or switch after a possible start.
+For one hard code job, the PM may opt in with [`route.mjs --class code --named persistent`](../opc/references/routing.md#one-persistent-job "branch:routing").
 
 ## 4. Yield
 

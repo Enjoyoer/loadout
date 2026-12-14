@@ -119,7 +119,7 @@ def derive(providers, pi):
     thinking=source.get('defaultThinkingOptionId') or next((x['id'] for x in source.get('thinkingOptions',[]) if x.get('isDefault')),None)
     settings=runtime.setdefault('settings',{})
     settings.update(defaultProvider=namespace,defaultModel=source.get('apiModelId',source['id']),defaultThinkingLevel=thinking or 'off')
-    # C63b: keep the retired picker version callable by its exact ID. The replacement is Medium-only.
+    # C63b: keep the retired picker version callable by its exact ID. Medium stays the replacement's default.
     for model in models.copy():
         if model['id'] != 'gpt-6.3-astra' or model['name'] != 'Astra':
             continue
@@ -132,9 +132,9 @@ def derive(providers, pi):
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
         replacement['thinkingOptions'] = [{**x, 'isDefault': True}
                                           for x in replacement['thinkingOptions'] if x['id'] == 'medium']
-        # Discovery is dynamic: the adapter adds the option only on a proven RPC runtime.
-        if namespace == 'fleet' and model['api'] == 'openai-responses':
+        if not pi.get('catalogOnly') and namespace == 'fleet' and model['api'] == 'openai-responses':
             model['thinkingLevelMap']['persistent'] = 'persistent'
+            replacement['thinkingOptions'].append({'id': 'persistent', 'label': 'Persistent', 'isDefault': False})
         if settings['defaultModel'] == model['id']:
             settings['defaultThinkingLevel'] = 'medium'
     runtime['models']=models
