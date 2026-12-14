@@ -258,12 +258,11 @@ try {
     const adapter = 'personal-skills/scripts/antigravity-hook.mjs';
     if (!p.files[adapter]) throw Error('missing published Antigravity hook adapter');
     // sh -c / cmd /c. Reject expansion and quote characters; no event data enters the command.
-    const quoted = [process.execPath, path.join(SKILL_ROOTS.antigravity, adapter), runtimeRoot, pin].map(arg => {
+    const command = [process.execPath, path.join(SKILL_ROOTS.antigravity, adapter), runtimeRoot, pin].map(arg => {
       if (!/^[a-zA-Z0-9_./: ()+\\-]+$/.test(arg)) throw Error('unsafe Antigravity hook path');
       return '"' + arg + '"';
     }).join(' ');
-    // cmd /c strips the outer quote pair when the command contains several quoted words.
-    const command = process.platform === 'win32' ? '"' + quoted + '"' : quoted;
+    // Antigravity supplies the outer cmd /c quoting on Windows. Quote only individual arguments.
     hooks = { 'loadout-service-guard': { PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command, timeout: 30 }] }] } };
   }
   const data = {};

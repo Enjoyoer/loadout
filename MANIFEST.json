@@ -888,8 +888,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 35588,
-      "sha256": "0e15f5cdc68528cc45362b6ac7ba9fd6b78e346019a755ae7b4b80ff0df6cb32"
+      "bytes": 35517,
+      "sha256": "5efb855ff947aa10f2c34e0c64aaa301d3ee8f59162e28a2cb333971b2acb436"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/sync.py",
