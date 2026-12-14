@@ -293,8 +293,8 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 32156,
-      "sha256": "2c8cfed08c754e9ad2b6a72771c754fcf8205bfb636d7e908330c2bd0c1af794"
+      "bytes": 32134,
+      "sha256": "da93c5c211057752b2558f3000e82a8d0caacb60b4c60ede85701de47c9544b6"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
