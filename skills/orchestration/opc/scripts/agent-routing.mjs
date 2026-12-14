@@ -610,13 +610,13 @@ export function readOwnerJson(path) {
 // the local daemon, at most 16 agents, must all be readable and none may match. A missing or malformed list, or a chain
 // that cannot be read in full, allows no off-pace route.
 const MAX_LAUNCHER_CHAIN = 16;
-// The deployed Paseo CLI: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2 or 0.20.3 while hosts
-// switch one by one. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> (0.20.3 first), run with
+// The deployed Paseo CLI: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2, 0.20.3 or 0.21.3 while hosts
+// switch one by one. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> (0.21.3 first), run with
 // this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it is the first `paseo` in an absolute PATH directory
 // outside the working checkout, run by absolute path; a relative PATH entry or a checkout-local command is never run.
 // Returns {bin, root, version} (root and version: the @getpaseo/cli package, or null when the POSIX command is not a
 // package bin) or throws.
-export const PASEO_CLI_VERSIONS = Object.freeze(['0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
+export const PASEO_CLI_VERSIONS = Object.freeze(['0.21.3', '0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
 function posixCheckoutRoot() {
   // Discover the checkout containing cwd, not an ambient GIT_DIR or a Git executable chosen by PATH.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
