@@ -251,8 +251,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 97763,
-      "sha256": "99c8135c28df1278c6d4273709e4ac879aab03b3f02653ae401c1049f836e8eb"
+      "bytes": 97781,
+      "sha256": "628706e2b535e88f6ea91110df2a02d034a0cc30ea4b9e38ebb8cc962d415c1e"
     },
     {
       "path": "skills/orchestration/opc/scripts/delivery.mjs",
@@ -272,8 +272,8 @@
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 20552,
-      "sha256": "5ea7135df7993d22f164c1b8a95e823d47c8507eeb0a6608e36dd4e1ad12e41a"
+      "bytes": 20659,
+      "sha256": "4647adaaafb7f467626b1d89a5cfff037cac92d58b31fc44d7b775d7fda8a088"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
