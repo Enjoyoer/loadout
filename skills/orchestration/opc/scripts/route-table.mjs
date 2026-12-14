@@ -203,7 +203,7 @@ const BURN = {
   'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
   'ui-design': { claude: 'UI', antigravity: 'AGY-OPUS' }, 'ui-check': { claude: 'UI', antigravity: 'AGY-OPUS' },
   research: { claude: 'RESEARCH-STOP', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
-  screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { claude: 'SITES-STOP', codex: 'SITES' },
+  screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { codex: 'SITES' },
   'opn-browser': { claude: 'OPNB-STOP', codex: 'OPNB' }, smoke: { claude: 'SMOKE-STOP', codex: 'SMOKE' },
   watcher: { claude: 'WATCHER-STOP', codex: 'WATCHER' }, 'call-coach': { claude: 'CC-SONNET-STOP', codex: 'CC-TERRA' },
 };

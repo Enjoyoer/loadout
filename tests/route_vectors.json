@@ -1357,6 +1357,7 @@
  {"name":"plan antigravity burn","inputs":{"class":"plan","burn":"antigravity"},"expect":{"rowId":"AGY-OPUS","refusal":null,"preview":false}},
  {"name":"ui-design antigravity burn","inputs":{"class":"ui-design","burn":"antigravity"},"expect":{"rowId":"AGY-OPUS","refusal":null,"preview":false}},
  {"name":"smoke antigravity burn unsupported","inputs":{"class":"smoke","burn":"antigravity"},"expect":{"rowId":"BURN-NONE","refusal":"burn-unsupported","preview":false}},
+ {"name":"sites claude burn unsupported, never Codex","inputs":{"class":"sites","burn":"claude"},"expect":{"rowId":"BURN-NONE","refusal":"burn-unsupported","preview":false}},
  {"name":"plan codex burn unsupported","inputs":{"class":"plan","burn":"codex"},"expect":{"rowId":"BURN-NONE","refusal":"burn-unsupported","preview":false}},
  {"name":"owner-named route ignores burn","inputs":{"class":"code","owner":"named","burn":"claude"},"expect":{"rowId":"OWNER","refusal":null,"preview":false}},
  {"name":"advisor","inputs":{"class":"advisor"},"expect":{"rowId":"ADVISOR","refusal":null,"preview":true}},
