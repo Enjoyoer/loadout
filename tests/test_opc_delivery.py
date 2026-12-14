@@ -2147,17 +2147,16 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog: withNative(full) })).rowId, 'PM-P-LOCAL-AI');
             assert.equal((await resolveWorkerRoute({ taskClass: 'code', scope: 'preserved', catalog: full })).rowId, 'CP');
 
-            // Review 1: the stopped PM takes only the exact served Opus medium (an Opus high row is not enough); the normal PM,
+            // Review 1: the stopped PM and code take only the exact served Opus medium (an Opus high row is not enough); the normal PM,
             // named unstuck and per-project primary are unchanged, and the per-project fallback is the stop-aware class default.
             const opusHighOnly = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['high', 'xhigh']) : r);
-            const mediumOnly = full.map(r=>r.label==='Opus'?row('claude-opus-5-5','Opus',['medium']):r);
             const projectPm = async catalog => { const d = await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog:withNative(catalog) });
               return [d.rowId, d.provider, d.nextFallback]; };
             const LAI = 'antigravity/gemini-4-neon';
             publish(stop(false, true));
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'pm', catalog: opusHighOnly }), /Codex weekly stop/);
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', named: 'unstuck', catalog: opusHighOnly })).rowId, 'PM-UNSTUCK');
-            await assert.rejects(()=>resolveWorkerRoute({taskClass:'code',catalog:mediumOnly}),/Codex weekly stop/);
+            await assert.rejects(()=>resolveWorkerRoute({taskClass:'code',catalog:opusHighOnly}),/Codex weekly stop/);
             assert.deepEqual(await projectPm(full), ['PM-P-LOCAL-AI', LAI, 'pi/fleet/claude-opus-5-5']);
             assert.deepEqual(await projectPm(opusHighOnly), ['PM-P-LOCAL-AI', LAI, null]);
             publish(stop(true, true));
