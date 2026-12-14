@@ -440,8 +440,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 85631,
-      "sha256": "70ba86aa2dddaf3059ec1e5175e2d9869468feb229b7dcc5453055aa7ad4815a"
+      "bytes": 85606,
+      "sha256": "88482eef217180a41ead83caf868e9425f04bbbdbe00758781d7f65a58a3b8ef"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/available.json",
@@ -510,8 +510,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/pi-provider-overlay.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 2199,
-      "sha256": "3de51eff9d2154d593c0d1849e4efe61e1cb571febf697a76baa17b2aff879cc"
+      "bytes": 2031,
+      "sha256": "9061212e036369768fe7f87896827baf84bd3bae6a8af10a281a55de664aefb6"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/routed-launch-overlay.json",
@@ -519,13 +519,6 @@
       "skill": "personal-skills",
       "bytes": 242,
       "sha256": "215f92be59b23d7a274417a31d96d556d658981ae89ceef32d39f76e561605a9"
-    },
-    {
-      "path": "skills/orchestration/personal-skills/scripts/antigravity-hook.mjs",
-      "category": "orchestration",
-      "skill": "personal-skills",
-      "bytes": 1293,
-      "sha256": "efefb3eb5a07d0c710d7862609518ca2a4343ec67a2f13a3042b94fb9d107120"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
@@ -783,8 +776,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 16877,
-      "sha256": "3cf707908f06c022293f39705678b3cca9ebdc75c265bf4eb48f6569f7189b02"
+      "bytes": 16177,
+      "sha256": "5fb722fed2e9a3d24121f381f86987dbaff89e19ef66a4ff9a7cb766b681363d"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/credential.py",
@@ -797,22 +790,22 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 14525,
-      "sha256": "735ae3a395e25f645e03047cca8f254a8f9c5727bd56b41ed066467af0532bbd"
+      "bytes": 14505,
+      "sha256": "8c9ad670b63ed7bfcd291df52451c83cc43e1d0d7e9a7ed30c9594ff06b336ee"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 137617,
-      "sha256": "af73fd21defa05a40e8a12870b4bc0c46dee7e479e6ab1a45996564ed8693bd6"
+      "bytes": 134726,
+      "sha256": "61f137215ea42fe68d41884dda864ca0c2338a6b9807b5baaec8a326963538c3"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 43224,
-      "sha256": "7aad6dedeeff804864d2a38cd19134720cf099052face500b341ce88e7f72668"
+      "bytes": 42823,
+      "sha256": "4dda1441257cded46ca3f856ec9d5389718941c41521d98d0757691e7acab41b"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/mcp_bridge.py",
@@ -841,13 +834,6 @@
       "skill": "personal-skills",
       "bytes": 120,
       "sha256": "6371f2018e0565075846e8203ed0a889dfa54df3f761deb4ff225f1d4847d263"
-    },
-    {
-      "path": "skills/orchestration/personal-skills/scripts/pi/service-guard.mjs",
-      "category": "orchestration",
-      "skill": "personal-skills",
-      "bytes": 98871,
-      "sha256": "1736e32ec97692ae3bb247e322bd48f3471eb5926f4117fe1041c6f1aad3603e"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/plugins_sync.py",
@@ -895,8 +881,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 35517,
-      "sha256": "5efb855ff947aa10f2c34e0c64aaa301d3ee8f59162e28a2cb333971b2acb436"
+      "bytes": 34440,
+      "sha256": "51b0115b46ecf719980db7f6199945a9560d5545ea9ddac720bc41b22a268d51"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/sync.py",
