@@ -37,8 +37,8 @@ When resuming a workstream or relying on earlier decisions, read the relevant ow
 - Use at most one standalone `data-pm-` marker line per `STATUS.html`. Under **Blocked**, put `<p data-pm-until="YYYY-MM-DD">Who or what: what you wait for</p>` on its own line. Keep the text plain and under 200 bytes. The date is when to look again (ET), not when work will finish.
 - Under **In flight**, put `<p data-pm-done>Nothing open.</p>` on its own line only when you know nothing is open, even between chats. Never add it when anything is stuck. Remove it when work resumes.
 
-Use open-item list/init/add/set/close/repair --file STATUS.html for section 1; never hand-edit its stamped block except as instructed by the checker for recovery, and supply kind, title, ask and p1-p4 on add.
-On checker errors preserve all items and follow its repair instructions; keep the local open-item counter-floor state and do not sync or delete it.
+Use open-item list/init/add/set/close/repair --file STATUS.html for section 1, and supply kind, title, ask and p1-p4 on add.
+Keep the local open-item counter-floor state and do not sync or delete it.
 
 Rewrite facts in place after a material milestone, blocker or ownership change, closeout, or maintenance correction. Do not put raw logs, secrets, historical narrative, archives, or model-policy notes here. No design skill is required to maintain this operational file.
 
@@ -48,7 +48,7 @@ Keep only facts whose loss would likely cause a future mistake or wasted investi
 
 Cap `LESSONS.md` at 8,192 UTF-8 bytes. Keep the highest-risk actionable lessons first, especially ownership and safety boundaries and demonstrated recurring pitfalls; merge duplicate advice, point to evidence, and drop lower-risk history instead of exceeding the cap.
 
-Durable entries carry `Status`, `Verified`, `Evidence`, and `Review when`. Put newest entries first. Remove stale, duplicate, or superseded material when it no longer prevents a likely regression. `Verified` is the last evidence-backed verification date: advance it only when a current check confirms the fact. Failed or unavailable checks leave the recorded date unchanged and set `Status` to `needs-review`. Use `not verified` only for a fact with no established verification; never invent dates. A temporary rule or lesson states its end date in its text (for example `until 2026-12-17`); remove it after that date.
+Durable entries carry `Status`, `Verified`, `Evidence`, and `Review when`. Put highest-risk entries first. Remove stale, duplicate, or superseded material when it no longer prevents a likely regression. `Verified` is the last evidence-backed verification date: advance it only when a current check confirms the fact. Failed or unavailable checks leave the recorded date unchanged and set `Status` to `needs-review`. Use `not verified` only for a fact with no established verification; never invent dates. A temporary rule or lesson states its end date in its text (for example `until 2026-12-17`); remove it after that date.
 
 ```markdown
 ### YYYY-MM-DD - short title

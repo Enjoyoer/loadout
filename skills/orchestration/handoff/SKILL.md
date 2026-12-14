@@ -19,7 +19,7 @@ If `$repo-lessons` is installed, follow its root, ownership, `STATUS.html`, and 
 
 - Edit both files in place. Never write backups, dated copies, or archives.
 - `STATUS.html`: browser-openable current-state dashboard with, under the project name, exactly these sections in order: **Waiting on you** (owner decisions, with recommendation), **In flight** (each item with its exact agent, branch, PR, and session IDs, state, and next action), **Blocked** (dependency and who it waits on), **Done last 7 days**, **Health line** (last evidenced check, known gaps, as-of time). No raw logs, secrets, or history.
-- `LESSONS.md`: at most 8,192 UTF-8 bytes, newest first, only facts whose loss would likely cause a future mistake. Each entry:
+- `LESSONS.md`: at most 8,192 UTF-8 bytes, highest-risk first, only facts whose loss would likely cause a future mistake. Each entry:
 
 ```markdown
 ### YYYY-MM-DD - short title
