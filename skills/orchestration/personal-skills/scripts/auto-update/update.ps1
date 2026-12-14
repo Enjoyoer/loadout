@@ -1,0 +1,233 @@
+# Fleet auto-update, Windows (owner rule 2026-12-14): every stack tool on this host goes to its latest stable release
+# automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
+# health-check, roll back once on failure, then send the owning PM one line per change or rollback. Silent when current.
+#   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
+# Tools: claude codex pi agy node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
+# Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
+# Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
+# UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
+param([string]$Mode = 'plan', [Parameter(ValueFromRemainingArguments = $true)][string[]]$Only = @())
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $env:DISABLE_AUTOUPDATER = '1'
+$LA = $env:LOCALAPPDATA; $St = "$LA\loadout\update"; $B = "$St\backup"; $S = "$St\stage"; $Log = "$St\update.log"
+New-Item -ItemType Directory -Force $B, $S | Out-Null
+function Log($m) { Add-Content $Log ('{0} {1}' -f [DateTime]::UtcNow.ToString('s'), $m) }
+function Say($m, $p = $(if ($env:UPDATE_PM_PROJECT) { $env:UPDATE_PM_PROJECT } else { 'config' })) { Add-Content "$St\outbox.$p" "[auto-update $env:COMPUTERNAME] $m"; Log "say: $m" }
+function Has($f, $line) { (Test-Path $f) -and @(Get-Content $f) -contains $line }
+function Once($k, $m) { if (-not (Has "$St\said" $k)) { Add-Content "$St\said" $k; Say $m } }
+function X {  # X EXE ARGS: a native command; throws on a nonzero exit (PS 5.1 makes native stderr an error under Stop).
+  # No named parameters, so an argument such as -e can never bind to one.
+  $exe = $args[0]; $rest = @($args | Select-Object -Skip 1); $ErrorActionPreference = 'Continue'; $o = @(& $exe @rest 2>&1 | ForEach-Object { "$_" })
+  if ($LASTEXITCODE) { throw "$exe $($rest -join ' ') exit ${LASTEXITCODE}: $($o | Select-Object -Last 1)" }; $o
+}
+function Newer($a, $b) { try { [version]$a -gt [version]$b } catch { $false } }
+function Sha($f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
+function Get-File($url, $out, $sum) { X curl.exe -fsSL --max-time 900 -o $out $url | Out-Null; if ($sum -and (Sha $out) -ne $sum.ToLower()) { Remove-Item $out; throw "checksum mismatch $url" } }
+function Gh-Latest($repo) { (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -TimeoutSec 30).tag_name -replace '^v' }
+function Gh-Get($repo, $tag, $name, $out) {  # a release asset, checked against GitHub's sha256 digest
+  $a = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -TimeoutSec 30).assets | Where-Object name -eq $name
+  if (-not (Test-Path $out)) { Get-File "https://github.com/$repo/releases/download/$tag/$name" $out ($a.digest -replace '^sha256:') }
+}
+function Msi($verb, $f) {  # /i or /x, silent; Restart Manager off so running Node or Paseo processes are not closed
+  $p = Start-Process msiexec.exe -ArgumentList $verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable' -Wait -PassThru
+  if ($p.ExitCode -notin 0, 3010) { throw "msiexec $verb $f exit $($p.ExitCode)" }
+}
+function Swap($live, $saved) {  # put $saved at $live; a running exe can be renamed but not overwritten
+  if (Test-Path $live) { Move-Item $live "$S\$(Split-Path $live -Leaf).$([DateTime]::Now.Ticks).old" }
+  Copy-Item $saved $live
+}
+function Later($why) { throw "LATER: $why" }
+function Busy($pat) { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -match $pat }).Count -gt 0 }
+$NodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
+
+# Claude Code: the vendor binary at ~\.local\bin\claude.exe; the replaced binary is the backup.
+$CL = "$env:USERPROFILE\.local\bin\claude.exe"; $CLU = 'https://downloads.claude.ai/claude-code-releases'
+$claude = @{
+  cur = { if (Test-Path $CL) { ((X $CL --version) -split ' ')[0] } }
+  new = { "$(Invoke-RestMethod "$CLU/latest" -TimeoutSec 30)".Trim() }
+  stage = { param($c, $n) $m = Invoke-RestMethod "$CLU/$n/manifest.json" -TimeoutSec 30; if ($m.version -ne $n) { throw 'manifest is for another version' }
+    Remove-Item "$S\claude.exe" -ErrorAction SilentlyContinue; Get-File "$CLU/$n/win32-x64/claude.exe" "$S\claude.exe" $m.platforms.'win32-x64'.checksum }
+  apply = { param($c, $n) Copy-Item $CL "$B\claude.exe" -Force; Swap $CL "$S\claude.exe" }
+  ok = { param($v) if ("$(X $CL --version)" -ne "$v (Claude Code)") { throw "claude --version is not $v" } }
+  back = { param($c, $n) Swap $CL "$B\claude.exe" }
+}
+
+# Codex CLI: npm global; the replaced package folder (with its platform binary) is the backup. Not while one runs.
+$CXD = "$env:APPDATA\npm\node_modules\@openai\codex"
+$codex = @{
+  cur = { if (Test-Path $CXD) { ((X codex.cmd --version) -split ' ')[1] } }
+  new = { X npm.cmd view '@openai/codex' version }
+  stage = { param($c, $n) if (Busy '(?:[\\/]codex[\\/]bin[\\/]codex\.js|codex-win32-x64.*codex\.exe|codex-send)') { Later 'codex running' } }
+  apply = { param($c, $n) if (Test-Path "$B\codex") { Remove-Item "$B\codex" -Recurse -Force }; Copy-Item $CXD "$B\codex" -Recurse
+    X npm.cmd install -g --no-audit --no-fund "@openai/codex@$n" | Out-Null }
+  ok = { param($v) if ("$(X codex.cmd --version)" -ne "codex-cli $v") { throw "codex --version is not $v" }; X codex.cmd exec --help | Out-Null }
+  back = { param($c, $n) Remove-Item $CXD -Recurse -Force; Copy-Item "$B\codex" $CXD -Recurse }
+}
+
+# Pi: the Loadout Pi root holds one app-<v> folder per version; the one-line file pi-app selects one (else app\).
+$PIR = Get-ChildItem "$LA\loadout\pi-*" -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^pi-\d+(\.\d+)+$' | Sort-Object { [version]($_.Name -replace '^pi-') } | Select-Object -Last 1 -ExpandProperty FullName
+$PIP = 'node_modules\@earendil-works\pi-coding-agent'
+function Pi-App { $a = if (Test-Path "$PIR\pi-app") { (Get-Content "$PIR\pi-app" -Raw).Trim() } else { 'app' }; "$PIR\$a" }
+function Pi-Point($v) { if (Test-Path "$PIR\app-$v") { [IO.File]::WriteAllText("$PIR\pi-app.new", "app-$v`n"); Move-Item "$PIR\pi-app.new" "$PIR\pi-app" -Force } else { Remove-Item "$PIR\pi-app" } }
+function Rpc($exe, [string[]]$a) {  # Pi answers get_state with this host's agent folder
+  $i = New-Object Diagnostics.ProcessStartInfo $exe, (($a + '--mode', 'rpc' | ForEach-Object { "`"$_`"" }) -join ' ')
+  $i.UseShellExecute = $false; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.WorkingDirectory = $S
+  $i.EnvironmentVariables['PI_CODING_AGENT_DIR'] = "$PIR\agent"; $i.EnvironmentVariables.Remove('PASEO_AGENT_ID')
+  $p = [Diagnostics.Process]::Start($i); $p.StandardInput.WriteLine('{"id":"1","type":"get_state"}'); $p.StandardInput.Close()
+  $o = $p.StandardOutput.ReadToEndAsync(); if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'pi rpc timed out' }
+  if ($o.Result -notmatch '"command":"get_state","success":true') { throw 'pi rpc get_state failed' }
+}
+$pi = @{
+  cur = { if ($PIR) { (Get-Content "$(Pi-App)\$PIP\package.json" -Raw | ConvertFrom-Json).version } }
+  new = { X npm.cmd view '@earendil-works/pi-coding-agent' version }
+  stage = { param($c, $n) $a = "$PIR\app-$n"
+    if (-not (Test-Path $a)) {
+      if (Test-Path "$a.stage") { Remove-Item "$a.stage" -Recurse -Force }; New-Item -ItemType Directory "$a.stage" | Out-Null
+      [IO.File]::WriteAllText("$a.stage\package.json", "{`"name`":`"loadout-pi-app`",`"version`":`"$n`",`"private`":true,`"dependencies`":{`"@earendil-works/pi-coding-agent`":`"$n`"}}")
+      Push-Location "$a.stage"; try { X npm.cmd install --ignore-scripts --no-audit --no-fund | Out-Null } finally { Pop-Location }; Move-Item "$a.stage" $a
+    }
+    Rpc $NodeExe "$a\$PIP\dist\bundle\cli.js", '--no-session' }
+  apply = { param($c, $n) Get-ChildItem "$PIR\app-*" -Directory | Where-Object { $_.Name -notin "app-$c", "app-$n" -and -not (Busy ([regex]::Escape($_.FullName))) } | Remove-Item -Recurse -Force
+    Pi-Point $n }
+  ok = { param($v) if ((& $pi.cur) -ne $v) { throw "Pi is not $v" }; Rpc $NodeExe "$PIR\launch.mjs" }
+  back = { param($c, $n) Pi-Point $c }
+}
+
+# Antigravity CLI: updates itself; the copy kept in the backup folder is the backup.
+$AG = "$LA\agy\bin\agy.exe"
+$agy = @{
+  cur = { if (Test-Path $AG) { ("$(X $AG --version)" -split ' ')[0] } }
+  new = { if ("$(Invoke-RestMethod https://antigravity-cli-auto-updater-974169037036.us-central1.run.app -TimeoutSec 30)" -match 'Stable Version: (\d[\d.]*\d)') { $Matches[1] } }
+  stage = { param($c, $n) }
+  apply = { param($c, $n) Copy-Item $AG "$B\agy.exe" -Force; X $AG update | Out-Null }
+  ok = { param($v) if ((& $agy.cur) -ne $v) { throw "agy is not $v" } }
+  back = { param($c, $n) Swap $AG "$B\agy.exe" }
+}
+
+# Node (latest LTS) from the official MSI; the replaced version's MSI is the backup. The MSI stops every running node.exe,
+# so the Paseo daemon is stopped before it and started after it; health loads each native package of the Paseo install,
+# starts Pi and needs the daemon reachable again.
+function Paseo-Root { $shim = Get-Content "$env:APPDATA\npm\paseo.cmd" -Raw; if ($shim -match '(?i)(\\paseo-[\d.]+\\release)') { "$LA$($Matches[1])" } }
+function Daemon-Stop { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) {
+    try { X paseo.cmd daemon stop | Out-Null } catch { Log "daemon stop: $_" }; Stop-ScheduledTask -TaskName paseo-daemon } }
+function Daemon-Start { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName paseo-daemon } }
+function Daemon-Ok { if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
+  for ($i = 0; $i -lt 36; $i++) { try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }; Start-Sleep 5 }
+  throw 'Paseo daemon not reachable' }
+function Daemon-Heal {  # any installer may stop node.exe: the daemon must answer again before a tool counts as done
+  if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
+  try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }
+  Log 'Paseo daemon not reachable; starting paseo-daemon'; Start-ScheduledTask -TaskName paseo-daemon; Daemon-Ok }
+function Node-Msi($v, $dir) { $f = "node-v$v-x64.msi"; if (-not (Test-Path "$dir\$f")) {
+    $sum = ((Invoke-RestMethod "https://nodejs.org/dist/v$v/SHASUMS256.txt" -TimeoutSec 30) -split "`n" | Where-Object { $_ -match " $f$" }) -split ' ' | Select-Object -First 1
+    Get-File "https://nodejs.org/dist/v$v/$f" "$dir\$f" $sum }; "$dir\$f" }
+$node = @{
+  cur = { if ($NodeExe) { "$(X $NodeExe --version)".TrimStart('v') } }
+  new = { ((Invoke-RestMethod https://nodejs.org/dist/index.json -TimeoutSec 30) | Where-Object { $_.lts -and $_.version -notmatch '-' } | Select-Object -First 1).version.TrimStart('v') }
+  stage = { param($c, $n) Get-ChildItem "$B\node-v*.msi" | Where-Object Name -ne "node-v$c-x64.msi" | Remove-Item; Node-Msi $c $B | Out-Null; Node-Msi $n $S | Out-Null }
+  apply = { param($c, $n) Daemon-Stop; try { Msi '/i' "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
+  ok = { param($v) if ("$(X $NodeExe --version)" -ne "v$v") { throw "node is not $v" }; X npm.cmd --version | Out-Null
+    $r = Paseo-Root; if ($r) { Get-ChildItem $r -Recurse -Filter *.node | ForEach-Object { $_.FullName -replace '^(.*\\node_modules\\(@[^\\]+\\)?[^\\]+)\\.*$', '$1' } |
+        Sort-Object -Unique | ForEach-Object { X $NodeExe -e 'require(process.argv[1])' $_ | Out-Null } }
+    if ($PIR) { Rpc $NodeExe "$PIR\launch.mjs" }; Daemon-Ok }
+  back = { param($c, $n) Daemon-Stop; try { Msi '/x' "$S\node-v$n-x64.msi"; Msi '/i' "$B\node-v$c-x64.msi" } finally { Daemon-Start } }
+}
+
+# Paseo: an npm install per version in %LOCALAPPDATA%\paseo-<v>\release; the paseo-daemon task's arguments and the npm
+# shims point at one. Health: reachable, the version, Pi models, plugins running.
+function PCli($v) { $ErrorActionPreference = 'Continue'; (& $NodeExe --disable-warning=DEP0040 "$LA\paseo-$v\release\node_modules\@getpaseo\cli\bin\paseo" @args 2>$null) -join "`n" }
+function PSwitch($from, $to) {
+  PCli $from daemon stop | Out-Null; Stop-ScheduledTask -TaskName paseo-daemon
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'paseo' -and $_.CommandLine -match 'daemon run' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep 5; $a = (Get-ScheduledTask -TaskName paseo-daemon).Actions[0]; $a.Arguments = $a.Arguments.Replace("\paseo-$from\release", "\paseo-$to\release")
+  Set-ScheduledTask -TaskName paseo-daemon -Action $a | Out-Null
+  foreach ($f in 'paseo', 'paseo.cmd', 'paseo.ps1') { $p = "$env:APPDATA\npm\$f"
+    Set-Content $p ([regex]::Replace((Get-Content $p -Raw), "paseo-$([regex]::Escape($from))([\\/])release", "paseo-$to`$1release")) -NoNewline }
+  Start-ScheduledTask -TaskName paseo-daemon
+}
+function Running($v) { @((PCli $v plugin ls --json | ConvertFrom-Json) | Where-Object { $_.status -eq 'running' }).Count }
+$paseo = @{
+  cur = { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) { (X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).daemonVersion } }
+  new = { X npm.cmd view '@getpaseo/cli' version }
+  stage = { param($c, $n) $r = "$LA\paseo-$n\release"
+    if (-not (Test-Path "$r\node_modules\@getpaseo\cli\bin\paseo")) {
+      if (Test-Path "$r.stage") { Remove-Item "$r.stage" -Recurse -Force }; New-Item -ItemType Directory "$r.stage" | Out-Null
+      [IO.File]::WriteAllText("$r.stage\package.json", "{`"private`":true,`"dependencies`":{`"@getpaseo/cli`":`"$n`"}}")
+      Push-Location "$r.stage"; try { X npm.cmd install --no-audit --no-fund | Out-Null } finally { Pop-Location }; Move-Item "$r.stage" $r
+    }
+    if ($env:UPDATE_PASEO_HOOK) { & $env:UPDATE_PASEO_HOOK $r $n }
+    if ((PCli $n --version).Trim() -ne $n) { throw "staged Paseo is not $n" }; Set-Content "$B\paseo-plugins" (Running $c) }
+  apply = { param($c, $n) Get-ChildItem "$LA\paseo-*" -Directory | Where-Object { $_.Name -match '^paseo-[\d.]+$' -and $_.Name -notin "paseo-$c", "paseo-$n" -and
+      -not (Busy ([regex]::Escape($_.FullName))) } | Remove-Item -Recurse -Force
+    PSwitch $c $n }
+  ok = { param($v) for ($i = 0; $i -lt 60; $i++) { try { $ds = PCli $v daemon status --json | ConvertFrom-Json
+        if ($ds.connectedDaemon -eq 'reachable' -and $ds.daemonVersion -eq $v -and @(PCli $v provider models pi --json | ConvertFrom-Json).Count -gt 0) { break } } catch { }
+      Start-Sleep 10 }
+    if ((PCli $v daemon status --json | ConvertFrom-Json).daemonVersion -ne $v) { throw "Paseo daemon is not $v" }
+    Start-Sleep 30; if ((Running $v) -lt [int](Get-Content "$B\paseo-plugins")) { throw 'fewer plugins running' } }
+  back = { param($c, $n) PSwitch $n $c }
+}
+
+# RustDesk from its GitHub releases (silent installer); the replaced version's installer is the backup.
+function Rd-Ver { $k = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'RustDesk' } | Select-Object -First 1; if ($k) { ($k.DisplayVersion -split '\.')[0..2] -join '.' } }
+function Rd-Install($f) { $p = Start-Process $f -ArgumentList '--silent-install' -Wait -PassThru; if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }; Start-Sleep 20 }
+$rustdesk = @{
+  cur = { Rd-Ver }
+  new = { Gh-Latest rustdesk/rustdesk }
+  stage = { param($c, $n) Get-ChildItem "$B\rustdesk-*.exe" | Where-Object Name -ne "rustdesk-$c-x86_64.exe" | Remove-Item
+    Gh-Get rustdesk/rustdesk $c "rustdesk-$c-x86_64.exe" "$B\rustdesk-$c-x86_64.exe"; Gh-Get rustdesk/rustdesk $n "rustdesk-$n-x86_64.exe" "$S\rustdesk-$n-x86_64.exe" }
+  apply = { param($c, $n) Rd-Install "$S\rustdesk-$n-x86_64.exe" }
+  ok = { param($v) if ((Rd-Ver) -ne $v) { throw "RustDesk is not $v" }; if ((Get-Service RustDesk).Status -ne 'Running') { throw 'RustDesk service not running' } }
+  back = { param($c, $n) Rd-Install "$B\rustdesk-$c-x86_64.exe" }
+}
+
+# Tailscale from the vendor MSI; the replaced version's MSI is the backup. Health: running, same tailnet IPs, same serve.
+function Ts { $j = X tailscale.exe status --json | Out-String | ConvertFrom-Json; if ($j.BackendState -eq 'Running') { "$($j.Version -replace '-.*') $($j.Self.TailscaleIPs -join ',')" } }
+function Ts-Msi($v, $dir) { $f = "tailscale-setup-$v-amd64.msi"; $u = "https://pkgs.tailscale.com/stable/$f"
+  if (-not (Test-Path "$dir\$f")) { Get-File $u "$dir\$f" "$(Invoke-RestMethod "$u.sha256" -TimeoutSec 30)".Trim() }; "$dir\$f" }
+$tailscale = @{
+  cur = { if (Get-Command tailscale.exe -ErrorAction SilentlyContinue) { ((Ts) -split ' ')[0] } }
+  new = { (Invoke-RestMethod 'https://pkgs.tailscale.com/stable/?mode=json' -TimeoutSec 30).MSIsVersion }
+  stage = { param($c, $n) Get-ChildItem "$B\tailscale-setup-*.msi" | Where-Object Name -ne "tailscale-setup-$c-amd64.msi" | Remove-Item
+    Ts-Msi $c $B | Out-Null; Ts-Msi $n $S | Out-Null; ((Ts) -split ' ')[1] | Set-Content "$B\ts-ips"; X tailscale.exe serve status --json | Set-Content "$B\ts-serve.json" }
+  apply = { param($c, $n) Msi '/i' "$S\tailscale-setup-$n-amd64.msi" }
+  ok = { param($v) $want = "$v $((Get-Content "$B\ts-ips").Trim())"; for ($i = 0; $i -lt 24 -and "$(try { Ts } catch { })" -ne $want; $i++) { Start-Sleep 5 }
+    if ((Ts) -ne $want) { throw "Tailscale is not running $v with the same IPs" }
+    if (((X tailscale.exe serve status --json) -join "`n").Trim() -ne ((Get-Content "$B\ts-serve.json") -join "`n").Trim()) { throw 'serve config changed' } }
+  back = { param($c, $n) try { Msi '/i' "$B\tailscale-setup-$c-amd64.msi" } catch { Msi '/x' "$S\tailscale-setup-$n-amd64.msi"; Msi '/i' "$B\tailscale-setup-$c-amd64.msi" } }
+}
+
+function Flush {  # one message per PM; what could not be delivered waits for the next run
+  $h = if ($env:UPDATE_PM_HOST) { @('--host', $env:UPDATE_PM_HOST) } else { @() }
+  foreach ($f in Get-ChildItem "$St\outbox.*" -ErrorAction SilentlyContinue) {
+    try { $id = @(X paseo.cmd ls @h --label role=pm --label "project=$($f.Extension.TrimStart('.'))" -q | Where-Object { $_ })
+      if ($id.Count -ne 1) { throw "$($id.Count) PM matches" }
+      X paseo.cmd send @h --behavior steer --no-wait $id[0] ((Get-Content $f.FullName) -join "`n") | Out-Null; Remove-Item $f.FullName } catch { Log "notify: $_" }
+  }
+}
+
+if ($Mode -eq 'run') {
+  $sw = if ($env:LOADOUT_FLEET) { "$env:LOADOUT_FLEET\auto-update\switch.json" } else { "$env:APPDATA\loadout\fleet\auto-update\switch.json" }
+  if ((Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"')) { Log "stopped by $St\STOP or $sw"; exit 0 }
+  try { $lock = [IO.File]::Open("$St\update.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
+  if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 5MB) { Move-Item $Log "$Log.1" -Force }
+  Get-ChildItem "$S\*.old" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Flush
+} elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
+
+foreach ($name in 'claude', 'codex', 'pi', 'agy', 'node', 'paseo', 'rustdesk', 'tailscale') {
+  if ($Only.Count -and $Only -notcontains $name) { continue }
+  $t = Get-Variable $name -ValueOnly; $c = try { "$(& $t.cur)".Trim() } catch { '' }; if (-not $c) { continue }
+  $n = try { "$(& $t.new)".Trim() } catch { '' }
+  if ($Mode -eq 'plan') { '{0,-12} {1,-14} {2}' -f $name, $c, $(if ($n) { $n } else { '?' }); continue }
+  Log "$name installed=$c latest=$n"
+  if (-not $n -or -not (Newer $n $c) -or (Has "$St\failed" "$name $n")) { continue }
+  try { & $t.stage $c $n } catch { Log "$name stage: $_"; if ("$_" -notlike 'LATER:*') { Once "stage $name $n" "$name $n not installed, staging failed: $_" }; continue }
+  try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok"; Say "$name $c -> $n"; continue } catch { $why = "$_"; Log "$name failed: $why" }
+  Add-Content "$St\failed" "$name $n"
+  try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
+  catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person" }
+}
+if ($Mode -eq 'run') { Flush }
+exit 0

@@ -254,8 +254,8 @@ if (isolated) {
 }
 // The Pi install this launch runs: <root>/app (Pi 1.0.0) unless the one-line pointer file <root>/pi-app names a
 // sibling app-<version> folder. A new Pi is installed beside the old one and selected by rewriting the pointer, so a
-// running agent keeps the install it started with and rollback is the pointer back (or the file removed).
-const PI_VERSIONS = ['1.0.0', '1.9.1', '1.10.0'];
+// running agent keeps the install it started with and rollback is the pointer back (or the file removed). Any Pi
+// version runs: the auto-update smoke-tests a new one through this launcher before it keeps the pointer.
 function selectedApp() {
   let name;
   try { name = readFileSync(join(root, 'pi-app'), 'utf8').trim(); }
@@ -265,8 +265,6 @@ function selectedApp() {
 }
 const appDir = join(root, selectedApp());
 const cli = join(appDir, 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js');
-const piPackage = JSON.parse(readFileSync(join(dirname(dirname(cli)), '../package.json'), 'utf8'));
-if (!PI_VERSIONS.includes(piPackage.version)) throw Error(`official Pi ${PI_VERSIONS.join(' or ')} required`);
 const env = { ...process.env, PI_CODING_AGENT_DIR: join(root, 'agent') };
 env.LOADOUT_PI_MCP_URL = spec.paseoMcp.url;
 const caller = env.PASEO_AGENT_ID;

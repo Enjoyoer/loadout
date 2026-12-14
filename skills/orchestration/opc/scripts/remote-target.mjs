@@ -1,4 +1,5 @@
 // Read provider catalogs and workspace placement through the installed Paseo SDK.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,23 +7,10 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
   CURSOR_HOST_PLATFORM, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
-  readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
+  PASEO_CLI_MIN, readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
 } from './agent-routing.mjs';
 import { publishedRemoteTargets } from './route-inputs.mjs';
 
-export const REMOTE_SDK_VERSIONS = Object.freeze(['0.21.3', '0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
-const SDK_VERSION_TEXT = REMOTE_SDK_VERSIONS.join(' or ');
-// Where each accepted CLI version keeps connectToDaemon: 0.18.1 as dist/utils/client.js; later accepted releases bundle it into a
-// content-hashed chunk (0.18.2 removed dist/utils), exported under a minified name, fixed for that exact release.
-const SDK_ENTRY = Object.freeze({
-  '0.18.1': Object.freeze({ path: ['dist', 'utils', 'client.js'], name: 'connectToDaemon' }),
-  '0.19.2': Object.freeze({ path: ['dist', 'chunks', 'chunk-KVTYVXVX.js'], name: 'c' }),
-  '0.20.1': Object.freeze({ path: ['dist', 'chunks', 'chunk-3S7GOCEE.js'], name: 'e' }),
-  '0.20.2': Object.freeze({ path: ['dist', 'chunks', 'chunk-FF5IOAWD.js'], name: 'e' }),
-  '0.20.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-KSY6RZPJ.js'], name: 'e' }),
-  '0.21.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-FS2NN4LS.js'], name: 'e' }),
-  '0.19.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-ZVZESREN.js'], name: 'c' }),
-});
 // The raw producer registry, ~/.config/opc/neon-remote-targets.json on the Mac, for Config's publisher and the hold writer.
 export function readRemoteTargets() {
   return readOwnerJson(join(homedir(), '.config', 'opc', 'neon-remote-targets.json'));
@@ -51,15 +39,33 @@ export const cursorHostServerId = () => cursorHostIn(policyTargets());
 const rawCursorHostServerId = () => cursorHostIn(readRemoteTargets()?.targets);
 export const isCursorHostServer = serverId => typeof serverId === 'string' && serverId === cursorHostServerId();
 
-// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2, 0.20.3 or 0.21.3, by
-// absolute path).
+// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: @getpaseo/cli 0.18.1 or later, by absolute path).
 async function loadSdk() {
-  const { root, version } = trustedPaseo();
-  const entry = root && Object.hasOwn(SDK_ENTRY, version) ? SDK_ENTRY[version] : null;
-  if (!entry) throw Error(`the installed paseo CLI is not @getpaseo/cli ${SDK_VERSION_TEXT}; no remote Neon target`);
-  const connectToDaemon = (await import(pathToFileURL(join(root, ...entry.path)).href))[entry.name];
+  const { root } = trustedPaseo();
+  if (!root) throw Error(`the installed paseo CLI is not @getpaseo/cli ${PASEO_CLI_MIN} or later; no remote Neon target`);
+  const connectToDaemon = await findConnectToDaemon(root);
   if (typeof connectToDaemon !== 'function') throw Error('the installed paseo CLI has no connectToDaemon; no remote Neon target');
   return { connectToDaemon };
+}
+// 0.18.1 ships connectToDaemon as dist/utils/client.js. Later releases bundle it into a content-hashed chunk under a minified
+// name, so it is found by its shape instead of a per-release pin: in the one chunk that builds the CLI client (clientType
+// "cli", reconnect off), the async wrapper that awaits the connect and rethrows its error, by its export name there.
+// Anything but exactly one such export finds nothing.
+async function findConnectToDaemon(root) {
+  const absent = read => { try { return read(); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; } };
+  const utils = join(root, 'dist', 'utils', 'client.js');
+  if (absent(() => statSync(utils))) return (await import(pathToFileURL(utils).href)).connectToDaemon;
+  const dir = join(root, 'dist', 'chunks'), found = [];
+  const esc = name => name.replace(/\$/g, '\\$');
+  for (const file of (absent(() => readdirSync(dir)) ?? []).filter(name => name.endsWith('.js'))) {
+    const text = readFileSync(join(dir, file), 'utf8');
+    if (!text.includes('clientType:"cli"') || !text.includes('reconnect:{enabled:!1}')) continue;
+    for (const [, wrapper] of text.matchAll(/async function ([\w$]+)\(([\w$]+)\)\{try\{return await [\w$]+\(\2\)\}catch\(([\w$]+)\)\{throw [\w$]+\(\{\.\.\.\2,error:\3\}\)\}\}/g)) {
+      const name = new RegExp(`export\\{[^}]*(?:^|[{,])${esc(wrapper)} as ([\\w$]+)`).exec(text)?.[1];
+      if (name) found.push([file, name]);
+    }
+  }
+  return found.length === 1 ? (await import(pathToFileURL(join(dir, found[0][0])).href))[found[0][1]] : null;
 }
 
 const deepFreeze = value => {

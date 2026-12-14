@@ -1,0 +1,368 @@
+#!/bin/bash
+# Fleet auto-update, macOS and Linux (owner rule 2026-12-14): every stack tool on this host goes to its latest stable
+# release automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
+# health-check, roll back once on failure, then send the owning PM one line per change or rollback. Silent when current.
+#   update.sh plan            tool, installed, latest; changes nothing
+#   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy brew node genui cpa
+#                             paseo tailscale rustdesk)
+# Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
+# Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
+# (formulae, default "ripgrep fd"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
+# (CLIProxyAPI fork patch; without it CPA is skipped), UPDATE_CPA_MODEL (smoke model, default claude-opus-5-5).
+set -uo pipefail
+umask 077
+export PATH="$HOME/.local/bin:$HOME/.local/node-stable/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 DISABLE_AUTOUPDATER=1
+MODE=${1:-plan}; shift; ONLY=" $* "
+ST=${XDG_STATE_HOME:-$HOME/.local/state}/loadout/update; B=$ST/backup; S=$ST/stage; mkdir -p "$B" "$S"
+LOG=$ST/update.log; OS=$(uname -s); HOST=$(hostname -s)
+log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$LOG"; }
+say() { printf '%s\n' "[auto-update $HOST] $1" >> "$ST/outbox.${2:-${UPDATE_PM_PROJECT:-config}}"; log "say: $1"; }
+once() { grep -qxF "$1" "$ST/said" 2>/dev/null || { echo "$1" >> "$ST/said"; say "$2" "${3:-}"; }; }
+flush() {  # one message per PM; what could not be delivered waits for the next run
+  local f p id h=(); [[ -n ${UPDATE_PM_HOST:-} ]] && h=(--host "$UPDATE_PM_HOST")
+  for f in "$ST"/outbox.*; do
+    [[ -s $f ]] || continue; p=${f##*.}
+    id=$(paseo ls ${h[@]+"${h[@]}"} --label role=pm --label "project=$p" -q 2>/dev/null)
+    [[ -n $id && $id != *$'\n'* ]] || { log "notify: no single $p PM"; continue; }
+    paseo send ${h[@]+"${h[@]}"} --behavior steer --no-wait "$id" "$(cat "$f")" >/dev/null 2>&1 && rm -f "$f"
+  done
+}
+newer() { [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1) == "$1" ]]; }
+window() { local d t; d=$(TZ=America/New_York date +%u); t=$(TZ=America/New_York date +%H%M); (( d <= 5 && 10#$t >= 800 && 10#$t < 930 )); }
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.stdout.write(String(eval(process.argv[1])))})' "$1"; }
+relink() { ln -sfn "$1" "$2.new" && if [[ $OS == Darwin ]]; then mv -fh "$2.new" "$2"; else mv -Tf "$2.new" "$2"; fi; }
+keep() {  # keep PREFIX A B: remove PREFIX* other than PREFIX{A,B} (exactly one backup), unless a process runs from it
+  local e; for e in "$1"*; do case ${e#"$1"} in "$2"|"$3") ;; *) pgrep -f "$e" >/dev/null || rm -rf "$e" ;; esac; done
+}
+gh_latest() { curl -fsS -m 30 "https://api.github.com/repos/$1/releases/latest" | json 'j.tag_name.replace(/^v/,"")'; }
+gh_get() {  # gh_get REPO TAG ASSET OUT: download a release asset and check GitHub's sha256 digest
+  local d; d=$(curl -fsS -m 30 "https://api.github.com/repos/$1/releases/tags/$2" | json "j.assets.find(a=>a.name==='$3').digest")
+  curl -fsSL -m 900 -o "$4" "https://github.com/$1/releases/download/$2/$3"; [[ $d == "sha256:$(sha "$4")" ]]
+}
+step() { log "step $*"; ( set -e; "$@" ) >> "$LOG" 2>&1; }
+# macOS kills a copied binary whose signature does not validate (OS_REASON_CODESIGNING), so every binary or app copied
+# into place is signed before it runs: ad hoc, unless it carries a valid vendor (Developer ID) signature, which is kept
+# (keychain and privacy grants follow it).
+sign() {
+  [[ $OS == Darwin ]] || return 0; local d=(); [[ $1 == *.app || $1 == *.app.new ]] && d=(--deep)
+  if codesign -dv "$1" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]' && codesign --verify --strict ${d[@]+"${d[@]}"} "$1"; then return 0; fi
+  local id; id=$(basename "${1%.new}"); id=${id%.app}
+  if [[ -w $1 ]]; then codesign --force ${d[@]+"${d[@]}"} -i "$id" -s - "$1"; else sudo -n codesign --force ${d[@]+"${d[@]}"} -i "$id" -s - "$1"; fi
+  codesign --verify --strict ${d[@]+"${d[@]}"} "$1"
+}
+brewup() { [[ -e $S/brew-updated ]] || { brew update -q && touch "$S/brew-updated"; }; }
+
+# update FN LABEL SERVICE: FN_cur prints the installed version (nothing: not on this host), FN_new the latest stable,
+# FN_stage prepares it without touching the live install, FN_apply backs up and switches, FN_ok checks health and
+# FN_back restores the backup. SERVICE=1 restarts a shared service, never weekdays 08:00-09:30 ET.
+update() {
+  local f=$1 t=${2:-$1} cur new rc
+  [[ $ONLY == "  " || $ONLY == *" $f "* || $ONLY == *" $t "* ]] || return 0
+  cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
+  new=$("${f}_new" 2>/dev/null)
+  if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
+  log "$t installed=$cur latest=${new:-?}"
+  if [[ -z $new ]] || ! newer "$new" "$cur" || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
+  if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
+  step "${f}_stage" "$cur" "$new"; rc=$?
+  if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
+  if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
+  step "${f}_apply" "$cur" "$new"; rc=$?
+  if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
+  if [[ $rc == 0 ]]; then say "$t $cur -> $new"; return 0; fi
+  echo "$t $new" >> "$ST/failed"; local why; why=$(tail -1 "$LOG" | cut -c1-160)
+  step "${f}_back" "$cur" "$new"; rc=$?
+  if [[ $rc == 0 ]]; then step "${f}_ok" "$cur"; rc=$?; fi
+  if [[ $rc == 0 ]]; then say "$t $new failed ($why); rolled back to $cur"
+  else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
+}
+
+# Claude Code: one native binary per version in ~/.local/share/claude/versions; ~/.local/bin/claude links to one.
+CL=$HOME/.local/bin/claude; CLV=$HOME/.local/share/claude/versions; CLU=https://downloads.claude.ai/claude-code-releases
+claude_cur() { [[ -L $CL ]] && "$CL" --version | awk '{print $1}'; }
+claude_new() { curl -fsS -m 30 "$CLU/latest"; }
+claude_stage() {
+  [[ -x $CLV/$2 ]] && return 0
+  local p; case "$OS-$(uname -m)" in Darwin-arm64) p=darwin-arm64 ;; Darwin-x86_64) p=darwin-x64 ;; Linux-aarch64) p=linux-arm64 ;; *) p=linux-x64 ;; esac
+  local sum; sum=$(curl -fsS -m 30 "$CLU/$2/manifest.json" | json "j.version==='$2' && j.platforms['$p'].checksum")
+  curl -fsS -m 900 -o "$S/claude" "$CLU/$2/$p/claude"; [[ $(sha "$S/claude") == "$sum" ]]
+  chmod 755 "$S/claude"; sign "$S/claude"; mv "$S/claude" "$CLV/$2"
+}
+claude_apply() { keep "$CLV/" "$1" "$2"; relink "$CLV/$2" "$CL"; }
+claude_ok() { [[ $("$CL" --version) == "$1 (Claude Code)" ]]; }
+claude_back() { relink "$CLV/$1" "$CL"; }
+
+# Codex CLI: npm installs per version in <store>/codex-cli/<v>; the codex on PATH is (a link chain to) a link into one.
+CXJ=node_modules/@openai/codex/bin/codex.js; CX=$(command -v codex 2>/dev/null)
+while [[ -L $CX && $(readlink "$CX") != */codex-cli/*/$CXJ ]]; do t=$(readlink "$CX"); [[ $t == /* ]] || t=$(dirname "$CX")/$t; CX=$t; done
+CXS=$(readlink "$CX" 2>/dev/null); CXS=${CXS%/codex-cli/*}/codex-cli
+codex_cur() { [[ -L $CX ]] && "$CX" --version | awk '{print $2}'; }
+codex_new() { npm view @openai/codex version; }
+codex_stage() {
+  [[ -x $CXS/$2/$CXJ ]] && return 0
+  rm -rf "$CXS/.stage"; npm install --no-audit --no-fund --save-exact --prefix "$CXS/.stage" "@openai/codex@$2"; mv "$CXS/.stage" "$CXS/$2"
+}
+codex_apply() { keep "$CXS/" "$1" "$2"; relink "$CXS/$2/$CXJ" "$CX"; }
+codex_ok() { [[ $("$CX" --version) == "codex-cli $1" ]]; "$CX" exec --help >/dev/null; }
+codex_back() { relink "$CXS/$1/$CXJ" "$CX"; }
+
+# Pi: the Loadout Pi root holds one app-<v> folder per version; the one-line file pi-app selects one (else app/).
+PIR=$(ls -d "$HOME"/.local/share/loadout-pi-[0-9]* 2>/dev/null | sort -V | tail -1); PIP=node_modules/@earendil-works/pi-coding-agent
+rpc() {  # Pi answers get_state with this host's agent folder; read to the end, since a pipe closed early fails Pi itself
+  local out; out=$(printf '{"id":"1","type":"get_state"}\n' | (cd "$S" && env -u PASEO_AGENT_ID PI_CODING_AGENT_DIR="$PIR/agent" timeout 120 "$@" --mode rpc))
+  [[ $out == *'"command":"get_state","success":true'* ]]
+}
+pi_cur() { [[ -n $PIR ]] && node -p 'require(process.argv[1]).version' "$PIR/$(cat "$PIR/pi-app" 2>/dev/null || echo app)/$PIP/package.json"; }
+pi_new() { npm view @earendil-works/pi-coding-agent version; }
+pi_stage() {  # install beside, then a smoke of the new Pi with this host's agent folder before the pointer moves
+  local a=$PIR/app-$2
+  if [[ ! -d $a ]]; then
+    rm -rf "$a.stage"; mkdir -p "$a.stage"
+    printf '{"name":"loadout-pi-app","version":"%s","private":true,"dependencies":{"@earendil-works/pi-coding-agent":"%s"}}\n' "$2" "$2" > "$a.stage/package.json"
+    (cd "$a.stage" && npm install --ignore-scripts --no-audit --no-fund); mv "$a.stage" "$a"
+  fi
+  rpc node "$a/$PIP/dist/bundle/cli.js" --no-session
+}
+pi_apply() { keep "$PIR/app-" "$1" "$2"; echo "app-$2" > "$PIR/pi-app.new"; mv -f "$PIR/pi-app.new" "$PIR/pi-app"; }
+pi_ok() { [[ $(pi_cur) == "$1" ]]; rpc node "$PIR/launch.mjs"; }
+pi_back() { if [[ -d $PIR/app-$1 ]]; then echo "app-$1" > "$PIR/pi-app.new"; mv -f "$PIR/pi-app.new" "$PIR/pi-app"; else rm -f "$PIR/pi-app"; fi; }
+
+# Antigravity CLI: one binary that updates itself; the copy kept beside the state is the backup.
+AG=$(command -v agy 2>/dev/null)
+agy_cur() { [[ -n $AG ]] && "$AG" --version | head -1 | awk '{print $1}'; }
+agy_new() { curl -fsS -m 30 https://antigravity-cli-auto-updater-974169037036.us-central1.run.app | sed -n 's/.*Stable Version: \([0-9][0-9.]*[0-9]\).*/\1/p'; }
+agy_stage() { :; }
+agy_apply() { cp -p "$AG" "$B/agy"; timeout 900 "$AG" update < /dev/null; }
+agy_ok() { [[ $(agy_cur) == "$1" ]]; }
+agy_back() { cp -p "$B/agy" "$AG.new"; sign "$AG.new"; mv -f "$AG.new" "$AG"; }
+
+# Homebrew formulae (UPDATE_BREW): the previous keg stays in the Cellar as the backup.
+brew_cur() { command -v brew >/dev/null && brew list --formula --versions "$F" | awk '{print $NF}'; }
+brew_new() { curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; }
+brew_stage() { brewup; brew cleanup -q "$F"; }
+brew_apply() { brew upgrade --formula "$F"; }
+brew_ok() { [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null; }
+brew_back() { brew uninstall --ignore-dependencies "$F"; brew link "$F"; }
+
+# Node (latest LTS): the bin/node and npm of the prefix the node on PATH runs from are swapped in place. Running
+# services keep the old binary until their next restart, so health also loads each native package of the Paseo install
+# (as its own loader picks the build) and starts Pi through the launcher.
+NODE=$(command -v node 2>/dev/null); while [[ -L $NODE ]]; do t=$(readlink "$NODE"); [[ $t == /* ]] || t=$(dirname "$NODE")/$t; NODE=$t; done
+NP=${NODE%/bin/node}; NM=$NP/lib/node_modules
+nplat() { node -p '({darwin:"darwin",linux:"linux"})[process.platform]+"-"+process.arch'; }
+node_cur() { [[ -n $NODE ]] && "$NODE" --version | tr -d v; }
+node_new() { curl -fsS -m 30 https://nodejs.org/dist/index.json | json 'j.find(r=>r.lts&&!r.version.includes("-")).version.slice(1)'; }
+node_stage() {
+  local f; f=node-v$2-$(nplat); [[ -d $S/$f ]] && return 0
+  curl -fsS -m 900 -o "$S/$f.tar.xz" "https://nodejs.org/dist/v$2/$f.tar.xz"
+  [[ $(curl -fsS -m 30 "https://nodejs.org/dist/v$2/SHASUMS256.txt" | awk -v f="$f.tar.xz" '$2==f{print $1}') == "$(sha "$S/$f.tar.xz")" ]]
+  tar -xJf "$S/$f.tar.xz" -C "$S"; rm -f "$S/$f.tar.xz"
+}
+node_put() {  # node_put NODE NPMDIR: each swapped into the prefix by rename
+  cp -p "$1" "$NP/bin/node.new"; sign "$NP/bin/node.new"; mv -f "$NP/bin/node.new" "$NP/bin/node"
+  rm -rf "$NM/npm.new" "$NM/npm.old"; cp -pR "$2" "$NM/npm.new"; mv "$NM/npm" "$NM/npm.old"; mv "$NM/npm.new" "$NM/npm"; rm -rf "$NM/npm.old"
+}
+node_apply() {
+  local n; n=$S/node-v$2-$(nplat); rm -rf "$B/node"; mkdir -p "$B/node"; cp -p "$NP/bin/node" "$B/node/node"; cp -pR "$NM/npm" "$B/node/npm"
+  node_put "$n/bin/node" "$n/lib/node_modules/npm"
+}
+node_ok() {
+  [[ $("$NP/bin/node" --version) == "v$1" ]]; "$NP/bin/npm" --version >/dev/null
+  local p; p=$(command -v paseo || true); while [[ -L $p ]]; do t=$(readlink "$p"); [[ $t == /* ]] || t=$(dirname "$p")/$t; p=$t; done
+  if [[ $p == */node_modules/* ]]; then
+    find "${p%%/node_modules/*}" -name '*.node' | sed -E 's#(.*/node_modules/(@[^/]+/)?[^/]+)/.*#\1#' | sort -u |
+      while read -r d; do "$NP/bin/node" -e 'require(process.argv[1])' "$d"; done
+  fi
+  if [[ -n $PIR ]]; then rpc "$NP/bin/node" "$PIR/launch.mjs"; fi
+}
+node_back() { node_put "$B/node/node" "$B/node/npm"; }
+
+# CLIProxyAPI fork (UPDATE_CPA_PATCH): each upstream release is built from its tag plus the fork patch, swapped in
+# for the binary the service runs, restarted, and the local catalog rows the old version served are put back.
+CPA=$HOME/.local/bin/cliproxyapi; CPAP=${UPDATE_CPA_PATCH:-}; CPAC=$(brew --prefix 2>/dev/null)/etc/cliproxyapi.conf
+cpa_ver() { { "$CPA" --help 2>&1 || true; } | sed -n "s/^CLIProxyAPI Version: \([0-9.]*\)\(+*[^,]*\),.*/${1:-\\1}/p" | head -1; }
+cpa_cur() { [[ -f $CPAP && -x $CPA ]] && cpa_ver; }
+cpa_new() { gh_latest router-for-me/CLIProxyAPI; }
+cpa_stage() {
+  local d=$S/cpa-$2 suf; suf=$(cpa_ver '\2'); suf=${suf:-+fleet}; [[ -x $d/cliproxyapi ]] && return 0
+  rm -rf "$d"; git clone -q --depth 1 --branch "v$2" https://github.com/router-for-me/CLIProxyAPI "$d"; git -C "$d" apply "$CPAP"
+  local q=(); if command -v heavy >/dev/null; then q=(heavy --on local --why local-artifact); fi  # a host job queue, local: it goes live
+  (cd "$d" && CGO_ENABLED=0 ${q[@]+"${q[@]}"} go build -trimpath -o cliproxyapi \
+    -ldflags "-s -w -X main.Version=$2$suf -X main.Commit=$(git rev-parse --short=12 HEAD)+fleet -X main.BuildDate=$(date -u +%FT%TZ)" ./cmd/server)
+}
+cpa_restart() { launchctl kickstart -k "gui/$(id -u)/sh.brew.cliproxyapi"; sleep 20; }
+cpa_http() {  # cpa_http PATH [BODY]: the response body; the key comes from the config, never argv
+  node -e 'const [c,p,b]=process.argv.slice(1),t=require("fs").readFileSync(c,"utf8");
+    const key=(t.match(/^api-keys:\s*\n\s*-\s*"?([^"\n]+)"?/m)||[])[1],port=(t.match(/^port:\s*(\d+)/m)||[,8317])[1];
+    fetch(`http://127.0.0.1:${port}${p}`,{method:b?"POST":"GET",body:b||undefined,signal:AbortSignal.timeout(120000),
+      headers:{authorization:"Bearer "+key,"content-type":"application/json"}}).then(async r=>{const s=await r.text();
+      if(!r.ok)throw Error(p+" HTTP "+r.status);process.stdout.write(s)}).catch(e=>{console.error(e.message);process.exit(1)})' "$CPAC" "$@"
+}
+cpa_ids() { cpa_http /v1/models | json 'j.data.map(m=>m.id).join("\n")' | LC_ALL=C sort; }
+cpa_catalog() {  # rows the backup's catalog files had and the live ones lack (by id or slug) are appended again
+  local f; for f in "$B"/cpa/*.json; do node -e 'const fs=require("fs"),[o,c]=process.argv.slice(1),k=r=>r&&(r.id??r.slug);
+    const old=JSON.parse(fs.readFileSync(o)),cur=JSON.parse(fs.readFileSync(c));let n=0;
+    for(const [s,rows] of Object.entries(old)) if(Array.isArray(rows)&&Array.isArray(cur[s])){const have=new Set(cur[s].map(k));
+      for(const r of rows) if(!have.has(k(r))){cur[s].push(r);n++}}
+    if(n){fs.writeFileSync(c+".new",JSON.stringify(cur,null,2)+"\n");fs.renameSync(c+".new",c);console.log("catalog rows re-added",n,c)}' \
+    "$f" "${CPAC%/*}/cliproxyapi-catalog/${f##*/}"; done
+}
+cpa_apply() {
+  rm -rf "$B/cpa"; mkdir -p "$B/cpa"; cp -p "$CPA" "$B/cpa/cliproxyapi"; cp -p "${CPAC%/*}"/cliproxyapi-catalog/*.json "$B/cpa/"
+  cpa_ids > "$B/cpa/ids"; cp "$S/cpa-$2/cliproxyapi" "$CPA.new"; sign "$CPA.new"; mv -f "$CPA.new" "$CPA"; cpa_restart; cpa_catalog
+}
+cpa_ok() {
+  [[ $(cpa_ver) == "$1" ]]; local i  # every model served before is served again (some providers register late)
+  for i in 1 2 3 4 5 6 7 8 9; do cpa_ids > "$S/cpa-ids" || true; [[ -z $(LC_ALL=C comm -23 "$B/cpa/ids" "$S/cpa-ids") ]] && break; sleep 10; done
+  [[ -z $(LC_ALL=C comm -23 "$B/cpa/ids" "$S/cpa-ids") ]]
+  cpa_http /v1/chat/completions "{\"model\":\"${UPDATE_CPA_MODEL:-claude-opus-5-5}\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}" |
+    json 'j.choices[0].message.content' | grep -qi ok
+}
+cpa_back() { cp -p "$B/cpa/cliproxyapi" "$CPA.new"; sign "$CPA.new"; mv -f "$CPA.new" "$CPA"; cp -p "$B"/cpa/*.json "${CPAC%/*}/cliproxyapi-catalog/"; cpa_restart; }
+
+# Paseo CLI and daemon: an npm install per version beside the current one, at the current path with the version
+# swapped (dotted or not, as paseo-0.21.3 or paseo-0213); the paseo on PATH links into one. The switch rewrites a
+# systemd user unit's drop-ins or uses the CLI's daemon stop and start. UPDATE_PASEO_HOOK runs with the new install
+# folder and version before the switch, for local patches. Health: reachable, the version, Pi models, plugins running.
+PS=$(command -v paseo 2>/dev/null); while [[ -L $PS && $(readlink "$PS") != */node_modules/@getpaseo/cli/bin/paseo ]]; do t=$(readlink "$PS"); [[ $t == /* ]] || t=$(dirname "$PS")/$t; PS=$t; done
+PSR=$(readlink "$PS" 2>/dev/null); PSR=${PSR%%/node_modules/*}
+P() { timeout 90 node "$1/node_modules/@getpaseo/cli/bin/paseo" "${@:2}"; }
+proot() { if [[ $PSR == *"$2"* ]]; then echo "${PSR//$2/$1}"; else echo "${PSR//${2//./}/${1//./}}"; fi; }  # proot NEW CUR
+ptop() { local p=$1; while [[ ${p##*/} != paseo-* && $p == */* ]]; do p=${p%/*}; done; echo "$p"; }
+paseo_cur() { [[ -L $PS ]] && P "$PSR" daemon status --json | json 'j.daemonVersion'; }
+paseo_new() { npm view @getpaseo/cli version; }
+paseo_stage() {
+  local n; n=$(proot "$2" "$1")
+  if [[ ! -x $n/node_modules/@getpaseo/cli/bin/paseo ]]; then
+    rm -rf "$n.stage"; mkdir -p "$n.stage"; printf '{"private":true,"dependencies":{"@getpaseo/cli":"%s"}}\n' "$2" > "$n.stage/package.json"
+    (cd "$n.stage" && npm install --no-audit --no-fund); mv "$n.stage" "$n"
+  fi
+  if [[ -n ${UPDATE_PASEO_HOOK:-} ]]; then "$UPDATE_PASEO_HOOK" "$n" "$2"; fi
+  [[ $(P "$n" --version) == "$2" ]]; P "$PSR" plugin ls --json | json 'j.filter(p=>p.status==="running").length' > "$B/paseo-plugins"
+}
+pswitch() {  # pswitch FROM TO (install folders)
+  local u=paseo-daemon i; if systemctl --user cat "$u" >/dev/null 2>&1; then
+    systemctl --user stop "$u"; grep -lF "$1" "$HOME/.config/systemd/user/$u.service.d"/*.conf | xargs sed -i "s#$1#$2#g"; systemctl --user daemon-reload
+  else P "$1" daemon stop || true; for i in $(seq 30); do curl -fsS -m 2 -o /dev/null http://127.0.0.1:6767/api/health || break; sleep 3; done; fi
+  if [[ -w ${PS%/*} ]]; then relink "$2/node_modules/@getpaseo/cli/bin/paseo" "$PS"
+  else sudo -n ln -sfn "$2/node_modules/@getpaseo/cli/bin/paseo" "$PS.new"; sudo -n mv -f "$PS.new" "$PS"; fi
+  if systemctl --user cat "$u" >/dev/null 2>&1; then systemctl --user start "$u"; else P "$2" daemon start; fi
+}
+paseo_apply() {
+  local n e; n=$(proot "$2" "$1")
+  for e in "$(dirname "$(ptop "$PSR")")"/paseo-[0-9]*; do  # older installs go: the current one is the backup
+    if [[ ${e##*/paseo-} =~ ^[0-9.]+$ && $e != "$(ptop "$PSR")" && $e != "$(ptop "$n")" ]] && ! pgrep -f "$e/" >/dev/null; then rm -rf "$e"; fi
+  done
+  pswitch "$PSR" "$n"
+}
+paseo_ok() {
+  local r i v; r=$(readlink "$PS"); r=${r%%/node_modules/*}
+  for i in $(seq 60); do  # the daemon must answer within 90 s (else roll back now); Pi models may take longer
+    v=$(P "$r" daemon status --json | json "j.connectedDaemon==='reachable'&&j.daemonVersion" || true)
+    [[ $v == "$1" ]] && [[ $(P "$r" provider models pi --json | json 'j.length') -gt 0 ]] && break
+    [[ $v != "$1" ]] && (( i >= 9 )) && break; sleep 10
+  done
+  [[ $(P "$r" daemon status --json | json 'j.daemonVersion') == "$1" ]]; sleep 30
+  [[ $(P "$r" plugin ls --json | json 'j.filter(p=>p.status==="running").length') -ge $(cat "$B/paseo-plugins") ]]
+}
+paseo_back() { pswitch "$(proot "$2" "$1")" "$PSR"; }
+
+# Tailscale: Linux from the vendor apt repo (the replaced .deb is the backup); macOS the Homebrew formula's binaries
+# installed into /usr/local/bin for the system launchd daemon (the replaced binaries are the backup).
+ts() { tailscale status --json | json 'j.BackendState==="Running"&&j.Version.split("-")[0]+" "+j.Self.TailscaleIPs.join()'; }
+tailscale_cur() { command -v tailscale >/dev/null && { [[ $OS == Linux ]] || [[ -x /usr/local/bin/tailscaled ]]; } && ts | awk '{print $1}'; }
+tailscale_new() { if [[ $OS == Darwin ]]; then curl -fsS -m 30 https://formulae.brew.sh/api/formula/tailscale.json | json 'j.versions.stable'; else curl -fsS -m 30 'https://pkgs.tailscale.com/stable/?mode=json' | json 'j.TarballsVersion'; fi; }
+tailscale_stage() {
+  if [[ $OS == Darwin ]]; then brewup; brew upgrade --formula tailscale || true; brew cleanup -q tailscale; [[ -x $(brew --prefix)/Cellar/tailscale/$2/bin/tailscaled ]]
+  else sudo -n apt-get update -qq; [[ $(apt-cache policy tailscale | awk '/Candidate:/{print $2}') == "$2" ]]; rm -f "$B"/tailscale_*.deb; (cd "$B" && apt-get download "tailscale=$1"); fi
+  ts | awk '{print $2}' > "$B/ts-ips"; tailscale serve status --json > "$B/ts-serve.json"
+}
+# launchd drops a daemon that keeps failing, so a restart loads it again when kickstart finds no service.
+ts_restart() { sudo -n launchctl kickstart -k system/com.tailscale.tailscaled || sudo -n launchctl bootstrap system /Library/LaunchDaemons/com.tailscale.tailscaled.plist; }
+ts_put() {
+  local f; for f in tailscale tailscaled; do
+    sudo -n cp "$1/$f" "/usr/local/bin/$f.new"; sudo -n chmod 555 "/usr/local/bin/$f.new"; sign "/usr/local/bin/$f.new"; sudo -n mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"
+  done; ts_restart
+}
+tailscale_apply() {
+  if [[ $OS == Darwin ]]; then rm -rf "$B/tailscale"; mkdir -p "$B/tailscale"; cp -p /usr/local/bin/tailscale /usr/local/bin/tailscaled "$B/tailscale/"; ts_put "$(brew --prefix)/Cellar/tailscale/$2/bin"
+  else sudo -n apt-get install -y -qq "tailscale=$2"; fi
+}
+tailscale_ok() {  # back on the tailnet within a minute, else the rollback runs at once
+  local i want; want="$1 $(cat "$B/ts-ips")"; for i in $(seq 12); do sleep 5; [[ $(ts 2>/dev/null) == "$want" ]] && break; done
+  [[ $(ts) == "$want" ]]; tailscale serve status --json | cmp -s - "$B/ts-serve.json"
+}
+tailscale_back() { if [[ $OS == Darwin ]]; then ts_put "$B/tailscale"; else sudo -n apt-get install -y -qq --allow-downgrades "$B"/tailscale_*.deb; fi; }
+
+# RustDesk from its GitHub releases: the app (macOS) or .deb (Linux) of the replaced version is the backup.
+RDA=/Applications/RustDesk.app
+rustdesk_cur() { if [[ $OS == Darwin ]]; then [[ -d $RDA ]] && defaults read "$RDA/Contents/Info.plist" CFBundleShortVersionString; else dpkg-query -W -f '${Version}' rustdesk; fi; }
+rustdesk_new() { gh_latest rustdesk/rustdesk; }
+rd_file() { if [[ $OS == Darwin ]]; then echo "rustdesk-$1-$(uname -m | sed 's/arm64/aarch64/').dmg"; else echo "rustdesk-$1-$(uname -m).deb"; fi; }
+rustdesk_stage() {
+  [[ -s $S/$(rd_file "$2") ]] || gh_get rustdesk/rustdesk "$2" "$(rd_file "$2")" "$S/$(rd_file "$2")"
+  if [[ $OS == Linux ]]; then rm -f "$B"/rustdesk-*.deb; gh_get rustdesk/rustdesk "$1" "$(rd_file "$1")" "$B/$(rd_file "$1")"; fi
+}
+rd_restart() {
+  if [[ $OS == Darwin ]]; then sudo -n launchctl kickstart -k system/com.carriez.RustDesk_service; launchctl kickstart -k "gui/$(id -u)/com.carriez.RustDesk_server" || true
+  else sudo -n systemctl restart rustdesk; fi; sleep 10
+}
+rd_app() { sudo -n rm -rf "$RDA.new"; sudo -n ditto "$1" "$RDA.new"; sign "$RDA.new"; sudo -n mv "$RDA" "$RDA.old"; sudo -n mv "$RDA.new" "$RDA"; sudo -n rm -rf "$RDA.old"; rd_restart; }
+rustdesk_apply() {
+  if [[ $OS == Darwin ]]; then
+    rm -rf "$B/RustDesk.app"; ditto "$RDA" "$B/RustDesk.app"
+    local m; m=$(hdiutil attach -nobrowse -readonly "$S/$(rd_file "$2")" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)
+    rd_app "$m/RustDesk.app"; hdiutil detach -quiet "$m"
+  else sudo -n apt-get install -y -qq "$S/$(rd_file "$2")"; rd_restart; fi
+}
+rustdesk_ok() {
+  [[ $(rustdesk_cur) == "$1" ]]
+  if [[ $OS == Darwin ]]; then pgrep -f "$RDA/Contents/MacOS/service" >/dev/null; else systemctl is-active -q rustdesk; fi
+}
+rustdesk_back() { if [[ $OS == Darwin ]]; then rd_app "$B/RustDesk.app"; else sudo -n apt-get install -y -qq --allow-downgrades "$B/$(rd_file "$1")"; rd_restart; fi; }
+
+# GenUI is vendored in Loadout, so a new npm release becomes a re-vendor pull request there (normal CI, merge and
+# sync install it), never a host install. Runs only with UPDATE_LOADOUT.
+genui() {
+  local r=${UPDATE_LOADOUT:-} cur new w; [[ -n $r && ( $ONLY == "  " || $ONLY == *" genui "* ) ]] || return 0
+  git -C "$r" fetch -q origin main || return 0
+  cur=$(git -C "$r" show origin/main:plugins/genui/package.json | json 'j.version'); new=$(npm view paseo-plugin-genui version)
+  if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' genui "$cur" "${new:-?}"; return 0; fi
+  [[ -n $new ]] && newer "$new" "$cur" && ! grep -qxF "genui $new" "$ST/said" 2>/dev/null || return 0
+  w=$S/genui-$new; step genui_pr "$r" "$w" "$new"
+  if [[ $? == 0 ]]; then once "genui $new" "GenUI $new is on npm (vendored $cur): re-vendor PR $(cat "$w.url") opened; CI decides, then merge and sync" loadout
+  else once "genui $new" "GenUI $new is on npm (vendored $cur): opening the re-vendor PR failed ($(tail -1 "$LOG" | cut -c1-160))" loadout; fi
+  git -C "$r" worktree remove --force "$w" 2>/dev/null
+}
+genui_pr() {
+  local r=$1 w=$2 v=$3 c i; git -C "$r" worktree remove --force "$w" 2>/dev/null || true
+  git -C "$r" worktree add -q -B "auto/genui-$v" "$w" origin/main; cd "$w/plugins/genui"
+  c=$(npm view "paseo-plugin-genui@$v" gitHead); i=$(npm view "paseo-plugin-genui@$v" dist.integrity)
+  find . -mindepth 1 -maxdepth 1 ! -name VENDORING.md -exec rm -rf {} +
+  rm -f "$S"/paseo-plugin-genui-*.tgz; npm pack -q --pack-destination "$S" "paseo-plugin-genui@$v" >/dev/null  # npm checks the integrity
+  tar -xzf "$S/paseo-plugin-genui-$v.tgz" --strip-components 1
+  for f in package-lock.json tsconfig.json; do curl -fsSL -m 60 -o "$f" "https://raw.githubusercontent.com/anh-chu/paseo-plugin-genui/$c/$f"; done
+  node -e 'const fs=require("fs"),f="gallery/data/coverage-summary.json";if(fs.existsSync(f)){const j=JSON.parse(fs.readFileSync(f));
+    fs.writeFileSync(f,JSON.stringify(Object.fromEntries(Object.entries(j).map(([k,x])=>[k.replace(/^\/.*?\/(?=[^/]*plugin-genui\/)/,"/example/project/"),x])),null,2)+"\n")}'
+  perl -pi -e "s/paseo-plugin-genui\@[0-9.]+/paseo-plugin-genui\@$v/g; s{sha512-[A-Za-z0-9+/=]+}{$i}g; s/\b[0-9a-f]{40}\b/$c/g" VENDORING.md
+  cd "$w"; git add -A; git commit -qm "Vendor GenUI $v from npm"
+  python3 scripts/generate_manifest.py; git add -A; git commit -qm "Refresh manifest for GenUI $v"
+  git push -q -u origin "auto/genui-$v"
+  gh pr create --head "auto/genui-$v" --title "Vendor GenUI $v" --body "Automatic re-vendor of npm paseo-plugin-genui@$v (upstream $c). check_io.py pins the GenUI files it acknowledges; a changed pin fails CI and needs the usual re-audit." > "$w.url"
+}
+
+if [[ $MODE == run ]]; then
+  SW=${LOADOUT_FLEET:-${XDG_CONFIG_HOME:-$HOME/.config}/loadout/fleet}/auto-update/switch.json
+  if [[ -e $ST/STOP ]] || { [[ -e $SW ]] && ! grep -q '"apply": *"allowed"' "$SW"; }; then log "stopped by $ST/STOP or $SW"; exit 0; fi
+  K=$ST/update.lock; if ! mkdir "$K" 2>/dev/null; then kill -0 "$(cat "$K/pid" 2>/dev/null)" 2>/dev/null && exit 0; rm -rf "$K"; mkdir "$K"; fi
+  echo $$ > "$K/pid"; trap 'rm -rf "$K"' EXIT
+  [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
+elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
+update claude; update codex; update pi; update agy
+for F in ${UPDATE_BREW:-ripgrep fd}; do update brew "brew.$F"; done
+update node; genui
+update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
+[[ $MODE == run ]] && flush
+exit 0
