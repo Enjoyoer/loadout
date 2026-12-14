@@ -181,15 +181,15 @@
       "path": "skills/orchestration/opc/references/imp-execution.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 5954,
-      "sha256": "2dff4f387afbb470cad1bf363d4cc8d41cd307abd030b8a576f4edd2a991b45a"
+      "bytes": 5618,
+      "sha256": "920cbdb31d20169a44b8790d4c32035464c2497ed83ca1ba6c9d311c47a320fd"
     },
     {
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 14051,
-      "sha256": "d7e3c8fef74326c9b6126b3bac496e497110f78ed748eee606a41c44808eb4b3"
+      "bytes": 12745,
+      "sha256": "abfe4c5900e9ac121fefe39361c4a20fb2344e772d1e1f22b83ef3a8d5812964"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 18181,
-      "sha256": "b022b98356c369748c99e8844026369f26f08210ffde262759fe697ba17566d1"
+      "bytes": 17303,
+      "sha256": "4969a5f81c9106c3d14b91cee415f8b0c39c030b5423a3fed76b952bd17a5a93"
     },
     {
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
@@ -251,15 +251,15 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 117618,
-      "sha256": "057a0232cea793f2fb5bbf99193a46f14324dd620108ca98aa49073895cff060"
+      "bytes": 109337,
+      "sha256": "8006ca38513ebdcb2b4cf9500d39af605c7ec04fe2c5ce8ea5f73806062e543a"
     },
     {
       "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 28997,
-      "sha256": "35cceb5f7d9155842f1d2dcd059803d3da0b66bf7f0b1e3272a8a894d8c6512d"
+      "bytes": 11765,
+      "sha256": "0d535825a6c8ac67eb547a5329befbae128a75d097a42b863938ffd392632bce"
     },
     {
       "path": "skills/orchestration/opc/scripts/check-route-bench.mjs",
@@ -279,22 +279,22 @@
       "path": "skills/orchestration/opc/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 24955,
-      "sha256": "f433d2b1bed0dc0988c7ce73bf1667b046c0a7ac1e34870db7e3552bbf6d9417"
+      "bytes": 23820,
+      "sha256": "988982fd549c643a46556813317ddb1e6e80863a38d85841127c59f72218c5a5"
     },
     {
       "path": "skills/orchestration/opc/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 34331,
-      "sha256": "81a8512066187ec5412f21e9c212d29270524cabbbaec8f1a0bab87efe89002c"
+      "bytes": 27229,
+      "sha256": "5ce02bd52b73cfff0779f769acda64d7db9eadcc90ec4dc93b577c45abb20a4b"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3674,
-      "sha256": "425e1d69818b5fbd9f33b7006a41b570e504639e5b86581196e62f0320fd2a15"
+      "bytes": 3560,
+      "sha256": "eccfc35689e69334dae93fce8ae07d9ba5cee6cdeeacf77a4c4bc0ecc4ad101a"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
@@ -307,15 +307,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 29185,
-      "sha256": "2a29d114118f5ab46ddf1f6672f45afd687aa7e5483578b02ac25fa935cf0684"
+      "bytes": 28823,
+      "sha256": "09808acab228738d54e530f48e29d0669074425559416f63b6ea286c61040a21"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 89153,
-      "sha256": "7b79b7a4d7666464fbd057926eceb297afe7814cd45621b21e7a63d641accc6f"
+      "bytes": 88447,
+      "sha256": "506621430091dc55d46bddaf03a95e02766c60d17555e32c3a4ec693d3f2673e"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
@@ -363,8 +363,8 @@
       "path": "skills/orchestration/opn/references/host-adapters.md",
       "category": "orchestration",
       "skill": "opn",
-      "bytes": 6058,
-      "sha256": "68a43452be116b527d752a201d521ca90dcb01afdd4f63c0e2282e243fa36104"
+      "bytes": 5960,
+      "sha256": "db80777519ef3da0ba83f684fa913edf71fcd2fbdeccccc0d0e167ee94b1003f"
     },
     {
       "path": "skills/orchestration/opn/scripts/test_validate_opn.py",
