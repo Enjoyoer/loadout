@@ -251,8 +251,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 99879,
-      "sha256": "5369cedad29bcff9f87971a3eda4e759078f40c05259849b129b8f0b6ce3182c"
+      "bytes": 99878,
+      "sha256": "117cd6cf7227e5392c7ca5fc633315db67e8178556a999b7a1c7b2dce8986275"
     },
     {
       "path": "skills/orchestration/opc/scripts/delivery.mjs",
@@ -279,8 +279,8 @@
       "path": "skills/orchestration/opc/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 3757,
-      "sha256": "c3de949c311915d453b015b8999209c43e2bb353ae42b5042724950bb511f3d6"
+      "bytes": 3759,
+      "sha256": "b193388dceff50bf702936f9cfe82977214b7ce5676ab3885f4ef1953098bfe9"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
@@ -293,15 +293,15 @@
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 32134,
-      "sha256": "da93c5c211057752b2558f3000e82a8d0caacb60b4c60ede85701de47c9544b6"
+      "bytes": 32272,
+      "sha256": "fa28aa81ac9174f1a868a06da064d761602ed9f58aaf8d91231cfeb66b09c5f2"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 73002,
-      "sha256": "8ee2cec98d996bffd478ec2c2fa1c3dab5f66c824a62666cb1fd392391a5a9f1"
+      "bytes": 73004,
+      "sha256": "9daf9cf22b77d41bbf8bceb5a926cd6bd6cba2cc581e420327b6587cb37bb389"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",

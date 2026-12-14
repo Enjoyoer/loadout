@@ -84,7 +84,7 @@ export const CODE_SCOPES = Object.freeze(['ordinary', 'preserved']);
 // only for recorded lanes and the Claude quota preference's served check.
 export const ORDINARY_OPUS_ROUTE = rowOutput('CODE-ORD-OPUS');
 const ORDINARY_OPUS_REASON = 'code default Opus medium, Fast off (Claude on pace)';
-// Historical stopped-Codex medium receipts still replay; only xhigh can be selected fresh.
+// Stopped-Codex ordinary code (CODE-STOP-OPUS, Tri 2026-12-14); lanes recorded on its former xhigh (CODE-STOP-XH) still replay.
 export const ORDINARY_OPUS_STOP_REASON = 'code default Opus medium, Fast off (codex weekly stop)';
 const STOP_XH_REASON = 'code default Opus xhigh, Fast off (codex weekly stop)';
 // The Opus medium output under a claude quota preference (owner 2026-12-11, row CODE-QUOTA-OPUS).
@@ -125,9 +125,8 @@ const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 // Match ordinary task defaults without relaxing the preserved or owner-named code minimum.
 export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
   canonicalWorkerClass(route.kind) === 'code' && (matchesModelId(route.model, ORDINARY_CODE_MODEL) || formerOrdinaryCodeRule(route.model) != null ||
-    matchesModelId(route.model, STOP_XH.model) && route.effort === STOP_XH.effort && route.fastMode === false && [STOP_XH_REASON, burnReason('claude')].includes(route.reason) ||
-    route.model === ORDINARY_OPUS_ROUTE.model && route.effort === ORDINARY_OPUS_ROUTE.effort &&
-    route.fastMode === ORDINARY_OPUS_ROUTE.fastMode && [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON, QUOTA_OPUS_REASON].includes(route.reason));
+    matchesModelId(route.model, ORDINARY_OPUS_ROUTE.model) && route.fastMode === false && (route.effort === STOP_XH.effort ? [STOP_XH_REASON, burnReason('claude')]
+      : route.effort === ORDINARY_OPUS_ROUTE.effort ? [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON, QUOTA_OPUS_REASON, burnReason('claude')] : []).includes(route.reason));
 // A review task default on exactly its class's Sol row model (decision 448) is checked against that row.
 export const solReviewRoute = route => route?.source === 'task-default' &&
   Object.hasOwn(SOL_REVIEW_ROUTES, canonicalWorkerClass(route.kind) ?? '') &&
@@ -970,7 +969,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   const id = rowId ?? selectRow(staticInputs(taskKind, scope)).rowId;
   const selected = rowById(id);
   if (!selected?.when?.class?.includes(taskKind) || (id !== 'UI' && selected.source !== 'task-default')) throw workerRouteUnresolved();
-  const rule = selected.output, row = ruleRow(rows, rule, ['CODE-STOP-XH', 'RESEARCH-QUOTA'].includes(id)), effort = rule.effort;
+  const rule = selected.output, row = ruleRow(rows, rule, ['CODE-STOP-OPUS', 'RESEARCH-QUOTA'].includes(id)), effort = rule.effort;
   requireWorkerModel(row.id, rows);
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
@@ -979,7 +978,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   const stopRow = CODEX_STOP_ROW_IDS[taskKind] === id, nativeStop = NATIVE_STOP_ROUTES[taskKind] === rule;
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: stopRow || id === 'RESEARCH-QUOTA' ? row.id : classModelId(taskKind, row.id),
     effort, fastMode: rule.fastMode, reason: burn !== 'off' ? burnReason(burn) : stopRow ? codexStopReason(taskKind, rule)
-      : nativeStop ? codexStopReason(taskKind, rule) + ', native Codex authorized by Tri 2026-12-14' : id === 'CODE-STOP-XH' ? STOP_XH_REASON
+      : nativeStop ? codexStopReason(taskKind, rule) + ', native Codex authorized by Tri 2026-12-14' : id === 'CODE-STOP-OPUS' ? ORDINARY_OPUS_STOP_REASON
       : id === 'RESEARCH-QUOTA' ? `${taskKind} ${rule.label} ${rule.effort}, Fast off (published quota preference)` : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
@@ -1007,8 +1006,8 @@ export function deriveRowId(route, reason = route?.reason) {
     }
     case 'pace-backup': return kind !== 'code' ? 'FBL-SOL' : reason === PARITY_BACKUP_REASON ? 'CP-P-SOL' : 'CP-F-SOL';
     case 'task-default': {
-      if (route.effort === STOP_XH.effort && matchesModelId(route.model, STOP_XH.model) && ordinaryCodeRoute(route)) return 'CODE-STOP-XH';
-      if (route.reason === QUOTA_OPUS_REASON && ordinaryCodeRoute(route)) return 'CODE-QUOTA-OPUS';
+      if (ordinaryCodeRoute(route) && matchesModelId(model, ORDINARY_OPUS_ROUTE.model) && route.reason !== ORDINARY_OPUS_REASON)
+        return route.effort === STOP_XH.effort ? 'CODE-STOP-XH' : route.reason === QUOTA_OPUS_REASON ? 'CODE-QUOTA-OPUS' : 'CODE-STOP-OPUS';
       if (ordinaryCodeRoute(route)) return model === ORDINARY_OPUS_ROUTE.model ? 'CODE-ORD-OPUS' : 'CODE-ORD';
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';

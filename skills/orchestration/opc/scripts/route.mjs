@@ -530,7 +530,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
-const STOP_ALT_ROWS = { code: 'CODE-STOP-XH', pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS };
+const STOP_ALT_ROWS = { code: 'CODE-STOP-OPUS', pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS };
 // The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
 const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
 function decide({ kind, scope, ownerRoute, catalog, task, context, state = undefined, pre = null, localSrv, now, named = null,
