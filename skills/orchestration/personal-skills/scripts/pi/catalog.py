@@ -132,6 +132,9 @@ def derive(providers, pi):
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
         replacement['thinkingOptions'] = [{**x, 'isDefault': True}
                                           for x in replacement['thinkingOptions'] if x['id'] == 'medium']
+        # Discovery is dynamic: the adapter adds the option only on a proven RPC runtime.
+        if namespace == 'fleet' and model['api'] == 'openai-responses':
+            model['thinkingLevelMap']['persistent'] = 'persistent'
         if settings['defaultModel'] == model['id']:
             settings['defaultThinkingLevel'] = 'medium'
     runtime['models']=models

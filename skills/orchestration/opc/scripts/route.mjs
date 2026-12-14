@@ -747,7 +747,7 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
 // Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads the
 // published Devin decision). Stamps every launchable route with exact task/lane/target/live-policy verification.
 // scope (code only): ordinary (the default) or preserved, the caller's explicit choice for a UI build or OPN work.
-// named: unstuck for pm, opn-code for preserved code, persistent for a single native code request. escalation: the explicit decision 332 intent.
+// named: unstuck for pm, opn-code for preserved code, persistent for a single code request. escalation: the explicit decision 332 intent.
 // Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
 export async function resolveWorkerRoute(options = {}) {
   rejectRetiredClass(options.taskClass, options.ownerRoute);
@@ -755,26 +755,45 @@ export async function resolveWorkerRoute(options = {}) {
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code', persistent: 'code' });
 
-// A resolver-only native CLI request. Paseo lists the model but not this effort; never mint a managed launch stamp.
+// Only the named job may request admission. Catalog presence is not runtime proof.
 function persistentRequest(catalog, now) {
-  const selection = selectRow({ class: 'code', named: 'persistent', weekly: publishedWeeklyStop(now) });
+  const { model } = rowOutput('CODE-PERSISTENT-PI');
+  const rows = Array.isArray(catalog?.pi) ? catalog.pi.filter(row => row?.id === model) : [];
+  const candidate = rows.length === 1 && (rows[0].provider == null || rows[0].provider === 'pi') && rows[0].isSelectable !== false;
+  const inputs = { class: 'code', named: 'persistent', weekly: publishedWeeklyStop(now) };
+  const selection = selectRow({ ...inputs, astra: candidate ? 'served' : 'no' });
   if (selection.refusal) throw Error('Codex weekly stop; persistent refused, no fallback');
   const stop = readRouteInputs(now)?.weekly_stop?.providers.codex;
   if (stop?.blocked !== false || !(Date.parse(stop.as_of) <= now && now < Date.parse(stop.hold_until))) {
     throw Error('persistent requires a fresh explicit Codex weekly clearance');
   }
-  const { output, note } = selection.row;
-  const { model, effort } = output;
+  // A refusal consumes the Pi option, not the job. Never stamp either preview for launch.
+  const native = nativePersistentRequest(catalog, candidate ? selectRow(inputs) : selection);
+  if (!candidate) {
+    if (!native) throw Error('persistent requires exact native Codex 0.177.4 Astra catalog support; no fallback');
+    return native;
+  }
+  const { provider, effort } = selection.row.output;
+  const piConfig = Object.freeze({ provider, model, thinkingOptionId: effort,
+    providerOptions: Object.freeze({ persistentJob: 'CODE-PERSISTENT' }) });
+  return Object.freeze({ ...persistentDecision(selection), piConfig, ...(native ? { onPrePromptRefusal: native } : {}) });
+}
+
+function persistentDecision(selection) {
+  const { output, note, source } = selection.row;
+  const route = Object.freeze({ role: 'worker', source, policy: 'persistent', ...output });
+  return decisionEnvelope({ route, selection, reason: note, provider: output.provider + '/' + output.model, launchable: false, proofRequired: true });
+}
+
+function nativePersistentRequest(catalog, selection) {
+  const { model, effort } = selection.row.output;
   const rows = catalog?.native?.models;
   const matches = Array.isArray(rows) ? rows.filter(row => row?.slug === model) : [];
-  if (!Array.isArray(catalog?.codex) || catalog.codex.filter(row => row?.id === model).length !== 1 ||
-      catalog.native?.client_version !== '0.177.3' || matches.length !== 1 || matches[0].visibility !== 'list' ||
-      !Array.isArray(matches[0].supported_reasoning_levels) || !matches[0].supported_reasoning_levels.some(level => level?.effort === effort)) {
-    throw Error('persistent requires exact native Codex 0.177.3 Astra catalog support; no fallback');
-  }
-  const route = Object.freeze({ role: 'worker', source: selection.row.source, policy: 'persistent', ...output });
-  const decision = decisionEnvelope({ route, selection, reason: note, provider: 'codex/' + model, launchable: false, proofRequired: true });
-  return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
+  const listed = Array.isArray(catalog?.codex) ? catalog.codex.filter(row => row?.id === model) : [];
+  if (listed.length !== 1 || listed[0].isSelectable === false || (listed[0].provider != null && listed[0].provider !== 'codex') ||
+      catalog.native?.client_version !== '0.177.4' || matches.length !== 1 || matches[0].visibility !== 'list' ||
+      !Array.isArray(matches[0].supported_reasoning_levels) || !matches[0].supported_reasoning_levels.some(level => level?.effort === effort)) return null;
+  return Object.freeze({ ...persistentDecision(selection), nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
     '--json', '-s', 'workspace-write', '-m', model, '-c', 'model_reasoning_effort="' + effort + '"', '-']) });
 }
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
@@ -1088,8 +1107,12 @@ const readJson = (path, what) => {
 async function readPersistentCatalog(path) {
   if (path) return readJson(path, 'catalog');
   const home = process.env.CODEX_HOME || join(homedir(), '.codex');
-  const native = readJson(join(home, 'models_cache.json'), 'native catalog');
-  return { native, codex: await readCatalog(null, 'codex') };
+  // Keep raw selectability for this request only. Either catalog can be unavailable before admission.
+  const readNative = async () => ({ native: readJson(join(home, 'models_cache.json'), 'native catalog'),
+    codex: await readProviderRows('codex') });
+  const [pi, native] = await Promise.allSettled([readProviderRows('pi'), readNative()]);
+  if (pi.status === 'rejected' && native.status === 'rejected') throw native.reason;
+  return { pi: pi.value, ...native.value };
 }
 
 // In-place opn-browser needs the native Codex catalog for its default and Pi for its stop alternate.
@@ -1114,12 +1137,14 @@ async function readPmCatalog(path, piOnly = false) {
   return { pi, antigravity };
 }
 async function readCatalog(path, provider = 'pi') {
-  if (path) return catalogRows(readJson(path, 'catalog'));
+  return catalogRows(path ? readJson(path, 'catalog') : await readProviderRows(provider));
+}
+async function readProviderRows(provider) {
   // The trusted installed Paseo CLI by absolute path (agent-routing trustedPaseo), never a bare or checkout command.
   const cli = trustedPaseo(), args = ['provider', 'models', provider, '--json'];
   const { stdout } = await promisify(execFile)(cli.node ? process.execPath : cli.bin, cli.node ? [cli.bin, ...args] : args,
     { timeout: 60000, maxBuffer: 16 << 20, encoding: 'utf8', windowsHide: true });
-  return catalogRows(JSON.parse(stdout));
+  return JSON.parse(stdout);
 }
 
 function humanSummaryLine(label, resolved, recorded = false) {
