@@ -1,8 +1,5 @@
 // Decision 443a: the one route-policy input, ~/.config/opc/route-inputs.json (Windows %USERPROFILE%\.config\opc\...),
-// published atomically with identical bytes on every host by Config's existing publisher (schema 1). Route selection
-// reads only this bundle through the adapters below, the same way on every platform; the raw producer readers
-// (readOwnerJson, readModelHolds, readRemoteTargets, ...) keep their own source semantics for the publisher and the hold
-// writer and are never a selection fallback. Nothing here writes the bundle.
+// published atomically with identical bytes on every host by Config. Selection never falls back to raw producer files.
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
@@ -14,18 +11,15 @@ import { isDeepStrictEqual } from 'node:util';
 export const ROUTE_INPUTS_SCHEMA = 3;
 export const ROUTE_INPUTS_MAX_WINDOW_MS = 600 * 1000;
 export const ROUTE_INPUTS_MAX_BYTES = 1 << 20;
-const DEVIN_WINDOW_MS = 180 * 1000;
-const HOLD_MODELS = Object.freeze(['gemini-4-neon-high', 'claude-opus-5-5-high']);
-const MAX_HOLD_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_HOLD_TARGETS = 16;
+export const DEVIN_READY_WINDOW_MS = 180 * 1000;
 const MAX_REMOTE_TARGETS = 8;
 const MAX_LIST = 256;
 const REMOTE_PLATFORMS = Object.freeze(['linux', 'win32']);
 const TARGET_STATES = Object.freeze(['armed', 'held']);
 const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
 const TARGET_ID = /^[\x21-\x7e]{1,256}$/;
-const ROOT_KEYS = Object.freeze(['schema', 'published_at', 'expires_at', 'routing', 'devin', 'agy_quota', 'agy_holds',
-  'main_pm_hold_target', 'remote_targets']);
+const ROOT_KEYS = ['schema', 'published_at', 'expires_at', 'routing', 'devin', 'agy_quota', 'remote_targets'];
+const LEGACY_KEYS = ['agy_holds', 'main_pm_hold_target'];
 
 export const routeInputsPath = () => join(homedir(), '.config', 'opc', 'route-inputs.json');
 
@@ -95,23 +89,52 @@ function validRouting(routing, published, schema) {
 }
 const validDevin = devin => devin === null || (exactKeys(devin, ['ready', 'as_of', 'expires_at']) &&
   typeof devin.ready === 'boolean' && utcTime(devin.as_of) != null &&
-  utcTime(devin.expires_at) - utcTime(devin.as_of) === DEVIN_WINDOW_MS);
-const modelFlags = flags => exactKeys(flags, HOLD_MODELS) && HOLD_MODELS.every(model => typeof flags[model] === 'boolean');
+  utcTime(devin.expires_at) - utcTime(devin.as_of) === DEVIN_READY_WINDOW_MS);
+
+// Config's native account projection. Only the two pool decisions enter the route bundle.
+const QUOTA_BUCKETS = {
+  'gemini-4-neon-high': { group: 'Gemini Models', keys: ['gemini-5h', 'gemini-weekly'] },
+  'claude-opus-5-5-high': { group: 'Claude and GPT models', keys: ['3p-5h', '3p-weekly'] },
+};
+const QUOTA_MODELS = Object.keys(QUOTA_BUCKETS);
+export function evaluateAgyQuotaProjection(doc, now = Date.now()) {
+  const none = Object.freeze(Object.fromEntries(QUOTA_MODELS.map(model => [model, false])));
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return none;
+  const validRoot = exactKeys(doc, ['ok', 'as_of', 'expires_at', 'buckets']) ||
+    (exactKeys(doc, ['ok', 'as_of', 'expires_at', 'reason', 'buckets']) && typeof doc.reason === 'string');
+  if (!validRoot || typeof doc.ok !== 'boolean' || !doc.buckets || typeof doc.buckets !== 'object' || Array.isArray(doc.buckets)) {
+    return none;
+  }
+  const asOf = utcTime(doc.as_of), expiresAt = utcTime(doc.expires_at);
+  if (asOf == null || expiresAt == null || !(asOf < expiresAt)) return none;
+  for (const bucket of Object.values(doc.buckets)) {
+    if (!exactKeys(bucket, ['group', 'left', 'reset']) || typeof bucket.group !== 'string' || !bucket.group ||
+        typeof bucket.left !== 'number' || !Number.isFinite(bucket.left) || bucket.left < 0 || bucket.left > 1 ||
+        (!(bucket.left === 1 && bucket.reset === null) && utcTime(bucket.reset) == null)) {
+      return none;
+    }
+  }
+  if (doc.ok !== true || !(asOf <= now && now < expiresAt)) return none;
+  const held = {};
+  for (const [modelId, spec] of Object.entries(QUOTA_BUCKETS)) {
+    let modelHeld = false;
+    for (const bucketKey of spec.keys) {
+      if (!Object.hasOwn(doc.buckets, bucketKey)) continue;
+      const bucket = doc.buckets[bucketKey];
+      if (bucket.group !== spec.group) return none;
+      const resetMs = utcTime(bucket.reset);
+      if (resetMs != null && bucket.left <= 0.02 && now < resetMs) modelHeld = true;
+    }
+    held[modelId] = modelHeld;
+  }
+  return Object.freeze(held);
+}
+
+const modelFlags = flags => exactKeys(flags, QUOTA_MODELS) && QUOTA_MODELS.every(model => typeof flags[model] === 'boolean');
 const validQuota = quota => quota === null || ((exactKeys(quota, ['as_of', 'expires_at', 'held']) ||
   exactKeys(quota, ['as_of', 'expires_at', 'held', 'available']) && modelFlags(quota.available)) &&
   utcTime(quota.as_of) != null && utcTime(quota.expires_at) != null && utcTime(quota.as_of) < utcTime(quota.expires_at) &&
   modelFlags(quota.held));
-function validHolds(doc) {
-  if (doc === null) return true;
-  if (!exactKeys(doc, ['schema', 'holds']) || doc.schema !== 1 || !plainObject(doc.holds) ||
-      Object.keys(doc.holds).length > MAX_HOLD_TARGETS) return false;
-  return Object.entries(doc.holds).every(([target, models]) => TARGET_ID.test(target) && plainObject(models) &&
-    Object.entries(models).every(([model, entry]) => {
-      if (!HOLD_MODELS.includes(model) || !exactKeys(entry, ['recorded_at', 'until'])) return false;
-      const recorded = utcTime(entry.recorded_at), until = utcTime(entry.until);
-      return recorded != null && until != null && recorded < until && until - recorded <= MAX_HOLD_DURATION_MS;
-    }));
-}
 function validRemoteTargets(doc) {
   if (doc === null) return true;
   if (!exactKeys(doc, ['targets']) || !plainObject(doc.targets) || Object.keys(doc.targets).length > MAX_REMOTE_TARGETS) return false;
@@ -143,8 +166,7 @@ const deepFreeze = value => {
 };
 
 const SECTION_VALID = Object.freeze({
-  routing: validRouting, devin: validDevin, agy_quota: validQuota, agy_holds: validHolds,
-  main_pm_hold_target: id => id === null || (typeof id === 'string' && TARGET_ID.test(id)),
+  routing: validRouting, devin: validDevin, agy_quota: validQuota,
   remote_targets: validRemoteTargets, codex_override: validCodexOverride,
 });
 
@@ -160,11 +182,18 @@ function parseUniqueJson(text) {
 export function parseRouteInputs(text) {
   if (typeof text !== 'string' || text.length > ROUTE_INPUTS_MAX_BYTES) return null;
   const doc = parseUniqueJson(text);
-  if (doc?.schema === 2 || doc?.schema === ROUTE_INPUTS_SCHEMA) {
-    const keys = [...ROOT_KEYS, 'weekly_stop'];
-    if (doc.schema === 3) keys.push('codex_override');
-    if (!exactKeys(doc, keys) || !validWeeklyStop(doc.weekly_stop)) return null;
-  } else if (doc?.schema !== 1 || !exactKeys(doc, ROOT_KEYS)) return null;
+  if (![1, 2, ROUTE_INPUTS_SCHEMA].includes(doc?.schema)) return null;
+  const keys = [...ROOT_KEYS];
+  if (doc.schema >= 2) {
+    if (!validWeeklyStop(doc.weekly_stop)) return null;
+    keys.push('weekly_stop');
+  }
+  if (doc.schema === 3) keys.push('codex_override');
+  // Schema 3 publishers predating retirement still emit the pair. Never expose it to selection.
+  if (doc.schema < 3 || !exactKeys(doc, keys)) {
+    if (!exactKeys(doc, [...keys, ...LEGACY_KEYS])) return null;
+    for (const key of LEGACY_KEYS) delete doc[key];
+  }
   const published = utcTime(doc.published_at), expires = utcTime(doc.expires_at);
   if (published == null || expires == null || !(expires > published && expires - published <= ROUTE_INPUTS_MAX_WINDOW_MS)) return null;
   for (const [section, valid] of Object.entries(SECTION_VALID)) if (Object.hasOwn(doc, section) && !valid(doc[section], published, doc.schema)) doc[section] = null;
@@ -366,24 +395,9 @@ export function publishedDevinReady(now = Date.now()) {
   const devin = readRouteInputs(now)?.devin;
   return devin != null && devin.ready === true && utcTime(devin.as_of) <= now && now < utcTime(devin.expires_at);
 }
-// Only positive evidence admits a new stopped-Codex replacement. Existing hold-only policy is unchanged.
-export function stoppedPoolReady(model, daemon, now = Date.now()) {
-  const doc = readRouteInputs(now), quota = doc?.agy_quota;
-  if (!doc?.agy_holds || !['codex', 'codex-other-unknown', 'both'].includes(publishedWeeklyStop(now))) return false;
-  const hold = doc.agy_holds.holds[daemon]?.[model];
-  if (hold && utcTime(hold.recorded_at) <= now && now < utcTime(hold.until)) return false;
-  return quota?.available?.[model] === true && quota.held[model] === false &&
-    utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at);
-}
 export function publishedQuotaHolds(now = Date.now()) {
   const quota = readRouteInputs(now)?.agy_quota;
   const fresh = quota != null && utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at);
-  return Object.freeze(Object.fromEntries(HOLD_MODELS.map(model => [model, fresh && quota.held[model] === true])));
+  return Object.freeze(Object.fromEntries(QUOTA_MODELS.map(model => [model, fresh && quota.held[model] === true])));
 }
-// The published target-bound holds in the shape activeModelHold reads, or null when unknown.
-export function publishedHolds(now = Date.now()) {
-  const holds = readRouteInputs(now)?.agy_holds;
-  return holds == null ? null : Object.freeze({ schema: holds.schema, holds: holds.holds, probes: Object.freeze({}) });
-}
-export const publishedMainPmHoldTarget = (now = Date.now()) => readRouteInputs(now)?.main_pm_hold_target ?? null;
 export const publishedRemoteTargets = (now = Date.now()) => readRouteInputs(now)?.remote_targets ?? null;

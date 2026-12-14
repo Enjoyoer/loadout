@@ -132,7 +132,7 @@
 "test_opc_delivery.OpcDeliveryTest.test_decision_366a_forced_off_pace_default_claude_classes_and_invariants": 8.29,
 "test_opc_delivery.OpcDeliveryTest.test_decision_366a_opn_managed_handoff_and_sol_backup_daemon_binding": 8.13,
 "test_opc_delivery.OpcDeliveryTest.test_decision_366a_remote_attestation_armed_and_held": 2.17,
-"test_opc_delivery.OpcDeliveryTest.test_decision_393a_390a_devin_first_ladder_holds_expiry_probes_and_unknown_fail_closed": 3.44,
+"test_opc_delivery.OpcDeliveryTest.test_decision_393a_390a_devin_first_and_native_quota": 3.44,
 "test_opc_delivery.OpcDeliveryTest.test_decision_398a_bounded_cursor_host_overflow_and_exclusions": 3.81,
 "test_opc_delivery.OpcDeliveryTest.test_decision_443a_published_route_inputs": 34.51,
 "test_opc_delivery.OpcDeliveryTest.test_decision_443a_snapshot_paths_and_trusted_cli": 3.75,

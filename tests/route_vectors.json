@@ -377,28 +377,12 @@
   }
  },
  {
-  "name": "plan Fable down holds unknown",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "holds": "unknown"
-  },
-  "expect": {
-   "rowId": "FBL-HOLDS",
-   "refusal": "fable-holds",
-   "preview": false
-  }
- },
- {
   "name": "plan Fable down invalid evidence",
   "inputs": {
    "class": "plan",
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "evidence": "invalid"
   },
   "expect": {
@@ -414,7 +398,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "nh": "ready"
   },
   "expect": {
@@ -430,7 +413,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "nh": "unproven"
   },
   "expect": {
@@ -446,7 +428,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "oh": "ready"
   },
   "expect": {
@@ -462,7 +443,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "oh": "unproven"
   },
   "expect": {
@@ -478,7 +458,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "agy": "exhausted",
    "sol": "served"
   },
@@ -495,7 +474,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "local",
-   "holds": "known",
    "agy": "exhausted",
    "sol": "no"
   },
@@ -512,7 +490,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "remote",
-   "holds": "known",
    "agy": "subset",
    "sol": "served"
   },
@@ -529,7 +506,6 @@
    "fable": "down",
    "launcher": "allowed",
    "bound": "remote",
-   "holds": "known",
    "agy": "exhausted",
    "cursor": "available",
    "sol": "served"
@@ -546,8 +522,7 @@
    "class": "plan",
    "fable": "ok",
    "launcher": "allowed",
-   "bound": "local",
-   "holds": "known"
+   "bound": "local"
   },
   "expect": {
    "rowId": "PLAN",
@@ -561,8 +536,7 @@
    "class": "plan",
    "fable": "down",
    "launcher": "allowed",
-   "bound": "bad",
-   "holds": "known"
+   "bound": "bad"
   },
   "expect": {
    "rowId": "PLAN",
@@ -612,43 +586,11 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "bad"
   },
   "expect": {
    "rowId": "CP-F-BAD",
    "refusal": "forced-target",
-   "preview": false
-  }
- },
- {
-  "name": "forced holds unknown bound",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "forced",
-   "launcher": "allowed",
-   "holds": "unknown",
-   "bound": "local"
-  },
-  "expect": {
-   "rowId": "CP-F-HOLDS",
-   "refusal": "forced-holds",
-   "preview": false
-  }
- },
- {
-  "name": "forced holds unknown preview",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "forced",
-   "launcher": "allowed",
-   "holds": "unknown"
-  },
-  "expect": {
-   "rowId": "CP-F-HOLDS",
-   "refusal": "forced-holds",
    "preview": false
   }
  },
@@ -659,7 +601,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "local",
    "evidence": "invalid"
   },
@@ -676,7 +617,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "local",
    "nh": "ready"
   },
@@ -693,7 +633,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "remote",
    "nh": "unproven"
   },
@@ -710,7 +649,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "nh": "unproven"
   },
   "expect": {
@@ -726,7 +664,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "local",
    "oh": "ready"
   },
@@ -743,7 +680,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "local",
    "oh": "unproven"
   },
@@ -760,7 +696,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "remote",
    "agy": "exhausted",
    "cursor": "available",
@@ -779,7 +714,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "remote",
    "agy": "exhausted",
    "cursor": "unknown"
@@ -797,7 +731,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "remote",
    "agy": "subset",
    "cursor": "available"
@@ -815,7 +748,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "local",
    "agy": "exhausted",
    "sol": "served"
@@ -833,7 +765,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "agy": "exhausted",
    "sol": "served"
   },
@@ -850,7 +781,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "local",
    "agy": "exhausted",
    "sol": "no"
@@ -868,7 +798,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "remote",
    "agy": "subset",
    "sol": "served"
@@ -886,7 +815,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "no",
-   "holds": "known",
    "bound": "local",
    "nh": "ready"
   },
@@ -903,7 +831,6 @@
    "scope": "preserved",
    "pace": "forced",
    "launcher": "allowed",
-   "holds": "known",
    "bound": "inert",
    "nh": "ready"
   },
@@ -920,7 +847,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "bad"
   },
@@ -938,7 +864,6 @@
    "pace": "parity",
    "launcher": "allowed",
    "turn": "opus",
-   "holds": "known",
    "bound": "local"
   },
   "expect": {
@@ -954,28 +879,10 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "turn": "opus",
-   "holds": "known"
+   "turn": "opus"
   },
   "expect": {
    "rowId": "CP-P-OPUS",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "parity Opus turn unknown holds keeps CP",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "parity",
-   "launcher": "allowed",
-   "turn": "opus",
-   "holds": "unknown",
-   "bound": "local"
-  },
-  "expect": {
-   "rowId": "CP",
    "refusal": null,
    "preview": false
   }
@@ -997,46 +904,12 @@
   }
  },
  {
-  "name": "parity agy turn unknown holds bound",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "parity",
-   "launcher": "allowed",
-   "holds": "unknown",
-   "turn": "agy",
-   "bound": "local"
-  },
-  "expect": {
-   "rowId": "CP-P-HOLDS",
-   "refusal": "parity-holds",
-   "preview": false
-  }
- },
- {
-  "name": "parity agy turn unknown holds preview",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "parity",
-   "launcher": "allowed",
-   "holds": "unknown",
-   "turn": "agy"
-  },
-  "expect": {
-   "rowId": "CP-P-HOLDS",
-   "refusal": "parity-holds",
-   "preview": false
-  }
- },
- {
   "name": "parity agy turn invalid evidence",
   "inputs": {
    "class": "code",
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "local",
    "evidence": "invalid"
@@ -1054,7 +927,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "local",
    "nh": "ready"
@@ -1072,7 +944,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "local",
    "nh": "unproven"
@@ -1090,7 +961,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "remote",
    "oh": "ready"
@@ -1103,7 +973,7 @@
  },
  {
   "name": "parity Cursor needs usage evidence",
-  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","holds":"known","turn":"agy","bound":"remote","agy":"exhausted","cursor":"unknown"},
+  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","turn":"agy","bound":"remote","agy":"exhausted","cursor":"unknown"},
   "expect": {"rowId":"CP-P-CUR","refusal":"parity-proof","preview":false}
  },
  {
@@ -1113,7 +983,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "remote",
    "agy": "exhausted",
@@ -1132,7 +1001,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "remote",
    "agy": "subset",
@@ -1151,7 +1019,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "local",
    "agy": "exhausted",
@@ -1170,7 +1037,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "local",
    "agy": "exhausted",
@@ -1189,7 +1055,6 @@
    "scope": "preserved",
    "pace": "parity",
    "launcher": "allowed",
-   "holds": "known",
    "turn": "agy",
    "bound": "remote",
    "agy": "subset",
@@ -1209,7 +1074,6 @@
    "pace": "parity",
    "launcher": "allowed",
    "turn": "unknown",
-   "holds": "known",
    "bound": "local"
   },
   "expect": {
