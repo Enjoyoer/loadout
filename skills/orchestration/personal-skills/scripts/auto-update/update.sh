@@ -174,7 +174,8 @@ cpa_new() { gh_latest router-for-me/CLIProxyAPI; }
 cpa_stage() {
   local d=$S/cpa-$2 suf; suf=$(cpa_ver '\2'); suf=${suf:-+fleet}; [[ -x $d/cliproxyapi ]] && return 0
   rm -rf "$d"; git clone -q --depth 1 --branch "v$2" https://github.com/router-for-me/CLIProxyAPI "$d"; git -C "$d" apply "$CPAP"
-  (cd "$d" && CGO_ENABLED=0 go build -trimpath -o cliproxyapi \
+  local q=(); if command -v heavy >/dev/null; then q=(heavy --on local --why local-artifact); fi  # a host job queue, local: it goes live
+  (cd "$d" && CGO_ENABLED=0 ${q[@]+"${q[@]}"} go build -trimpath -o cliproxyapi \
     -ldflags "-s -w -X main.Version=$2$suf -X main.Commit=$(git rev-parse --short=12 HEAD)+fleet -X main.BuildDate=$(date -u +%FT%TZ)" ./cmd/server)
 }
 cpa_restart() { launchctl kickstart -k "gui/$(id -u)/sh.brew.cliproxyapi"; sleep 20; }
