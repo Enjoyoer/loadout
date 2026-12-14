@@ -34,8 +34,18 @@ const FORMER_FIXED_ROLE_ROUTES = retiredOutputs('role');
 // Class defaults and stop alternatives come from the same rows used for resolution.
 const workerRowsByClass = ROUTE_ROWS.filter(r => r.source === 'task-default' && r.when.class.length === 1);
 export const WORKER_DEFAULT_ROUTES = Object.freeze(Object.fromEntries(workerRowsByClass.map(r => [r.when.class[0], r.output])));
+const codexStopRow = r => r.when.weekly?.includes('codex') && !r.when.scope;
 export const CODEX_STOP_ROW_IDS = Object.freeze(Object.fromEntries(workerRowsByClass
-  .filter(r => r.when.weekly?.includes('codex') && !r.when.scope).map(r => [r.when.class[0], r.id])));
+  .filter(r => codexStopRow(r) && r.provider !== 'codex').map(r => [r.when.class[0], r.id])));
+// Tri 2026-12-14: a native Codex stop row (SITES-STOP) keeps its class on native Codex at its own level while Codex is
+// weekly-stopped. It is not a Claude stop row: it maps and validates like its class's native default, at its own level.
+const NATIVE_STOP_ROUTES = Object.freeze(Object.fromEntries(workerRowsByClass
+  .filter(r => codexStopRow(r) && r.provider === 'codex').map(r => [r.when.class[0], r.output])));
+const nativeStopRule = route => {
+  const kind = canonicalWorkerClass(route?.kind), rule = Object.hasOwn(NATIVE_STOP_ROUTES, kind ?? '') ? NATIVE_STOP_ROUTES[kind] : null;
+  return rule && route.source === 'task-default' && route.effort === rule.effort && route.fastMode === rule.fastMode &&
+    namesLabel(route.model, rule.label) ? rule : null;
+};
 const CODEX_STOP_ROUTES = Object.freeze(Object.fromEntries(Object.entries(CODEX_STOP_ROW_IDS).map(([kind, id]) => [kind, rowOutput(id)])));
 // A stop row's former shapes (retired rows): a lane recorded on one still validates and rebuilds on it under its row id.
 const FORMER_CODEX_STOP_ROUTES = Object.freeze({ research: Object.freeze([rowOutput('R-RESEARCH-STOP-FABLE')]) });
@@ -127,7 +137,7 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
 const defaultRule = route => ordinaryCodeRoute(route) ? (matchesModelId(route.model, ORDINARY_CODE_MODEL) ? ORDINARY_CODE_ROUTE
   : formerOrdinaryCodeRule(route.model) ?? (route.effort === STOP_XH.effort ? STOP_XH : ORDINARY_OPUS_ROUTE))
   : codexStopRoute(route) ? codexStopRule(route) : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
-    : workerRule(route?.kind);
+    : nativeStopRule(route) ?? workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
 // model and whose label is the row's, for any other rule the one row with its label.
 function ruleRow(rows, rule, exact = false) {
@@ -247,7 +257,7 @@ const formerClassRoutes = (route, taskClass, rows) => {
 const formerClassRoute = (route, taskClass, rows) => formerClassRoutes(route, taskClass, rows)[0];
 function classFastProblem(route, taskClass, rows = null) {
   const kind = canonicalWorkerClass(taskClass), former = formerClassRoute(route, kind, rows);
-  if (route?.fastMode === true || (codexStopRoute(route) && canonicalWorkerClass(route.kind) === kind)) return null;
+  if (route?.fastMode === true || ((codexStopRoute(route) || nativeStopRule(route)) && canonicalWorkerClass(route.kind) === kind)) return null;
   const rule = WORKER_DEFAULT_ROUTES[kind];
   if (rule?.fastMode && rule.label === FAST_REQUIRED_LABEL) return `the ${kind} class runs Fast on (owner 2026-11-17)`;
   return former?.fastMode && former.label === FAST_REQUIRED_LABEL ? `a ${kind} route on ${former.label} runs Fast on (owner 2026-11-17)` : null;
@@ -289,7 +299,7 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   const ordinary = taskClass === 'code' && ordinaryCodeRoute(route);
   // A Sol review row (decision 448, quota preference, weekly switch) keeps its own high level under the Opus xhigh default,
   // and a Codex-stop row its own level under its class default (watcher Sonnet low under medium).
-  const rule = ordinary || ((solReviewRoute(route) || codexStopRoute(route)) && canonicalWorkerClass(route.kind) === taskClass)
+  const rule = ordinary || ((solReviewRoute(route) || codexStopRoute(route) || nativeStopRule(route)) && canonicalWorkerClass(route.kind) === taskClass)
     ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
   // admitted off-pace resolution and launches only from its own recorded lane (owner decisions 310, 316, 393a).
@@ -950,9 +960,10 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
   if (id === 'UI') return Object.freeze({ role: 'worker', source: selected.source, model: row.id, effort, fastMode: rule.fastMode });
-  const stopRow = CODEX_STOP_ROW_IDS[taskKind] === id;
+  const stopRow = CODEX_STOP_ROW_IDS[taskKind] === id, nativeStop = NATIVE_STOP_ROUTES[taskKind] === rule;
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: stopRow || id === 'RESEARCH-QUOTA' ? row.id : classModelId(taskKind, row.id),
-    effort, fastMode: rule.fastMode, reason: burn !== 'off' ? burnReason(burn) : stopRow ? codexStopReason(taskKind, rule) : id === 'CODE-STOP-XH' ? STOP_XH_REASON
+    effort, fastMode: rule.fastMode, reason: burn !== 'off' ? burnReason(burn) : stopRow ? codexStopReason(taskKind, rule)
+      : nativeStop ? codexStopReason(taskKind, rule) + ', native Codex authorized by Tri 2026-12-14' : id === 'CODE-STOP-XH' ? STOP_XH_REASON
       : id === 'RESEARCH-QUOTA' ? `${taskKind} ${rule.label} ${rule.effort}, Fast off (published quota preference)` : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
         : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)

@@ -78,7 +78,7 @@ const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
 const CODEX_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'codex-weekly-stop' }];
-// Config/Tri 12/08 browser stop gap: native Codex browser workers (screen, opn-browser, sites) hang while
+// Config/Tri 12/08 browser stop gap: native Codex browser workers (screen, opn-browser) hang while
 // Codex is weekly-stopped, so their stop rows run Pi Sonnet high, Fast off, with the Paseo browser tools; with Sonnet high
 // not served, or Claude stopped too, they refuse.
 const BROWSER_STOP = worker('Sonnet', 'high', { model: PI_SONNET });
@@ -175,7 +175,8 @@ const ROWS = [
   { order: 405, id: 'SCREEN-STOP', when: { class: ['screen'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
   { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high'),
     refuses: BROWSER_STOPPED },
-  { order: 425, id: 'SITES-STOP', when: { class: ['sites'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
+  // Tri 2026-12-14: while Codex is weekly-stopped, only the Sites class keeps native Codex, at Terra medium, Fast off.
+  { order: 425, id: 'SITES-STOP', when: { class: ['sites'], weekly: ['codex', 'codex-other-unknown', 'both'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'medium') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
     refuses: BROWSER_STOPPED },
   { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
@@ -202,7 +203,7 @@ const BURN = {
   'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
   'ui-design': { claude: 'UI', antigravity: 'AGY-OPUS' }, 'ui-check': { claude: 'UI', antigravity: 'AGY-OPUS' },
   research: { claude: 'RESEARCH-STOP', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
-  screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { claude: 'SITES-STOP', codex: 'SITES' },
+  screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { codex: 'SITES' },
   'opn-browser': { claude: 'OPNB-STOP', codex: 'OPNB' }, smoke: { claude: 'SMOKE-STOP', codex: 'SMOKE' },
   watcher: { claude: 'WATCHER-STOP', codex: 'WATCHER' }, 'call-coach': { claude: 'CC-SONNET-STOP', codex: 'CC-TERRA' },
 };
