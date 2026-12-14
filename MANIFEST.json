@@ -1334,8 +1334,8 @@
     {
       "path": "plugins/cache-aware-autocompact/server/vendor/ended-read.ts",
       "plugin": "cache-aware-autocompact",
-      "bytes": 10416,
-      "sha256": "16f48bc12009c178618e1831ad605cee615ae3e582c36a69abd91037fbed813b"
+      "bytes": 10515,
+      "sha256": "7892dc2b0f75deb5a6d3c2601764ad7caa9051fb61eabfa397719dd1fcf98f82"
     },
     {
       "path": "plugins/cache-aware-autocompact/server/vendor/fs-probe.ts",
@@ -4376,8 +4376,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/ended-read.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 10416,
-      "sha256": "16f48bc12009c178618e1831ad605cee615ae3e582c36a69abd91037fbed813b"
+      "bytes": 10515,
+      "sha256": "7892dc2b0f75deb5a6d3c2601764ad7caa9051fb61eabfa397719dd1fcf98f82"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/fs-probe.ts",
