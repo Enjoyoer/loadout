@@ -188,8 +188,8 @@
       "path": "skills/orchestration/opc/references/lane-operation.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 10636,
-      "sha256": "d8eca0950a9c3e282ca6fa88d08671277993125cdc1b539dadf7059d62130185"
+      "bytes": 10420,
+      "sha256": "f87d958fefe10c480d74d45b68b20898f6f720a893975bdb2602afad21c20116"
     },
     {
       "path": "skills/orchestration/opc/references/pr-evidence.md",
@@ -255,13 +255,6 @@
       "sha256": "8006ca38513ebdcb2b4cf9500d39af605c7ec04fe2c5ce8ea5f73806062e543a"
     },
     {
-      "path": "skills/orchestration/opc/scripts/agy-holds.mjs",
-      "category": "orchestration",
-      "skill": "opc",
-      "bytes": 11765,
-      "sha256": "0d535825a6c8ac67eb547a5329befbae128a75d097a42b863938ffd392632bce"
-    },
-    {
       "path": "skills/orchestration/opc/scripts/check-route-bench.mjs",
       "category": "orchestration",
       "skill": "opc",
@@ -300,29 +293,29 @@
       "path": "skills/orchestration/opc/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 24975,
-      "sha256": "348d58186943d74e18e2148f6d36ca4e0f00791f6f059b3523059ef53bae8ed2"
+      "bytes": 24916,
+      "sha256": "692222ce7e4febb8afadbcad92a1dc4268b1ec8de04acfa339490df8ec3ba6c3"
     },
     {
       "path": "skills/orchestration/opc/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 29243,
-      "sha256": "c68b59ccbf4b19cf4d0a881f706d2b30bcc73be8302922efecb3f16c8a2a2702"
+      "bytes": 29086,
+      "sha256": "ebecc67158a3e57b34c9da2c470e249b864796d7c167e106dd44d73ade0154c9"
     },
     {
       "path": "skills/orchestration/opc/scripts/route.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 88938,
-      "sha256": "429aaebc0c4128082c3888c51028dcefe9e143f4a1c192f4cc815cad1bab9719"
+      "bytes": 86654,
+      "sha256": "e6bf4110ef84f6905b3bf5c5ea04403827d3938bf3b92b8a4566daec5a72bd2e"
     },
     {
       "path": "skills/orchestration/opc/scripts/task-state.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 25121,
-      "sha256": "46aa7373a8323be6c5ad73d1cdaf3af69a7a5844c8721f4e4e6965637cfa713b"
+      "bytes": 24892,
+      "sha256": "1b1d53e1b95f437891fc529642265247375e2d8c5a21cc19851bf3996461be7a"
     },
     {
       "path": "skills/orchestration/opc/scripts/validate-opc.mjs",
@@ -4423,8 +4416,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/route-inputs.mjs",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 24975,
-      "sha256": "348d58186943d74e18e2148f6d36ca4e0f00791f6f059b3523059ef53bae8ed2"
+      "bytes": 24916,
+      "sha256": "692222ce7e4febb8afadbcad92a1dc4268b1ec8de04acfa339490df8ec3ba6c3"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/turn-input.ts",
