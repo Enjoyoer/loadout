@@ -591,7 +591,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (row.source === 'policy-default' && rowId !== 'CP-OPN-SOL') {
     // Decision 447a: project and child PMs, and the fresh PM unstuck starts; resolver-only, never a Worker launch.
-    const reason = { 'PM-TERRA': 'pm default Terra high, Fast off (exact served default project PM row, owner 2026-12-08)', 'PM-SOL': 'pm default Astra medium, Fast off (Claude stop or named project backup, C66a)',
+    const reason = { 'PM-ASTRA': 'pm default Astra 6.3 medium, Fast off (exact served default project PM row)', 'PM-SOL': 'pm default Astra medium, Fast off (Claude stop or named project backup, C66a)',
       'PM-QUOTA-SOL': 'pm default Astra medium, Fast off (published quota preference, C66a)',
       'PM-QUOTA-OPUS': 'pm default Opus medium, Fast off (published quota preference)',
       'PM-STOP-OPUS': 'pm default Opus medium, Fast off (codex weekly stop)',
@@ -707,11 +707,11 @@ function decide({ kind, scope, ownerRoute, catalog, task, lane, context, state =
     } else if (quotaEligible) {
       const target = rowOutput('PM-QUOTA-SOL');
       if (!codexStopped(inputs.weekly) && Array.isArray(rows)) {
-        const terra = rowOutput('PM-TERRA');
-        if (rows.filter(row => row?.label === terra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === terra.model.slice(terra.model.indexOf('/') + 1)).length === 1 &&
-            piServesRow(catalog, terra)) inputs.terra = 'served';
+        const astra = rowOutput('PM-ASTRA');
+        if (rows.filter(row => row?.label === astra.label || typeof row?.id === 'string' && row.id.slice(row.id.indexOf('/') + 1) === astra.model.slice(astra.model.indexOf('/') + 1)).length === 1 &&
+            piServesRow(catalog, astra)) inputs.astra = 'served';
       }
-      if (inputs.terra !== 'served' && preferred === 'codex' &&
+      if (inputs.astra !== 'served' && preferred === 'codex' &&
           publishedWeeklyStop(now) === 'default' && !publishedCodexOverride(now) &&
           Array.isArray(rows) && rows.filter(row => row?.id === target.model).length === 1 && piServesRow(catalog, target)) {
         Object.assign(inputs, { quotaPreference: preferred, sol: 'served' });

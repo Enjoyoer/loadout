@@ -18,7 +18,7 @@ export const INPUTS = Object.freeze({
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
-  terra: ['no', 'served'], // exact eligible default PM row
+  astra: ['no', 'served'], // exact eligible default PM row
   sonnet: ['no', 'served'], // exact Pi Sonnet high for the call-coach Codex stop
   codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes), or for a Claude forecast alternative (research)
   sol: ['no', 'served'],
@@ -116,10 +116,10 @@ const ROWS = [
   { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none', 'project'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
   // C61: only eligible fresh PM and research defaults follow the forecast.
   { order: 67.2, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], weekly: ['default'], codexOverride: ['off'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
-  // Owner 2026-12-08: a fresh default project PM takes exact served Terra high, Fast off, whatever the pace, while Codex
+  // A fresh default project PM takes exact served Astra 6.3 medium, Fast off, whatever the pace, while Codex
   // is not weekly-stopped (and, owner 2026-12-11, the quota preference is not claude).
-  { order: 67.5, id: 'PM-TERRA', when: { class: ['pm'], named: ['none'], terra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
-    source: 'policy-default', output: TERRA_HIGH, resolverOnly: true },
+  { order: 67.5, id: 'PM-ASTRA', when: { class: ['pm'], named: ['none'], astra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
+    source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 70, id: 'PM-SOL', when: { class: ['pm'], sol: ['served'] }, anyOf: [{ weekly: ['claude'] }, { named: ['project'], pace: ['forced'] }], source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], weekly: ['default'], codexOverride: ['off'], sol: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },

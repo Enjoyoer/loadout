@@ -27,7 +27,7 @@ export const ROUTE_BENCH = Object.freeze({
   'PM-MAIN': PM,
   'PM-UNSTUCK': PM,
   'PM-UNSTUCK-SOL': PM,
-  'PM-TERRA': none('owner-selected default project PM Terra high, 2026-12-08'),
+  'PM-ASTRA': none('owner-selected default project PM Astra 6.3 medium'),
   'PM-SOL': none('owner-selected project PM Astra 6.3 Medium fallback, C66a'),
   'PM-QUOTA-SOL': none('owner-selected project PM Astra 6.3 Medium fallback, C66a'),
   'PM-QUOTA-OPUS': PM,
