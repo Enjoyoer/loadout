@@ -108,7 +108,7 @@ Write verified bytes and run the available package validators. Report selected p
 
 ## Fleet auto-update
 
-`scripts/auto-update/` holds a fixed-rule runner that a host scheduler starts to apply leaf-tool updates from the private fleet's `auto-update/registry.json`, behind `auto-update/switch.json` (missing means stopped). The sync never installs or schedules it. See `scripts/auto-update/README.md`.
+`scripts/auto-update/` holds one scheduled script per host (`update.sh` on macOS and Linux, `update.ps1` on Windows) that brings every stack tool to its latest stable release with one backup, a health check and one rollback. The sync never installs or schedules it. See `scripts/auto-update/README.md`.
 
 ## Git maintenance
 
