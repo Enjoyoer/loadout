@@ -13,7 +13,10 @@
 // (a fetch never loads an agent) shows it closed, archived or deleted, the agent the read loaded again is archived again
 // or killed again, through the call the user's own path makes, and the read's result is dropped.
 
-import { resolveDaemonTarget } from "./daemon-target.ts";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { paseoHome, resolveDaemonTarget } from "./daemon-target.ts";
+import { isAbsent } from "./fs-probe.ts";
 
 /** The fields of an agent snapshot this reads. A loaded agent's snapshot carries activeTurn (null when idle); a stored one has none. */
 export type EndedSnapshot = {
@@ -43,13 +46,32 @@ export type ReadResult<T, S> = { ended: false; value: T; after: S | undefined } 
 
 type Seen = { closed: boolean; archived: boolean };
 
-/** The daemon's Agent MCP kill_agent, the call that closes an agent without archiving it (Paseo has no other). */
+/** The local credential the daemon writes to <PASEO_HOME>/local-credential for its own CLI; null when absent or malformed. */
+function localCredential(env: NodeJS.ProcessEnv): string | null {
+  let token: string;
+  try {
+    token = readFileSync(path.join(paseoHome(env), "local-credential"), "utf8").trim();
+  } catch (error) {
+    if (isAbsent(error)) return null;
+    throw error;
+  }
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+}
+
+/**
+ * The daemon's Agent MCP kill_agent, the call that closes an agent without archiving it (Paseo has no other). Paseo 0.21
+ * answers it only with a Bearer, so the call carries the local credential when the target came from this home's
+ * paseo.pid (the CLI's rule: never to another daemon).
+ */
 export async function killAgent(agentId: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const url = new URL("/mcp/agents", resolveDaemonTarget(env).url.replace(/^ws/, "http"));
+  const target = resolveDaemonTarget(env);
+  const url = new URL("/mcp/agents", target.url.replace(/^ws/, "http"));
+  const credential = target.source === "paseo.pid" ? localCredential(env) : null;
   const response = await fetch(url, {
     method: "POST",
     redirect: "error",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream",
+      ...(credential ? { authorization: `Bearer ${credential}` } : {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "kill_agent", arguments: { agentId } } }),
     signal: AbortSignal.timeout(15_000),
   });
