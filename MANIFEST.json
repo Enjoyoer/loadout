@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 16797,
-      "sha256": "e9294524459c77194139af206a6b2295ede61cd2f80b2480cf00a092a34d49bb"
+      "bytes": 16906,
+      "sha256": "91278dc4d2d8eb17d252a200f9841b735688c309fe77cf42e7e6aea6b121da48"
     },
     {
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
