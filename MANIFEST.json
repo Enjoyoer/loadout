@@ -825,8 +825,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/persistent.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 14480,
-      "sha256": "34fdc2340abaf4b4addbfccca90cc96cfcaea6a809076d4255cec156ffbd5426"
+      "bytes": 15477,
+      "sha256": "f4bb4703da4e1de0999b8274583ab1d517a9e840dc1971cfa4e772016cdb5ff3"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/pi-app/package-lock.json",
