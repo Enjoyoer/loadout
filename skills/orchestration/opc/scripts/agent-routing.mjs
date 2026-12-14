@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, delimiter } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -620,13 +620,29 @@ export function readOwnerJson(path) {
 // the local daemon, at most 16 agents, must all be readable and none may match. A missing or malformed list, or a chain
 // that cannot be read in full, allows no off-pace route.
 const MAX_LAUNCHER_CHAIN = 16;
-// The deployed Paseo CLI: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2, 0.20.3 or 0.21.3 while hosts
-// switch one by one. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> (0.21.3 first), run with
-// this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it is the first `paseo` in an absolute PATH directory
+// The deployed Paseo CLI: a stable @getpaseo/cli release, 0.18.1 or later, so the auto-update can move hosts to each new
+// release without a pin here. On Windows it is the release package under %USERPROFILE%\AppData\Local\paseo-<version> that
+// the npm shim runs (else the newest such package), run with this Node by absolute path (no cmd.exe, no PATH lookup). Elsewhere it is the first `paseo` in an absolute PATH directory
 // outside the working checkout, run by absolute path; a relative PATH entry or a checkout-local command is never run.
 // Returns {bin, root, version} (root and version: the @getpaseo/cli package, or null when the POSIX command is not a
 // package bin) or throws.
-export const PASEO_CLI_VERSIONS = Object.freeze(['0.21.3', '0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
+export const PASEO_CLI_MIN = '0.18.1';
+const compareRelease = (a, b) => {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+};
+const paseoRelease = v => typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) && compareRelease(v, PASEO_CLI_MIN) >= 0;
+// Windows: the paseo-<version> release packages, the one the npm shim runs first, then newest first.
+function windowsCliVersions() {
+  let names = [];
+  try { names = readdirSync(join(homedir(), 'AppData', 'Local')); }
+  catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error; }
+  const found = names.map(name => /^paseo-(\d+\.\d+\.\d+)$/.exec(name)?.[1]).filter(paseoRelease).sort((a, b) => compareRelease(b, a));
+  let shim = null;
+  try { shim = /paseo-(\d+\.\d+\.\d+)[\\/]release/i.exec(readFileSync(join(homedir(), 'AppData', 'Roaming', 'npm', 'paseo.cmd'), 'utf8'))?.[1] ?? null; }
+  catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error; }
+  return found.includes(shim) ? [shim, ...found.filter(v => v !== shim)] : found;
+}
 function posixCheckoutRoot() {
   // Discover the checkout containing cwd, not an ambient GIT_DIR or a Git executable chosen by PATH.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -648,18 +664,18 @@ function insideCheckout(root, path) {
 }
 function cliPackage(root) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  return pkg?.name === '@getpaseo/cli' && PASEO_CLI_VERSIONS.includes(pkg.version) ? pkg.version : null;
+  return pkg?.name === '@getpaseo/cli' && paseoRelease(pkg.version) ? pkg.version : null;
 }
 export function trustedPaseo() {
   if (process.platform === 'win32') {
-    for (const want of PASEO_CLI_VERSIONS) {
+    for (const want of windowsCliVersions()) {
       const root = join(homedir(), 'AppData', 'Local', `paseo-${want}`, 'release', 'node_modules', '@getpaseo', 'cli');
       try { lstatSync(join(root, 'package.json')); }
       catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue; throw error; }
       if (cliPackage(root) !== want) throw Error(`the deployed Paseo CLI under paseo-${want} is not @getpaseo/cli ${want}`);
       return Object.freeze({ bin: join(root, 'bin', 'paseo'), root, node: true, version: want });
     }
-    throw Error(`no deployed Paseo CLI @getpaseo/cli ${PASEO_CLI_VERSIONS.join(' or ')}`);
+    throw Error(`no deployed Paseo CLI @getpaseo/cli ${PASEO_CLI_MIN} or later`);
   }
   const checkout = posixCheckoutRoot();
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
