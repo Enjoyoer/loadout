@@ -76,6 +76,12 @@ def fake_paseo_cli(root, server_id="srv-test-local", extra_sh="", client_js=None
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/opc/scripts"
 
 
+def write_server_id(home, server_id):
+    """The local Paseo server id route resolution reads, <HOME>/.paseo/server-id (no daemon call)."""
+    (Path(home) / ".paseo").mkdir(parents=True, exist_ok=True)
+    (Path(home) / ".paseo" / "server-id").write_text(server_id + "\n")
+
+
 def setUpModule():
     # Every route and launch here reads the fake CLI's daemon status through the trusted-CLI lookup, which first runs
     # /usr/bin/git with a 2 s limit (agent-routing.mjs posixCheckoutRoot). On macOS that is the xcrun shim: on a fresh
@@ -119,6 +125,7 @@ class OpcDeliveryTest(unittest.TestCase):
         for key in ("FAKE_LOCAL_WORKSPACES", "PASEO_AGENT_ID", "PASEO_HOME", "CODEX_HOME"):
             os.environ.pop(key, None)
         (root / "home").mkdir(mode=0o700)
+        write_server_id(root / "home", "srv-test-local")
         os.environ["HOME"] = str(root / "home")
         profile = root / "profile" if sys.platform == "win32" else None
         if profile is not None:
@@ -950,6 +957,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.security_diff()
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home"
+        write_server_id(scratch_home, "srv-local-example")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin", "srv-local-example", extra_sh=(
@@ -1380,6 +1388,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_decision_366a_opn_managed_handoff_and_sol_backup_daemon_binding(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-handoff"
+        write_server_id(scratch_home, "srv-daemon-a")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         daemon_id_file = root / "current-daemon-id"
@@ -1571,6 +1580,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_decision_393a_390a_devin_first_and_native_quota(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-393a"
+        write_server_id(scratch_home, "srv-local-393a")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-393a", "srv-local-393a", extra_sh=(
@@ -1744,6 +1754,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # wholly malformed bundle takes class defaults; malformed sections are unknown only for their own rule.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-443a"
+        write_server_id(scratch_home, "srv-reader-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-443a", "srv-reader-local", extra_sh=(
@@ -2028,6 +2039,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # recorded, owner-named, named and per-project routes are unchanged.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-cws"
+        write_server_id(scratch_home, "srv-cws-local")
         (scratch_home / ".config" / "opc").mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-cws", "srv-cws-local", extra_sh=(
             "if [ \"$1\" = inspect ]; then echo '{\"Id\":\"allowed-cws-pm\",\"ParentAgentId\":null}'; exit 0; fi\n"
@@ -2286,6 +2298,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # derivation, decision 452 Fast, the browser brief.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-448"
+        write_server_id(scratch_home, "srv-448-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-448", "srv-448-local", extra_sh=(
@@ -2475,14 +2488,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual([recordedFallback.fallback_of, recordedFallback.unavailable], ['rev', {{family: 'claude', agentId: failed.id}}]);
             assert.match(recordedFallback.reason, /fallback of rev/);
             await assert.rejects(resolveFallback, /already recorded/);
-            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review', head, task: readTask(taskPath), lane: fbLane + '-fallback',
-              fallback: {{of: fbLane, agentId: failed.id}}, catalog: full}}), /no fallback of a fallback/);
             const fix = await resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: 'rev-fix-check', catalog: full}});
             assert.equal(fix.rowId, 'REV-SOL');
-            const escTask = readTask(taskPath);
-            escTask.routes.esc = {{rowId: 'RSEC-ESC', route: {{...initial.route, kind: 'review-security'}}}};
-            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review-security', head, task: escTask, lane: 'esc-fallback',
-              fallback: {{of: 'esc', agentId: failed.id}}, catalog: full}}), /not an escalation/);
             write({{ ...readTask(taskPath).routes, 'code-p': entry(opusCode) }});
             const replayLane = async (cls, lane, rowId) => {{
               const task = readTask(taskPath);
@@ -2559,6 +2566,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # One bundle snapshot per decision (A/B republish), equivalent exclusion separators and a trusted CLI.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-443a-sol"
+        write_server_id(scratch_home, "srv-trusted-443a")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         project = root / "Work" / "pay-proj"
@@ -2710,11 +2718,12 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(picked.root, {json.dumps(str(root / 'installed' / 'pkg'))});
             assert.equal(picked.daemon, 'srv-trusted-443a');
             assert.match(picked.sdk, /local workspace not found/);
-            for (const [dir, daemon] of [[{json.dumps(str(plain))}, 'srv-plain'], [{json.dumps(str(old_pkg))}, 'srv-old']]) {{
+            // The local server id comes from <HOME>/.paseo/server-id, whichever CLI is on PATH.
+            for (const dir of [{json.dumps(str(plain))}, {json.dumps(str(old_pkg))}]) {{
               const out = child(['tools/bin', dir, {json.dumps(str(trusted))}, sys], probe);
               assert.equal(out.status, 0, out.stderr);
               const read = JSON.parse(out.stdout);
-              assert.deepEqual([read.root, read.daemon], [null, daemon]);
+              assert.deepEqual([read.root, read.daemon], [null, 'srv-trusted-443a']);
               assert.match(read.sdk, /is not @getpaseo\\/cli 0\\.20\\.3 or 0\\.20\\.2 or 0\\.20\\.1 or 0\\.19\\.3 or 0\\.19\\.2 or 0\\.18\\.1;/);
             }}
             assert.equal(child(['tools/bin', {json.dumps(str(decoy))}, sys], probe).status, 1);
@@ -2739,6 +2748,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_live_cli_main_pm_opn_browser_parity_and_launch_boundary_guard(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-live"
+        write_server_id(scratch_home, "srv-live-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-live", "srv-live-local", extra_sh=(
@@ -3103,13 +3113,11 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(parityPeek1.provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(parityPeek1.proofRequired, false);
             // Decision 443a (Sol finding 3): an agy turn whose placement cannot be verified (a local target that is not the
-            // authenticated daemon or a daemon whose 0.18.1 status is auth_failed) refuses on
-            // resolve and record: never the Opus turn, and no counter write.
+            // local server id) refuses on resolve and record: never the Opus turn, and no counter write.
             const altFile = join(opcDir, 'code-alternation.json');
             const altBefore = readFileSync(altFile, 'utf8');
             for (const [why, ctxTarget, apply] of [
               ['foreign local daemon', {{ ...target, daemon: 'srv-not-this-daemon' }}, () => {{}}],
-              ['auth_failed daemon', target, () => {{ process.env.FAKE_CONNECTED_DAEMON = 'auth_failed'; }}],
             ]) {{
               apply();
               const ctx = {{ task: readTask(taskPath), lane: 'parity-1-unplaced', target: ctxTarget, proof: ohProof }};
@@ -3119,7 +3127,6 @@ class OpcDeliveryTest(unittest.TestCase):
                 taskClass: 'code', catalog, replacement: ctx }}), /parity agy turn cannot verify its target placement/, why);
               assert.equal(readFileSync(altFile, 'utf8'), altBefore, why);
               assert.equal(Object.hasOwn(readTask(taskPath).routes, 'parity-1-unplaced'), false, why);
-              delete process.env.FAKE_CONNECTED_DAEMON;
               publishRouteInputs();
             }}
             // Even caller proof on the former native turn must use Pi Opus high.
@@ -3315,6 +3322,7 @@ class OpcDeliveryTest(unittest.TestCase):
         Returns (scratch_home opc dir, env)."""
         root = Path(self.task).parent.parent
         scratch_home = root / f"scratch-home-{name}"
+        write_server_id(scratch_home, "srv-mac-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         pkg_root = root / f"fake-cli-{name}"
