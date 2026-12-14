@@ -130,9 +130,9 @@ const ROWS = [
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.4 events carry no marker)' },
   // A Codex weekly stop outranks pace and the Codex override.
-  // No native replacement is eligible during a stop. Only the exact served Claude alternative remains.
-  { order: 93, id: 'CODE-STOP-XH', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
-    source: 'task-default', inPlace: false, output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
+  // No native replacement is eligible during a stop. Only the exact served Claude Opus medium remains (Tri 2026-12-14).
+  { order: 93, id: 'CODE-STOP-OPUS', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
+    source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
   // C63b: exact Pi Astra 6.3 Medium, Fast off, when no higher-priority code row applies.
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
@@ -197,7 +197,7 @@ const ROWS = [
 ];
 // Burn chooses only existing class rows. Missing pairings are not permission to switch providers.
 const BURN = {
-  code: { claude: 'CODE-STOP-XH', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
+  code: { claude: 'CODE-STOP-OPUS', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
   pm: { claude: 'PM', codex: 'PM-ASTRA', antigravity: 'AGY-PM' }, 'main-pm': { claude: 'PM-MAIN', antigravity: 'PM-MAIN' },
   advisor: { claude: 'ADVISOR' }, review: { claude: 'REV', codex: 'REV-SOL', antigravity: 'AGY-OPUS' },
   'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
@@ -245,8 +245,9 @@ const RETIRED = [
   { id: 'R-WATCHER-SOL', class: 'watcher', output: worker('Sol', 'low', { model: 'fleet/gpt-6.2-sol' }) },
   // Former CC-SONNET records have the exact CC-SONNET-STOP profile.
   { id: 'CC-SONNET', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
-  // C61: preserve recorded quota routes by exact id, never as fresh defaults.
+  // C61 (and Tri 2026-12-14 for the former xhigh code stop): preserve recorded routes by exact id, never as fresh defaults.
   { id: 'CODE-QUOTA-OPUS', source: 'task-default', output: OPUS_MEDIUM },
+  { id: 'CODE-STOP-XH', source: 'task-default', output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
   { id: 'REV-QUOTA-SOL', source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
   { id: 'R-CODE-ORD-SOL', output: SOL_MEDIUM },

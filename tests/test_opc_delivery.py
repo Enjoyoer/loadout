@@ -2082,7 +2082,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-ASTRA', 'fleet/gpt-6.3-astra', 'medium', false],
               ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.1-terra', 'medium', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true],
               ['SCREEN', 'gpt-6.1-terra', 'high', false], ['CC-TERRA', 'fleet/gpt-6.1-terra', 'high', false]];
-            const STOPPED = [['CODE-STOP-XH', 'fleet/claude-opus-5-5', 'xhigh', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
+            const STOPPED = [['CODE-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
               ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
               ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
               ['SCREEN-STOP', 'fleet/claude-sonnet-5-5', 'high', false], ['CC-SONNET-STOP', 'fleet/claude-sonnet-5-5', 'high', false]];
@@ -2117,14 +2117,10 @@ class OpcDeliveryTest(unittest.TestCase):
             const proof = [nh,oh].map(model => ({provider:'antigravity',model,thinking:'high',mode:'auto',sandboxed:true,write:true,target,verified_at:iso(now)}));
             const replacement = {task:bound,lane,target,proof};
             const code = (over = {}) => resolveWorkerRoute({taskClass:'code',catalog:full,task:bound,lane,replacement,...over});
-            for (const [available, held, end, expected] of [
-              [undefined,undefined,undefined,'XH'], [{[nh]:true},undefined,undefined,'XH'],
-              [{...flags(true,true),extra:true},undefined,undefined,'XH'], [flags(true,'yes'),undefined,undefined,'XH'],
-              [flags(true,true),undefined,undefined,'XH'], [flags(false,true),undefined,undefined,'XH'],
-              [flags(true,true),flags(true,false),undefined,'XH'], [flags(true,true),flags(true,true),undefined,'XH'],
-              [flags(true,true),undefined,iso(now-100),'XH']]) {
+            for (const [available, held, end] of [[], [{[nh]:true}], [{...flags(true,true),extra:true}], [flags(true,'yes')], [flags(true,true)],
+              [flags(false,true)], [flags(true,true),flags(true,false)], [flags(true,true),flags(true,true)], [flags(true,true),undefined,iso(now-100)]]) {
               publish(stop(false,true),4,true,{agy_quota:quota(available,held,end)});
-              assert.equal((await code()).rowId,'CODE-STOP-'+expected);
+              assert.equal((await code()).rowId,'CODE-STOP-OPUS');
               assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:full})).rowId,'PM-STOP-OPUS');
             }
             publish(stop(true,true),4,true,{agy_quota:quota(flags(false,true))});
@@ -2218,11 +2214,11 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(stop(false, true));
             const codeStop = await fresh('code', 'code-rec');
             assert.deepEqual([codeStop.rowId, codeStop.reason],
-              ['CODE-STOP-XH', 'code default Opus xhigh, Fast off (codex weekly stop)']);
+              ['CODE-STOP-OPUS', 'code default Opus medium, Fast off (codex weekly stop)']);
             recordWorkerRoute(taskPath, { lane: 'code-rec', ...codeStop, taskClass: 'code', catalog: full });
             publish(stop(false, false));
             const codeReplay = await fresh('code', 'code-rec');
-            assert.deepEqual([codeReplay.rowId, codeReplay.recordedRowId, codeReplay.reason], ['REC', 'CODE-STOP-XH', codeStop.reason]);
+            assert.deepEqual([codeReplay.rowId, codeReplay.recordedRowId, codeReplay.reason], ['REC', 'CODE-STOP-OPUS', codeStop.reason]);
             publish(stop(false, false), 2, false);
             const onPace = await fresh('code', 'code-pace');
             assert.deepEqual([onPace.rowId, onPace.reason], ['CODE-ORD', 'code default Astra medium, Fast off (ordinary OPC code, C63b)']);
@@ -2235,21 +2231,23 @@ class OpcDeliveryTest(unittest.TestCase):
             validateLaneClass(codeStop.route, 'code', full);
             publish(stop(false, true), 2, false);
             const paceStop = await fresh('code', 'code-pace-stop');
-            assert.equal(paceStop.rowId, 'CODE-STOP-XH');
+            assert.equal(paceStop.rowId, 'CODE-STOP-OPUS');
             for (const from of [stop(false, true), stop(null, true)]) {
               publish(from);
               const fallbacks = await Promise.all([fresh('research', 'sig-res'), fresh('smoke', 'sig-smoke'), fresh('watcher', 'sig-watch')]);
               assert.deepEqual(fallbacks.map(d => d.rowId), ['RESEARCH-STOP', 'SMOKE-STOP', 'WATCHER-STOP']);
             }
 
-            // Old row-less receipts still derive their original rows.
+            // Old row-less receipts still derive their original rows; a lane on the former xhigh code stop row still replays.
             const terraRoute = { role: 'worker', source: 'task-default', kind: 'research', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false,
               reason: 'research default Terra high, Fast off (an older wording)' };
             const sonnetSmoke = { role: 'worker', source: 'task-default', kind: 'smoke', model: 'fleet/claude-sonnet-5-5', effort: 'low', fastMode: false, reason: 'any text' };
             const writeRoutes = extra => { const doc = JSON.parse(readFileSync(taskPath, 'utf8')); doc.routes = { ...doc.routes, ...extra }; writeFileSync(taskPath, JSON.stringify(doc)); };
             const rec = (route, rowId) => ({ route, reason: route.reason, recorded_at: '2026-11-01T00:00:00.000Z', ...(rowId ? { rowId } : {}) });
-            writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH'), 'rowless-stop': rec(sonnetSmoke) });
-            for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH'], ['smoke', 'rowless-stop', 'SMOKE-STOP']]) {
+            const xhStop = { ...codeStop.route, effort: 'xhigh', reason: 'code default Opus xhigh, Fast off (codex weekly stop)' };
+            writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH'), 'rowless-stop': rec(sonnetSmoke), 'old-stop-xh': rec(xhStop, 'CODE-STOP-XH') });
+            for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH'], ['smoke', 'rowless-stop', 'SMOKE-STOP'],
+              ['code', 'old-stop-xh', 'CODE-STOP-XH']]) {
               const replay = await fresh(cls, lane);
               assert.deepEqual([replay.rowId, replay.recordedRowId], ['REC', rowId], lane);
               assert.ok(buildDelegatedBrief({ role: 'worker', route: replay.route, brief: 'Resume', task: readTask(taskPath), lane, taskClass: cls }));
@@ -2258,7 +2256,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // Fresh decisions reflect a published or cleared stop.
             publish(stop(false, true));
             const stopped = await Promise.all([fresh('research', 'res-stop'), fresh('code', 'code-stop'), fresh('smoke', 'smoke-stop')]);
-            assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-STOP-XH', 'SMOKE-STOP']);
+            assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-STOP-OPUS', 'SMOKE-STOP']);
             publish(stop(false, false));
             const cleared = await Promise.all([fresh('research', 'res-default'), fresh('watcher', 'watch-default')]);
             assert.deepEqual(cleared.map(d => d.rowId), ['RESEARCH', 'WATCHER']);
