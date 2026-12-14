@@ -747,7 +747,7 @@ function offPaceAdmission(context, { taskClass, catalog }, state, pre = null) {
 // Single live resolver. Owner routes always win unadjusted. Never accepts a caller Devin override (always reads the
 // published Devin decision). Stamps every launchable route with exact task/lane/target/live-policy verification.
 // scope (code only): ordinary (the default) or preserved, the caller's explicit choice for a UI build or OPN work.
-// named: unstuck for pm, opn-code for preserved code, persistent for a single native code request. escalation: the explicit decision 332 intent.
+// named: unstuck for pm, opn-code for preserved code, persistent for a single code request. escalation: the explicit decision 332 intent.
 // Each resolution is one route decision: it reads one validated bundle snapshot (withRouteInputs).
 export async function resolveWorkerRoute(options = {}) {
   rejectRetiredClass(options.taskClass, options.ownerRoute);
@@ -755,25 +755,28 @@ export async function resolveWorkerRoute(options = {}) {
 }
 export const NAMED_STARTS = Object.freeze({ unstuck: 'pm', 'opn-code': 'code', persistent: 'code' });
 
-// A resolver-only native CLI request. Paseo lists the model but not this effort; never mint a managed launch stamp.
 function persistentRequest(catalog, now) {
-  const selection = selectRow({ class: 'code', named: 'persistent', weekly: publishedWeeklyStop(now) });
+  const pi = rowOutput('CODE-PERSISTENT-PI');
+  const rowsPi = Array.isArray(catalog) ? catalog : catalog?.pi;
+  const served = Array.isArray(rowsPi) && servesExactEffort(catalogRows(rowsPi.filter(row => row?.isSelectable !== false)), pi.provider, pi.model, pi.effort);
+  const selection = selectRow({ class: 'code', named: 'persistent', weekly: publishedWeeklyStop(now), astra: served ? 'served' : 'no' });
   if (selection.refusal) throw Error('Codex weekly stop; persistent refused, no fallback');
   const stop = readRouteInputs(now)?.weekly_stop?.providers.codex;
   if (stop?.blocked !== false || !(Date.parse(stop.as_of) <= now && now < Date.parse(stop.hold_until))) {
     throw Error('persistent requires a fresh explicit Codex weekly clearance');
   }
   const { output, note } = selection.row;
-  const { model, effort } = output;
+  const { provider, model, effort } = output;
+  const route = Object.freeze({ role: 'worker', source: selection.row.source, policy: 'persistent', ...output });
+  const decision = decisionEnvelope({ route, selection, reason: note, provider: provider + '/' + model, launchable: false, proofRequired: !served });
+  if (served) return decision;
   const rows = catalog?.native?.models;
   const matches = Array.isArray(rows) ? rows.filter(row => row?.slug === model) : [];
-  if (!Array.isArray(catalog?.codex) || catalog.codex.filter(row => row?.id === model).length !== 1 ||
-      catalog.native?.client_version !== '0.177.3' || matches.length !== 1 || matches[0].visibility !== 'list' ||
+  if (!Array.isArray(catalog?.codex) || catalog.codex.filter(row => row?.id === model && row.isSelectable !== false).length !== 1 ||
+      catalog.native?.client_version !== '0.177.4' || matches.length !== 1 || matches[0].visibility !== 'list' ||
       !Array.isArray(matches[0].supported_reasoning_levels) || !matches[0].supported_reasoning_levels.some(level => level?.effort === effort)) {
-    throw Error('persistent requires exact native Codex 0.177.3 Astra catalog support; no fallback');
+    throw Error('persistent requires exact native Codex 0.177.4 Astra catalog support; no fallback');
   }
-  const route = Object.freeze({ role: 'worker', source: selection.row.source, policy: 'persistent', ...output });
-  const decision = decisionEnvelope({ route, selection, reason: note, provider: 'codex/' + model, launchable: false, proofRequired: true });
   return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
     '--json', '-s', 'workspace-write', '-m', model, '-c', 'model_reasoning_effort="' + effort + '"', '-']) });
 }
@@ -1088,8 +1091,11 @@ const readJson = (path, what) => {
 async function readPersistentCatalog(path) {
   if (path) return readJson(path, 'catalog');
   const home = process.env.CODEX_HOME || join(homedir(), '.codex');
-  const native = readJson(join(home, 'models_cache.json'), 'native catalog');
-  return { native, codex: await readCatalog(null, 'codex') };
+  const readNative = async () => ({ native: readJson(join(home, 'models_cache.json'), 'native catalog'),
+    codex: await readCatalog(null, 'codex') });
+  const [pi, native] = await Promise.allSettled([readCatalog(null, 'pi'), readNative()]);
+  if (pi.status === 'rejected' && native.status === 'rejected') throw native.reason;
+  return { pi: pi.value, ...native.value };
 }
 
 // In-place opn-browser needs the native Codex catalog for its default and Pi for its stop alternate.

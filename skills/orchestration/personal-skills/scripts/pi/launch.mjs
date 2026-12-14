@@ -4,7 +4,7 @@ import { readFileSync, readSync, mkdirSync, writeFileSync, writeSync, existsSync
   openSync, closeSync, fstatSync, fchmodSync } from 'node:fs';
 import { homedir, userInfo, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, isAbsolute, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // One clear stderr line and a non-zero exit, before any Pi process starts.
 function refuse(message) {
@@ -580,6 +580,10 @@ if (isolated && probe) {
     '-e', 'builtin:llama.cpp', ...own(shared));
 }
 let command = process.execPath, argv = [cli, ...args];
+if (args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent')) {
+  if (isolated) refuse('Persistent requires the regular Pi provider');
+  argv.unshift('--import', pathToFileURL(join(root, 'persistent.mjs')).href);
+}
 if (sandboxed) {
   // A profile lets Pi write only under PI_HOME and CWD, so its temp files go to PI_HOME/tmp, owner-only. An existing
   // tmp that is not a plain directory (a link the agent left) refuses.

@@ -63,7 +63,7 @@ def inherit(request, model, thinking):
         if 'provider' not in args:
             if not model: raise ValueError('parent route unavailable')
             args['provider'] = 'pi/' + model
-            if thinking: args.setdefault('settings', {}).setdefault('thinkingOptionId', thinking)
+            if thinking and thinking != 'persistent': args.setdefault('settings', {}).setdefault('thinkingOptionId', thinking)
     return result
 
 

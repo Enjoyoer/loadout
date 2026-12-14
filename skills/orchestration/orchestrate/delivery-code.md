@@ -16,7 +16,7 @@ Default to one scout; add another only for an independent question expected to t
 
 ## 3. Worker
 
-Resolve PMs via [routing](../opc/references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker's provider, model and effort fresh: `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Default to Pi-routed fleet models; native Codex only for native classes, user-named work or the one-job `--named persistent` exception; browser, website, clicking, settings, app or computer-use tasks are `screen`.
+Resolve PMs via [routing](../opc/references/routing.md "branch:routing"); user choices win unadjusted. Resolve each Worker fresh with `route.mjs --class <class>`. Never copy from `create_agent` history or templates. Browser, website, clicking, settings, app or computer-use tasks are `screen`.
 
 One sequential implementer by default, across server, UI and docs; never split by type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes contracts first. Fresh agents only for fresh-context review, user-flow checks or context-free research. One lineage per lane; serialize only live checks sharing resources.
 
@@ -24,9 +24,9 @@ Visual design (screen, layout, component) gets one read-only `ui-design` lane an
 
 The PM delegates multi-step work. For hosted Sites work, read [Sites](../opc/references/codex-sites.md "branch:sites") and route it with `route.mjs --class sites`. For cancellation or uncertain execution, read [recovery](../opc/references/recovery.md "branch:recovery") before acting.
 
-### Native persistent request
+### Persistent request
 
-For one hard code job explicitly chosen by its PM, [native Codex](../opc/references/routing.md#one-native-job "branch:routing") `route.mjs --class code --named persistent` requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.3 events carry no marker).
+For one hard code job, the PM may opt in with [`route.mjs --class code --named persistent`](../opc/references/routing.md#one-persistent-job "branch:routing").
 
 ## 4. Yield
 
