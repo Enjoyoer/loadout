@@ -692,8 +692,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 41985,
-      "sha256": "0098f75585a6986bd439ed5b605d989574ac5f619080dedef2efce3a253c5b0e"
+      "bytes": 42556,
+      "sha256": "1060f2717232090a6234d2c4992dcbcd8630e5e8026625a0fe9273f16eada18b"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/persistent.mjs",
