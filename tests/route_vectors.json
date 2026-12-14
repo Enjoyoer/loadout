@@ -12,8 +12,8 @@
  {"name":"unbound review codex preference","inputs":{"class":"review","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
  {"name":"open override","inputs":{"class":"code","opus":"served","codexOverride":"on"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"ended override","inputs":{"class":"code","opus":"served","codexOverride":"off"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
- {"name":"stopped code verified Neon","inputs":{"class":"code","weekly":"both","bound":"local","nh":"ready","oh":"ready"},"expect":{"rowId":"CODE-STOP-NH","refusal":null,"preview":false}},
- {"name":"stopped code separate verified Opus pool","inputs":{"class":"code","weekly":"both","bound":"remote","oh":"ready"},"expect":{"rowId":"CODE-STOP-OH","refusal":null,"preview":false}},
+ {"name":"stopped code verified Neon","inputs":{"class":"code","weekly":"both","bound":"local","nh":"ready","oh":"ready"},"expect":{"rowId":"CODE-ORD-STOP","refusal": "codex-weekly-stop","preview":false}},
+ {"name":"stopped code separate verified Opus pool","inputs":{"class":"code","weekly":"both","bound":"remote","oh":"ready"},"expect":{"rowId":"CODE-ORD-STOP","refusal": "codex-weekly-stop","preview":false}},
  {"name":"fresh default PM served Astra 6.3 medium","inputs":{"class":"pm","astra":"served"},"expect":{"rowId":"PM-ASTRA","refusal":null,"preview":true}},
  {"name":"codex stop blocks override","inputs":{"class":"code","codexAlt":"served","weekly":"codex","codexOverride":"on"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},
  {"name":"partial provider stop blocks override","inputs":{"class":"code","codexAlt":"served","weekly":"codex-other-unknown","codexOverride":"on"},"expect":{"rowId":"CODE-STOP-XH","refusal":null,"preview":false}},
@@ -94,7 +94,7 @@
   }
  },
  {
-  "name": "main-pm forced pace stays Opus medium",
+  "name": "main-pm forced pace prefers native Neon medium",
   "inputs": {
    "class": "main-pm",
    "pace": "forced",
@@ -413,8 +413,8 @@
    "nh": "ready"
   },
   "expect": {
-   "rowId": "FBL-NH",
-   "refusal": null,
+   "rowId": "FBL-DOWN",
+   "refusal": "fable-down",
    "preview": false
   }
  },
@@ -429,8 +429,8 @@
    "nh": "unproven"
   },
   "expect": {
-   "rowId": "FBL-NH",
-   "refusal": "fable-proof",
+   "rowId": "FBL-DOWN",
+   "refusal": "fable-down",
    "preview": false
   }
  },
@@ -445,8 +445,8 @@
    "oh": "ready"
   },
   "expect": {
-   "rowId": "FBL-OH",
-   "refusal": null,
+   "rowId": "FBL-DOWN",
+   "refusal": "fable-down",
    "preview": false
   }
  },
@@ -461,8 +461,8 @@
    "oh": "unproven"
   },
   "expect": {
-   "rowId": "FBL-OH",
-   "refusal": "fable-proof",
+   "rowId": "FBL-DOWN",
+   "refusal": "fable-down",
    "preview": false
   }
  },
@@ -676,7 +676,7 @@
    "nh": "ready"
   },
   "expect": {
-   "rowId": "CP-F-NH",
+   "rowId": "CP",
    "refusal": null,
    "preview": false
   }
@@ -693,8 +693,8 @@
    "nh": "unproven"
   },
   "expect": {
-   "rowId": "CP-F-NH",
-   "refusal": "forced-proof",
+   "rowId": "CP",
+   "refusal": null,
    "preview": false
   }
  },
@@ -709,9 +709,9 @@
    "nh": "unproven"
   },
   "expect": {
-   "rowId": "CP-F-NH",
+   "rowId": "CP",
    "refusal": null,
-   "preview": true
+   "preview": false
   }
  },
  {
@@ -726,7 +726,7 @@
    "oh": "ready"
   },
   "expect": {
-   "rowId": "CP-F-OH",
+   "rowId": "CP",
    "refusal": null,
    "preview": false
   }
@@ -743,8 +743,8 @@
    "oh": "unproven"
   },
   "expect": {
-   "rowId": "CP-F-OH",
-   "refusal": "forced-proof",
+   "rowId": "CP",
+   "refusal": null,
    "preview": false
   }
  },
@@ -1055,7 +1055,7 @@
    "nh": "ready"
   },
   "expect": {
-   "rowId": "CP-P-NH",
+   "rowId": "CP",
    "refusal": null,
    "preview": false
   }
@@ -1073,8 +1073,8 @@
    "nh": "unproven"
   },
   "expect": {
-   "rowId": "CP-P-NH",
-   "refusal": "parity-proof",
+   "rowId": "CP",
+   "refusal": null,
    "preview": false
   }
  },
@@ -1091,10 +1091,15 @@
    "oh": "ready"
   },
   "expect": {
-   "rowId": "CP-P-OH",
+   "rowId": "CP",
    "refusal": null,
    "preview": false
   }
+ },
+ {
+  "name": "parity Cursor needs usage evidence",
+  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","holds":"known","turn":"agy","bound":"remote","agy":"exhausted","cursor":"unknown"},
+  "expect": {"rowId":"CP-P-CUR","refusal":"parity-proof","preview":false}
  },
  {
   "name": "parity agy turn Cursor",

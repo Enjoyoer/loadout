@@ -1,5 +1,6 @@
 import base64
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -102,6 +103,59 @@ class ProviderSyncTest(unittest.TestCase):
     def calls(self):
         path = self.root / "calls.log"
         return path.read_text() if path.exists() else ""
+
+    def test_native_antigravity_removes_only_expected_models(self):
+        path = self.fleet / 'paseo-providers.json'
+        data = json.loads(path.read_text())
+        host = data['hosts'].setdefault('desktop', {})
+        host.setdefault('providers', {})['antigravity'] = {'enabled': True, 'models': None}
+        prior = [{'label': 'Example', 'id': 'example-v1'}]
+        host['retireAntigravityModels'] = hashlib.sha256(json.dumps(prior, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        path.write_text(json.dumps(data))
+        config = self.config('desktop')
+        row = {'enabled': False, 'command': ['custom'], 'label': 'Keep'}
+        for extra in ({'additionalModels': []}, {'models': []}, {'models': prior}, {}):
+            config['agents']['providers']['antigravity'] = {**row, **extra}
+            original = json.dumps(config)
+            self.config_path('desktop').write_text(original)
+            code, out = self.run_sync('--host', 'desktop')
+            if extra and extra.get('models') != prior:
+                self.assertNotEqual(code, 0, out)
+                self.assertEqual(self.config_path('desktop').read_text(), original)
+            else:
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.config('desktop')['agents']['providers']['antigravity'], {**row, 'enabled': True})
+                self.assertEqual(self.run_sync('--host', 'desktop')[0], 0)
+
+    def test_exact_managed_wrapper_retirement(self):
+        path = self.fleet / 'paseo-providers.json'
+        data = json.loads(path.read_text())
+        row = {'extends': 'acp', 'command': ['example', '--opt'], 'env': {'B': 'b', 'A': 'a'}}
+        digest = hashlib.sha256(json.dumps(row, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        data['hosts'].setdefault('desktop', {})['retireProviders'] = {'old-wrapper': digest}
+        path.write_text(json.dumps(data))
+        config = self.config('desktop')
+        providers = config['agents']['providers']
+        providers['other-wrapper'] = row
+        config['agents']['choices'] = {'model': 'local/example'}
+        for value in ({**row, 'local': True}, {**row, 'command': list(reversed(row['command']))}, row):
+            providers['old-wrapper'] = value
+            original = json.dumps(config)
+            self.config_path('desktop').write_text(original)
+            code, out = self.run_sync('--host', 'desktop')
+            if value != row:
+                self.assertNotEqual(code, 0, out)
+                self.assertIn('divergent provider', out)
+                self.assertEqual(self.config_path('desktop').read_text(), original)
+            else:
+                self.assertEqual(code, 0, out)
+        for _ in range(2):
+            saved = self.config('desktop')['agents']
+            self.assertNotIn('old-wrapper', saved['providers'])
+            self.assertEqual(saved['providers']['other-wrapper'], row)
+            self.assertEqual(saved['choices'], config['agents']['choices'])
+            code, out = self.run_sync('--host', 'desktop')
+            self.assertEqual(code, 0, out)
 
     def long_payload(self):
         catalog = json.loads((self.fleet / "paseo-providers.json").read_text())

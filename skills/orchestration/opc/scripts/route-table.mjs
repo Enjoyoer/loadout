@@ -47,8 +47,8 @@ const PI_TERRA = 'fleet/gpt-6.1-terra';
 const worker = (label, effort, { ceiling = null, fastMode = false, model = undefined } = {}) =>
   Object.freeze({ label, effort, ceiling, fastMode, ...(model ? { model } : {}) });
 // Runtimes keep the exact shapes the launch validators compare against.
-const NEON_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'gemini-4-neon-high', effort: 'high', fastMode: false, mode: 'auto' });
-const AGY_OPUS_HIGH = Object.freeze({ provider: 'agy-opc', extends: 'acp', model: 'claude-opus-5-5-high', effort: 'high', fastMode: false, mode: 'auto' });
+const NEON_HIGH = Object.freeze({ provider: 'antigravity', model: 'gemini-4-neon', effort: 'high', fastMode: false, mode: 'auto' });
+const AGY_OPUS_HIGH = Object.freeze({ provider: 'antigravity', model: 'claude-opus-5-5', effort: 'high', fastMode: false, mode: 'auto' });
 const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', effort: null, fastMode: false, context: '300k' });
 const TERRA_HIGH = worker('Terra', 'high', { model: PI_TERRA });
 const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/gpt-6.3-astra' });
@@ -62,22 +62,17 @@ const FORCED = { ...PRESERVED, pace: ['forced'], launcher: ['allowed'] };
 const PARITY_AGY = { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['agy'], bound: ['none', 'local', 'remote'] };
 const FABLE_DOWN = { class: ['plan', 'ui-design', 'ui-check'], fable: ['down'], launcher: ['allowed'], bound: ['local', 'remote'] };
 const LIVE_BOUND = ['none', 'local', 'remote'];
-// A ladder step refuses missing proof on a bound lane; with no replacement context (bound none) it is a preview.
+// Retiring native Workers does not establish exhaustion. Only positive evidence unlocks the existing backups.
 const PREVIEW = { bound: ['none'] };
 const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
   { order: base, id: `${prefix}-HOLDS`, when: { ...when, holds: ['unknown'] }, refuse: `${family}-holds` },
   { order: base + 2, id: `${prefix}-EVID`, when: { ...when, evidence: ['invalid'] }, refuse: `${family}-closed` },
-  { order: base + 4, id: `${prefix}-NH`, when: { ...when, nh: ['ready', 'unproven'] }, source: 'replacement', output: NEON_HIGH,
-    proof: 'nh', inPlace: false, preview: PREVIEW,
-    refuses: [{ when: { nh: ['unproven'], bound: ['local', 'remote'] }, code: `${family}-proof` }] },
-  { order: base + 6, id: `${prefix}-OH`, when: { ...when, oh: ['ready', 'unproven'] }, source: 'replacement', output: AGY_OPUS_HIGH,
-    proof: 'oh', inPlace: false, preview: PREVIEW,
-    refuses: [{ when: { oh: ['unproven'], bound: ['local', 'remote'] }, code: `${family}-proof` }] },
+  ...(!cursor ? [{ order: base + 4, id: 'FBL-DOWN', when: { ...when, agy: ['open'] }, refuse: 'fable-down' }] : []),
   ...(cursor ? [{ order: base + 8, id: `${prefix}-CUR`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['available', 'unknown'] },
     source: 'cursor-overflow', output: CURSOR_NEON, proof: 'cursor', inPlace: false, preview: PREVIEW,
     refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` },
       { when: { cursor: ['unknown'], bound: ['local', 'remote'] }, code: `${family}-proof` }] }] : []),
-  { order: base + 10, id: `${prefix}-SOL`, when, source: 'pace-backup', output: SOL_MEDIUM, inPlace: false, preview: PREVIEW,
+  { order: base + 10, id: `${prefix}-SOL`, when: { ...when, agy: ['exhausted', 'subset'] }, source: 'pace-backup', output: SOL_MEDIUM, inPlace: false, preview: PREVIEW,
     refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }, { when: { sol: ['no'] }, code: `${family}-closed` }] },
 ];
 
@@ -96,15 +91,14 @@ const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev:
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
-  // Owner-named main PM profiles are restricted to Opus or Neon; project PM profiles are unchanged.
+  // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
-  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,
-    // Owner 404b correction (2026-11-25): only Neon High or Opus High, in this order; Sol is never a main-PM fallback.
+  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false }, resolverOnly: true,
+    // C54: resolver policy only. Provider changes never move an existing PM.
     fallbackChain: [
-      { step: 'agy-neon', provider: 'agy-opc/gemini-4-neon-high', model: 'gemini-4-neon-high', effort: 'high', fast: false, standIn: true },
-      { step: 'cursor-neon', provider: 'cursor/gemini-4-neon', model: 'gemini-4-neon', effort: 'high', fast: false },
-      { step: 'agy-opus', provider: 'agy-opc/claude-opus-5-5-high', model: 'claude-opus-5-5-high', effort: 'high', fast: false, standIn: true },
+      { step: 'pi-fable', provider: 'pi/fleet/claude-fable-5-2', model: 'fleet/claude-fable-5-2', effort: 'medium', fast: false },
+      { step: 'pi-opus', provider: 'pi/' + PI_OPUS, model: PI_OPUS, effort: 'medium', fast: false },
     ] },
   // Named Sol High profiles cover catalog absence. They do not automatically substitute after an Opus launch failure
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
@@ -134,9 +128,7 @@ const ROWS = [
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.3 events carry no marker)' },
   // A Codex weekly stop outranks pace and the Codex override.
-  ...[['NH', NEON_HIGH], ['OH', AGY_OPUS_HIGH]].map(([step, output], index) => ({ order: 91 + index, id: `CODE-STOP-${step}`,
-    when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'],
-      bound: ['local', 'remote'], [step.toLowerCase()]: ['ready'] }, source: 'replacement', proof: step.toLowerCase(), output, inPlace: false })),
+  // No native replacement is eligible during a stop. Only the exact served Claude alternative remains.
   { order: 93, id: 'CODE-STOP-XH', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
     source: 'task-default', inPlace: false, output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
   { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
@@ -202,6 +194,11 @@ const ROLES = [
 // Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one. Exception: a
 // lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.
 const RETIRED = [
+  // Historical receipts only. These rows never issue Worker requests, even with a caller-supplied proof.
+  ...['CODE-STOP', 'FBL', 'CP-F', 'CP-P'].flatMap(prefix => [
+    { id: prefix + '-NH', source: 'replacement', output: NEON_HIGH },
+    { id: prefix + '-OH', source: 'replacement', output: AGY_OPUS_HIGH },
+  ]),
   { id: 'R-WATCHER-LUNA', class: 'watcher', output: Object.freeze({ label: 'Luna', effort: 'xhigh', fastMode: true }) },
   { id: 'R-PLAN-SOL', class: 'plan', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   // Sol high ran Fast off before decision 327 and Fast on after it, until decision 411a.
@@ -234,10 +231,10 @@ const RETIRED = [
 // and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next, when
 // set, is the fallback provider shown, else nextFallback is the class default (the same class without --project; for a
 // main-pm row that is PM-MAIN's model, not its chain step);
-// fallbackChain (main-pm) is the 404b chain of that class; source is the owner's decision.
+// fallbackChain (main-pm) is the C54 chain of that class; source is the owner's decision.
 const PROJECT_PM = [
   { id: 'PM-P-LOCAL-AI', class: 'pm', project: 'local-ai',
-    output: Object.freeze({ provider: 'agy-opc', model: NEON_HIGH.model, effort: 'high', fastMode: false }),
+    output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: NEON_HIGH.effort, fastMode: false },
     source: 'owner 597a (2026-12-03, "LAI should be nh"); fallback class default (owner, 2026-12-05)' },
 ];
 

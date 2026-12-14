@@ -37,6 +37,14 @@ To sync the fleet, run `python3 scripts/sync.py --dry-run` beside this `SKILL.md
 - The skills step also installs private fleet `bin/common/` and the host-OS folder flat into the user's `.local/bin` (see [Helpers in `bin/`](fleet/README.md#helpers-in-bin)), with the same protection as global instructions.
 - Skill sync installs global instructions only from the user's fleet description, and never installs credentials, model settings, or other agent-client configuration.
 
+## Antigravity customizations
+
+Only a host with `antigravity_customizations: true` gets the native plugin `~/.gemini/config/plugins/loadout/` (Windows: under the user profile). A full skills run installs the same selected skills, including orchestrate, wo, repo-lessons and handoff, plus private `references/local.md` from the source fleet's [local notes](fleet/README.md), and the global instructions as `rules/AGENTS.md`. A narrowed `--skills` run skips the bundle. Keep personal hooks and customizations outside it. Discovery defaults on; sync refuses a disabled plugin, a foreign directory or local edits. It writes the discovery marker last, never changes user settings, and never registers organization policy.
+
+The one plugin-root `hooks.json` PreToolUse matcher for `run_command` passes native JSON on stdin to the bundled adapter, which checks the pinned managed Pi service guard with the same runtime settings. Native hook failures and timeouts can fail open. A file install does not prove enforcement.
+
+For initial rollout, install compatible stock readers before changing the fleet. Hold launches externally. Back up the exact bundle and `loadout/global-sync.json` (including absence and modes) with concurrent sync stopped. Run `python3 scripts/skills_sync.py --host NAME --antigravity-only --dry-run`, then the same command without `--dry-run` for an approved pre-stage. This one-host exception needs no enabled provider, targets only the bundle and its ownership records, and does not push fleet files. Verify a plain enabled provider (stock command or absolute native executable followed only by `acp`), plugin settings and hashes before admitting a proof turn. Require first-turn rule and skill readback, a benign control and an explicit guard denial for harmless synthetic input before releasing the hold. To undo, with launches and sync still held, verify no intervening edits, restore both preimages or remove only newly created items, then verify hashes and permissions. Restore any provider change separately.
+
 ## Fleet
 
 - Resolve the fleet directory with `python3 scripts/fleet.py resolve` beside this `SKILL.md` (rule: [Where the fleet lives](fleet/README.md#where-the-fleet-lives); `$LOADOUT_FLEET`, else `${XDG_CONFIG_HOME:-~/.config}/loadout/fleet/`, `%APPDATA%\loadout\fleet\` on Windows). Start the sync report with the source used, as the script prints it. Without one it reports `fleet: none (current host only)` and nothing syncs.

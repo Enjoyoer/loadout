@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteCursorUnattendedMode, verifiedRemote,
 } from './remote-target.mjs';
-import { stoppedPoolReady, publishedHolds, publishedRouting, withRouteInputs } from './route-inputs.mjs';
+import { publishedRouting, withRouteInputs } from './route-inputs.mjs';
 import { INPUTS, isRowId, RETIRED_ROWS, rowById, rowOutput, selectRow } from './route-table.mjs';
 
 const effortOrder = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
@@ -382,47 +382,33 @@ function materializeRule(rule, catalog, surface) {
 }
 
 // While Claude is off pace (owner decision 314a, 2026-11-21; extended to default plan, ui-design and ui-check by
-// While Claude is off pace (owner decision 314a, 2026-11-21; superseded by decision 393a for code-only agy Neon High
-// -> agy Opus High -> Sol Medium Fast off, and decision 390a reverting fresh plan/ui-design/ui-check off-pace
-// admissions while keeping legacy 366a receipts readable and rebuildable), a new Worker lane on a default code route
-// runs on the generic ACP provider agy-opc in agy's native auto mode with auto_accept true. route.mjs admits it; a lane
-// records it with a receipt binding task, lane, target and placement, never the routing.json state; it launches only
-// from that recorded lane, and only while the record is exactly an approved runtime.
+// Native Antigravity profiles are PM-only. Replacement receipts are historical records, not launch authority.
+export const RETIRED_REPLACEMENT = 'Antigravity Worker replacement retired; preserve this record and resolve a new lane';
 export const OFF_PACE_CLASSES = Object.freeze(['code']);
 export const LEGACY_OFF_PACE_CLASSES = Object.freeze(['code', 'plan', 'ui-design', 'ui-check']);
 export const DEVIN_FIRST_CLASSES = Object.freeze(['code', 'plan', 'ui-design', 'ui-check']);
 export const OPUS_REPLACEMENT_RUNTIME = rowOutput('CP-F-OH');
 export const REPLACEMENT_RUNTIME = rowOutput('CP-F-NH');
-// Decision 393a order: Neon High first, then exact agy Opus High.
+// These IDs still identify the two pools when checking backup eligibility.
 export const REPLACEMENT_RUNTIMES = Object.freeze([REPLACEMENT_RUNTIME, OPUS_REPLACEMENT_RUNTIME]);
 export const replacementRuntimeForModel = id => REPLACEMENT_RUNTIMES.find(rt => rt.model === id) ?? null;
-export const OPUS_REPLACEMENT_REASON = 'code replacement for Opus high, Fast off while Claude is off pace: agy Opus high on the verified ACP runtime';
-export const REPLACEMENT_REASON = 'code replacement for Opus high, Fast off while Claude is off pace: Neon high on the verified ACP runtime';
-export const replacementReason = (kind, model = REPLACEMENT_RUNTIME.model) => {
-  if (!LEGACY_OFF_PACE_CLASSES.includes(kind)) return null;
-  if (model === OPUS_REPLACEMENT_RUNTIME.model) {
-    return kind === 'code' ? OPUS_REPLACEMENT_REASON
-      : `${kind} replacement for Fable high, Fast off while Claude is off pace: agy Opus high on the verified ACP runtime`;
-  }
-  if (model === REPLACEMENT_RUNTIME.model) {
-    return kind === 'code' ? REPLACEMENT_REASON
-      : `${kind} replacement for Fable high, Fast off while Claude is off pace: Neon high on the verified ACP runtime`;
-  }
-  return null;
-};
-// Decision 359: while the switch says not forced (a valid fresh false), new eligible code lanes of one launcher alternate
-// subscription Opus high vs the agy side (Neon high first, then agy Opus high, then admissible Sol backup), one each.
-export const OPUS_PARITY_REASON = 'code equal default, agy turn of the per-launcher subscription Opus and agy alternation: agy Opus high on the verified ACP runtime';
-export const PARITY_REASON = 'code equal default, Neon turn of the per-launcher Opus and Neon alternation: Neon high on the verified ACP runtime';
-export const parityReason = (model = REPLACEMENT_RUNTIME.model) => model === OPUS_REPLACEMENT_RUNTIME.model ? OPUS_PARITY_REASON
-  : model === REPLACEMENT_RUNTIME.model ? PARITY_REASON : null;
-const isParityReason = reason => reason === PARITY_REASON || reason === OPUS_PARITY_REASON;
-const approvedReplacementReasons = (kind, model) => {
-  const forced = replacementReason(kind, model);
-  if (!forced) return [];
-  const parity = kind === 'code' ? parityReason(model) : null;
-  return parity ? [forced, parity, stopReplacementReason(model)] : [forced];
-};
+// Stable wire keys for the publisher and raw quota files only, never provider IDs or proof of effort.
+const AGY_POOLS = new Map([[REPLACEMENT_RUNTIME.model, 'gemini-4-neon-high'], [OPUS_REPLACEMENT_RUNTIME.model, 'claude-opus-5-5-high']]);
+export const agyPool = model => AGY_POOLS.get(model);
+export function servesExactEffort(rows, provider, model, effort) {
+  if (!Array.isArray(rows)) return false;
+  const matches = rows.filter(row => row?.id === model);
+  const row = matches[0];
+  return matches.length === 1 && (row.provider == null || row.provider === provider) &&
+    Array.isArray(row.thinkingOptions) && row.thinkingOptions.filter(option => option?.id === effort).length === 1;
+}
+
+// Match both generations of historical parity receipts.
+export const OPUS_PARITY_REASON = 'code equal default, agy turn of the per-launcher subscription Opus and agy alternation: agy Opus high on the verified Antigravity runtime';
+export const PARITY_REASON = 'code equal default, Neon turn of the per-launcher Opus and Neon alternation: Neon high on the verified Antigravity runtime';
+
+const isParityReason = reason => [PARITY_REASON, OPUS_PARITY_REASON].some(text =>
+  reason === text || reason === text.replace('Antigravity runtime', 'ACP runtime'));
 const RECEIPT_KEYS = ['provider', 'mode', 'target', 'task', 'lane', 'placement'];
 // The backup when both agy models cannot launch (owner decisions 310, 316, 393a, medium per owner 2026-11-21): Pi Sol
 // medium, Fast off, the one GPT route an eligible off-pace lane may run, and only as a lane recorded with this source
@@ -525,8 +511,7 @@ const BOUND_BACKUP_RECEIPT_KEYS = ['target', 'task', 'lane', 'placement'];
 // class, and a live policy/daemon re-verification closure checked right at fresh launch/record time so remembered
 // defaults, cross-lane reuse, and stale local runtimes are all refused.
 export const LIVE_RESOLUTION_MAX_AGE_MS = 60 * 1000;
-// A local agy replacement launch's caller-read inspect_provider capabilities are usable only this long after checked_at.
-export const LOCAL_CAPABILITIES_MAX_AGE_MS = 2 * 60 * 1000;
+
 const liveResolutions = new WeakMap();
 export function stampLiveResolution(route, meta) {
   if (route && typeof route === 'object') {
@@ -578,13 +563,12 @@ export function assertLiveResolution(route, { task = null, lane = null, taskClas
 }
 // Resolver-only policies outside the worker table: main-pm (read-only policy ladder) and opn-browser (the in-place mode
 // of the screen class, keeping the screen class unchanged and never admitting a code GPT route).
-// Owner decision 445a, restored by the user 2026-11-30 after a same-day Sonnet High trial: main PMs default to Pi Opus
-// medium, Fast off, even off pace; the 404b chain is the row's.
+// C54: PM policy only. No provider migration or live authorization.
 const pmRow = rowById('PM-MAIN');
 export const MAIN_PM_POLICY = Object.freeze({
   defaultRoute: Object.freeze({
     role: 'main-pm', source: pmRow.source, model: pmRow.output.model, effort: pmRow.output.effort, fastMode: pmRow.output.fastMode,
-    reason: 'main-pm default Claude Opus medium, Fast off (resolver-only policy, decision 445a)',
+    reason: 'main-pm preference: native Neon medium, Fast off (resolver-only policy)',
   }),
   fallbackChain: pmRow.fallbackChain,
 });
@@ -800,17 +784,7 @@ export function localDaemonId() {
   } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no local target; expires 2027-05-22
 }
 export const isReplacementMode = mode => mode === REPLACEMENT_RUNTIME.mode;
-// The request settings of every replacement launch, fixed: thinking and the one generic ACP feature, auto_accept, set
-// explicitly so nothing depends on what the launching parent would pass on; a caller cannot change or add to them.
-export const replacementSettings = () => ({ thinkingOptionId: REPLACEMENT_RUNTIME.effort, features: { auto_accept: true } });
-// A record or route that is not exactly an approved agy replacement runtime (class, provider, model, thinking, Fast, reason, mode).
-const unapprovedReplacement = route => {
-  const runtime = replacementRuntimeForModel(route.model);
-  return !runtime || !LEGACY_OFF_PACE_CLASSES.includes(route.kind) ||
-    route.effort !== runtime.effort || route.fastMode !== runtime.fastMode ||
-    !approvedReplacementReasons(route.kind, runtime.model).includes(route.reason) ||
-    route.receipt?.provider !== runtime.provider || !isReplacementMode(route.receipt?.mode);
-};
+
 // A record or route that is not exactly the off-pace backup (class, model, thinking, Fast, reason).
 const unapprovedBackup = route => !LEGACY_OFF_PACE_CLASSES.includes(route.kind) ||
   route.model !== PACE_BACKUP_RUNTIME.model || route.effort !== PACE_BACKUP_RUNTIME.effort ||
@@ -818,8 +792,8 @@ const unapprovedBackup = route => !LEGACY_OFF_PACE_CLASSES.includes(route.kind) 
 const unapprovedCursor = route => route.kind !== 'code' || route.model !== CURSOR_OVERFLOW_RUNTIME.model ||
   route.effort !== null || route.fastMode !== false || route.reason !== CURSOR_OVERFLOW_REASON ||
   route.receipt?.provider !== CURSOR_OVERFLOW_RUNTIME.provider;
-const unapprovedOffPace = route => route.source === 'replacement' ? unapprovedReplacement(route)
-  : route.source === CURSOR_OVERFLOW_SOURCE ? unapprovedCursor(route) : unapprovedBackup(route);
+const unapprovedOffPace = route => route.source === 'replacement' ||
+  (route.source === CURSOR_OVERFLOW_SOURCE ? unapprovedCursor(route) : unapprovedBackup(route));
 export const OFF_PACE_SOURCES = Object.freeze(['replacement', 'pace-backup', CURSOR_OVERFLOW_SOURCE]);
 export const DEVIN_FIRST_SOURCE = 'devin-first';
 const offPaceRoute = route => OFF_PACE_SOURCES.includes(route?.source);
@@ -833,7 +807,7 @@ const exactKeys = (value, keys) => value != null && typeof value === 'object' &&
 const validBinding = receipt => /^[A-Za-z0-9-]{8,128}$/.test(receipt.task ?? '') &&
   /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(receipt.lane ?? '') && receipt.lane.length <= 40 &&
   /^opc\/[a-z0-9-]+-[0-9a-f]{16}$/.test(receipt.placement ?? '');
-function validReceipt(source, receipt, kind) {
+function validReceipt(source, receipt, kind, model) {
   if (source === DEVIN_FIRST_SOURCE) {
     return exactKeys(receipt, BACKUP_RECEIPT_KEYS) && validBinding(receipt);
   }
@@ -844,7 +818,8 @@ function validReceipt(source, receipt, kind) {
       : bound;
   }
   const provider = source === CURSOR_OVERFLOW_SOURCE ? CURSOR_OVERFLOW_RUNTIME.provider : REPLACEMENT_RUNTIME.provider;
-  return exactKeys(receipt, RECEIPT_KEYS) && receipt.provider === provider &&
+  const legacy = source === 'replacement' && receipt?.provider === 'agy-opc' && [...AGY_POOLS.values()].includes(model);
+  return exactKeys(receipt, RECEIPT_KEYS) && (receipt.provider === provider || legacy) &&
     typeof receipt.mode === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(receipt.mode) &&
     isTargetId(receipt.target) && validBinding(receipt);
 }
@@ -857,73 +832,20 @@ function validateRecordedOffPace(route) {
       route.role !== 'worker' || !allowedClasses.includes(route.kind) || !isValidModelId(route.model) ||
       !(cursor ? route.effort === null : efforts.has(route.effort)) ||
       route.fastMode !== false || typeof route.reason !== 'string' || !route.reason.trim() || /[\r\n]/.test(route.reason) ||
-      !validReceipt(route.source, route.receipt, route.kind)) {
+      !validReceipt(route.source, route.receipt, route.kind, route.model)) {
     throw Error(`recorded ${route?.source} route required for worker`);
   }
   return Object.freeze({ model: route.model, effort: route.effort, fastMode: false, source: route.source, kind: route.kind,
     reason: route.reason, receipt: Object.freeze({ ...route.receipt }) });
 }
 
-// A recorded replacement rebuilds on the same runtime as the target serves it now, never by the routing.json state: the
-// launch target is the recorded local target (this host's platform and daemon) and is the server the managed workspace was created on (its serverId),
-// capabilities are MCP inspect_provider's for exactly the replacement provider with MCP list_models rows as models, and
-// they serve exactly the recorded model at its thinking and advertise the pinned mode. Otherwise the lane stops.
+
 // A remote launch attestation bound to exactly this managed workspace (id and path) and to the recorded placement: the
 // branch and the worktree slug buildManagedWorkspaceRequest generated with it (opc/<stem> and opc-<stem>), decision 443a.
 const generatedSlug = placement => /^opc\/[a-z0-9-]+-[0-9a-f]{16}$/.test(placement ?? '') ? `opc-${placement.slice(4)}` : null;
 const remoteWorkspaceBound = (remote, workspace, placement) => remote?.workspace != null && generatedSlug(placement) != null &&
   remote.workspace.workspaceId === workspace?.workspaceId && remote.workspace.cwd === workspace?.cwd &&
   remote.workspace.branchName === placement && remote.workspace.worktreeSlug === generatedSlug(placement);
-function replacementMode(route, capabilities, target, serverId, remote = null, workspace = null) {
-  const { receipt } = route;
-  if (!isTargetId(serverId) || serverId !== receipt.target) {
-    throw Error('the managed workspace is not on the recorded target server; the replacement lane stops');
-  }
-  if (target?.local === false) {
-    // A remote target (decision 359): only a fresh attestation read just now on that target's authenticated connection,
-    // for this managed workspace, stands in for capabilities; a caller's plain capabilities are refused.
-    if (capabilities != null) throw Error('a remote replacement launch takes no caller capabilities; read the target with readRemoteNeonTarget');
-    if (!verifiedRemote(remote, target) || target.daemon !== receipt.target || !remoteWorkspaceBound(remote, workspace, receipt.placement)) {
-      throw Error('no fresh verified attestation of the recorded remote target and its managed workspace; the replacement lane stops');
-    }
-    capabilities = remote.capabilities;
-  } else if (!exactKeys(target, ['daemon', 'local', 'platform']) || target.daemon !== receipt.target || target.local !== true ||
-      target.platform !== process.platform || remote != null || isMappedServer(target.daemon)) {
-    throw Error('replacement launch target is not the recorded local target; the lane stops');
-  } else {
-    // Local capabilities are the inspect_provider read of this launch, stamped with when it was read: an old matching
-    // object never stands in for the target's current state.
-    const readAt = Date.parse(typeof capabilities?.checked_at === 'string' && /Z$/.test(capabilities.checked_at) ? capabilities.checked_at : '');
-    const now = Date.now();
-    if (!Number.isFinite(readAt) || readAt > now + 60_000 || now - readAt > LOCAL_CAPABILITIES_MAX_AGE_MS) {
-      throw Error('local replacement capabilities need a fresh checked_at (inspect_provider read for this launch); the lane stops');
-    }
-  }
-  if (capabilities?.provider !== receipt.provider || capabilities.enabled !== true || capabilities.status !== 'available' ||
-      !Array.isArray(capabilities.models) || !Array.isArray(capabilities.modes)) {
-    throw Error('available inspect_provider capabilities of the replacement provider required; the lane stops');
-  }
-  const rows = capabilities.models.filter(row => row?.id === route.model);
-  if (rows.length !== 1 || !Array.isArray(rows[0].thinkingOptions) || !rows[0].thinkingOptions.some(option => option?.id === route.effort)) {
-    throw Error(`the target does not serve exactly ${route.model} at ${route.effort} thinking; the replacement lane stops`);
-  }
-  // Only the pinned mode, advertised exactly once by the target.
-  const modes = capabilities.modes.filter(mode => mode?.id === receipt.mode);
-  if (!isReplacementMode(receipt.mode) || modes.length !== 1) {
-    throw Error(`the target does not advertise the pinned ${REPLACEMENT_RUNTIME.mode} mode for this record; the replacement lane stops`);
-  }
-  // The capabilities are the inspect_provider draft of exactly these settings: its selected model, and each fixed feature
-  // advertised once as a toggle holding the fixed value.
-  const fixed = replacementSettings().features;
-  if (capabilities.selectedModel !== route.model || !Array.isArray(capabilities.features) ||
-      Object.entries(fixed).some(([id, value]) => {
-        const advertised = capabilities.features.filter(feature => feature?.id === id);
-        return advertised.length !== 1 || advertised[0].type !== 'toggle' || advertised[0].value !== value;
-      })) {
-    throw Error('the target\'s inspect_provider draft does not advertise the fixed replacement settings; the replacement lane stops');
-  }
-  return receipt.mode;
-}
 
 const routeText = route => `model=${route.model ?? route.label}; effort=${route.effort ?? 'model-fixed'}; Fast=${route.fastMode ? 'on' : 'off'}`;
 
@@ -1037,6 +959,7 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
   if (task != null && task.ui !== true && taskClass == null) throw Error('a Worker bound to a task record needs its lane class (taskClass)');
   const rows = workerRows(catalog);
   if (offPaceRoute(route)) {
+    if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
     const { receipt, kind } = validateRecordedWorkerRoute(route);
     if (task == null || canonicalWorkerClass(laneClass) !== kind || receipt.task !== task.id || receipt.lane !== lane ||
         !recordedLaneEntry(task, lane, route)) throw Error(`a ${route.source} route launches only from its own recorded ${kind} lane`);
@@ -1044,18 +967,7 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
       throw Error(`no ${route.source} launch: the launcher is excluded, or the excluded-launcher list or launcher chain is unreadable`);
     }
     if (unapprovedOffPace(route)) throw Error(`recorded ${route.source} is not its approved runtime; the lane stops`);
-    // Decision 443a: every local replacement receipt binds the authenticated local daemon, on any host.
-    if (route.source === 'replacement' && !isMappedServer(route.receipt.target) && localDaemonId() !== route.receipt.target) {
-      throw Error(isParityReason(route.reason)
-        ? 'the local daemon is not the parity agy receipt target, or its status is unreadable; the lane stops'
-        : 'the local daemon is not the Neon receipt target, or its status is unreadable; the lane stops');
-    }
-    // A recorded agy lane relaunches only while the published target-bound holds are known (decision 443a).
-    if (route.source === 'replacement' && publishedHolds() == null) {
-      throw Error('published agy model holds are missing, malformed, or stale; the recorded agy lane stops');
-    }
-    if (route.source === 'replacement' && route.reason === stopReplacementReason(route.model) &&
-        !stoppedPoolReady(route.model, receipt.target)) throw Error('stopped-Codex replacement no longer eligible; do not launch');
+
     if (route.source === CURSOR_OVERFLOW_SOURCE) {
       if (!isArmedServer(route.receipt.target)) throw Error('the Cursor overflow receipt target is not an armed remote host; the lane stops');
       if (cursorEligibilityProblem({ task, lane, kind, targetDaemon: route.receipt.target })) {
@@ -1187,7 +1099,7 @@ export function deriveRowId(route, reason = route?.reason) {
     case DEVIN_FIRST_SOURCE: return 'DEVIN';
     case CURSOR_OVERFLOW_SOURCE: return 'CP-F-CUR';
     case 'replacement': {
-      const step = model === OPUS_REPLACEMENT_RUNTIME.model ? 'OH' : 'NH';
+      const step = model === OPUS_REPLACEMENT_RUNTIME.model || model === agyPool(OPUS_REPLACEMENT_RUNTIME.model) ? 'OH' : 'NH';
       if (kind === 'code' && reason === stopReplacementReason(model)) return `CODE-STOP-${step}`;
       return kind !== 'code' ? `FBL-${step}` : isParityReason(reason) ? `CP-P-${step}` : `CP-F-${step}`;
     }
@@ -1437,9 +1349,7 @@ export const isClaudeModel = model => /(?:^|\/)claude-/i.test(model ?? '') || CL
 // A Worker bound to a task record is validated in full (binding, class, rebuild rules, UI rule, minimum) before any
 // explicit provider, which must then be exactly the provider its validated route maps to, with that route's settings.
 // An explicit native provider (codex/ or claude/) selects that native surface for the mapping.
-// A replacement route (source replacement) also needs capabilities, the target's capabilities for the replacement
-// provider, target, the launch target {daemon, local, platform}, and serverId, the managed workspace's server; it maps to
-// that provider and returns its modeId.
+
 export function resolveWorkerSurface(options = {}) {
   return withRouteInputs(() => resolveWorkerSurfaceIn(options));
 }
@@ -1451,7 +1361,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     throw Error('an opn-browser route launches only in place with taskClass opn-browser (buildInPlaceWorkerRequest)');
   }
   if (role === 'reviewer') throw Error('web reviewer retired; no replacement is selected');
-  const replacement = role === 'worker' && route?.source === 'replacement';
+  if (role === 'worker' && (route?.source === 'replacement' || /^(?:antigravity|agy-opc)(?:\/|$)/.test(provider ?? ''))) throw Error(RETIRED_REPLACEMENT);
   const backup = role === 'worker' && route?.source === 'pace-backup';
   const devinFirst = role === 'worker' && route?.source === DEVIN_FIRST_SOURCE;
   const cursor = role === 'worker' && route?.source === CURSOR_OVERFLOW_SOURCE;
@@ -1463,14 +1373,13 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   const standingBrowser = role === 'worker' && nativeBrowserRoute(route, taskClass) && route != null;
   if (provider && !String(provider).startsWith('pi/') && role === 'worker' &&
       !(standingBrowser && String(provider).startsWith('codex/')) &&
-      !(replacement && String(provider).startsWith(`${REPLACEMENT_RUNTIME.provider}/`)) &&
       !(cursor && provider === `${CURSOR_OVERFLOW_RUNTIME.provider}/${CURSOR_OVERFLOW_RUNTIME.model}`)) {
     requireNativeAuthorization(String(provider), nativeAuthorization, `explicit provider ${provider}`);
   }
   // A fixed role passed with its route is validated and mapped like a bound Worker; with no route it passes through.
   const fixedWithRoute = role !== 'worker' && route != null;
   // An in-place Worker never passes a caller's provider through: it must equal its validated route's mapping, thinking included.
-  if (provider && !bound && !inPlace && !standingBrowser && !fixedWithRoute && !replacement && !backup && !devinFirst && !cursor) {
+  if (provider && !bound && !inPlace && !standingBrowser && !fixedWithRoute && !backup && !devinFirst && !cursor) {
     return { provider, agentSettings };
   }
   const rows = workerRows(catalog);
@@ -1487,15 +1396,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     if (!provider && Object.keys(agentSettings).length) throw Error('materialize settings from the selected rule or pass an explicit provider');
     return { provider: mapped, agentSettings: settings };
   }
-  if (selected.source === 'replacement') {
-    const modeId = replacementMode(selected, capabilities, target, serverId, remote, workspace);
-    const mapped = `${selected.receipt.provider}/${selected.model}`, settings = replacementSettings();
-    if (provider && (provider !== mapped || (Object.keys(agentSettings).length && !isDeepStrictEqual(agentSettings, settings)))) {
-      throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
-    }
-    if (!provider && Object.keys(agentSettings).length) throw Error('materialize settings from the selected rule or pass an explicit provider');
-    return { provider: mapped, agentSettings: settings, modeId };
-  }
+
   // Decision 398a: Cursor overflow launches only on its recorded armed remote target from a fresh authenticated
   // cursorLaunch attestation of that managed workspace (no caller capabilities or settings), on the one unattended mode
   // recorded at admission, with the model served exactly.

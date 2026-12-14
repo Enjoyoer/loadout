@@ -16,15 +16,16 @@ const PM = role(['pm', 'pm-judgment']);
 const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
 const NO_SCREEN = none('no bench role for screen tasks');
+const NATIVE_AGY = none('owner-selected native Antigravity profile, C54; no comparable bench');
 const CODEX_STOP = none('Claude row while Codex is weekly-stopped; no bench role yet');
 const ladder = (prefix, entry, { cursor = true } = {}) =>
-  Object.fromEntries(['NH', 'OH', ...(cursor ? ['CUR'] : []), 'SOL'].map(step => [`${prefix}-${step}`, entry]));
+  Object.fromEntries([...(cursor ? ['CUR'] : []), 'SOL'].map(step => [prefix + '-' + step, entry]));
 
 export const ROUTE_BENCH = Object.freeze({
   REC: NO_ROUTE,
   'OWNER-PM': NO_ROUTE,
   OWNER: NO_ROUTE,
-  'PM-MAIN': PM,
+  'PM-MAIN': NATIVE_AGY,
   'PM-UNSTUCK': PM,
   'PM-UNSTUCK-SOL': PM,
   'PM-ASTRA': none('owner-selected default project PM Astra 6.3 medium'),
@@ -35,8 +36,7 @@ export const ROUTE_BENCH = Object.freeze({
   PM,
   'OPNB-STOP': CODEX_STOP,
   OPNB: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
-  'CODE-STOP-NH': CODE,
-  'CODE-STOP-OH': CODE,
+
   'CODE-STOP-XH': CODEX_STOP,
   'CODE-PERSISTENT': none('PM-selected native one-job request; no activation marker or comparable bench'),
   'CODE-ORD': none('owner-selected ordinary code Astra 6.3 Medium, C63b'),
@@ -70,5 +70,5 @@ export const ROUTE_BENCH = Object.freeze({
   'CC-SONNET-STOP': CODEX_STOP,
   'CC-TERRA': NO_ROLE,
   SCOUT: NO_ROLE,
-  'PM-P-LOCAL-AI': PM,
+  'PM-P-LOCAL-AI': NATIVE_AGY,
 });

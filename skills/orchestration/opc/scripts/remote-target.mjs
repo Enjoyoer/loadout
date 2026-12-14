@@ -1,15 +1,13 @@
 // Authenticated stock Paseo SDK (0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2 or 0.20.3) reader for remote targets (resolve, launch, and remote Sol backup), the local
-// managed workspace a local launch runs in, and authenticated terminal agent error snapshots (local Mac and armed remote).
-// Every attestation is frozen and verified via module-private WeakSets/WeakMaps so callers cannot forge remote state,
-// capability subsets, or self-labelled provider terminal events.
+// managed workspace a local launch runs in, and review stop evidence. Attestations use private WeakSets/WeakMaps.
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
   CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
-  CURSOR_HOST_PLATFORM, isTargetId, localDaemonId, localServerId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
-  readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, replacementSettings,
+  CURSOR_HOST_PLATFORM, localDaemonId, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
+  readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
 } from './agent-routing.mjs';
 import { publishedRemoteTargets } from './route-inputs.mjs';
 
@@ -33,7 +31,7 @@ const ENTRY_STATES = Object.freeze(['armed', 'held']);
 const MAX_TARGETS = 8;
 const ENDPOINT = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
 const SERVER_ID = /^[\x21-\x7e]{1,256}$/;
-const AGENT_ID = /^[A-Za-z0-9-]{8,128}$/;
+
 
 // The raw producer registry, ~/.config/opc/neon-remote-targets.json on the Mac, for Config's publisher and the hold writer.
 export function readRemoteTargets() {
@@ -100,8 +98,7 @@ const attest = (attestation, registry, endpoint) => {
   attestationSources.set(attestation, Object.freeze({ registry, endpoint }));
   return attestation;
 };
-// Private WeakMap holding raw lastError only in memory for verified terminal agent attestations (never serialized/logged).
-const terminalAttestations = new WeakMap();
+
 
 const answered = (payload, what) => {
   if (payload == null || typeof payload !== 'object' || (payload.error != null && payload.error !== '')) {
@@ -149,13 +146,8 @@ async function remoteWorkspace(client, workspaceId) {
   return null;
 }
 
-// Reads one armed remote target now over the authenticated stock Paseo SDK. registry 'published' (the default)
-// takes the target from the published route inputs, for route policy and launch; 'raw' from the raw registry, only for the
-// Mac hold and probe writer (verifiedRawRemote).
-// Without workspace (resolve/record): reads identity, agy-opc status/models/modes, and Pi status/models/modes when ready.
-// With workspace (launch/rebuild): reads that managed worktree plus either agy-opc draft features for model or (with
-// allowBackup: true) remote Pi capabilities for a recorded remote Sol backup, or (with cursorLaunch: true, the configured Cursor host
-// only) remote Cursor capabilities and the fresh quota preflight for a recorded Cursor overflow lane.
+// Published registry for route policy and launch; raw reads do not authorize either.
+// A workspace read is only for a recorded Pi backup or Cursor overflow.
 // On the configured Cursor host a resolve read also carries its Cursor capabilities and a boolean quota preflight.
 export async function readRemoteAgyTarget({ serverId, workspace = null, model = null, allowBackup = false, cursorLaunch = false,
   registry = 'published' } = {}) {
@@ -176,13 +168,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
     throw Error('a remote workspace is {workspaceId, worktreeSlug, branchName}');
   }
   if (typeof allowBackup !== 'boolean') throw Error('allowBackup must be boolean');
-  if (workspace && allowBackup && model != null) {
-    throw Error('remote backup launch attestation takes no agy model');
-  }
-  const selectedModel = workspace && !allowBackup ? (model ?? REPLACEMENT_RUNTIME.model) : model;
-  if (selectedModel != null && !replacementRuntimeForModel(selectedModel)) {
-    throw Error('remote target model must be an approved agy replacement model');
-  }
+  if (model != null || workspace && !allowBackup && !cursorLaunch) throw Error('Antigravity Worker replacement retired');
   const sdk = await loadSdk();
   const client = await sdk.connectToDaemon({ target: { kind: 'endpoint', host: entry.endpoint }, timeout: 20000 });
   try {
@@ -209,7 +195,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
         bound = { ...bound, origin, projectRoot };
       }
     }
-    const { provider, effort, mode } = REPLACEMENT_RUNTIME;
+    const { provider } = REPLACEMENT_RUNTIME;
     const options = bound ? { cwd: bound.cwd } : {};
     const snapshot = answered(await client.getProvidersSnapshot(options), 'the provider snapshot');
     const entries = snapshot.entries ?? [];
@@ -260,18 +246,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       const models = answered(await client.listProviderModels(provider, options), 'the model list').models;
       const modes = answered(await client.listProviderModes(provider, options), 'the mode list').modes;
       if (!Array.isArray(models) || !Array.isArray(modes)) throw Error('the remote daemon listed no models or modes; no remote Neon target');
-      let features = null;
-      if (bound) {
-        features = answered(await client.listProviderFeatures({
-          provider, cwd: bound.cwd, modeId: mode, model: selectedModel, thinkingOptionId: effort,
-          featureValues: replacementSettings().features,
-        }), 'the feature draft').features;
-        if (!Array.isArray(features)) throw Error('the remote daemon listed no draft features; the remote lane stops');
-      }
-      capabilities = {
-        provider, enabled: true, status: 'available', models: structuredClone(models), modes: structuredClone(modes),
-        ...(bound ? { selectedModel, features: structuredClone(features) } : {}),
-      };
+      capabilities = { provider, enabled: true, status: 'available', models: structuredClone(models), modes: structuredClone(modes) };
     } else if (!bound && (allowBackup || isCursorHost)) {
       agyStatus = rows.length === 0 ? 'missing' : rows[0].enabled !== true ? 'disabled' : 'not-available';
     } else {
@@ -357,94 +332,7 @@ export function verifiedLocalWorkspace(value, { worktreeSlug, branchName }) {
 
 export const readRemoteNeonTarget = readRemoteAgyTarget;
 
-// Reads an authenticated terminal provider error snapshot for an exact launched agy-opc agent directly from the local
-// Mac daemon or an armed remote daemon via the stock Paseo SDK (never trusts caller-supplied error text,
-// provider, or model). Raw lastError is stored only in module-private memory and never exposed on the returned object.
-export async function readAuthenticatedAgentTerminal({ target, agentId } = {}) {
-  if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
-    throw Error('authenticated terminal quota reads are macOS-only');
-  }
-  if (!target || typeof target !== 'object' || Array.isArray(target) ||
-      !isDeepStrictEqual(Object.keys(target).sort(), ['daemon', 'local', 'platform']) ||
-      !isTargetId(target.daemon) || typeof target.local !== 'boolean' || !AGENT_ID.test(agentId ?? '')) {
-    throw Error('valid target and launched agentId required for authenticated terminal error read');
-  }
-  let connectTarget, expectedPlatform;
-  if (target.local === false) {
-    const entry = rawArmedEntry(target.daemon);
-    if (!entry || entry.platform !== target.platform) {
-      throw Error('target is not an armed remote entry; cannot read authenticated agent terminal error');
-    }
-    connectTarget = { kind: 'endpoint', host: entry.endpoint };
-    expectedPlatform = entry.platform;
-  } else {
-    if (target.platform !== 'darwin' || isRawMappedServer(target.daemon) || localServerId() !== target.daemon) {
-      throw Error('target does not match the local Mac daemon; cannot read authenticated agent terminal error');
-    }
-    // The stock SDK's own local target: this Mac's Paseo home instance (PASEO_HOME, default ~/.paseo), never PASEO_HOST.
-    connectTarget = { kind: 'instance', home: resolve(homedir(), (process.env.PASEO_HOME ?? '~/.paseo').replace(/^~(?=$|\/)/, homedir())) };
-    expectedPlatform = 'darwin';
-  }
-  const sdk = await loadSdk();
-  const client = await sdk.connectToDaemon({ target: connectTarget, timeout: 20000 });
-  try {
-    const info = client.getLastServerInfoMessage?.();
-    if (info?.serverId !== target.daemon) throw Error('daemon server_info does not match target; terminal read refused');
-    if (!REMOTE_SDK_VERSIONS.includes(info.version)) throw Error(`daemon is not Paseo ${SDK_VERSION_TEXT}; terminal read refused`);
-    if (typeof client.fetchAgent !== 'function') {
-      throw Error('installed paseo CLI SDK does not expose fetchAgent; cannot authenticate terminal error');
-    }
-    // Stock SDK shape: fetchAgent({ agentId }) -> { agent, project } | null (throws on daemon error). Only the
-    // daemon-built `agent` snapshot is trusted; a bare/unwrapped payload is never accepted as an agent.
-    const fetched = answered(await client.fetchAgent({ agentId }), 'the agent snapshot');
-    const agent = fetched.agent;
-    if (!agent || typeof agent !== 'object' || Array.isArray(agent) || agent.id !== agentId) {
-      throw Error('authenticated daemon returned no matching agent snapshot');
-    }
-    if (agent.status !== 'error' || typeof agent.lastError !== 'string' || !agent.lastError.trim()) {
-      throw Error('launched agent is not in a terminal error state');
-    }
-    const runtime = replacementRuntimeForModel(agent.model);
-    if (agent.provider !== REPLACEMENT_RUNTIME.provider || !runtime) {
-      throw Error('launched agent is not running an approved agy-opc model');
-    }
-    const labels = agent.labels && typeof agent.labels === 'object' && !Array.isArray(agent.labels)
-      ? Object.fromEntries(Object.entries(agent.labels).filter(([, v]) => typeof v === 'string')) : {};
-    const handle = deepFreeze({
-      serverId: target.daemon,
-      local: target.local,
-      platform: expectedPlatform,
-      agentId: agent.id,
-      provider: agent.provider,
-      model: runtime.model,
-      workspaceId: typeof agent.workspaceId === 'string' ? agent.workspaceId : null,
-      labels,
-      readAt: Date.now(),
-    });
-    terminalAttestations.set(handle, Object.freeze({ handle, lastError: agent.lastError }));
-    return handle;
-  } finally { await client.close?.(); }
-}
-
-// Internal verifier consumed by agy-holds.mjs: verifies WeakMap provenance, freshness, and target binding.
-export function verifiedAgentTerminalError(handle, target, now = Date.now()) {
-  const record = handle && typeof handle === 'object' ? terminalAttestations.get(handle) : null;
-  if (!record) return null;
-  if (!(handle.readAt <= now && now - handle.readAt <= REMOTE_ATTESTATION_MAX_AGE_MS)) return null;
-  if (!target || typeof target !== 'object' || Array.isArray(target) ||
-      !isDeepStrictEqual(Object.keys(target).sort(), ['daemon', 'local', 'platform'])) return null;
-  if (handle.serverId !== target.daemon || handle.local !== target.local || handle.platform !== target.platform) return null;
-  if (target.local === false) {
-    const entry = rawArmedEntry(target.daemon);
-    if (!entry || entry.platform !== target.platform) return null;
-  } else if (target.platform !== 'darwin' || isRawMappedServer(target.daemon) || localServerId() !== target.daemon) {
-    return null;
-  }
-  return record;
-}
-
-// A fresh remote attestation of exactly this target, read from the endpoint its registry names: the published registry for
-// route policy and launch (verifiedRemote), the raw registry for the Mac hold and probe writer (verifiedRawRemote).
+// Only a published-registry attestation authorizes a route.
 function verifiedFrom(registry, entry, value, target) {
   const now = Date.now(), source = value && typeof value === 'object' ? attestationSources.get(value) : null;
   return attestations.has(value) && source?.registry === registry && value.readAt <= now &&
@@ -459,16 +347,14 @@ export function remoteServesModel(value, modelId) {
   const runtime = replacementRuntimeForModel(modelId);
   if (!runtime || value?.agyStatus !== 'ready') return false;
   const { models, modes } = value?.capabilities ?? {};
-  const rows = (models ?? []).filter(row => row?.id === runtime.model);
-  return rows.length === 1 && Array.isArray(rows[0].thinkingOptions) &&
-    rows[0].thinkingOptions.some(option => option?.id === runtime.effort) &&
+  return servesExactEffort(models, runtime.provider, runtime.model, runtime.effort) &&
     (modes ?? []).filter(row => row?.id === runtime.mode).length === 1;
 }
 export const remoteServesNeon = value => remoteServesModel(value, REPLACEMENT_RUNTIME.model);
 export const remoteServesOpus = value => remoteServesModel(value, OPUS_REPLACEMENT_RUNTIME.model);
 
 // Remote agy provider-level positive unavailability: only a resolve read (workspace null) of this target whose provider
-// snapshot positively shows agy-opc missing or disabled. Never inferred from a launch-only, Pi-only, or Cursor-only
+// snapshot positively shows antigravity missing or disabled. Never inferred from a launch-only, Pi-only, or Cursor-only
 // attestation, a transient not-ready status, or a partial model or mode subset.
 export function remoteAgyProviderUnavailable(value) {
   return value != null && value.workspace === null && ['missing', 'disabled'].includes(value.agyStatus);
