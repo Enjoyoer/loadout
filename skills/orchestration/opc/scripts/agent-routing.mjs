@@ -704,26 +704,16 @@ export function offPaceLaunchAllowed(doc = publishedRouting(), chain = undefined
   return Array.isArray(chain) && chain.length > 0 && chain[0] === process.env.PASEO_AGENT_ID &&
     !chain.some(id => prefixes.some(prefix => id.startsWith(prefix)));
 }
-// The local daemon's own serverId, from its read-only `paseo daemon status --json` (local home, never PASEO_HOST), or null
-// when the daemon is not running or the status cannot be read. Decision 359 binds a parity lane's local target to it.
-// Its output is unchanged for Config's publisher; it now runs the trusted installed CLI by absolute path.
+// The local daemon's server id, read once per process from the local Paseo home's server-id file; no daemon call.
+let serverId;
 export function localServerId() {
-  try {
-    const status = localPaseoJson(['daemon', 'status', '--json'], 1 << 20);
-    return status?.localDaemon === 'running' && isTargetId(status.serverId) ? status.serverId : null;
-  } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no parity lane; expires 2027-05-22
+  if (serverId === undefined) {
+    try { serverId = readFileSync(join(process.env.PASEO_HOME || join(homedir(), '.paseo'), 'server-id'), 'utf8').trim(); } catch { serverId = null; }
+    if (!isTargetId(serverId)) serverId = null;
+  }
+  return serverId;
 }
-// The authenticated local daemon id for route policy, admission and launch on every host (decision 443a): the trusted
-// installed CLI's Paseo status (0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2 or 0.20.3) of the local home, only when that daemon is running and its live authenticated
-// connection is reachable (its serverId is then the daemon's own server_info); auth_failed, auth_required, unreachable or
-// not probed reads as unknown. localServerId stays the raw producer and hold-writer reader.
-export function localDaemonId() {
-  try {
-    const status = localPaseoJson(['daemon', 'status', '--json'], 1 << 20);
-    return status?.localDaemon === 'running' && status.connectedDaemon === 'reachable' && isTargetId(status.serverId)
-      ? status.serverId : null;
-  } catch { return null; } // probe-ok: fails closed, an unreadable local daemon status admits no local target; expires 2027-05-22
-}
+export const localDaemonId = localServerId;
 export const isReplacementMode = mode => mode === REPLACEMENT_RUNTIME.mode;
 
 // A record or route that is not exactly the off-pace backup (class, model, thinking, Fast, reason).
