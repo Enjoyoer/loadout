@@ -68,6 +68,7 @@ update() {
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
   step "${f}_stage" "$cur" "$new"; rc=$?
   if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
+  if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
   step "${f}_apply" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
   if [[ $rc == 0 ]]; then say "$t $cur -> $new"; return 0; fi
