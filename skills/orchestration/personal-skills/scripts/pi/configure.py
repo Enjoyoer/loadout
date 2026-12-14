@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from backups import prune_backups
 from credential import check_source, expand
 
-FILES = ("persistent.mjs", "credential.py", "launch.mjs", "mcp_bridge.py", "fleet-routing.mjs")
+FILES = ("persistent.mjs", "credential.py", "launch.mjs", "fleet-routing.mjs")
 
 # Optional read-only Gmail (workspace-mcp). Read-only is enforced three times: the
 # server's --read-only mode (gmail.readonly scope, write tools removed), an explicit
@@ -156,10 +156,8 @@ def build(spec, root):
     model = {"providers": {spec.get("modelProvider", "fleet"): {"baseUrl": base, "apiKey": helper,
         "headers": headers, "api": "openai-responses", "models": models}}}
     model["providers"].update(direct_providers(spec, helper))
-    mcp = {"autoEnableCodemode": True, "mcpServers": {"paseo": {
-           "description": "Paseo agents, workspaces, schedules and browser tools, reached through codemode.",
-           "command": spec.get("python", sys.executable), "args": [str(root / "mcp_bridge.py")], "exposure": "codemode",
-           "env": {"LOADOUT_PI_MCP_URL": "${LOADOUT_PI_MCP_URL}", "LOADOUT_PI_PARENT_MODEL": "${LOADOUT_PI_PARENT_MODEL}", "LOADOUT_PI_PARENT_THINKING": "${LOADOUT_PI_PARENT_THINKING}"}}}}
+    # No "paseo" entry: a same-named mcp.json server would override the scoped one Paseo registers for each agent.
+    mcp = {"autoEnableCodemode": True, "mcpServers": {}}
     if "gmail" in spec: mcp["mcpServers"]["gmail"] = gmail_server(spec["gmail"])
     for name, server in spec.get('mcpServers', {}).items():
         if name.replace('-', '_').lower() in mcp['mcpServers'].keys() | {'paseo'}:

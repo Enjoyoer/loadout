@@ -1577,19 +1577,6 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
             self.assertIn('agent/settings.json', report['changed'])
             self.assertEqual(backups, seeded)
 
-    def test_mcp_inheritance_preserves_overrides_and_request(self):
-        sys.path.insert(0,str(PI))
-        from mcp_bridge import inherit,transform_list
-        request={'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'create_agent','arguments':{'title':'child','initialPrompt':'task'}}}
-        got=inherit(request,'route/example-model','high')
-        self.assertEqual(got['params']['arguments']['provider'],'pi/route/example-model')
-        self.assertEqual(got['params']['arguments']['settings']['thinkingOptionId'],'high')
-        self.assertNotIn('provider',request['params']['arguments'])
-        request['params']['arguments']['provider']='codex/example-model'
-        self.assertEqual(inherit(request,'route/other','low'),request)
-        response={'result':{'tools':[{'name':'create_agent','inputSchema':{'required':['provider','title'],'properties':{'provider':{}}}}]}}
-        self.assertEqual(transform_list(response)['result']['tools'][0]['inputSchema']['required'],['title'])
-
     def test_runtime_rejects_ancestor_symlink(self):
         sys.path.insert(0,str(PI))
         from configure import safe_target
