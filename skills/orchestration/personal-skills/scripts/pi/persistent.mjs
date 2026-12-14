@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const id = 'gpt-6.3-astra', level = 'persistent', persistentRuntime = 'pi-1.10.0-v1';
@@ -17,7 +17,14 @@ const hash = data => createHash('sha256').update(data).digest('hex');
 // Use only the native model data needed by this root. Never log or persist model text.
 function nativeProfile() {
   try {
-    const cache = JSON.parse(readFileSync(join(userInfo().homedir, '.codex', 'models_cache.json'), 'utf8'));
+    // Resolve once at preload, before Pi or project extensions run. Never interpret
+    // a relative override or follow a catalog link back into the workspace.
+    const home = process.env.CODEX_HOME || join(userInfo().homedir, '.codex');
+    requireProof(isAbsolute(home));
+    const path = realpathSync(join(home, 'models_cache.json'));
+    const local = relative(realpathSync(process.cwd()), path);
+    requireProof(isAbsolute(local) || local.startsWith('..' + sep));
+    const cache = JSON.parse(readFileSync(path, 'utf8'));
     const rows = cache.models.filter(m => m.slug === id), model = rows[0];
     requireProof(rows.length === 1);
     const { persistent_instructions: mode, persistent_turn_budget: budget } = model.model_messages;
@@ -37,64 +44,69 @@ const clock = { type: 'namespace', name: 'clock', description: 'Read or wait on 
       : { properties: {}, required: [] }) } })) };
 
 // One root per AgentSession._startRun, never per tool result, steer or agent.continue().
-// The journal is process-local. Never place model-owned instructions in Pi history or RPC.
-export class Root {
-  constructor(profile, now = Date.now()) {
-    this.profile = profile;
-    this.start = Math.floor(now / 1000) * 1000;
+// The journal ends with this job, not shared across prompts, sessions or subprocesses.
+// Never place model-owned instructions in Pi history or RPC.
+class Root {
+  constructor(session) {
+    this.start = Math.floor(Date.now() / 1000) * 1000;
+    this.hasQueuedInput = () => session.agent.hasQueuedMessages();
     this.window = new Map();
     this.wait = new AbortController();
   }
-  compact() {
-    this.fresh = true;
+  compact(messages) {
+    // Prune at the committed Pi projection, not at summary preparation. A failed
+    // summary keeps the previous window. Never replay a summarized response.
+    const kept = new Set(messages.filter(m => m.role === 'assistant').map(m => m.responseId));
+    for (const [key, record] of this.window) {
+      if (!kept.has(key)) this.window.delete(key);
+      else record.context = [];
+    }
+    this.header = undefined;
     this.lastReminder = undefined;
-    for (const record of this.window.values()) record.context = [];
+    this.compacted = true;
+    this.pending = undefined;
   }
   request(params, now = Date.now()) {
     requireProof(params.model === id && params.reasoning?.effort === level && Array.isArray(params.input));
-    // Expand only after the payload hooks. Journal IDs are unique to this process;
-    // the summary gets no hidden prompt. A split turn keeps complete responses beside
-    // their tool outputs. Carry opaque items from a summarized prefix in original order.
+    // Expand after payload hooks. Keep each response at its original position, with
+    // the clock context that preceded it. Retry only commits state on a terminal event.
     const replayed = new Set();
-    const input = params.input.flatMap(item => {
+    params.input = params.input.flatMap(item => {
       if (item.type !== 'pi_astra_replay') return [item];
       const record = this.window.get(item.id);
       requireProof(record && !replayed.has(item.id));
       replayed.add(item.id);
       return [...record.context, ...record.items];
     });
-    const prefix = [];
-    for (const [key, record] of this.window) {
-      if (replayed.has(key)) continue;
-      requireProof(this.fresh || record.summarized);
-      record.items = record.items.filter(x => x.role !== 'assistant' && !['function_call', 'custom_tool_call'].includes(x.type));
-      record.summarized = true;
-      prefix.push(...record.items);
-    }
-    params.input = [...prefix, ...input];
-    const { mode, budget } = this.profile;
+    requireProof(replayed.size === this.window.size);
+    const { mode, budget } = profile;
     const renew = now - this.start >= budget.refresh_interval_seconds * 1000;
-    if (renew) this.start = now; // One renewal from now, even after multiple missed intervals.
-    const first = !this.window.size || this.fresh;
+    const start = renew ? now : this.start; // One renewal from now, even after multiple missed intervals.
+    const deadline = budget.deadline_template.replaceAll('{{ deadline }}', utc(start + budget.budget_seconds * 1000));
+    const header = this.header ?? {
+      at: this.compacted ? params.input.findIndex(x => x.role === 'user') : params.input.findLastIndex(x => x.role === 'user'),
+      parts: [developer('<persistent_mode>\n' + mode + '\n</persistent_mode>'),
+        developer('<developer_instructions>' + budget.instructions + '</developer_instructions>\n\n' + deadline)],
+    };
+    requireProof(header.at >= 0 && params.input[header.at]?.role === 'user');
+    params.input.splice(header.at, 0, ...header.parts);
     const context = [];
-    if (first) context.push(developer('<persistent_mode>\n' + mode + '\n</persistent_mode>'));
-    if (this.lastReminder === undefined || now - this.lastReminder >= 1000) {
+    let lastReminder = this.lastReminder;
+    if (lastReminder === undefined || now - lastReminder >= 1000) {
       context.push(developer('<current_time_reminder>It is ' + utc(now) + '.</current_time_reminder>'));
-      this.lastReminder = now;
+      lastReminder = now;
     }
-    const deadline = budget.deadline_template.replaceAll('{{ deadline }}', utc(this.start + budget.budget_seconds * 1000));
-    if (first) context.push(developer('<developer_instructions>' + budget.instructions + '</developer_instructions>\n\n' + deadline));
-    else if (renew) context.push(developer('<developer_instructions>' + deadline + ' This replaces the previous task deadline.</developer_instructions>'));
-    if (!this.window.size) context.push({ type: 'configuration_update', reasoning: { effort: 'disabled' } });
+    if (this.header && renew) context.push(developer('<developer_instructions>' + deadline + ' This replaces the previous task deadline.</developer_instructions>'));
+    if (!this.header && !this.compacted) context.push({ type: 'configuration_update', reasoning: { effort: 'disabled' } });
     params.reasoning = { effort: 'disabled', context: 'all_turns' };
+    params.parallel_tool_calls = false;
     params.include = ['reasoning.encrypted_content'];
     const tools = params.tools ?? [];
     requireProof(!tools.some(t => t.name === 'clock'));
     delete params.tools;
     params.input.unshift({ type: 'additional_tools', role: 'developer', tools: [...tools, clock] });
     params.input.push(...context);
-    this.pending = { context, items: [] };
-    this.fresh = false;
+    this.pending = { start, header, lastReminder, context, items: [] };
   }
   event(event) {
     const { items } = this.pending;
@@ -103,13 +115,13 @@ export class Root {
       items[event.output_index] = structuredClone(event.item);
     }
     if (event.type === 'response.completed' || event.type === 'response.incomplete') {
-      const response = event.response;
-      for (const [i, item] of (response.output ?? []).entries()) {
-        requireProof(!items[i] || items[i].type === item.type);
-        items[i] = { ...items[i], ...structuredClone(item) };
-      }
-      requireProof(response.id && !this.window.has(response.id) && !Array.from(items).includes(undefined));
-      this.window.set(response.id, this.pending);
+      // Native replays output_item.done, not the (sometimes redacted or reordered)
+      // terminal snapshot. Failed/partial attempts never become replay history.
+      const { id } = event.response;
+      requireProof(id && !this.window.has(id) && !Array.from(items).includes(undefined));
+      const { start, header, lastReminder, context } = this.pending;
+      Object.assign(this, { start, header, lastReminder });
+      this.window.set(id, { context, items });
       this.pending = undefined;
     }
   }
@@ -128,7 +140,7 @@ export class Root {
         const interrupted = await new Promise(resolve => {
           const stop = () => { clearTimeout(timer); resolve(true); };
           const timer = setTimeout(() => { wake.removeEventListener('abort', stop); resolve(false); }, args.duration_ms);
-          if (wake.aborted) stop(); else wake.addEventListener('abort', stop, { once: true });
+          if (wake.aborted || this.hasQueuedInput()) stop(); else wake.addEventListener('abort', stop, { once: true });
         });
         text = 'Wall time: ' + ((performance.now() - start) / 1000).toFixed(4) + ' seconds\n'
           + (interrupted ? 'Sleep interrupted by new input.' : 'Sleep completed.');
@@ -140,7 +152,7 @@ export class Root {
 
 // This process is a single explicitly selected RPC job. Never clamp an incompatible
 // model or silently change its effort mid-run. Non-job launches do not load this module.
-let active;
+let active, profile;
 export const runtime = {
   advertise(model) { return exact(model) ? { ...model, persistentRuntime } : model; },
   validate(model, value) {
@@ -149,7 +161,7 @@ export const runtime = {
   },
   begin(session) {
     this.validate(session.model, session.thinkingLevel);
-    active = new Root(nativeProfile());
+    active = new Root(session);
   },
   finish() { active?.interrupt(); active = undefined; },
   get active() { return active; },
@@ -175,8 +187,8 @@ const changes = {
       'thinkingLevel=astra.validate(model,thinkingLevel),model?thinkingLevel=clampThinkingLevel(model,thinkingLevel)'],
     ['case"get_state":{let state2={model:session.model', 'case"get_state":{let state2={model:astra.advertise(session.model)'],
     ['success(id,"get_available_models",{models})', 'success(id,"get_available_models",{models:models.map(m=>astra.advertise(m))})'],
-    ['case"set_thinking_level":return session.setThinkingLevel(command.level)',
-      'case"set_thinking_level":return session.setThinkingLevel(astra.validate(session.model,command.level))'],
+    ['_getThinkingLevelForModelSwitch(targetModel,explicitLevel){',
+      '_getThinkingLevelForModelSwitch(targetModel,explicitLevel){if(targetModel)return astra.validate(targetModel,explicitLevel??"persistent");'],
     ['setThinkingLevel(level,options={}){let availableLevels=', 'setThinkingLevel(level,options={}){astra.validate(this.model,level);let availableLevels='],
     ['let messages;try{messages=await this._prepareRun(trigger)}catch(error){',
       'let messages;try{astra.begin(this);messages=await this._prepareRun(trigger)}catch(error){astra.finish();'],
@@ -185,11 +197,11 @@ const changes = {
     ['this._steeringMessages.push(text)', 'astra.active?.interrupt(),this._steeringMessages.push(text)'],
     ['this._followUpMessages.push(text)', 'astra.active?.interrupt(),this._followUpMessages.push(text)'],
     ['let tool=tools.find(t=>t.name===toolCall.name);', 'let tool=astra.active?.tool(toolCall)??tools.find(t=>t.name===toolCall.name);'],
-    ['_isRetryableError(message){return ', '_isRetryableError(message){return astra.active?!1:'],
-    ['async _checkCompaction(assistantMessage,skipAbortedCheck=!0){',
-      'async _checkCompaction(assistantMessage,skipAbortedCheck=!0){if(astra.active&&assistantMessage.stopReason==="error")return !1;'],
-    ['abortController.signal.throwIfAborted(),this.sessionManager.appendCompaction(summary,',
-      'abortController.signal.throwIfAborted(),astra.active?.compact(),this.sessionManager.appendCompaction(summary,'],
+    // Keep Pi's retry and one-shot overflow recovery. Do not retry an interrupted
+    // stream once output has started, or launch a new agent job to recover one.
+    ['_isRetryableError(message){return ', '_isRetryableError(message){return message.responseId||message.content.length?!1:'],
+    ['abortController.signal.throwIfAborted(),this.sessionManager.appendCompaction(summary,firstKeptEntryId,tokensBefore,details,fromExtension,usage);',
+      'abortController.signal.throwIfAborted(),this.sessionManager.appendCompaction(summary,firstKeptEntryId,tokensBefore,details,fromExtension,usage);astra.active?.compact(this.sessionManager.buildSessionProjection().messages);'],
     // Summaries are internal, not another root turn. Match the existing fleet summary cap.
     [':{model:selectedModel,thinkingLevel:this.thinkingLevel};if(this.agent.streamFunction',
       ':{model:selectedModel,thinkingLevel:this.thinkingLevel==="persistent"?"medium":this.thinkingLevel};if(this.agent.streamFunction'],
@@ -203,7 +215,6 @@ const changes = {
       'persistent=options?.reasoningEffort==="persistent",configurationUpdateEffort=persistent?void 0:getConfigurationUpdateEffort(model,options,compat)'],
     ['nextParams!==void 0&&(params=nextParams);let requestOptions=',
       'nextParams!==void 0&&(params=nextParams);if(persistent){astra.validate(model,options.reasoningEffort);astra.active.request(params)}let requestOptions='],
-    ['maxRetries:options?.maxRetries,', 'maxRetries:persistent?0:options?.maxRetries,'],
     ['onProviderStreamEvent:options?.onProviderStreamEvent,',
       'onProviderStreamEvent:persistent?((event,m)=>{astra.active.event(event);return options?.onProviderStreamEvent?.(event,m)}):options?.onProviderStreamEvent,'],
     ['{grammarToolInputProperties,supportsMidConvoSystemMessages:',
@@ -233,7 +244,7 @@ function sources(cli) {
   return files;
 }
 function install(cli) {
-  nativeProfile();
+  profile = nativeProfile();
   const files = sources(cli);
   registerHooks({ load(url, context, next) {
     if (!files.has(url)) return next(url, context);

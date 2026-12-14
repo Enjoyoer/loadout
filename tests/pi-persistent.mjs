@@ -8,7 +8,6 @@ import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Root } from '../skills/orchestration/personal-skills/scripts/pi/persistent.mjs';
 
 const fixture = fileURLToPath(import.meta.url);
 const start = Date.UTC(2030, 0, 1), hour = 3600000;
@@ -31,17 +30,34 @@ if (process.argv[1] !== fixture) {
     process.execve = (_, argv) => capture(argv.slice(1));
     (await import('node:child_process')).default.spawn = (_, argv) => capture(argv);
   }
-  const info = os.userInfo();
-  os.userInfo = () => ({ ...info, homedir: process.cwd() });
   syncBuiltinESMExports();
-  let n = 0;
-  Date.now = () => start + n * 12 * hour;
+  const scenario = process.env.FIXTURE;
+  let n = 0, main = 0;
+  Date.now = () => start + (scenario === 'recover' ? n * 60000 : scenario === 'steer' ? 0 : n * 12 * hour);
   const fetch = async (url, init) => {
     assert.equal(String(url), 'https://fixture.invalid/v1/responses');
     const params = JSON.parse(init.body);
-    const output = ++n === 1 ? items : answer;
-    const response = { id: 'response_' + n, status: 'completed', output };
+    n++;
     process.send(params);
+    let output = n === 1 ? items : answer;
+    if (scenario === 'steer' && n === 1) {
+      // Hold generation until Pi has accepted the new input, before sleep even exists.
+      await once(process, 'message');
+      output = [{ ...items[1], name: 'sleep', arguments: '{"duration_ms":43200000}' }];
+    }
+    if (scenario === 'recover' && params.reasoning.effort === 'disabled') {
+      main++;
+      if ([2, 4, 6].includes(main)) {
+        const status = main === 2 ? 429 : 400;
+        const message = status === 429 ? 'rate limit' : 'context window exceeded';
+        return Response.json({ error: { message } }, { status, headers: { 'retry-after-ms': '1' } });
+      }
+      if (main < 7) output = [{ type: 'reasoning', id: 'rs_' + main, summary: [], encrypted_content: 'rs' + main },
+        { type: 'timing', value: main }, { ...items[1], id: 'fc_' + main, call_id: 'call_' + main },
+        { type: 'opaque', value: main }];
+    }
+    // Done events are authoritative, not the terminal snapshot.
+    const response = { id: 'response_' + n, status: 'completed', output: output.map(x => x.type === 'timing' ? { ...x, value: -1 } : x) };
     const events = [{ type: 'response.created', response: { id: response.id } },
       ...output.flatMap((item, output_index) => ['added', 'done'].map(action => ({ type: 'response.output_item.' + action, item, output_index }))),
       { type: 'response.completed', response }];
@@ -54,7 +70,9 @@ if (process.argv[1] !== fixture) {
   mkdirSync(scratch, { recursive: true });
   const dir = mkdtempSync(join(scratch, 'fixture-'));
   const json = (file, data) => writeFileSync(join(dir, file), JSON.stringify(data), { mode: 0o600 });
-  mkdirSync(join(dir, '.codex'));
+  mkdirSync(join(dir, 'native'));
+  const workspace = join(dir, 'work');
+  mkdirSync(workspace);
   for (const name of ['launch.mjs', 'persistent.mjs'])
     copyFileSync(new URL('../skills/orchestration/personal-skills/scripts/pi/' + name, import.meta.url), join(dir, name));
   mkdirSync(join(dir, 'agent'));
@@ -63,12 +81,13 @@ if (process.argv[1] !== fixture) {
   symlinkSync(resolve(dirname(cli), '../../../../..'), join(dir, 'app-1.10.0'), 'junction');
   json('runtime.json', { paseoMcp: { url: 'https://fixture.invalid' } });
   json('agent/settings.json', { codemode: { mode: 'on' }, defaultTools: ['+codemode'], extensions: [join(dir, 'fleet-routing.mjs')] });
-  json('.codex/models_cache.json', {
+  json('native/models_cache.json', {
     models: [{ slug: model.id,
       model_messages: { persistent_instructions: profile.mode, persistent_turn_budget: profile.budget } }] });
-  json('models.json', { providers: { fleet: { api: model.api, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture', models: [model] } } });
-  json('settings.json', { defaultProvider: 'fleet', defaultModel: model.id, defaultThinkingLevel: 'medium', enableInstallTelemetry: false, cacheWarming: 'off' });
-  async function run(effort, launch = true) {
+  json('models.json', { providers: { fleet: { api: model.api, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture', models: [model, { ...model, id: 'other', name: 'Other' }] } } });
+  json('settings.json', { defaultProvider: 'fleet', defaultModel: model.id, defaultThinkingLevel: 'medium', enableInstallTelemetry: false, cacheWarming: 'off',
+    compaction: { enabled: true, keepRecentTokens: 1 }, retry: { enabled: true, baseDelayMs: 1, maxRetries: 1 } });
+  async function run(effort, launch = true, scenario = 'standard') {
     const wire = [], patched = effort === 'persistent';
     const args = ['--mode', 'rpc', '--no-session', '--no-skills', '--model', 'fleet/' + model.id, '--thinking', effort];
     const preload = ['--import', pathToFileURL(fixture).href];
@@ -78,34 +97,52 @@ if (process.argv[1] !== fixture) {
     const argv = JSON.parse(selected.stdout);
     assert.equal(argv.includes('--import'), patched);
     const child = spawn(process.execPath, [...preload, ...(launch ? argv : [cli, ...args])],
-      { cwd: dir, stdio: ['pipe', 'pipe', 'inherit', 'ipc'], env: { HOME: dir, PATH: process.env.PATH, PI_CODING_AGENT_DIR: dir,
-        NODE_DISABLE_COMPILE_CACHE: '1', PI_SKIP_VERSION_CHECK: '1' } });
-    child.on('message', params => wire.push(params));
+      { cwd: workspace, stdio: ['pipe', 'pipe', 'inherit', 'ipc'], env: { HOME: dir, PATH: process.env.PATH, PI_CODING_AGENT_DIR: dir, CODEX_HOME: join(dir, 'native'),
+        FIXTURE: scenario, NODE_DISABLE_COMPILE_CACHE: '1', PI_SKIP_VERSION_CHECK: '1' } });
+    child.on('message', params => {
+      wire.push(params);
+      if (scenario === 'steer' && wire.length === 1) send({ id: 'wake', type: 'steer', message: 'continue' });
+    });
     const send = command => child.stdin.write(JSON.stringify(command) + '\n');
     const timer = setTimeout(() => child.kill(), 12000);
-    let done = false;
+    let done = false, compacted = 0, tools = 0;
     try {
       send({ id: 'list', type: 'get_available_models' });
       for await (const line of createInterface({ input: child.stdout })) {
         const ev = JSON.parse(line);
         assert(!line.includes(profile.mode) && !line.includes(profile.budget.instructions));
+        if (ev.id === 'switch') {
+          assert.equal(ev.success, false);
+          send({ id: 'state', type: 'get_state' });
+          continue;
+        }
         if (ev.type === 'response') assert(ev.success, ev.error);
+        if (ev.id === 'wake') child.send('accepted');
+        if (ev.type === 'tool_execution_start') tools++;
+        if (ev.type === 'compaction_end') {
+          assert(ev.result && ev.willRetry, ev.errorMessage);
+          compacted++;
+        }
         if (ev.id === 'list') {
           const entries = ev.data.models.filter(m => m.provider === 'fleet' && m.id === model.id);
           assert.equal(entries.length, 1);
           if (patched) assert.equal(entries[0].persistentRuntime, 'pi-1.10.0-v1');
-          send({ id: 'state', type: 'get_state' });
+          if (patched) send({ id: 'switch', type: 'set_model', provider: 'fleet', modelId: 'other' });
+          else send({ id: 'state', type: 'get_state' });
         } else if (ev.id === 'state') {
+          assert.equal(ev.data.model.id, model.id);
           assert.equal(ev.data.thinkingLevel, effort);
           if (patched) assert.equal(ev.data.model.persistentRuntime, 'pi-1.10.0-v1');
           send({ id: 'prompt', type: 'prompt', message: 'fixture' });
         } else if (ev.type === 'agent_end') {
-          assert.equal(ev.messages.at(-1).stopReason, 'stop', ev.messages.at(-1).errorMessage);
-          done = true;
+          done = ev.messages.at(-1).stopReason === 'stop';
+          if (!done && scenario !== 'recover') assert.fail(ev.messages.at(-1).errorMessage);
+        } else if (ev.type === 'agent_settled') {
           break;
         }
       }
-      assert(done);
+      assert(done, JSON.stringify({ compacted, tools, requests: wire.map(p => p.reasoning.effort) }));
+      if (scenario === 'recover') { assert.equal(compacted, 2); assert.equal(tools, 3); }
       return wire;
     } finally { clearTimeout(timer); child.kill(); if (child.exitCode === null && !child.signalCode) await once(child, 'exit'); }
   }
@@ -120,27 +157,36 @@ if (process.argv[1] !== fixture) {
     assert.deepEqual(two.input.slice(at, at + items.length), items);
     assert.equal(two.input[at + items.length].type, 'function_call_output');
     assert.match(JSON.stringify(two.input[at + items.length]), /It is 2030-01-01 12:00:00 UTC/);
-    const root = new Root(profile, start);
-    const params = () => ({ model: model.id, input: [], reasoning: { effort: 'persistent' } });
-    root.request(params(), start);
-    for (const i of [3, 2, 0, 1]) root.event({ type: 'response.output_item.done', item: items[i], output_index: i });
-    root.event({ type: 'response.completed', response: { id: 'a' } });
-    const before = params(); before.input.push(...root.replay({ responseId: 'a' }));
-    root.request(before, start + 999);
-    assert.equal(texts(before).filter(s => s.includes('current_time_reminder')).length, 1);
-    root.event({ type: 'response.completed', response: { id: 'b', output: answer } });
-    root.compact();
-    const after = params(); after.input.push(...root.replay({ responseId: 'b' }));
-    root.request(after, start + 30 * hour);
-    assert.deepEqual(after.input.slice(1, 4), [items[0], items[2], items[3]]);
-    assert(texts(after).some(s => s.includes('Due 2030-01-03 06:00:00 UTC.')));
-    assert.equal(texts(after).filter(s => s.includes(profile.mode)).length, 1);
+    assert.equal(one.parallel_tool_calls, false);
+    const user = one.input.findLastIndex(i => i.role === 'user');
+    assert(one.input[user - 2].content[0].text.includes(profile.mode));
+    assert(one.input[user - 1].content[0].text.includes(profile.budget.instructions));
+    assert(one.input[user + 1].content[0].text.includes('current_time_reminder'));
+    assert.equal(one.input[user + 2].type, 'configuration_update');
+    const [, steering] = await run('persistent', true, 'steer');
+    assert.match(JSON.stringify(steering.input), /Sleep interrupted by new input/);
+    assert.equal(texts(steering).filter(s => s.includes('current_time_reminder')).length, 1);
+    const recovered = await run('persistent', true, 'recover');
+    const calls = recovered.filter(p => p.reasoning.effort === 'disabled');
+    assert.equal(calls.length, 7);
+    assert(recovered.filter(p => p.reasoning.effort === 'medium').length >= 2);
+    for (const [i, retained] of [[4, 3], [6, 5]]) {
+      const request = calls[i];
+      const wire = request.input.filter(x => ['reasoning', 'timing', 'function_call', 'opaque', 'function_call_output'].includes(x.type));
+      assert.deepEqual(wire.map(x => x.type), ['reasoning', 'timing', 'function_call', 'opaque', 'function_call_output']);
+      assert.equal(wire[0].id, 'rs_' + retained);
+      assert.equal(wire[1].value, retained);
+      assert.equal(wire[3].value, retained);
+      assert.equal(wire[4].call_id, 'call_' + retained);
+      assert.equal(texts(request).filter(s => s.includes(profile.mode)).length, 1);
+      assert(texts(request).some(s => s.includes('Due 2030-01-02 00:00:00 UTC.')));
+    }
     // Independent Pi sessions have distinct random prompt-cache IDs.
     const ordinary = requests => {
       assert(requests[0].prompt_cache_key && requests[0].prompt_cache_key === requests[1].prompt_cache_key);
       return requests.map(({ prompt_cache_key, ...body }) => body);
     };
     assert.deepEqual(ordinary(await run('medium')), ordinary(await run('medium', false)));
-    console.log('Pi RPC, first budget, clock tool, ordered continuation, expiry, compaction and ordinary wire passed');
+    console.log('Pi RPC, order, renewal, pending steer, retry, two overflow summaries, bounded replay, model refusal and Medium passed');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
