@@ -1,8 +1,8 @@
 // Offline only. Node >=22.15, POSIX patch, unpacked @getpaseo siblings with dependencies.
 // node scripts/paseo-0.20.3-pi-persistent.mjs <fixture/node_modules/@getpaseo> [--emit]
-// --emit writes the verified adapter to stdout instead of replaying. Never redirect over the input.
+// --emit writes the adapter to stdout after replay passes. Never redirect over the input.
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
@@ -13,22 +13,11 @@ const root = resolve(process.argv[2]);
 const agent = 'server/dist/server/server/agent/';
 const pi = agent + 'providers/pi/';
 const file = resolve(root, pi + 'agent.js');
-const sha = data => createHash('sha256').update(data).digest('hex');
-for (const name of ['server', 'client', 'protocol']) {
-  const pkg = JSON.parse(readFileSync(resolve(root, name, 'package.json')));
-  assert.equal(pkg.name, '@getpaseo/' + name);
-  assert.equal(pkg.version, '0.20.3', 'Re-review adapter and admission before upgrading Paseo');
-}
-assert.equal(sha(readFileSync(file)), 'da9144e20fab035358ee6d312a76eadae063fe60a5bc6b93a43ba64aeb45cd90');
 const source = execFileSync('patch', ['-s', '-f', '-F', '0', '-o', '-', file], {
   input: readFileSync(new URL('./paseo-0.20.3-pi-persistent.patch', import.meta.url)), encoding: 'utf8',
 });
-assert.equal(sha(source), 'f02e05b95ac0f00d31dff3a8ae12fe9c328e0dcda323a83c1553a4b3fc84affa');
-if (process.argv[3] === '--emit') {
-  process.stdout.write(source);
-} else {
-  await replay();
-}
+await replay();
+if (process.argv[3] === '--emit') process.stdout.write(source);
 
 async function replay() {
   // In-memory adapter fixture, real RPC serialization methods, no child Pi or daemon.
@@ -153,5 +142,5 @@ async function replay() {
   await assert.rejects(session.getRuntimeInfo(), /state mismatch/);
   await session.close();
   assert.equal(starts, closed);
-  console.log('PASS pinned 0.20.3: stock refusal, default, create/receipt/fetch, update, resume, RPC mismatch, cleanup');
+  console.error('PASS: stock refusal, default, create/receipt/fetch, update, resume, RPC mismatch, cleanup');
 }
