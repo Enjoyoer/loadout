@@ -114,6 +114,10 @@ function Daemon-Start { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorActio
 function Daemon-Ok { if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
   for ($i = 0; $i -lt 36; $i++) { try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }; Start-Sleep 5 }
   throw 'Paseo daemon not reachable' }
+function Daemon-Heal {  # any installer may stop node.exe: the daemon must answer again before a tool counts as done
+  if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
+  try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }
+  Log 'Paseo daemon not reachable; starting paseo-daemon'; Start-ScheduledTask -TaskName paseo-daemon; Daemon-Ok }
 function Node-Msi($v, $dir) { $f = "node-v$v-x64.msi"; if (-not (Test-Path "$dir\$f")) {
     $sum = ((Invoke-RestMethod "https://nodejs.org/dist/v$v/SHASUMS256.txt" -TimeoutSec 30) -split "`n" | Where-Object { $_ -match " $f$" }) -split ' ' | Select-Object -First 1
     Get-File "https://nodejs.org/dist/v$v/$f" "$dir\$f" $sum }; "$dir\$f" }
@@ -220,9 +224,9 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'node', 'paseo', 'rustdesk', '
   Log "$name installed=$c latest=$n"
   if (-not $n -or -not (Newer $n $c) -or (Has "$St\failed" "$name $n")) { continue }
   try { & $t.stage $c $n } catch { Log "$name stage: $_"; if ("$_" -notlike 'LATER:*') { Once "stage $name $n" "$name $n not installed, staging failed: $_" }; continue }
-  try { & $t.apply $c $n; & $t.ok $n; Log "$name $c -> $n ok"; Say "$name $c -> $n"; continue } catch { $why = "$_"; Log "$name failed: $why" }
+  try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok"; Say "$name $c -> $n"; continue } catch { $why = "$_"; Log "$name failed: $why" }
   Add-Content "$St\failed" "$name $n"
-  try { & $t.back $c $n; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
+  try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
   catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person" }
 }
 if ($Mode -eq 'run') { Flush }

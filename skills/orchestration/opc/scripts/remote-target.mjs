@@ -1,5 +1,5 @@
 // Read provider catalogs and workspace placement through the installed Paseo SDK.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -52,11 +52,12 @@ async function loadSdk() {
 // "cli", reconnect off), the async wrapper that awaits the connect and rethrows its error, by its export name there.
 // Anything but exactly one such export finds nothing.
 async function findConnectToDaemon(root) {
+  const absent = read => { try { return read(); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; } };
   const utils = join(root, 'dist', 'utils', 'client.js');
-  if (existsSync(utils)) return (await import(pathToFileURL(utils).href)).connectToDaemon;
+  if (absent(() => statSync(utils))) return (await import(pathToFileURL(utils).href)).connectToDaemon;
   const dir = join(root, 'dist', 'chunks'), found = [];
   const esc = name => name.replace(/\$/g, '\\$');
-  for (const file of existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith('.js')) : []) {
+  for (const file of (absent(() => readdirSync(dir)) ?? []).filter(name => name.endsWith('.js'))) {
     const text = readFileSync(join(dir, file), 'utf8');
     if (!text.includes('clientType:"cli"') || !text.includes('reconnect:{enabled:!1}')) continue;
     for (const [, wrapper] of text.matchAll(/async function ([\w$]+)\(([\w$]+)\)\{try\{return await [\w$]+\(\2\)\}catch\(([\w$]+)\)\{throw [\w$]+\(\{\.\.\.\2,error:\3\}\)\}\}/g)) {
