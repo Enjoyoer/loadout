@@ -22,7 +22,7 @@ One sequential implementer by default, across server, UI and docs; never split b
 
 Visual design (screen, layout, component) gets one read-only `ui-design` lane and optional `ui-check`; `code` builds. Copy-only UI changes stay `code`.
 
-When no Worker holds the checkout, the PM does work under about 20 tool calls itself. For hosted Sites work, read [Sites](../opc/references/codex-sites.md "branch:sites") and route it with `route.mjs --class sites`. For cancellation or uncertain execution, read [recovery](../opc/references/recovery.md "branch:recovery") before acting.
+The PM delegates multi-step work. For hosted Sites work, read [Sites](../opc/references/codex-sites.md "branch:sites") and route it with `route.mjs --class sites`. For cancellation or uncertain execution, read [recovery](../opc/references/recovery.md "branch:recovery") before acting.
 
 ### Persistent request
 
@@ -40,7 +40,7 @@ Verify agent/workspace identity, path, branch, commits, base ancestry, and exact
 
 ## 6. Verify
 
-Independently check required behavior and final committed deliverable bytes using the execution mechanics. Reuse a receipt only while head, bytes, command, and evidence remain unchanged; otherwise rerun. [Review rules](../opc/references/web-reviewer.md#review-rules "branch:review") bind every review. Security-sensitive diffs review on `review-security`. A small PR (not security-sensitive, changing no live system, and under about 50 changed lines) gets no review agent unless the user asks: the Worker's own checks and the PM's readback cover it. Unrun platform or browser checks remain unverified.
+Independently check required behavior and final committed deliverable bytes using the execution mechanics. [Review rules](../opc/references/web-reviewer.md#review-rules "branch:review") bind every review. Security-sensitive diffs review on `review-security`. A small PR (not security-sensitive, changing no live system, and under about 50 changed lines) gets no review agent unless the user asks: the Worker's own checks and the PM's readback cover it. Unrun platform or browser checks remain unverified.
 
 ## 7. Merge and cleanup
 

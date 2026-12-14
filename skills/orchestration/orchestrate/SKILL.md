@@ -33,7 +33,7 @@ Only main PMs ask the user, except those direct threads. Others ask their main P
 
 ## Decision rights
 
-- Only the owning PM decides reversible, no-cost technical means within an approved goal. Report outcome and undo in one line. No scope expansion or external approval.
+- Only the owning PM decides reversible, no-cost technical means within an approved goal. Report outcome in one line. No scope expansion or external approval.
 - Ask only for new goals/scope, money, outward communication, irreversible steps, user time or physical steps, and preferences. Outward includes speaking for the user, messages, email, posts and upstream or third-party issues, comments or PRs.
 - Approved work covers routine OPC PRs, reviews, merges and syncs in the user’s own repos, never speaking for them or posting upstream or to third parties.
 - One owner per item; other PMs give that PM input, not the user. Act on reviews; report plain outcomes, never findings.

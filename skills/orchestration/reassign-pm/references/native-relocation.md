@@ -16,10 +16,10 @@ Evidence in the installed packages: CLI `commands/agent/import.js`; protocol `me
 Expose a supported client/API operation, with matching CLI/tool surface, to move an existing agent by `agentId` to `workspaceId`, optionally transferring its parent. It must:
 
 - Preserve the Paseo ID, provider session/native handle and timeline, exact model ID, mode/thinking/features, role labels, and archived state.
-- Validate the destination and cwd before mutation. Preserve valid worker worktree cwd; for a missing or renamed cwd, require an explicit supported provider-aware rebinding operation rather than an alias.
-- Update workspace membership and ownership together, reject unsafe running-agent moves without interrupting mission work, and return a snapshot that can be checked.
-- Be idempotent, roll back a failed move, and prevent workspace archive from racing with the transfer.
+- Preserve valid worker worktree cwd; for a missing or renamed cwd, require an explicit supported provider-aware rebinding operation rather than an alias.
+- Update workspace membership and ownership together and return a snapshot that can be checked.
+- Be idempotent.
 
 Acceptance checks: move an idle worker and watcher, including one with a distinct worktree cwd; retain IDs and history; reject a missing cwd or invalid destination without mutation; verify an authorized old-workspace archive leaves moved agents unarchived. Include exact Claude and OpenCode model-ID round trips.
 
-Until that operation or an equivalent supported contract exists, report the affected agent IDs and preserve them in place. Do not embed archive/import or storage-edit workarounds in this skill.
+Until that operation or an equivalent supported contract exists, report the affected agent IDs. Do not embed archive/import or storage-edit workarounds in this skill.
