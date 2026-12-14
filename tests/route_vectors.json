@@ -187,6 +187,11 @@
   }
  },
  {
+  "name": "one persistent request with exact served effort",
+  "inputs": {"class":"code","named":"persistent","astra":"served"},
+  "expect": {"rowId":"CODE-PERSISTENT-PI","refusal":null,"preview":true}
+ },
+ {
   "name": "one native persistent request",
   "inputs": {"class":"code","named":"persistent"},
   "expect": {"rowId":"CODE-PERSISTENT","refusal":null,"preview":true}

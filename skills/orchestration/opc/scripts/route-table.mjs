@@ -18,7 +18,7 @@ export const INPUTS = Object.freeze({
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   codexOverride: ['off', 'on'], // active window with the ordinary GPT equivalent served
   opus: ['no', 'served'],
-  astra: ['no', 'served'], // exact eligible default PM row
+  astra: ['no', 'served'], // exact served effort for the selected policy
   sonnet: ['no', 'served'], // exact Pi Sonnet high for the call-coach Codex stop
   codexAlt: ['no', 'served'], // exactly one catalog row serves the class's Claude row for a published Codex weekly stop (pm, research, smoke, watcher and the browser classes), or for a Claude forecast alternative (research)
   sol: ['no', 'served'],
@@ -121,10 +121,14 @@ const ROWS = [
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }),
     refuses: BROWSER_STOPPED },
+  { order: 90.4, id: 'CODE-PERSISTENT-PI', when: { class: ['code'], named: ['persistent'], astra: ['served'] }, resolverOnly: true,
+    source: 'policy-default', provider: 'pi', refuses: CODEX_STOPPED,
+    output: Object.freeze({ provider: 'pi', model: ASTRA_MEDIUM.model, effort: 'persistent', fastMode: false }),
+    note: 'requests persistent mode; the client cannot confirm the server activated it' },
   { order: 90.5, id: 'CODE-PERSISTENT', when: { class: ['code'], named: ['persistent'] }, resolverOnly: true,
     source: 'policy-default', provider: 'codex', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
-    note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.3 events carry no marker)' },
+    note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.4 events carry no marker)' },
   // A Codex weekly stop outranks pace and the Codex override.
   // No native replacement is eligible during a stop. Only the exact served Claude alternative remains.
   { order: 93, id: 'CODE-STOP-XH', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },

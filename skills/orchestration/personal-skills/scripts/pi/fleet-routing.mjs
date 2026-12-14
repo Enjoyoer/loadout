@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { userInfo } from 'node:os';
 import { loadGuardConfig, refusalReason, serviceGuard } from './service-guard.mjs';
 export function validateCodemode(pi) {
   const tools = pi.getActiveTools();
@@ -21,6 +22,36 @@ export function enforceCodemode(pi, terminate = code => process.exit(code)) {
     throw error;
   }
 }
+// Codex Persistent is a local turn budget, not an API effort. Keep the model's
+// instructions on the wire only; Pi owns tool and same-session message replay.
+function persistentTurn() {
+  const home = process.env.CODEX_HOME || join(userInfo().homedir, '.codex');
+  if (!isAbsolute(home)) throw Error('Expected absolute CODEX_HOME');
+  const file = realpathSync(join(home, 'models_cache.json'));
+  const local = relative(realpathSync(process.cwd()), file);
+  if (!isAbsolute(local) && !local.startsWith('..' + sep)) throw Error('Workspace catalog');
+  const model = JSON.parse(readFileSync(file, 'utf8')).models.find(m => m.slug === 'gpt-6.3-astra');
+  const { persistent_instructions: mode, persistent_turn_budget: budget } = model.model_messages;
+  if (!mode.trim() || !budget.instructions.trim() || !(budget.budget_seconds > 0)
+      || !budget.deadline_template.includes('{{ deadline }}')) throw Error('Missing Persistent instructions');
+  let start = Math.floor(Date.now() / 1000) * 1000;
+  const utc = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+  const developer = text => ({ type: 'message', role: 'developer', content: [{ type: 'input_text', text }] });
+  return payload => {
+    const now = Date.now();
+    if (budget.refresh_interval_seconds > 0 && now - start >= budget.refresh_interval_seconds * 1000) start = now;
+    const deadline = budget.deadline_template.replaceAll('{{ deadline }}', utc(start + budget.budget_seconds * 1000));
+    const at = payload.input.findLastIndex(item => item.role === 'user');
+    if (at < 0 || payload.model !== model.slug || payload.reasoning?.effort !== 'persistent') throw Error('Invalid Persistent request');
+    payload.input.splice(at, 0, developer(`<persistent_mode>\n${mode.trim()}\n</persistent_mode>`),
+      developer(`<developer_instructions>${budget.instructions}</developer_instructions>\n\n${deadline}`));
+    payload.input.push(developer(`<current_time_reminder>It is ${utc(now)}.</current_time_reminder>`),
+      { type: 'configuration_update', reasoning: { effort: 'disabled' } });
+    payload.reasoning = { effort: 'disabled', context: 'all_turns' };
+    payload.parallel_tool_calls = false;
+  };
+}
+
 export function preparePayload(payload, { model, sessionId, turnId, cwd, tier, requestId }) {
   if (model?.provider === 'fleet' && ['chatgpt-web/extra-high', 'chatgpt-web/pro'].includes(model.id))
     throw Error('retired web model cannot be used');
@@ -1992,8 +2023,13 @@ export default function(pi) {
       .some(model => model?.api === 'anthropic-messages' && typeof model.baseUrl === 'string' && model.baseUrl
         && url.startsWith(model.baseUrl.replace(/\/+$/, '') + '/')));
   });
+  let persistent;
   pi.on('before_agent_start',async(_event,ctx)=>{
     enforceCodemode(pi);turnId=randomUUID();
+    persistent = undefined;
+    if (ctx.thinkingLevel === 'persistent') {
+      try { persistent = persistentTurn(); } catch { /* refuse in the request hook below */ }
+    }
     // Fail closed for this turn until its own lookup succeeds; never keep the previous turn's tier.
     intent={tier:null,source:'opc labels',lookupFailed:true,error:'agent label lookup did not complete'};tiers=null;
     try{const labels=await agentLabels();limit.labels(labels);intent=resolveTierIntent(labels);}
@@ -2025,6 +2061,7 @@ export default function(pi) {
         if(on&&rejectedAt!==null) row.advisorRejected=true;
         sent={advisor:row.advisor,key,requestId:id,turnId};
       }
+      if (ctx.thinkingLevel === 'persistent') persistent(prepared);
       prepared=withAdvisorHistory(prepared);
       record(row);
       return prepared;

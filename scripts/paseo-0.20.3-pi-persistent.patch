@@ -1,0 +1,21 @@
+--- a/dist/server/server/agent/providers/pi/agent.js
++++ b/dist/server/server/agent/providers/pi/agent.js
+@@ -105,4 +105,5 @@
+     { id: "xhigh", label: "XHigh", description: "Very deep reasoning" },
+     { id: "max", label: "Max", description: "Extreme reasoning" },
++    { id: "persistent", label: "Persistent", description: "Persistent reasoning" },
+ ];
+ const PI_INSTALL_URL = "https://pi.dev/docs/latest/quickstart";
+@@ -130,4 +131,5 @@
+         value === "high" ||
+         value === "xhigh" ||
++        value === "persistent" ||
+         value === "max");
+ }
+@@ -786,5 +788,5 @@
+             return false;
+         }
+-        if (option.id === "xhigh" || option.id === "max") {
++        if (option.id === "xhigh" || option.id === "max" || option.id === "persistent") {
+             return mapped !== undefined;
+         }
