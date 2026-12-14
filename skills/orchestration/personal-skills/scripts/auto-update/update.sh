@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fleet auto-update, macOS and Linux (owner rule 2026-12-14): every stack tool on this host goes to its latest stable
 # release automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
-# health-check, roll back once on failure, then send the owning PM one line per change or rollback. Silent when current.
+# health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   update.sh plan            tool, installed, latest; changes nothing
 #   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy brew node genui cpa
 #                             paseo tailscale rustdesk)
@@ -71,7 +71,7 @@ update() {
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
   step "${f}_apply" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
-  if [[ $rc == 0 ]]; then say "$t $cur -> $new"; return 0; fi
+  if [[ $rc == 0 ]]; then log "$t $cur -> $new ok"; return 0; fi
   echo "$t $new" >> "$ST/failed"; local why; why=$(tail -1 "$LOG" | cut -c1-160)
   step "${f}_back" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$cur"; rc=$?; fi

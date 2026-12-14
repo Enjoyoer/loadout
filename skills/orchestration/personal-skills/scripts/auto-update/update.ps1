@@ -1,6 +1,6 @@
 # Fleet auto-update, Windows (owner rule 2026-12-14): every stack tool on this host goes to its latest stable release
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
-# health-check, roll back once on failure, then send the owning PM one line per change or rollback. Silent when current.
+# health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
 # Tools: claude codex pi agy node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
@@ -224,7 +224,7 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'node', 'paseo', 'rustdesk', '
   Log "$name installed=$c latest=$n"
   if (-not $n -or -not (Newer $n $c) -or (Has "$St\failed" "$name $n")) { continue }
   try { & $t.stage $c $n } catch { Log "$name stage: $_"; if ("$_" -notlike 'LATER:*') { Once "stage $name $n" "$name $n not installed, staging failed: $_" }; continue }
-  try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok"; Say "$name $c -> $n"; continue } catch { $why = "$_"; Log "$name failed: $why" }
+  try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok"; continue } catch { $why = "$_"; Log "$name failed: $why" }
   Add-Content "$St\failed" "$name $n"
   try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
   catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person" }
