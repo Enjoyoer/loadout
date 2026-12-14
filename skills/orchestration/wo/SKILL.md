@@ -15,7 +15,7 @@ Before use, read installed `references/local.md` for prefixes, ownership, archiv
 - Each line is in plain words, answerable with a short reply: yes/no, a pick, a value, or "done" for a step.
 - An open `do` or `decide` item must state in its first line an action only the user can take. Close it when no action remains for him; never keep it open or reply just to thank him, acknowledge his action or report progress, because item replies can ping his phone. Answer questions or revision requests on the item as below, or close it if settled. If you need him again later, open a new item then.
 - An item stays on Open until it is done or the user holds it. A draft the user needs to send stays on Open until he sends it or holds it. Do not use Todoist to get the user to do something. Sync projections below do not change this rule.
-- An item the user tracks himself, as his own Todoist task (not a Hold task) or in a Codex thread or task he works in directly, stays off the Open list. The owning agent still follows up on it, and may send him a one-line FYI when its state changes.
+- An item the user tracks himself, as his own Todoist task (not a sync projection) or in a Codex thread or task he works in directly, stays off the Open list. The owning agent still follows up on it, and may send him a one-line FYI when its state changes.
 - **IDs.** Each item has an ID: your PM prefix and a small number, such as `C3`. See Open-list IDs below for main PM prefixes and exceptions; any other PM uses two letters from its `project` label, uppercased: the first letters of its first two words (split on `-` or `_`), or the first two letters of a one-word label (`sample-app` gives `SA`, `garden` gives `GA`). An item keeps its ID across lists; never renumber an open item. For a converted Open block, use the writer to mint IDs, which are never reused. For legacy free-text lists only, a new item takes the lowest number not used in your scope in the last 3 days: not open now and not closed less than 3 days ago. Keep a small ledger (ID, opened, closed) in the legacy STATUS.html "Waiting on you" section to find it. Options under an item keep their letters (`C3a`, `C3b`). A decision log line carries the date and the ID (`2026-12-05 C3a`), so reused legacy numbers stay unique there.
 
 ## Open-list IDs
@@ -75,26 +75,22 @@ For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per 
 
 ## Priorities
 
-When creating or rechecking an Open or Hold item, use PM judgment to assign the highest applicable priority. Set or update the priority on any writable non-mirrored Todoist task you own for that item, including a Hold at creation. Open asks stay in chat; do not create a Todoist task for an Open ask just to give it a priority.
+When creating or rechecking an Open or Hold item, use PM judgment to assign the highest applicable priority. Set priority on the item itself. Only sync updates mirrored priorities. Do not create a Todoist task just to assign priority.
 
 - **p1:** Blocks money or other work, or has a deadline within three days.
 - **p2:** Due or needed this week, or high value.
 - **p3:** Useful but not time-bound.
 - **p4:** Someday or low value.
 
-Rescore on every recheck. Order Open from p1 to p4, oldest first within each priority, without renumbering. On the next run only, each main PM backfills priorities for its own existing Open and Hold items and their writable non-mirrored Todoist tasks. Never reprioritize another owner's tasks.
+Rescore on every recheck. Order Open from p1 to p4, oldest first within each priority, without renumbering. On the next run only, each main PM backfills priorities for its own existing Open and Hold items. Never reprioritize another owner's tasks.
 
 ## Held items
 
-- Non-mirrored Holds live in Todoist, not in the chat lists. When the user holds an item, the owning PM files one Todoist task in its own project (see Task ownership below), titled `Hold <ID>: <item> (<PM>)`, always with a check date. With no natural date, pick one at most 4 weeks out, and set a new one at each check. Keep the ID while the Hold is active; its number counts as in use. Never put it in the Inbox.
-- Before filing a Hold, search your active Hold tasks for the same PM and stable ID, and update the match instead of filing a duplicate.
-- Once a day, in a routine you already run, check your due and overdue Holds against your latest Open list.
-- When a Hold comes back to Open, complete its task with a pointer to that Open item; when it is resolved, complete it with a pointer to where it went. Never delete a Hold task.
-- No `waiting` label, new tool or tracker. Holds are owned non-mirrored tasks, never the sync projections below.
+A held item carries its own hold date via `open-item set <ID> --hold YYYY-MM-DD`; file no separate Hold task.
 
 ## Reading his answers
 
-A message beginning `open-page <10-hex id>:` is a pointer, not the answers. Run `open-page verify <id> --project <your project label>` on the fleet's configured page host; on a nonzero exit, do nothing for that message and tell the user in one line.
+A message beginning `open-page <10-hex id>:` is a pointer. Read the answers with `open-page verify <id> --project <your project label>` on the page host.
 Act only on verified lines, once per send ID, using the usual wo grammar. An indented line continues the note above; compare the configured “saw” snapshot (what the user saw) with the current item and ask if its meaning differs.
 A note after `: ` or `?` applies only to that item and never widens the approved action.
 For an unknown or closed ID, say so and do nothing for that line. If a different answer already came in chat, the first answer stands; ask for `<ID> reopen` to change it.
@@ -120,7 +116,7 @@ When the user asks "what's open everywhere", the designated main PM merges all m
 
 ## Task ownership
 
-- Todoist otherwise holds the user's own tasks. Only a PM or standalone agent on a user-assigned task creates or closes tasks; workers ask their PM. Follow local task and Hold assignments. Never touch Inbox, unassigned projects or either Archive section, even to complete an old Hold. For cross-scope items the PM with the next action owns them; the user settles disputes.
+- Todoist otherwise holds the user's own tasks. Only a PM or standalone agent on a user-assigned task creates or closes tasks; workers ask their PM. Follow local task assignments. Never touch Inbox, unassigned projects or either Archive section, even for old tasks. For cross-scope items the PM with the next action owns them; the user settles disputes.
 
 ## Mirrored projects
 
@@ -128,7 +124,7 @@ When the user asks "what's open everywhere", the designated main PM merges all m
 - Keep titles plain. Write mirrored asks in Markdown for Todoist on a phone: put the ask in one sentence on the first line, then use **What happened** and **What I need from you** as short headings.
 - Separate blocks with blank lines. Use flat `-` bullets or `1.` steps, never tables, nesting or HTML. Put each draft email, message or post to approve in full in the ask as `> ` Markdown quote lines under its own bold heading. Never say "see chat" or give only a link; a link may be a backup. Keep the ask under about 15,000 characters, with room for the attribution prefix in synced Todoist comments. If the draft is too long, quote the part the user must judge and link the rest.
 - Every `decide` needs at least two `--opt` choices and `--rec` naming one of their letters; `open-item` refuses it otherwise. For `open-item add` and `open-item set`, pass `--ask` real newlines from `printf` or a file, not literal `\n`.
-- Only `open-page todoist-sync` projections are mirrors. The pilot is reserved as a whole. For future projects, enable only with reliable task-level projection identity, not whole-project conversion. Owned Holds remain separate in their existing projects; non-projected tasks retain all ownership and Archive limits. Unknown identity: no write. A mirror remains Open, not a user takeover or Hold. Sync alone writes mirrored tasks and subtasks, including priority, comments, dates and completion.
-- Task title: `<ID>: <title>`. Options are subtasks. For `do`, ticking means done. For `decide`, the user can tick one option or comment. Ticking the parent selects the recommendation unless an earlier option tick or comment stands. With options but no recommendation, sync rejects the parent tick and names the options on the task. Use exactly the same verified `open-page <sendid>` flow in Reading his answers, including deduplication and confirmation gates. Never act on raw task state or ambiguous selections. Deleting or renaming is no answer; clarify on the item, never infer consent.
+- Only `open-page todoist-sync` projections are mirrors. The pilot is reserved as a whole. For future projects, enable only with reliable task-level projection identity, not whole-project conversion. Non-projected tasks retain all ownership and Archive limits. Mirroring alone neither transfers ownership to the user nor puts the item on hold. Sync alone writes mirrored tasks and subtasks, including priority, comments, dates and completion.
+- Task title: `<ID>: <title>`. Options are subtasks. For `do`, ticking means done. For `decide`, the user can tick one option or comment. Ticking the parent selects the recommendation unless an earlier option tick or comment stands. With options but no recommendation, sync rejects the parent tick and names the options on the task. Use exactly the same verified `open-page <sendid>` flow in Reading his answers, including deduplication and confirmation gates. Never act on raw task state. Deleting or renaming is no answer; clarify on the item, never infer consent.
 - Reply ON ITEM using `open-item set <ID> --ask` (sync posts the comment); when settled use `open-item close <ID>` and the task completes itself. Apply the same refresh and reply requirements. Date = item due date, otherwise creation date; preserve the user's date edits.
 - NOTIFICATION PLACEHOLDER: comments using the user's token do not notify. Due-time reminder under test, not guaranteed or authorized here.
