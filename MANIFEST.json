@@ -503,15 +503,15 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 20830,
-      "sha256": "e32f84de3a97237d05a53d31774f927c6f8dd18cfb27565a4e0d927300fbebf2"
+      "bytes": 20807,
+      "sha256": "b907db688ca4b93e4c5d1a435af578fb77685da6c2e341c948a8c75282a72ea0"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 28530,
-      "sha256": "a5516741784135c1d28c2ee6d0e526d1c0b0601b0a0c745e6c79ee2206710c02"
+      "bytes": 28532,
+      "sha256": "9c5f3f42d80ad55989d9dcb22df0bf5d0bedf97a9977f544c81d2d0aee2ef9ba"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
