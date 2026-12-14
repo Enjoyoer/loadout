@@ -16,6 +16,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { paseoHome, resolveDaemonTarget } from "./daemon-target.ts";
+import { isAbsent } from "./fs-probe.ts";
 
 /** The fields of an agent snapshot this reads. A loaded agent's snapshot carries activeTurn (null when idle); a stored one has none. */
 export type EndedSnapshot = {
@@ -45,14 +46,16 @@ export type ReadResult<T, S> = { ended: false; value: T; after: S | undefined } 
 
 type Seen = { closed: boolean; archived: boolean };
 
-/** The local credential the daemon writes to <PASEO_HOME>/local-credential for its own CLI, as that CLI reads it; else null. */
+/** The local credential the daemon writes to <PASEO_HOME>/local-credential for its own CLI; null when absent or malformed. */
 function localCredential(env: NodeJS.ProcessEnv): string | null {
+  let token: string;
   try {
-    const token = readFileSync(path.join(paseoHome(env), "local-credential"), "utf8").trim();
-    return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
-  } catch {
-    return null;
+    token = readFileSync(path.join(paseoHome(env), "local-credential"), "utf8").trim();
+  } catch (error) {
+    if (isAbsent(error)) return null;
+    throw error;
   }
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
 /**
