@@ -1,7 +1,7 @@
 import {
   assertLiveResolution, CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, DEVIN_FIRST_SOURCE, exactClaudeRow, isGptOrWebRoute, OFF_PACE_SOURCES,
   OPN_BROWSER_EXCEPTION, OPN_BROWSER_STOP, opnBrowserStopRoute,
-  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, ordinaryCodeRoute, recordedRouteEntry, replacementSettings, resolveOpnBrowserRow,
+  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, ordinaryCodeRoute, recordedRouteEntry, resolveOpnBrowserRow,
   resolveWorkerSurface, selectOpnBrowserMode, withBrowserBrief,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
@@ -64,11 +64,6 @@ function withLaunchFast(requested, route, fast) {
   if (legacySolReviewShape(route) && requested.features) requested.features.fast_mode = fast;
   return requested;
 }
-// A replacement launch's settings are exactly its fixed ones (agent-routing.mjs replacementSettings), nothing added.
-function replacementRequestSettings(value) {
-  if (!isDeepStrictEqual(value, replacementSettings())) throw Error('replacement Worker settings must be exactly its fixed settings');
-  return structuredClone(value);
-}
 
 export function managedWorkerNames({ taskId, lane }) {
   const id = required(taskId, 'task id');
@@ -128,10 +123,7 @@ export function buildManagedWorkspaceRequest({ taskId, lane, sourcePath, baseBra
 
 // task is the destination task record (readTask) whose id is taskId, and taskClass the lane's intended class; with them
 // a recorded lane takes only its recorded route and every route meets the class's owner rules (agent-routing.mjs
-// validateLaunchedWorkerRoute). The request always creates a Worker, so it is routed and gated only as one. A replacement
-// lane (route source replacement, recorded by route.mjs) also takes target, the launch target {daemon, local, platform},
-// whose daemon is the create_workspace result's serverId, and capabilities, MCP inspect_provider's result for the
-// replacement provider on it with MCP list_models rows as models. An off-pace lane runs only on its recorded branch.
+// validateLaunchedWorkerRoute). A Worker runs only on its recorded branch.
 // A launch build decides on one validated route-inputs snapshot (withRouteInputs).
 export function buildManagedWorkerRequest(options) {
   return withRouteInputs(() => buildManagedIn(options));
@@ -143,7 +135,7 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   if (taskClass === 'opn-browser' || isOpnBrowserRoute(route)) {
     throw Error('an opn-browser Worker runs in the PM\'s own workspace (buildInPlaceWorkerRequest), never a managed worktree');
   }
-  // A remote target is only a recorded off-pace lane's (replacement or bound pace-backup), with a fresh attestation
+  // A remote target is only a recorded off-pace lane's (Cursor or bound pace-backup), with a fresh attestation
   // readRemoteAgyTarget / readRemoteNeonTarget returned.
   const remoteLaunch = target?.local === false;
   if ((remote != null || remoteLaunch) && !OFF_PACE_SOURCES.includes(route?.source)) {
@@ -156,7 +148,7 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   if (task.id !== taskId) throw Error('Worker task id must be the bound task record id');
   const mappedRoute = resolveWorkerSurface({ provider, agentSettings, role, route, surface, nativeAuthorization,
     catalog: capabilities?.models, task, lane, taskClass, capabilities, target, serverId: workspace?.serverId, remote, workspace });
-  const replacement = route?.source === 'replacement';
+
   const cursorOverflow = route?.source === CURSOR_OVERFLOW_SOURCE;
   if ((OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) &&
       route.receipt?.placement !== names.branchName) {
@@ -165,8 +157,7 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   const agentProvider = mappedRoute.provider;
   const effectiveModels = (mappedRoute.capabilities ?? capabilities)?.models;
   const launchFast = workerLaunchFast(route, effectiveModels, { task, lane });
-  const requestedSettings = replacement ? replacementRequestSettings(mappedRoute.agentSettings)
-    : withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
+  const requestedSettings = withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
   if (!workspace?.workspaceId || typeof workspace.workspaceId !== 'string' ||
       !workspace.cwd || typeof workspace.cwd !== 'string') {
     throw Error('Paseo create_workspace returned no managed workspace identity');
@@ -180,7 +171,7 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   // This exception applies only to advertised, available Pi, never other providers.
   const effectiveCapabilities = mappedRoute.capabilities ?? capabilities;
   const pi = agentProvider.split('/')[0] === 'pi';
-  const modeId = replacement || cursorOverflow ? mappedRoute.modeId : pi ? selectPiMode(effectiveCapabilities) : selectUnattendedMode(effectiveCapabilities);
+  const modeId = cursorOverflow ? mappedRoute.modeId : pi ? selectPiMode(effectiveCapabilities) : selectUnattendedMode(effectiveCapabilities);
   const prompt = managedPrompt(initialPrompt, { workspaceId: workspace.workspaceId, worktreePath: workspace.cwd, branchName: names.branchName });
   return Object.freeze({
     workspaceId: workspace.workspaceId,
@@ -319,8 +310,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   });
 }
 
-// With taskPath (the documented launch workflow), an Antigravity replacement lane's created Worker agent and workspace ids are
-// recorded on that lane for the error backstop (agy-holds.mjs record-terminal); other lanes record nothing.
+// Review retries bind to a recorded launch.
 export function validateManagedWorkerLaunch(prepared, created, taskPath = undefined) {
   if (!prepared?.workspaceId || !prepared?.request || prepared.request.notifyOnFinish !== true) {
     throw Error('prepared MCP create_agent request required');
@@ -338,7 +328,7 @@ export function validateManagedWorkerLaunch(prepared, created, taskPath = undefi
     const lane = prepared.request.labels?.['opc.worker-lane'], task = readTask(taskPath);
     if (task.id !== prepared.request.labels?.['opc.worker-task']) throw Error('the prepared Worker is not this task\'s');
     const route = task.routes?.[lane]?.route;
-    if (typeof lane === 'string' && (route?.source === 'replacement' || (route?.source === 'task-default' && ['review', 'review-security'].includes(route.kind)))) {
+    if (typeof lane === 'string' && route?.source === 'task-default' && ['review', 'review-security'].includes(route.kind)) {
       recordWorkerLaunch(taskPath, { lane, agentId: created.agentId, workspaceId: prepared.workspaceId });
     }
   }

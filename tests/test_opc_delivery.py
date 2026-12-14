@@ -1131,7 +1131,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ chmodSync, existsSync, writeFileSync }} from 'node:fs';
             import {{ execFileSync }} from 'node:child_process';
             import {{ join }} from 'node:path';
-            import {{ buildDelegatedBrief, PACE_BACKUP_RUNTIME, paceBackupReason, REPLACEMENT_RUNTIME, replacementReason }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            import {{ buildDelegatedBrief, PACE_BACKUP_RUNTIME, paceBackupReason, REPLACEMENT_RUNTIME }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ buildManagedWorkerRequest, managedWorkerNames }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
@@ -1220,42 +1220,8 @@ class OpcDeliveryTest(unittest.TestCase):
             ]) {{
               const task = readTask(tPath);
               const replacement = {{ task, lane, target, proof: proofFor(target, nowIso), fableUnavailable: fableDownFor(target, nowIso) }};
-              const resolved = await resolveWorkerRoute({{ taskClass: cls, catalog, replacement }});
-              assert.equal(resolved.route.source, 'replacement');
-              assert.equal(resolved.route.kind, replayCls);
-              assert.equal(resolved.route.model, REPLACEMENT_RUNTIME.model);
-              assert.equal(resolved.route.effort, 'high');
-              assert.equal(resolved.route.fastMode, false);
-              assert.equal(resolved.reason, replacementReason(replayCls));
-              assert.equal(resolved.route.receipt.placement, managedWorkerNames({{ taskId: task.id, lane }}).branchName);
-
-              recordWorkerRoute(tPath, {{ lane, ...resolved, taskClass: cls, catalog, replacement }});
-              assert.equal(existsSync(altPath), false, 'forced 366a lane must not touch code-alternation.json');
-
-              const updated = readTask(tPath);
-              const req = buildManagedWorkerRequest({{
-                taskId: updated.id, lane, title: 'Worker', initialPrompt: 'Check',
-                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-1', cwd: '/tmp/wt-1' }}),
-                capabilities: neonCaps, route: resolved.route, task: updated, taskClass: cls, target,
-              }});
-              assert.equal(req.request.provider, 'antigravity/gemini-4-neon');
-              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
-              assert.equal(req.request.labels['opc.route-source'], 'replacement');
-
-              const brief = buildDelegatedBrief({{
-                role: 'worker', route: resolved.route, reason: resolved.reason, brief: 'Inspect',
-                task: updated, lane, taskClass: cls, catalog,
-              }});
-              assert.match(brief, /^Fixed route for this worker lane: model=gemini-4-neon; effort=high; Fast=off;/);
-              assert.match(brief, /Read-only lane: do not edit, implement, or publish\\./);
-
-              // CLI replay with no route flags or matching class succeeds; mismatched class fails.
-              const replayed = JSON.parse(execFileSync(process.execPath, [routeCli, '--task', tPath, '--lane', lane], {{ encoding: 'utf8' }}));
-              assert.deepEqual(replayed.route, resolved.route);
-              const replayedCls = JSON.parse(execFileSync(process.execPath, [routeCli, '--task', tPath, '--lane', lane, '--class', cls], {{ encoding: 'utf8' }}));
-              assert.deepEqual(replayedCls.route, resolved.route);
-              const wrongCls = replayCls === 'plan' ? 'code' : replayCls === 'ui-design' ? 'ui-check' : 'ui-design';
-              assert.throws(() => execFileSync(process.execPath, [routeCli, '--task', tPath, '--lane', lane, '--class', wrongCls], {{ stdio: 'pipe' }}));
+              await assert.rejects(resolveWorkerRoute({{ taskClass: cls, catalog, replacement }}), /Fable unavailable and no eligible backup/);
+              assert.equal(existsSync(altPath), false);
             }}
 
             // 2. Positive fresh Fable cannot-serve + positive fresh agy unavailable evidence: Sol medium backup.
@@ -1325,7 +1291,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const fakePlanTask = readTask(taskPath);
             const forgedPlanRoute = {{
               role: 'worker', source: 'replacement', kind: 'plan', model: 'gemini-4-neon', effort: 'high',
-              fastMode: false, reason: replacementReason('plan'),
+              fastMode: false, reason: 'historical replacement',
               receipt: {{
                 provider: 'antigravity', mode: 'auto', target: 'srv-other-local', task: fakePlanTask.id,
                 lane: 'forged-plan', placement: managedWorkerNames({{ taskId: fakePlanTask.id, lane: 'forged-plan' }}).branchName,
@@ -1335,7 +1301,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.throws(() => buildDelegatedBrief({{
               role: 'worker', route: forgedPlanRoute, reason: forgedPlanRoute.reason, brief: 'Inspect',
               task: forgedTask, lane: 'forged-plan', taskClass: 'plan', catalog,
-            }}), /local daemon is not the Neon receipt target/);
+            }}), /Worker replacement retired/);
 
             // 5. Non-Claude classes stay unchanged while forced on.
             const nonTask = readTask(taskPath);
@@ -1380,12 +1346,6 @@ class OpcDeliveryTest(unittest.TestCase):
                 lane: 'bad-owner-ui', route: badOwner, reason: 'owner-named, never adjusted', taskClass: 'ui-design', catalog,
               }}), /UI task: a ui-design lane records only Fable high, Fast off/);
             }}
-            // Cross-class off-pace replay is refused.
-            const planNeonRec = readTask(taskPath).routes['plan-neon'];
-            assert.throws(() => buildDelegatedBrief({{
-              role: 'worker', route: planNeonRec.route, reason: planNeonRec.reason, brief: 'x',
-              task: readTask(taskPath), lane: 'plan-neon', taskClass: 'code', catalog,
-            }}), /launches only from its own recorded plan lane/);
 
             // 7. Excluded launcher and excluded parent chain stay Fable high and refuse launch.
             for (const launcher of ['excluded-pm-0001', 'child-of-excl-01']) {{
@@ -1395,16 +1355,11 @@ class OpcDeliveryTest(unittest.TestCase):
                 taskClass: 'ui-design', catalog, replacement: {{ task: t, lane: 'excl-lane', target, proof: proofFor(target, nowIso) }},
               }});
               assert.equal(res.route.model, 'fleet/claude-fable-5-1');
-              const rec = t.routes['ui-design-neon'];
-              assert.throws(() => buildDelegatedBrief({{
-                role: 'worker', route: rec.route, reason: rec.reason, brief: 'x',
-                task: t, lane: 'ui-design-neon', taskClass: 'ui-design', catalog,
-              }}), /launcher is excluded/);
+
             }}
             process.env.PASEO_AGENT_ID = 'allowed-pm-0001';
 
-            // 8. When pace recovers (switch false/false, 359 parity): plan/ui-design/ui-check stay Fable high (no alternation),
-            // already-recorded 366a lanes still rebuild, and code parity (359) still alternates Opus then Neon.
+            // On pace, Fable remains the default and preserved code stays on eligible Opus.
             setSwitch(false);
             for (const [tPath, cls, lane] of [
               [taskPath, 'plan', 'plan-on-pace'],
@@ -1419,15 +1374,7 @@ class OpcDeliveryTest(unittest.TestCase):
               recordWorkerRoute(tPath, {{ lane, ...res, taskClass: cls, catalog, replacement: {{ task: t, lane, target, proof: proofFor(target, nowIso) }} }});
             }}
             assert.equal(existsSync(altPath), false, 'on-pace plan/ui lanes must not touch code-alternation.json');
-            // Recorded 366a lane still rebuilds after switch turns off.
-            const uiRec = readTask(uiTaskPath).routes['ui-design-neon'];
-            const rebuilt = buildManagedWorkerRequest({{
-              taskId: readTask(uiTaskPath).id, lane: 'ui-design-neon', title: 'Worker', initialPrompt: 'Check',
-              workspace: await localWorkspace({{ taskId: readTask(uiTaskPath).id, lane: 'ui-design-neon', workspaceId: 'wks-3', cwd: '/tmp/wt-3' }}),
-              capabilities: neonCaps, route: uiRec.route, task: readTask(uiTaskPath), taskClass: 'ui-design', target,
-            }});
-            assert.equal(rebuilt.request.provider, 'antigravity/gemini-4-neon');
-            // Decision 359 code parity still works (Opus first, then Neon).
+
             const c1Task = readTask(taskPath);
             const c1Ctx = {{ task: c1Task, lane: 'code-p1', target, proof: proofFor(target, nowIso) }};
             const c1 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: c1Ctx }});
@@ -1437,9 +1384,8 @@ class OpcDeliveryTest(unittest.TestCase):
             const c2Task = readTask(taskPath);
             const c2Ctx = {{ task: c2Task, lane: 'code-p2', target, proof: proofFor(target, nowIso) }};
             const c2 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: c2Ctx }});
-            assert.equal(c2.route.source, 'replacement');
-            assert.equal(c2.route.kind, 'code');
-            assert.match(c2.reason, /alternation/);
+            assert.equal(c2.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(c2.rowId, 'CP');
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
@@ -1501,7 +1447,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ chmodSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
-            import {{ replacementReason }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+
             import {{ buildManagedWorkerRequest, managedWorkerNames, validateManagedWorkerLaunch }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ readRemoteNeonTarget }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
@@ -1572,47 +1518,14 @@ class OpcDeliveryTest(unittest.TestCase):
               }});
               assert.equal(heldRes.route.model, 'fleet/claude-fable-5-1');
 
-              // Genuine armed attestation admits when positive fresh Fable cannot-serve evidence is present.
+              // A target catalog and caller assertion cannot authorize a native Worker.
               const fableDown = {{ provider: 'pi', model: 'fleet/claude-fable-5-1', target: armedTarget, checked_at: nowIso, finding: 'not-serving' }};
               const stayFable = await resolveWorkerRoute({{
                 taskClass: cls, catalog, replacement: {{ task, lane, target: armedTarget, proof: proofFor(armedTarget), remote: resolveAttestation }},
               }});
               assert.equal(stayFable.route.model, 'fleet/claude-fable-5-1');
               const ctx = {{ task, lane, target: armedTarget, proof: proofFor(armedTarget), remote: resolveAttestation, fableUnavailable: fableDown }};
-              const resolved = await resolveWorkerRoute({{ taskClass: cls, catalog, replacement: ctx }});
-              assert.equal(resolved.route.source, 'replacement');
-              assert.equal(resolved.route.kind, cls);
-              assert.equal(resolved.reason, replacementReason(cls));
-              recordWorkerRoute(tPath, {{ lane, ...resolved, taskClass: cls, catalog, replacement: ctx }});
-
-              const names = managedWorkerNames({{ taskId: task.id, lane }});
-              process.env.FAKE_REMOTE_WORKSPACES = JSON.stringify([{{
-                id: 'wks-remote-1', workspaceKind: 'worktree', worktreeSlug: names.worktreeSlug,
-                workspaceDirectory: '/tmp/remote-wt', gitRuntime: {{ currentBranch: names.branchName }}, archivingAt: null,
-              }}]);
-              const launchAttestation = await readRemoteNeonTarget({{
-                serverId: 'srv-armed-example',
-                workspace: {{ workspaceId: 'wks-remote-1', worktreeSlug: names.worktreeSlug, branchName: names.branchName }},
-              }});
-              const updated = readTask(tPath);
-              const ws = {{ workspaceId: 'wks-remote-1', cwd: '/tmp/remote-wt', serverId: 'srv-armed-example' }};
-              // Caller capabilities are refused on remote launches.
-              assert.throws(() => buildManagedWorkerRequest({{
-                taskId: updated.id, lane, title: 'Worker', initialPrompt: 'Check',
-                workspace: ws, capabilities: launchAttestation.capabilities, route: resolved.route,
-                task: updated, taskClass: cls, target: armedTarget, remote: launchAttestation,
-              }}), /takes no caller capabilities/);
-              const req = buildManagedWorkerRequest({{
-                taskId: updated.id, lane, title: 'Worker', initialPrompt: 'Check',
-                workspace: ws, route: resolved.route, task: updated, taskClass: cls, target: armedTarget, remote: launchAttestation,
-              }});
-              assert.equal(req.request.serverId, 'srv-armed-example');
-              assert.equal(req.request.provider, 'antigravity/gemini-4-neon');
-              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
-              const launched = validateManagedWorkerLaunch(req, {{ agentId: 'agt-remote-1', workspaceId: 'wks-remote-1', serverId: 'srv-armed-example' }});
-              assert.equal(launched.agentId, 'agt-remote-1');
-              assert.throws(() => validateManagedWorkerLaunch(req, {{ agentId: 'agt-remote-1', workspaceId: 'wks-remote-1', serverId: 'srv-wrong' }}),
-                /verified remote server/);
+              await assert.rejects(resolveWorkerRoute({{ taskClass: cls, catalog, replacement: ctx }}), /Fable unavailable and no eligible backup/);
             }}
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -1717,13 +1630,13 @@ class OpcDeliveryTest(unittest.TestCase):
             const {{ taskPath: opnTaskPath }} = createTask({{
               workingDirectory: {json.dumps(str(opn_repo))}, runDirectory: {json.dumps(str(opn_run))}, owner: 'opn-pm',
             }});
-            // Bare CLI --class code reflects live forced Neon High with proofRequired (no writes, no turn);
+            // Forced preserved code without an eligible alternate stays on Opus high;
             // --class plan stays Fable high under decision 390a even when forced off pace.
             const cliCode = JSON.parse(execFileSync(process.execPath,
               [routeCli, '--class', 'code', '--scope', 'preserved', '--catalog', catalogPath], {{ encoding: 'utf8' }}));
-            assert.equal(cliCode.provider, 'antigravity/gemini-4-neon');
-            assert.equal(cliCode.proofRequired, true);
-            assert.equal(cliCode.nextFallback, 'antigravity/claude-opus-5-5');
+            assert.equal(cliCode.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(cliCode.proofRequired, false);
+            assert.equal(cliCode.nextFallback, null);
             const cliPlanBound = JSON.parse(execFileSync(process.execPath,
               [routeCli, '--class', 'plan', '--catalog', catalogPath, '--task', opnTaskPath, '--lane', 'cli-plan-raw'], {{ encoding: 'utf8' }}));
             assert.equal(cliPlanBound.route.source, 'task-default');
@@ -1740,19 +1653,12 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const [cls, lane, extra] of [['code', 'opn-code-neon', {{}}], ['plan', 'opn-plan-neon', {{ fableUnavailable: fableDownA }}]]) {{
               const t = readTask(opnTaskPath);
               const ctx = {{ task: t, lane, target: targetA, proof: proofA, ...extra }};
-              const res = await resolveWorkerRoute({{ taskClass: cls, scope: cls === 'code' ? 'preserved' : null, catalog, replacement: ctx }});
-              assert.equal(res.route.source, 'replacement');
-              assert.equal(res.route.kind, cls);
-              recordWorkerRoute(opnTaskPath, {{ lane, ...res, taskClass: cls, catalog, replacement: ctx }});
-              const updated = readTask(opnTaskPath);
-              const req = buildManagedWorkerRequest({{
-                taskId: updated.id, lane, title: 'OPN Worker', initialPrompt: 'Do OPN task',
-                workspace: await localWorkspace({{ taskId: updated.id, lane: lane, workspaceId: 'wks-opn-1', cwd: '/tmp/opn-wt-1' }}),
-                capabilities: neonCaps, route: res.route, task: updated, taskClass: cls, target: targetA,
-              }});
-              assert.equal(req.request.provider, 'antigravity/gemini-4-neon');
-              assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
-              assert.equal(req.request.labels['opc.route-source'], 'replacement');
+              if (cls === 'plan') {{
+                await assert.rejects(resolveWorkerRoute({{taskClass:cls, catalog, replacement:ctx}}), /Fable unavailable/);
+                continue;
+              }}
+              const res = await resolveWorkerRoute({{ taskClass: cls, scope: 'preserved', catalog, replacement: ctx }});
+              assert.equal(res.provider, 'pi/fleet/claude-opus-5-5');
             }}
 
             // Part B: Bound Sol backup receipts bind admitted local daemon A; launch/rebuild rejects B and mapped-as-local.
@@ -1902,7 +1808,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ join }} from 'node:path';
             import {{
               buildDelegatedBrief, DEVIN_FIRST_SOURCE, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
-              REPLACEMENT_RUNTIME, replacementReason,
+              REPLACEMENT_RUNTIME,
             }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{
               agyHoldsPath, agyQuotaPath, beginOppositeModelProbe, devinReadyPath, evaluateAgyQuotaProjection,
@@ -2019,12 +1925,12 @@ class OpcDeliveryTest(unittest.TestCase):
               ['gemini-4-neon-high']: true,
               ['claude-opus-5-5-high']: false,
             }});
-            // While gemini-5h <= 0.02 holds NH only, forced code advances to OH (distinct groups!) without leaking quota values/reason!
+            // One held pool cannot authorize a Worker or unlock Sol.
             const projOhRes = await resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'proj-oh', target, proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)] }},
             }});
-            assert.equal(projOhRes.route.model, OPUS_REPLACEMENT_RUNTIME.model);
+            assert.equal(projOhRes.provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(JSON.stringify(projOhRes).includes('synthetic-secret-reason'), false);
             assert.equal(JSON.stringify(projOhRes).includes(futureReset), false);
             // Invalid / ok:false / mismatched group / stale / group-writable agy-quota.json is ignored (both unheld).
@@ -2045,49 +1951,19 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(res.route.model, 'fleet/claude-fable-5-1');
             }}
 
-            // 3. Decision 393a forced code ladder: NH first; missing/stale proof fails closed (no OH, no Sol, no silent Opus).
+            // Neither alleged proof nor its absence may select a retired Worker or unlock Sol.
             const baseTask = readTask(taskPath);
-            await assert.rejects(() => resolveWorkerRoute({{
-              taskClass: 'code', scope: 'preserved', catalog, replacement: {{ task: baseTask, lane: 'code-no-proof', target }},
-            }}), /fresh verified proof is missing or stale; refusing to fall back or invent Sol/);
-            // OH-only proof without NH hold/unavailable fails closed (never skips NH on unknown availability).
-            await assert.rejects(() => resolveWorkerRoute({{
-              taskClass: 'code', scope: 'preserved', catalog,
-              replacement: {{ task: baseTask, lane: 'code-oh-only', target, proof: proofFor(OPUS_REPLACEMENT_RUNTIME.model) }},
-            }}), /gemini-4-neon.*missing or stale/);
-            // Both proofs ready -> picks NH first!
-            const nhCtx = {{
-              task: baseTask, lane: 'code-nh', target,
-              proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)],
-            }};
-            const nhRes = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: nhCtx }});
-            assert.equal(nhRes.route.source, 'replacement');
-            assert.equal(nhRes.route.model, REPLACEMENT_RUNTIME.model);
-            assert.equal(nhRes.nextFallback, 'antigravity/claude-opus-5-5');
-
-            // 4. Unsafe quota evidence fails closed and writes no hold.
-            const validResetOffset = new Date(now + 3_600_000).toISOString().replace('Z', '+00:00');
-            for (const badEvent of [
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'assistant', terminal: true, kind: 'individual_quota_reached', reset_at: validResetOffset }},
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: false, kind: 'individual_quota_reached', reset_at: validResetOffset }},
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, message: 'Temporary 503 overload at ' + validResetOffset }},
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: '2026-11-25 10:00:00' }},
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now - 5_000).toISOString() }},
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now + 10 * 24 * 3_600_000).toISOString() }},
-            ]) {{
-              assert.throws(() => recordAgyQuotaHold(badEvent, {{ now }}), /self-labelled caller objects are refused/);
+            for (const proof of [undefined, proofFor(OPUS_REPLACEMENT_RUNTIME.model),
+                [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)]]) {{
+              const res = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
+                replacement: {{task:baseTask, lane:'code-neon', target, proof}} }});
+              assert.equal(res.provider, 'pi/fleet/claude-opus-5-5');
+              assert.equal(res.nextFallback, null);
             }}
-            assert.equal(existsSync(agyHoldsPath()), false);
-
-            // 5. Even a well-formed self-labelled 'Individual quota reached' object is refused (only an authenticated daemon
-            // fetchAgent snapshot of the exact recorded lane Worker records; covered in the remote test). Seed the normalized
-            // hold a prior authentic event would have written.
-            const rawSecretMsg = 'Individual quota reached for acct-secret-label resets ' + validResetOffset + ' (used 100%)';
-            assert.throws(() => recordAgyQuotaHold({{
-              provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target,
-              source: 'provider-terminal', terminal: true, message: rawSecretMsg,
-            }}, {{ now }}), /self-labelled caller objects are refused/);
-            assert.equal(existsSync(agyHoldsPath()), false);
+            for (const op of [recordAgyQuotaHold, beginOppositeModelProbe, settleOppositeModelProbe]) {{
+              assert.throws(() => op({{target, fromModel:REPLACEMENT_RUNTIME.model}}), /quota writes and probes retired/);
+              assert.equal(existsSync(agyHoldsPath()), false);
+            }}
             writeOwner(agyHoldsPath(), {{ schema: 1, probes: {{}}, holds: {{ [target.daemon]: {{
               ['gemini-4-neon-high']: {{ recorded_at: new Date(now).toISOString(), until: new Date(now + 3_600_000).toISOString() }},
             }} }} }});
@@ -2097,44 +1973,10 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(holdsRaw.includes('used 100%'), false);
             assert.equal(holdsRaw.includes('Individual quota reached'), false);
 
-            // Bounded first-occurrence opposite-model probe: allowed once, no retry loops, records only booleans/timestamps.
-            const started = beginOppositeModelProbe({{ target, fromModel: REPLACEMENT_RUNTIME.model }}, {{ now }});
-            assert.equal(started.allowed, true);
-            const retryInFlight = beginOppositeModelProbe({{ target, fromModel: REPLACEMENT_RUNTIME.model }}, {{ now }});
-            assert.equal(retryInFlight.allowed, false);
-            assert.equal(retryInFlight.reason, 'already-probed');
-            const settled = settleOppositeModelProbe({{ target, fromModel: REPLACEMENT_RUNTIME.model, outcome: 'succeeded' }}, {{ now: now + 5_000 }});
-            assert.equal(settled.relation, 'separate');
-            assert.equal(readOppositeModelProbe(target.daemon, 'nh_to_oh'), 'separate');
-            const retryAfter = beginOppositeModelProbe({{ target, fromModel: REPLACEMENT_RUNTIME.model }}, {{ now: now + 10_000 }});
-            assert.equal(retryAfter.allowed, false);
-            // Unheld opposite model cannot start a probe (only on actual quota event).
-            const noHoldProbe = beginOppositeModelProbe({{ target, fromModel: OPUS_REPLACEMENT_RUNTIME.model }}, {{ now: now + 10_000 }});
-            assert.equal(noHoldProbe.allowed, false);
-            assert.equal(noHoldProbe.reason, 'no-active-source-hold');
-
-            // 6. While NH hold is active: NH is deterministically skipped even with NH proof; OH is selected!
-            // Missing OH proof still fails closed (never invents Sol).
-            await assert.rejects(() => resolveWorkerRoute({{
-              taskClass: 'code', scope: 'preserved', catalog, replacement: {{ task: baseTask, lane: 'code-oh-missing', target, proof: proofFor(REPLACEMENT_RUNTIME.model) }},
-            }}), /claude-opus-5-5.*missing or stale/);
-            const ohCtx = {{
-              task: baseTask, lane: 'code-oh', target,
-              proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)],
-            }};
-            const ohRes = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: ohCtx }});
-            assert.equal(ohRes.route.source, 'replacement');
-            assert.equal(ohRes.route.model, OPUS_REPLACEMENT_RUNTIME.model);
-            assert.equal(ohRes.reason, replacementReason('code', OPUS_REPLACEMENT_RUNTIME.model));
-            recordWorkerRoute(taskPath, {{ lane: 'code-oh', ...ohRes, taskClass: 'code', catalog, replacement: ohCtx }});
-            const ohTask = readTask(taskPath);
-            const ohReq = buildManagedWorkerRequest({{
-              taskId: ohTask.id, lane: 'code-oh', title: 'OH Worker', initialPrompt: 'Build',
-              workspace: await localWorkspace({{ taskId: ohTask.id, lane: 'code-oh', workspaceId: 'wks-oh', cwd: '/tmp/wt-oh' }}),
-              capabilities: agyCaps(OPUS_REPLACEMENT_RUNTIME.model), route: ohRes.route, task: ohTask, taskClass: 'code', target,
-            }});
-            assert.equal(ohReq.request.provider, 'antigravity/claude-opus-5-5');
-            assert.deepEqual(ohReq.request.settings, {{ thinkingOptionId: 'high', modeId: 'auto' }});
+            // A single historical hold is not positive evidence of exhaustion.
+            const held = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
+              replacement: {{task:baseTask, lane:'code-held', target, proof:proofFor(OPUS_REPLACEMENT_RUNTIME.model)}} }});
+            assert.equal(held.provider, 'pi/fleet/claude-opus-5-5');
 
             // 7. When BOTH NH and OH are held (or NH held + OH positively not-serving): Sol Medium Fast off admits!
             const solCtx = {{
@@ -2147,7 +1989,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(solRes.route.effort, 'medium');
             assert.equal(solRes.route.fastMode, false);
 
-            // 8. Hold expiry: once until <= now, NH is preferred again immediately!
+            // Hold expiry does not re-enable a native Worker.
             const expiredDoc = readModelHolds();
             expiredDoc.holds[target.daemon]['gemini-4-neon-high'] = {{
               recorded_at: new Date(now - 7_200_000).toISOString(),
@@ -2161,7 +2003,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)],
               }},
             }});
-            assert.equal(afterExpiry.route.model, REPLACEMENT_RUNTIME.model);
+            assert.equal(afterExpiry.provider, 'pi/fleet/claude-opus-5-5');
 
             // 9. Corrupt/unsafe hold file: the raw reader refuses it at once, but route selection reads only the published
             // bundle (decision 443a), so it changes nothing until the publisher's next run, which publishes unknown holds;
@@ -2172,7 +2014,7 @@ class OpcDeliveryTest(unittest.TestCase):
               taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'code-bad-holds', target, proof: proofFor(REPLACEMENT_RUNTIME.model) }},
             }});
-            assert.equal(beforePublish.route.model, REPLACEMENT_RUNTIME.model);
+            assert.equal(beforePublish.provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(publishRouteInputs().agy_holds, null);
             await assert.rejects(() => resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog,
@@ -2312,7 +2154,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const i of [0, 1, 2]) assert.equal(forcedOuts[i].route.source, 'devin-first', selectors[i].join(' '));
             assert.deepEqual(forcedOuts[4].route, defaults[4]); // ordinary code stays Terra
             assert.deepEqual(forcedOuts[5].fallbackChain.map(step => step.skipped), [true, false]);
-            assert.match(forcedOuts[5].reason, /shared quota hold/);
+            assert.match(forcedOuts[5].reason, /published quota hold/);
 
             // 3. A malformed section is unknown for its rule only: a bad Devin window drops Devin first while the published
             // forced switch still applies; a malformed holds section makes the forced off-pace code route refuse.
@@ -2324,7 +2166,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(readRouteInputs().routing.antigravityFallback.enabled, true);
             const sectionOut = runOn('linux', ['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]);
             assert.equal(sectionOut.status, 0, sectionOut.stderr);
-            assert.equal(JSON.parse(sectionOut.stdout).provider, 'antigravity/gemini-4-neon');
+            assert.equal(JSON.parse(sectionOut.stdout).provider, 'pi/fleet/claude-opus-5-5');
             writeRouteInputs(published({{
               routing: {{ antigravityFallback: forced(true), replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
               agy_holds: {{ schema: 1, holds: {{ 'srv-mac-hold': {{ 'gemini-4-neon-high': {{ until: hold.until }} }} }} }},
@@ -2382,6 +2224,37 @@ class OpcDeliveryTest(unittest.TestCase):
             self.assertEqual(denied.returncode, 1)
             self.assertEqual(denied.stdout, "")
             self.assertEqual(denied.stderr, "browser-hard is retired; use --class screen\n")
+
+    def test_retired_replacement_records_do_not_strand_other_lanes(self):
+        path = Path(self.task)
+        task_id = json.loads(path.read_text())['id']
+        watch = dict(role='worker', source='task-default', kind='watcher', model='fleet/gpt-6.1-terra',
+                     effort='medium', fastMode=False, reason='watcher default Terra medium, Fast off')
+        routes = {'watch': watch}
+        for lane, provider, model in [('neon', 'agy-opc', 'gemini-4-neon-high'),
+                                      ('opus', 'agy-opc', 'claude-opus-5-5-high'),
+                                      ('native', 'antigravity', 'gemini-4-neon')]:
+            routes[lane] = dict(role='worker', source='replacement', kind='code', model=model, effort='high',
+                fastMode=False, reason=f'code replacement {model} high, Fast off (codex weekly stop)',
+                receipt=dict(provider=provider, mode='auto', target='srv-example', task=task_id, lane=lane,
+                             placement=f'opc/{lane}-0123456789abcdef'))
+        self.write_routes(self.task, routes)
+        record = json.loads(path.read_text())
+        record['routes']['opus']['rowId'] = 'CODE-STOP-OH'
+        path.write_text(json.dumps(record))
+        before = path.read_bytes()
+        cli = ['node', str(SCRIPTS / 'route.mjs'), '--task', self.task, '--lane']
+        for lane in ('neon', 'opus', 'native'):
+            denied = run(*cli, lane, '--catalog', self.task + '.missing')
+            self.assertNotEqual(denied.returncode, 0)
+            self.assertIn('Worker replacement retired', denied.stderr)
+            rebuilt = self.launch(self.task, lane, f'recorded.{lane}.route', [], task_class='code')
+            for step in ('request', 'brief'):
+                self.assertIn('Worker replacement retired', rebuilt[step]['error'])
+        self.assertEqual(json.loads(run(*cli, 'watch').stdout)['route'], watch)
+        built = self.launch(self.task, 'watch', 'recorded.watch.route', self.watcher_catalog(), task_class='watcher')
+        self.assertEqual(built['request']['provider'], 'pi/fleet/gpt-6.1-terra')
+        self.assertEqual(path.read_bytes(), before)
 
     def test_retired_browser_records_read_but_never_replay(self):
         hard = {"role": "worker", "source": "task-default", "kind": "browser-hard", "model": "gpt-6.3-astra",
@@ -2541,15 +2414,15 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const [available, held, end, expected] of [
               [undefined,undefined,undefined,'XH'], [{[nh]:true},undefined,undefined,'XH'],
               [{...flags(true,true),extra:true},undefined,undefined,'XH'], [flags(true,'yes'),undefined,undefined,'XH'],
-              [flags(true,true),undefined,undefined,'NH'], [flags(false,true),undefined,undefined,'OH'],
-              [flags(true,true),flags(true,false),undefined,'OH'], [flags(true,true),flags(true,true),undefined,'XH'],
+              [flags(true,true),undefined,undefined,'XH'], [flags(false,true),undefined,undefined,'XH'],
+              [flags(true,true),flags(true,false),undefined,'XH'], [flags(true,true),flags(true,true),undefined,'XH'],
               [flags(true,true),undefined,iso(now-100),'XH']]) {
               publish(stop(false,true),3,true,{agy_quota:quota(available,held,end)});
               assert.equal((await code()).rowId,'CODE-STOP-'+expected);
               assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:full})).rowId,'PM-STOP-OPUS');
             }
             publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true))});
-            const agy = await code(); assert.equal(agy.rowId,'CODE-STOP-OH');
+            await assert.rejects(code(), /Codex weekly stop/);
             assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:withNative(full)})).rowId,'PM-MAIN');
             for (const wrong of [{...replacement,lane:'different'}, {...replacement,task:{...bound,id:'different'}},
               {...replacement,proof:proof.map(p=>({...p,thinking:'medium'}))},
@@ -2557,18 +2430,7 @@ class OpcDeliveryTest(unittest.TestCase):
               {...replacement,proof:proof.map(p=>({...p,verified_at:iso(now-3700000)}))}])
               await assert.rejects(()=>code({replacement:wrong}),/Codex weekly stop/);
             await assert.rejects(()=>code({replacement:{...replacement,proof:undefined}}),/Codex weekly stop/);
-            recordWorkerRoute(taskPath,{...agy,lane,taskClass:'code',catalog:full,replacement});
-            const workspace = await localWorkspace({taskId:bound.id,lane});
-            const capability = {provider:'antigravity',enabled:true,status:'available',models:[{id:oh,thinkingOptions:[{id:'high'}]}],
-              modes:[{id:'auto'}],selectedModel:oh,features:[],checked_at:iso(now)};
-            const launch = capabilities => buildManagedWorkerRequest({taskId:bound.id,lane,title:'Build',initialPrompt:'Build',workspace,
-              capabilities,route:agy.route,task:readTask(taskPath),taskClass:'code',target}).request;
-            assert.equal(launch(capability).provider,'antigravity/'+oh);
-            assert.throws(()=>launch({...capability, models:[]}));
-            publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true)),agy_holds:{schema:1,holds:{[target.daemon]:{'claude-opus-5-5-high':{recorded_at:iso(now-1000),until:iso(now+10000)}}}}});
-            assert.equal(liveResolutionMeta(agy.route).verifyLive(),false);
-            assert.throws(()=>launch(capability),/no longer eligible/);
-            assert.equal((await fresh('code',lane)).recordedRowId,'CODE-STOP-OH');
+            // Positive historical pool flags never bypass a simultaneous hard stop.
             publish(stop(false,false));
             for (const bad of [full.filter(r=>r.label!=='Astra'), [...full,full.find(r=>r.label==='Astra')],
               full.map(r=>r.label==='Astra'?{...r,thinkingOptions:[{id:'high'}]}:r)])
@@ -2817,7 +2679,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(pick(pmSol), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             assert.equal(liveResolutionMeta(pmSol.route), null);
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noAstra }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
-            const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:full }});
+            const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:{{pi:full,antigravity:[]}} }});
             assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-fable-5-2', 'medium', false]);
             assert.ok(mainPm.fallbackChain.every(step => !/sol/.test(step.provider)));
             assert.match(mainPm.reason, /exact native model and effort unavailable/);
@@ -2852,7 +2714,7 @@ class OpcDeliveryTest(unittest.TestCase):
               ['cursor/gemini-4-neon', 'gemini-4-neon'],
               ['claude/claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'],
             ]) {{
-              for (const alias of [provider, model, ...aliases]) {{
+              for (const alias of provider.startsWith('cursor/') ? [provider] : [provider, model, ...aliases]) {{
                 const out = namedCli(alias, '--catalog', catalogPath);
                 assert.equal(out.status, 0, out.stderr);
                 for (const d of [await namedApi(alias, full), JSON.parse(out.stdout)]) {{
@@ -2866,12 +2728,30 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.notEqual(out.status, 0);
               assert.match(out.stderr, /unsupported main PM profile/);
             }}
-            // The project identity wins over a caller spelling the class pm; Terra supports both efforts.
+            await assert.rejects(namedApi('gemini-4-neon', full), /ambiguous Neon/);
+            const fableCli = cli(['--class','main-pm','--owner-model','pi/fleet/claude-fable-5-2','--owner-effort','medium','--catalog',catalogPath]);
+            assert.equal(fableCli.status, 0, fableCli.stderr);
+            assert.equal(JSON.parse(fableCli.stdout).provider, 'pi/fleet/claude-fable-5-2');
+            assert.match(namedCli('gemini-4-neon').stderr, /ambiguous Neon/);
+            const fable = {{ ...owner, model:'pi/fleet/claude-fable-5-2', effort:'medium' }};
+            const namedFable = async route => resolveWorkerRoute({{taskClass:'main-pm',ownerRoute:route,catalog:full}});
+            assert.equal((await namedFable(fable)).provider, fable.model);
+            for (const bad of [{{...fable, effort:'high'}}, {{...fable, fastMode:true}}])
+              await assert.rejects(namedFable(bad), /unsupported main PM profile/);
+            assert.match(cli(['--class','main-pm']).stderr, /cannot verify .* catalog/);
+            assert.match(cli(['--class','main-pm','--catalog',catalogPath]).stderr, /target pi and antigravity/);
+            const lai = antigravity => resolveWorkerRoute({{taskClass:'pm', project:'local-ai', catalog:{{pi:full,antigravity}}}});
+            for (const rows of [[], [neon,neon], [{{...neon, thinkingOptions:[{{id:'medium'}}]}}]]) {{
+              const result = await lai(rows);
+              assert.equal(result.provider, 'pi/fleet/claude-opus-5-5');
+              assert.match(result.reason, /PM-P-LOCAL-AI: exact native/);
+            }}
+            // Project identity wins over a caller spelling the class pm.
             const mainPmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium', 'high']) : r);
             const pmCatalogPath = catalogPath + '.pm';
-            writeFileSync(pmCatalogPath, JSON.stringify(mainPmCatalog));
+            writeFileSync(pmCatalogPath, JSON.stringify({{pi:mainPmCatalog,antigravity:[]}}));
             for (const [taskClass, project] of [['pm', 'config'], ['pm', 'work'], ['pm', 'personal'], ['mpm', null]]) {{
-              const options = {{ taskClass, project, catalog: mainPmCatalog }};
+              const options = {{ taskClass, project, catalog: {{pi:mainPmCatalog,antigravity:[]}} }};
               const args = ['--class', taskClass, ...(project ? ['--project', project] : [])];
               const cliDefault = cli([...args, '--catalog', pmCatalogPath]);
               assert.equal(cliDefault.status, 0, cliDefault.stderr);
@@ -3337,17 +3217,16 @@ class OpcDeliveryTest(unittest.TestCase):
             const forcedCode = runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]);
             assert.equal(forcedCode.status, 0, forcedCode.stderr);
             assert.equal(forcedCode.stderr.trim().split('\\n').length, 1);
-            assert.match(forcedCode.stderr, /route code: antigravity\\/gemini-4-neon effort=high fast=off host=srv-live-local next=antigravity\\/claude-opus-5-5 \\(proof required\\)/);
             const forcedJson = JSON.parse(forcedCode.stdout);
-            assert.equal(forcedJson.provider, 'antigravity/gemini-4-neon');
-            assert.equal(forcedJson.proofRequired, true);
+            assert.equal(forcedJson.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(forcedJson.proofRequired, false);
             assert.equal(existsSync(join(opcDir, 'code-alternation.json')), false);
             assert.equal(existsSync(join(opcDir, 'agy-model-holds.json')), false);
 
-            // Recording bare forced code via CLI fails closed (no silent Opus, no invented Sol).
-            const forcedRec = runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath, '--task', taskPath, '--lane', 'bad-forced-cli']);
-            assert.notEqual(forcedRec.status, 0);
-            assert.match(forcedRec.stderr, /requires exact bound target\\/workspace admission/);
+            // Ordinary and preserved defaults no longer stage a native Worker.
+            const forcedRec = runCli(['--class','code','--scope','preserved','--catalog',catalogPath,'--task',taskPath,'--lane','forced-cli']);
+            assert.equal(forcedRec.status, 0, forcedRec.stderr);
+            assert.equal(JSON.parse(forcedRec.stdout).rowId, 'CP');
             // Ordinary code honors a fresh forcing switch, ignores the ready Devin signal and selects
             // exact Pi Astra medium, Fast off, identically on a Mac and under a Linux or Windows platform, with the same
             // catalog; the preserved scope still takes the published policy. With no exact Astra row it refuses identically, and a
@@ -3437,22 +3316,18 @@ class OpcDeliveryTest(unittest.TestCase):
             // main-pm cannot be recorded as a Worker lane.
             assert.notEqual(runCli(['--class', 'main-pm', '--task', taskPath, '--lane', 'bad-pm']).status, 0);
 
-            // A shared Neon hold moves worker selection to Opus High and main PM policy to Pi Fable.
-            assert.throws(() => recordAgyQuotaHold({{
-              provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target,
-              source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached',
-              reset_at: new Date(now + 3_600_000).toISOString(),
-            }}, {{ now }}), /self-labelled caller objects are refused/);
+            // A published denial blocks the native PM profile but never authorizes a Worker.
+            assert.throws(() => recordAgyQuotaHold({{target}}), /quota writes and probes retired/);
             writeOwner(join(opcDir, 'agy-model-holds.json'), {{ schema: 1, probes: {{}}, holds: {{ [target.daemon]: {{
               ['gemini-4-neon-high']: {{ recorded_at: new Date(now).toISOString(), until: new Date(now + 3_600_000).toISOString() }},
             }} }} }});
             const forcedAfterNH = JSON.parse(runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]).stdout);
-            assert.equal(forcedAfterNH.provider, 'antigravity/claude-opus-5-5');
-            assert.equal(forcedAfterNH.nextFallback, 'pi/fleet/gpt-6.2-sol');
+            assert.equal(forcedAfterNH.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(forcedAfterNH.nextFallback, null);
             const mainPm2 = JSON.parse(runCli(['--class', 'main-pm', '--catalog', pmPath]).stdout);
             assert.equal(mainPm2.provider, 'pi/fleet/claude-fable-5-2');
             assert.equal(mainPm2.effort, 'medium');
-            assert.match(mainPm2.reason, /shared quota hold/);
+            assert.match(mainPm2.reason, /published quota hold/);
             assert.equal(mainPm2.nextFallback, 'pi/fleet/claude-opus-5-5');
 
             // 3. opn-browser, the in-place mode of screen, resolves deterministically to native Codex gpt-6.1-terra high Fast off (owner 412a; Terra high, owner 2026-12-08,
@@ -3677,14 +3552,9 @@ class OpcDeliveryTest(unittest.TestCase):
             const p0 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p0Ctx }});
             assert.equal(p0.route.source, 'task-default');
             recordWorkerRoute(taskPath, {{ lane: 'parity-0', ...p0, taskClass: 'code', catalog, replacement: p0Ctx }});
-            // Turn 1: agy turn — bare CLI peek shows agy OH (since NH is held) without consuming.
             const parityPeek1 = JSON.parse(runCli(['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath]).stdout);
-            assert.equal(parityPeek1.provider, 'antigravity/claude-opus-5-5');
-            assert.equal(parityPeek1.proofRequired, true);
-            // Missing OH proof fails closed without consuming turn 1!
-            await assert.rejects(() => resolveWorkerRoute({{
-              taskClass: 'code', scope: 'preserved', catalog, replacement: {{ task: readTask(taskPath), lane: 'parity-1-no-proof', target }},
-            }}), /turn not consumed/);
+            assert.equal(parityPeek1.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(parityPeek1.proofRequired, false);
             // Decision 443a (Sol finding 3): an agy turn whose placement cannot be verified (a local target that is not the
             // authenticated daemon, a daemon whose 0.18.1 status is auth_failed, or unknown published holds) refuses on
             // resolve and record: never the Opus turn, and no counter write.
@@ -3706,27 +3576,16 @@ class OpcDeliveryTest(unittest.TestCase):
               delete process.env.FAKE_CONNECTED_DAEMON;
               publishRouteInputs();
             }}
-            // With OH proof -> admits agy OH on turn 1!
+            // Even caller proof on the former native turn must use Pi Opus high.
             const p1Ctx = {{ task: readTask(taskPath), lane: 'parity-1', target, proof: ohProof }};
             const p1 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p1Ctx }});
-            assert.equal(p1.route.source, 'replacement');
-            assert.equal(p1.route.model, OPUS_REPLACEMENT_RUNTIME.model);
-            assert.match(p1.reason, /alternation/);
+            assert.equal(p1.provider, 'pi/fleet/claude-opus-5-5');
             recordWorkerRoute(taskPath, {{ lane: 'parity-1', ...p1, taskClass: 'code', catalog, replacement: p1Ctx }});
-            // Decision 443a (Sol finding 2): the recorded agy lane relaunches only with known published holds, and only into
-            // its own managed worktree as the authenticated local daemon reports it (never another lane's, never a bare
-            // caller object, never on an auth_failed daemon).
             const p1Names = {{ taskId: readTask(taskPath).id, lane: 'parity-1' }};
-            const p1Caps = () => ({{ provider: 'antigravity', enabled: true, status: 'available',
-              models: [{{ id: OPUS_REPLACEMENT_RUNTIME.model, thinkingOptions: [{{ id: 'high' }}] }}], modes: [{{ id: 'auto' }}],
-              selectedModel: OPUS_REPLACEMENT_RUNTIME.model, features: [],
-              checked_at: new Date().toISOString() }});
-            const p1Build = workspace => buildManagedWorkerRequest({{ ...p1Names, title: 'Agy', initialPrompt: 'Build', workspace,
-              capabilities: p1Caps(), route: p1.route, task: readTask(taskPath), taskClass: 'code', target }});
-            writeRouteInputs({{ ...buildRouteInputs(), agy_holds: null }});
+            const p1Build = workspace => buildManagedWorkerRequest({{ ...p1Names, title:'Pi', initialPrompt:'Build',
+              workspace, capabilities:piCaps, route:p1.route, task:readTask(taskPath), taskClass:'code' }});
             const p1Workspace = await localWorkspace({{ ...p1Names, workspaceId: 'wks-p1', cwd: '/tmp/wt-p1' }});
-            assert.throws(() => p1Build(p1Workspace), /published agy model holds are missing, malformed, or stale; the recorded agy lane stops/);
-            publishRouteInputs();
+
             const otherLane = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'parity-0', workspaceId: 'wks-p0', cwd: '/tmp/wt-p0' }});
             for (const workspace of [otherLane, {{ workspaceId: 'wks-p1', cwd: '/tmp/wt-p1', serverId: 'srv-live-local' }},
               {{ ...p1Workspace }}]) {{
@@ -3854,7 +3713,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ beginOppositeModelProbe, recordAgyQuotaHold }} from {json.dumps((SCRIPTS / 'agy-holds.mjs').as_uri())};
             import {{ buildRouteInputs, writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ buildManagedWorkerRequest, managedWorkerNames, validateManagedWorkerLaunch }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
-            import {{ readAuthenticatedAgentTerminal, readRemoteAgyTarget }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
+            import {{ readRemoteAgyTarget }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ readTask, recordWorkerLaunch }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
 
@@ -3886,106 +3745,15 @@ class OpcDeliveryTest(unittest.TestCase):
               mode: 'auto', sandboxed: true, write: true, target: remoteTarget, verified_at: nowIso,
             }});
 
-            // 1. Remote serving both NH & OH prefers NH first.
+            // A genuine remote model list is not proof of a safe Worker runtime.
             const att1 = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a' }});
             const r1 = await resolveWorkerRoute({{
               taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'rem-nh', target: remoteTarget, remote: att1, proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)] }},
             }});
-            assert.equal(r1.route.model, REPLACEMENT_RUNTIME.model);
-
-            // 2. Record Mac hold for remote NH only from an authenticated daemon fetchAgent snapshot of the exact
-            // recorded lane Worker -> advances to remote agy OH! Self-labelled caller objects are always refused.
-            const nhCtx = {{ task: readTask(taskPath), lane: 'rem-nh', target: remoteTarget, remote: att1, proof: [proofFor(REPLACEMENT_RUNTIME.model), proofFor(OPUS_REPLACEMENT_RUNTIME.model)] }};
-            const r1b = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: nhCtx }});
-            recordWorkerRoute(taskPath, {{ lane: 'rem-nh', ...r1b, taskClass: 'code', catalog, replacement: nhCtx }});
-            for (const forged of [
-              {{ provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, target: remoteTarget, source: 'provider-terminal', terminal: true, kind: 'individual_quota_reached', reset_at: new Date(now + 3_600_000).toISOString() }},
-              {{ target: remoteTarget, terminal: {{ serverId: 'srv-armed-393a', local: false, platform: 'linux', agentId: 'agt-rem-nh-1', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model, labels: {{}}, readAt: Date.now() }} }},
-            ]) {{
-              assert.throws(() => recordAgyQuotaHold(forged, {{ now }}), /self-labelled caller objects are refused/);
-            }}
-            const resetIso = new Date(now + 3_600_000).toISOString().replace('Z', '+00:00');
-            const nhLabels = {{ role: 'worker', 'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rem-nh', 'opc.route-source': 'replacement' }};
-            process.env.FAKE_REMOTE_AGENTS = JSON.stringify({{
-              'agt-rem-nh-1': {{ id: 'agt-rem-nh-1', status: 'error', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model,
-                lastError: 'Individual quota reached for acct-secret-label; resets ' + resetIso, labels: nhLabels, workspaceId: 'wks-rem-nh' }},
-              'agt-rem-other': {{ id: 'agt-rem-other', status: 'error', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model,
-                lastError: 'Individual quota reached; resets ' + resetIso, labels: {{ ...nhLabels, 'opc.worker-lane': 'someone-else' }} }},
-            }});
-            const otherTerm = await readAuthenticatedAgentTerminal({{ target: remoteTarget, agentId: 'agt-rem-other' }});
-            assert.equal(JSON.stringify(otherTerm).includes('Individual quota'), false);
-            assert.throws(() => recordAgyQuotaHold({{ target: remoteTarget, terminal: otherTerm, task: readTask(taskPath), lane: 'rem-nh' }}, {{ now: Date.now() }}), /do not match recorded task lane/);
-            const nhTerm = await readAuthenticatedAgentTerminal({{ target: remoteTarget, agentId: 'agt-rem-nh-1' }});
-            assert.throws(() => recordAgyQuotaHold({{ target: remoteTarget, terminal: nhTerm }}, {{ now: Date.now() }}), /both task record and lane required/);
-            assert.throws(() => recordAgyQuotaHold({{ target: {{ ...remoteTarget, platform: 'win32' }}, terminal: nhTerm, task: readTask(taskPath), lane: 'rem-nh' }}, {{ now: Date.now() }}), /self-labelled caller objects are refused/);
-            assert.throws(() => recordAgyQuotaHold({{ target: remoteTarget, terminal: nhTerm, task: readTask(taskPath), lane: 'rem-nh' }}, {{ now: Date.now() }}), /not a Worker launch recorded on this lane/);
-            recordWorkerLaunch(taskPath, {{ lane: 'rem-nh', agentId: 'agt-rem-nh-1', workspaceId: 'wks-rem-nh' }});
-            const recNH = recordAgyQuotaHold({{ target: remoteTarget, terminal: nhTerm, task: readTask(taskPath), lane: 'rem-nh' }}, {{ now: Date.now() }});
-            assert.equal(recNH.recorded, true);
-            assert.equal(recNH.target, 'srv-armed-393a');
-            assert.equal(recNH.model, REPLACEMENT_RUNTIME.model);
-            // Decision 443a (Sol finding 5): the Mac probe writer authenticates through the raw armed registry end to end. A
-            // published-registry attestation never verifies a probe; a raw one does even while the published bundle lacks the
-            // target, and a raw registry that no longer arms the target refuses the raw read although the bundle still arms it.
-            const pubAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a' }});
-            assert.throws(() => beginOppositeModelProbe({{ target: remoteTarget, fromModel: REPLACEMENT_RUNTIME.model, remote: pubAtt }}),
-              /unverified remote target for probe/);
-            const rawTargets = join(opcDir, 'neon-remote-targets.json');
-            const rawText = readFileSync(rawTargets, 'utf8');
-            writeFileSync(rawTargets, rawText.replace('"armed"', '"held"'));
-            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-armed-393a', registry: 'raw' }}), /not an armed entry/);
-            writeFileSync(rawTargets, rawText);
-            writeRouteInputs({{ ...buildRouteInputs(), remote_targets: {{ targets: {{}} }} }});
-            await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-armed-393a' }}), /not an armed entry/);
-            const rawAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a', registry: 'raw' }});
-            const probe = beginOppositeModelProbe({{ target: remoteTarget, fromModel: REPLACEMENT_RUNTIME.model, remote: rawAtt }});
-            assert.equal(probe.allowed, true);
-            // Selection reads the hold once the publisher's next run carries it (decision 443a).
-            publishRouteInputs();
-            const ohCtx = {{
-              task: readTask(taskPath), lane: 'rem-oh', target: remoteTarget, remote: att1,
-              proof: proofFor(OPUS_REPLACEMENT_RUNTIME.model),
-            }};
-            const r2 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: ohCtx }});
-            assert.equal(r2.route.model, OPUS_REPLACEMENT_RUNTIME.model);
-            recordWorkerRoute(taskPath, {{ lane: 'rem-oh', ...r2, taskClass: 'code', catalog, replacement: ohCtx }});
-            const ohNames = managedWorkerNames({{ taskId: readTask(taskPath).id, lane: 'rem-oh' }});
-            process.env.FAKE_REMOTE_WORKSPACES = JSON.stringify([{{
-              id: 'wks-rem-oh', workspaceKind: 'worktree', worktreeSlug: ohNames.worktreeSlug,
-              workspaceDirectory: '/tmp/rem-oh', gitRuntime: {{ currentBranch: ohNames.branchName }}, archivingAt: null,
-            }}]);
-            // Decision 443a (Sol finding 1): a remote launch binds the exact generated worktree slug too. An attestation of a
-            // worktree on this lane's branch, id and path under another slug never launches the recorded lane.
-            process.env.FAKE_REMOTE_WORKSPACES = JSON.stringify([{{
-              id: 'wks-rem-oh', workspaceKind: 'worktree', worktreeSlug: 'opc-other-slug',
-              workspaceDirectory: '/tmp/rem-oh', gitRuntime: {{ currentBranch: ohNames.branchName }}, archivingAt: null,
-            }}]);
-            const slugAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a',
-              workspace: {{ workspaceId: 'wks-rem-oh', worktreeSlug: 'opc-other-slug', branchName: ohNames.branchName }},
-              model: OPUS_REPLACEMENT_RUNTIME.model }});
-            assert.throws(() => buildManagedWorkerRequest({{
-              taskId: readTask(taskPath).id, lane: 'rem-oh', title: 'Remote OH', initialPrompt: 'Build',
-              workspace: {{ workspaceId: 'wks-rem-oh', cwd: '/tmp/rem-oh', serverId: 'srv-armed-393a' }},
-              route: r2.route, task: readTask(taskPath), taskClass: 'code', target: remoteTarget, remote: slugAtt,
-            }}), /no fresh verified attestation of the recorded remote target and its managed workspace/);
-            process.env.FAKE_REMOTE_WORKSPACES = JSON.stringify([{{
-              id: 'wks-rem-oh', workspaceKind: 'worktree', worktreeSlug: ohNames.worktreeSlug,
-              workspaceDirectory: '/tmp/rem-oh', gitRuntime: {{ currentBranch: ohNames.branchName }}, archivingAt: null,
-            }}]);
-            const ohLaunchAtt = await readRemoteAgyTarget({{
-              serverId: 'srv-armed-393a',
-              workspace: {{ workspaceId: 'wks-rem-oh', worktreeSlug: ohNames.worktreeSlug, branchName: ohNames.branchName }},
-              model: OPUS_REPLACEMENT_RUNTIME.model,
-            }});
-            const ohReq = buildManagedWorkerRequest({{
-              taskId: readTask(taskPath).id, lane: 'rem-oh', title: 'Remote OH', initialPrompt: 'Build',
-              workspace: {{ workspaceId: 'wks-rem-oh', cwd: '/tmp/rem-oh', serverId: 'srv-armed-393a' }},
-              route: r2.route, task: readTask(taskPath), taskClass: 'code', target: remoteTarget, remote: ohLaunchAtt,
-            }});
-            assert.equal(ohReq.request.provider, 'antigravity/claude-opus-5-5');
-            assert.equal(ohReq.request.serverId, 'srv-armed-393a');
-
+            assert.equal(r1.provider, 'pi/fleet/claude-opus-5-5');
+            assert.throws(() => recordAgyQuotaHold({{target:remoteTarget}}), /quota writes and probes retired/);
+            assert.throws(() => beginOppositeModelProbe({{target:remoteTarget}}), /quota writes and probes retired/);
             // 3. Remote antigravity unavailable (authenticated SDK with allowBackup: true) -> securely bound remote Pi Sol medium!
             process.env.FAKE_REMOTE_AGY_READY = '0';
             const downAtt = await readRemoteAgyTarget({{ serverId: 'srv-armed-393a', allowBackup: true }});
@@ -4406,54 +4174,17 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(evaluateAgyQuotaProjection(quota('gemini'), now),
               {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
             write('agy-quota.json', quota('Gemini Models'), 0o644);
-            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'antigravity/claude-opus-5-5');
+            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'pi/fleet/claude-fable-5-2');
             write('agy-quota.json', quota('gemini'), 0o644);
-            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'antigravity/gemini-4-neon');
+            assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'antigravity/gemini-4-neon');
 
-            // Blocker 2: the documented error backstop (agy-holds.mjs record-terminal) holds only on the launched lane
-            // Worker's own authenticated terminal quota error, read from its recorded target's daemon.
             const att = await readRemoteAgyTarget({{ serverId: 'srv-linux' }});
-            const nhCtx = {{ task: readTask(taskPath), lane: 'rem-nh', target: remote, remote: att, proof: bothProofs(remote) }};
-            const nh = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: nhCtx }});
-            assert.equal(nh.route.model, REPLACEMENT_RUNTIME.model);
-            recordWorkerRoute(taskPath, {{ lane: 'rem-nh', ...nh, taskClass: 'code', catalog, replacement: nhCtx }});
-            const labels = {{ role: 'worker', 'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rem-nh', 'opc.route-source': 'replacement' }};
-            const resetIso = new Date(now + 3_600_000).toISOString();
-            const agent = (id, extra) => ({{ id, status: 'error', provider: 'antigravity', model: REPLACEMENT_RUNTIME.model,
-              lastError: 'Individual quota reached for acct-secret-label; resets ' + resetIso, labels, workspaceId: 'wks-' + id, ...extra }});
-            process.env.FAKE_REMOTE_AGENTS = JSON.stringify({{
-              'agt-nh-quota': agent('agt-nh-quota', {{}}),
-              // 44255e3 fix 2: another agent carrying the lane's copied labels, and the launched agent reported in another workspace.
-              'agt-copied': agent('agt-copied', {{}}),
-              'agt-moved': agent('agt-moved', {{ workspaceId: 'wks-elsewhere' }}),
-              'agt-nh-crash': agent('agt-nh-crash', {{ lastError: 'process exited 1' }}),
-              'agt-other-lane': agent('agt-other-lane', {{ labels: {{ ...labels, 'opc.worker-lane': 'elsewhere' }} }}),
-            }});
-            const backstop = agentId => spawnSync(process.execPath, [holdsCli, 'record-terminal', '--task', taskPath, '--lane', 'rem-nh', '--agent', agentId],
-              {{ encoding: 'utf8' }});
-            // The launch workflow records each created Worker on its lane (validateManagedWorkerLaunch with taskPath).
-            const launched = (agentId, lane, workspaceId, serverId) => validateManagedWorkerLaunch(
-              {{ workspaceId, request: {{ notifyOnFinish: true, serverId, labels: {{ 'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': lane }} }} }},
-              {{ agentId, workspaceId, serverId }}, taskPath);
-            assert.notEqual(backstop('agt-nh-quota').status, 0);
-            launched('agt-nh-quota', 'rem-nh', 'wks-agt-nh-quota', 'srv-linux');
-            launched('agt-moved', 'rem-nh', 'wks-agt-moved', 'srv-linux');
-            assert.deepEqual(readTask(taskPath).launches['rem-nh'].map(entry => entry.agent_id), ['agt-nh-quota', 'agt-moved']);
-            for (const id of ['agt-nh-crash', 'agt-other-lane', 'agt-missing', 'agt-copied', 'agt-moved']) {{
-              const refused = backstop(id);
-              assert.notEqual(refused.status, 0, id);
-              assert.equal(existsSync(join(opcDir, 'agy-model-holds.json')), false, id);
-            }}
-            const held = backstop('agt-nh-quota');
-            assert.equal(held.status, 0, held.stderr);
-            assert.deepEqual(JSON.parse(held.stdout), {{ recorded: true, model: REPLACEMENT_RUNTIME.model, probeEligible: true, probeDirection: 'nh_to_oh' }});
-            assert.equal(readFileSync(join(opcDir, 'agy-model-holds.json'), 'utf8').includes('acct-secret-label'), false);
-            publishRouteInputs();
-            const afterHold = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
-              replacement: {{ task: readTask(taskPath), lane: 'rem-after', target: remote, remote: att, proof: bothProofs(remote) }} }});
-            assert.equal(afterHold.route.model, OPUS_REPLACEMENT_RUNTIME.model);
+            const refused = spawnSync(process.execPath, [holdsCli, 'record-terminal', '--task', taskPath, '--lane', 'rem-nh', '--agent', 'fixture'], {{encoding:'utf8'}});
+            assert.notEqual(refused.status, 0);
+            assert.match(refused.stderr, /quota writes and probes retired/);
+            assert.equal(existsSync(join(opcDir, 'agy-model-holds.json')), false);
 
             // Blocker 3: a Pi-only (allowBackup launch read) or Cursor-only attestation never counts as agy unavailability.
             const names = managedWorkerNames({{ taskId: readTask(taskPath).id, lane: 'rem-sol' }});
@@ -4463,11 +4194,10 @@ class OpcDeliveryTest(unittest.TestCase):
               workspace: {{ workspaceId: 'wks-x', worktreeSlug: names.worktreeSlug, branchName: names.branchName }} }});
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'rem-sol', target: remote, remote: piOnly }} }}), /requires a verified local or armed remote target/);
-            // A partial hold is no unavailability either: with NH held and OH served, OH stays next; Sol needs both held or
-            // the provider positively missing or disabled on a resolve read of this target.
+            // A partial proof cannot create Sol eligibility.
             const ohOnly = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog,
               replacement: {{ task: readTask(taskPath), lane: 'rem-oh2', target: remote, remote: att, proof: proofFor(OPUS_REPLACEMENT_RUNTIME.model, remote) }} }});
-            assert.equal(ohOnly.route.model, OPUS_REPLACEMENT_RUNTIME.model);
+            assert.equal(ohOnly.provider, 'pi/fleet/claude-opus-5-5');
 
             // Blocker 4a: the resolve stamp binds task, lane, and current policy.
             const plan = await resolveWorkerRoute({{ taskClass: 'plan', catalog, task: readTask(taskPath), lane: 'plan-a' }});
@@ -4502,40 +4232,7 @@ class OpcDeliveryTest(unittest.TestCase):
             write('devin-ready.json', {{ ...devinReady, ready: false }}, 0o644);
             const fableDown = {{ provider: 'pi', model: 'fleet/claude-fable-5-1', target: local, checked_at: nowIso, finding: 'not-serving' }};
             const fbCtx = {{ task: readTask(taskPath), lane: 'fb-plan', target: local, proof: bothProofs(), fableUnavailable: fableDown }};
-            const fbPlan = await resolveWorkerRoute({{ taskClass: 'plan', catalog: noFable, replacement: fbCtx }});
-            assert.equal(fbPlan.route.source, 'replacement');
-            assert.equal(fbPlan.route.kind, 'plan');
-            recordWorkerRoute(taskPath, {{ lane: 'fb-plan', ...fbPlan, taskClass: 'plan', catalog: noFable, replacement: fbCtx }});
-
-            // Blocker 4c: local agy capabilities need a fresh checked_at at launch.
-            const codeCtx = {{ task: readTask(taskPath), lane: 'loc-code', target: local, proof: bothProofs() }};
-            write('agy-quota.json', {{ ...quota('Gemini Models'), ok: false }}, 0o644);
-            const locCode = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: codeCtx }});
-            assert.equal(locCode.route.model, REPLACEMENT_RUNTIME.model);
-            recordWorkerRoute(taskPath, {{ lane: 'loc-code', ...locCode, taskClass: 'code', catalog, replacement: codeCtx }});
-            const locNames = managedWorkerNames({{ taskId: readTask(taskPath).id, lane: 'loc-code' }});
-            const agyCaps = checked_at => ({{ provider: 'antigravity', enabled: true, status: 'available',
-              models: [{{ id: REPLACEMENT_RUNTIME.model, thinkingOptions: [{{ id: 'high' }}] }}], modes: [{{ id: 'auto' }}],
-              selectedModel: REPLACEMENT_RUNTIME.model, features: [], checked_at }});
-            const locWorkspace = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'loc-code', workspaceId: 'wks-l', cwd: '/tmp/wks-l' }});
-            const locBuild = caps => buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane: 'loc-code', title: 'Neon', initialPrompt: 'Go',
-              workspace: locWorkspace, capabilities: caps,
-              route: locCode.route, task: readTask(taskPath), taskClass: 'code', target: local }});
-            for (const stale of [undefined, new Date(Date.now() - 10 * 60_000).toISOString()]) {{
-              assert.throws(() => locBuild(agyCaps(stale)), /fresh checked_at/);
-            }}
-            assert.equal(locBuild(agyCaps(new Date().toISOString())).request.provider, 'antigravity/gemini-4-neon');
-            assert.equal(locNames.branchName.length > 0, true);
-            // Blocker 2 (local): the backstop reads a local lane's failure from this Mac's own Paseo home instance.
-            process.env.FAKE_REMOTE_AGENTS = JSON.stringify({{ 'agt-loc-quota': agent('agt-loc-quota', {{
-              labels: {{ ...labels, 'opc.worker-lane': 'loc-code' }} }}) }});
-            launched('agt-loc-quota', 'loc-code', 'wks-agt-loc-quota', undefined);
-            const locHeld = spawnSync(process.execPath, [holdsCli, 'record-terminal', '--task', taskPath, '--lane', 'loc-code', '--agent', 'agt-loc-quota'],
-              {{ encoding: 'utf8' }});
-            assert.equal(locHeld.status, 0, locHeld.stderr);
-            assert.equal(JSON.parse(locHeld.stdout).recorded, true);
-            assert.equal(JSON.parse(readFileSync(join(opcDir, 'agy-model-holds.json'), 'utf8')).holds['srv-mac-local'] != null, true);
-            publishRouteInputs();
+            await assert.rejects(resolveWorkerRoute({{ taskClass:'plan', catalog:noFable, replacement:fbCtx }}), /Fable unavailable/);
 
             // Blocker 4d: the OPN in-place path requires the resolver handoff for its exact lane.
             const research = await resolveWorkerRoute({{ taskClass: 'research', catalog, lane: 'opn-research' }});
@@ -4600,10 +4297,10 @@ class OpcDeliveryTest(unittest.TestCase):
               {{ provider: 'codex/fleet/gpt-6.1-terra', nativeAuthorization: 'owner-explicit', capabilities: nativeCaps }}]) {{
               assert.throws(() => inPlaceWith(terra.route, 'research', 'opn-terra', extra), /takes no surface or nativeAuthorization/);
             }}
-            // A non-replacement lane's launch records nothing; only the agy error backstop needs the launch record.
+            // A non-review lane does not create a retry launch record.
             validateManagedWorkerLaunch({{ workspaceId: 'wks-ex', request: {{ notifyOnFinish: true, labels: {{ 'opc.worker-task': readTask(taskPath).id,
               'opc.worker-lane': 'loc-none' }} }} }}, {{ agentId: 'agt-plain', workspaceId: 'wks-ex' }}, taskPath);
-            assert.equal(readTask(taskPath).launches['loc-none'], undefined);
+            assert.equal(readTask(taskPath).launches?.['loc-none'], undefined);
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
