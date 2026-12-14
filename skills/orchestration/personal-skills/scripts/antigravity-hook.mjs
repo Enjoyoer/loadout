@@ -18,7 +18,7 @@ try {
   const verdict = await check(command, { protectedServices: config.protectedServices,
     cwd: event.toolCall.args.Cwd || event.cwd, shell: process.platform === 'win32' ? 'powershell' : 'posix' });
   if (verdict.block) deny('Refused by the fleet service guard.');
-  else process.stdout.write('{}');
+  else process.stdout.write(JSON.stringify({ decision: 'allow' }));
 } catch {
   deny('Fleet service guard unavailable or invalid hook input.');
 }
