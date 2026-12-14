@@ -102,12 +102,11 @@ export async function validatePackage(root = defaultRoot) {
     instructions[branch + 'CodeWords'] = startup.words + instructions.entryWords;
   }
   const contracts = {
-    'delivery.mjs': ['runTests', 'verifyDelivery', 'mergeDelivery', 'reconcileMerge'],
+    'delivery.mjs': ['runTests', 'verifyDelivery', 'mergeDelivery'],
     'task-state.mjs': ['createTask', 'readTask', 'updateTask'],
     'agent-routing.mjs': ['resolveAgentRoute', 'selectWorkerRoute', 'buildDelegatedBrief', 'selectTopology', 'isGptOrWebRoute'],
     'route.mjs': ['resolveWorkerRoute', 'recordWorkerRoute'],
-    'web-reviewer.mjs': ['buildReviewPrompt', 'prepareReviewLaunch', 'bindReviewAgent',
-      'recordReviewLaunchFailure', 'collectReview', 'requireReviewApproval', 'requireReviewDelivery'],
+    'web-reviewer.mjs': ['buildReviewPrompt', 'prepareReviewLaunch', 'recordReviewLaunchFailure', 'collectReview'],
     'paseo-worker.mjs': ['managedWorkerNames', 'selectUnattendedMode', 'buildManagedWorkspaceRequest',
       'buildManagedWorkerRequest', 'validateManagedWorkerLaunch', 'buildManagedWorkerFollowupRequest',
       'validateManagedWorkerFollowup'],

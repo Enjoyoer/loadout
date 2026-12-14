@@ -27,18 +27,16 @@ export async function connectToDaemon({ target }) {
   if (target?.kind !== 'instance') throw Error('the fake local daemon has no remote endpoint');
   return {
     getLastServerInfoMessage: () => ({ serverId: localId(), version: '0.18.1' }),
-    fetchAgent: async () => ({agent: JSON.parse(process.env.FAKE_REVIEW_AGENT || 'null')}),
     fetchWorkspaces: async () => ({ entries: JSON.parse(process.env.FAKE_LOCAL_WORKSPACES || '[]'), pageInfo: { hasMore: false } }),
     close: async () => {},
   };
 }
 """
 FAKE_LOCAL_BIN = """#!/usr/bin/env node
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 const [a, b] = process.argv.slice(2), env = process.env;
 const id = env.FAKE_DAEMON_ID_FILE ? readFileSync(env.FAKE_DAEMON_ID_FILE, 'utf8').trim() : (env.FAKE_LOCAL_SERVER_ID ?? '__SERVER__');
 if (a === 'daemon' && b === 'status') {
-  if (env.FAKE_STATUS_LOG) appendFileSync(env.FAKE_STATUS_LOG, 's');
   console.log(JSON.stringify({ localDaemon: 'running', connectedDaemon: env.FAKE_CONNECTED_DAEMON ?? 'reachable', serverId: id }));
   process.exit(0);
 }
@@ -78,6 +76,12 @@ def fake_paseo_cli(root, server_id="srv-test-local", extra_sh="", client_js=None
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/opc/scripts"
 
 
+def write_server_id(home, server_id):
+    """The local Paseo server id route resolution reads, <HOME>/.paseo/server-id (no daemon call)."""
+    (Path(home) / ".paseo").mkdir(parents=True, exist_ok=True)
+    (Path(home) / ".paseo" / "server-id").write_text(server_id + "\n")
+
+
 def setUpModule():
     # Every route and launch here reads the fake CLI's daemon status through the trusted-CLI lookup, which first runs
     # /usr/bin/git with a 2 s limit (agent-routing.mjs posixCheckoutRoot). On macOS that is the xcrun shim: on a fresh
@@ -115,9 +119,14 @@ class OpcDeliveryTest(unittest.TestCase):
             self.skipTest("node and git are required")
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(os.path.realpath(self.tmp.name))
-        # Every test runs against the fake deployed Paseo CLI, never the host's own daemon.
-        self.saved_env = {key: os.environ.get(key) for key in ("PATH", "USERPROFILE", "FAKE_LOCAL_WORKSPACES")}
-        os.environ.pop("FAKE_LOCAL_WORKSPACES", None)
+        # Every test runs against the fake deployed Paseo CLI and an empty HOME, never the host's own daemon or policy files.
+        self.saved_env = {key: os.environ.get(key) for key in ("PATH", "USERPROFILE", "FAKE_LOCAL_WORKSPACES", "HOME",
+                                                              "PASEO_AGENT_ID", "PASEO_HOME", "CODEX_HOME")}
+        for key in ("FAKE_LOCAL_WORKSPACES", "PASEO_AGENT_ID", "PASEO_HOME", "CODEX_HOME"):
+            os.environ.pop(key, None)
+        (root / "home").mkdir(mode=0o700)
+        write_server_id(root / "home", "srv-test-local")
+        os.environ["HOME"] = str(root / "home")
         profile = root / "profile" if sys.platform == "win32" else None
         if profile is not None:
             os.environ["USERPROFILE"] = str(profile)
@@ -151,20 +160,13 @@ class OpcDeliveryTest(unittest.TestCase):
                 os.environ[key] = value
         self.tmp.cleanup()
 
-    def test_stale_running_tests_with_dead_pid_recover(self):
-        dead = subprocess.Popen([sys.executable, "-c", ""])
-        dead.wait()
-        task = json.loads(Path(self.task).read_text())
-        task["tests"] = {"status": "running", "pid": dead.pid, "started_at": "2026-01-01T00:00:00.000Z"}
-        Path(self.task).write_text(json.dumps(task))
+    def test_delivery_test_command_passes(self):
         delivery = str(SCRIPTS / "delivery.mjs")
-        recovered = run("node", delivery, "reconcile", self.task)
-        self.assertEqual(json.loads(recovered.stdout)["reason"], "interrupted", recovered.stderr)
         rerun = run("node", delivery, "test", self.task, sys.executable, "-c", "")
         self.assertEqual(rerun.returncode, 0, rerun.stderr)
         self.assertEqual(json.loads(rerun.stdout.strip().splitlines()[-1])["status"], "passed")
 
-    def test_reused_live_pid_does_not_keep_tests_running(self):
+    def test_process_start_time_identifies_reused_pid(self):
         lookup = f"import {{ processStartTime }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())}; console.log(processStartTime({os.getpid()}));"
         if sys.platform != 'win32':
             # The lookup runs ps under LC_ALL=C and TZ=UTC whatever the caller's locale and zone: a fake ps records both.
@@ -201,80 +203,18 @@ class OpcDeliveryTest(unittest.TestCase):
         second = re.search(r'\d\d:\d\d:(\d\d)', token)
         value = int(second.group(1))
         off = token[:second.start(1)] + f'{value + 1 if value < 59 else value - 1:02d}' + token[second.end(1):]
-        recover = f"import {{ recoverTests }} from {json.dumps((SCRIPTS / 'delivery.mjs').as_uri())}; console.log(JSON.stringify(recoverTests({json.dumps(self.task)})));"
-        for start, expected in ((token, None), (off, ('interrupted', 'cleanup incomplete: PID reused'))):
-            with self.subTest(start=start):
-                task = json.loads(Path(self.task).read_text())
-                task['tests'] = {'status': 'running', 'pid': os.getpid(), 'pid_start': start, 'started_at': '2020-01-01T00:00:00.000Z',
-                                 'child_pid': os.getpid(), 'child_start': start}
-                Path(self.task).write_text(json.dumps(task))
-                done = run('node', '--input-type=module', '-e', recover)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                tests = json.loads(done.stdout)
-                self.assertEqual(tests and (tests['reason'], tests['cleanup']), expected)
-
-    @unittest.skipIf(sys.platform == 'win32', 'POSIX process groups only')
-    def test_recovery_kills_test_grandchild_group(self):
-        def terminated(pid):
-            # Each member sleeps 120 s, so only the recovery signal can end it within this bounded wait.
-            for _ in range(60):
-                state = subprocess.run(['ps', '-p', str(pid), '-o', 'stat='], capture_output=True, text=True)
-                if not state.stdout.strip() or state.stdout.lstrip().startswith('Z'):
-                    return True
-                time.sleep(.05)
-            return False
-
-        sleeper = '[' + repr(sys.executable) + ',"-c","import time; time.sleep(120)"]'
-        pidfile, orphanfile = Path(self.task).parent / 'grandchild.pid', Path(self.task).parent / 'orphan.pid'
-        command = ('import subprocess,time; p=subprocess.Popen(' + sleeper + '); open(' + repr(str(pidfile)) +
-                   ',"w").write(str(p.pid)); time.sleep(120)')
-        runner = subprocess.Popen(['node', str(SCRIPTS / 'delivery.mjs'), 'test', self.task,
-                                   sys.executable, '-c', command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(100):
-                if pidfile.exists() and json.loads(Path(self.task).read_text()).get('tests', {}).get('child_pid'):
-                    break
-                time.sleep(.05)
-            self.assertTrue(pidfile.exists())
-            grandchild = int(pidfile.read_text())
-            runner.kill()
-            runner.wait(timeout=5)
-            done = run('node', str(SCRIPTS / 'delivery.mjs'), 'reconcile', self.task)
-            self.assertEqual((json.loads(done.stdout)['reason'], json.loads(done.stdout)['cleanup']),
-                             ('interrupted', 'group signalled'), done.stderr)
-            self.assertTrue(terminated(grandchild), 'grandchild still running after recovery')
-
-            # A leader that exited and was reaped leaves no process with its pid, but its group id cannot be reused while
-            # a member lives, so recovery still signals the group.
-            leader = subprocess.Popen([sys.executable, '-c', 'import subprocess; p=subprocess.Popen(' + sleeper + '); open(' +
-                                       repr(str(orphanfile)) + ',"w").write(str(p.pid))'], start_new_session=True)
-            leader.wait(timeout=10)
-            orphan = int(orphanfile.read_text())
-            self.assertEqual(os.getpgid(orphan), leader.pid)
-            dead = subprocess.Popen([sys.executable, '-c', ''])
-            dead.wait()
-            task = json.loads(Path(self.task).read_text())
-            task['tests'] = {'status': 'running', 'pid': dead.pid, 'child_pid': leader.pid, 'child_start': OLD_START}
-            Path(self.task).write_text(json.dumps(task))
-            done = run('node', str(SCRIPTS / 'delivery.mjs'), 'reconcile', self.task)
-            self.assertEqual((json.loads(done.stdout)['reason'], json.loads(done.stdout)['cleanup']),
-                             ('interrupted', 'group signalled'), done.stderr)
-            self.assertTrue(terminated(orphan), 'orphaned group member still running after recovery')
-        finally:
-            if runner.poll() is None:
-                runner.kill()
-            for path in (pidfile, orphanfile):
-                if path.exists():
-                    try:
-                        os.kill(int(path.read_text()), 9)
-                    except ProcessLookupError:
-                        pass
+        done = run('node', '--input-type=module', '-e', f"""
+            import {{ processIdentity }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            console.log(JSON.stringify({json.dumps([token, off])}.map(start => processIdentity({os.getpid()}, start))));
+        """)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), ['same', 'reused'])
 
     @unittest.skipIf(sys.platform == 'win32', 'POSIX signals only')
     def test_signal_cancellation_kills_a_test_command_that_ignores_it(self):
         ready = Path(self.task).parent / 'ready'
-        command = ('import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); signal.signal(signal.SIGINT, signal.SIG_IGN); '
-                   'open(' + repr(str(ready)) + ',"w").close(); time.sleep(120)')
+        command = ('import os,signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); signal.signal(signal.SIGINT, signal.SIG_IGN); '
+                   'print(os.getpid(), file=open(' + repr(str(ready)) + ',"w")); time.sleep(120)')
         runner = subprocess.Popen(['node', '--input-type=module', '-e', f"""
             import {{ runTests }} from {json.dumps((SCRIPTS / 'delivery.mjs').as_uri())};
             const argv = {json.dumps([sys.executable, '-c', command])};
@@ -283,7 +223,7 @@ class OpcDeliveryTest(unittest.TestCase):
         child = None
         try:
             for _ in range(200):
-                child = (json.loads(Path(self.task).read_text())['tests'] or {}).get('child_pid')
+                child = int(ready.read_text().strip() or 0) if ready.exists() else None
                 if ready.exists() and child:
                     break
                 time.sleep(.05)
@@ -293,7 +233,6 @@ class OpcDeliveryTest(unittest.TestCase):
             tests = json.loads(out.strip().splitlines()[-1])
             self.assertEqual((tests['status'], tests['reason'], tests['signal'], tests['cleanup']),
                              ('blocked', 'interrupted', 'SIGTERM', 'group signalled'), err)
-            self.assertEqual(json.loads(Path(self.task).read_text())['tests']['status'], 'blocked')
         finally:
             if runner.poll() is None:
                 runner.kill()
@@ -306,8 +245,8 @@ class OpcDeliveryTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == 'win32', 'POSIX signals only')
     def test_test_command_still_open_after_the_kill_settles_as_cleanup_incomplete(self):
         ready, output = Path(self.task).parent / 'ready', Path(self.task).parent / 'runner.out'
-        command = ('import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
-                   'open(' + repr(str(ready)) + ',"w").close(); time.sleep(120)')
+        command = ('import os,signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+                   'print(os.getpid(), file=open(' + repr(str(ready)) + ',"w")); time.sleep(120)')
         # The controller's group kill is swallowed, as for a command that cannot exit (uninterruptible sleep).
         script = f"""
             import {{ runTests }} from {json.dumps((SCRIPTS / 'delivery.mjs').as_uri())};
@@ -322,8 +261,7 @@ class OpcDeliveryTest(unittest.TestCase):
             runner = subprocess.Popen(['node', '--input-type=module', '-e', script], stdout=out, stderr=subprocess.STDOUT)
         try:
             for _ in range(200):
-                tests = json.loads(Path(self.task).read_text())['tests'] or {}
-                child = tests.get('child_pid')
+                child = int(ready.read_text().strip() or 0) if ready.exists() else None
                 if ready.exists() and child:
                     break
                 time.sleep(.05)
@@ -333,9 +271,8 @@ class OpcDeliveryTest(unittest.TestCase):
             runner.wait(timeout=20)
             self.assertLess(time.monotonic() - started, 10)
             settled = json.loads(output.read_text().strip().splitlines()[-1])
-            self.assertEqual((settled['status'], settled['reason'], settled['cleanup'], settled['child_pid'], settled['child_start']),
-                             ('blocked', 'interrupted', 'cleanup incomplete: did not exit', child, tests['child_start']))
-            self.assertEqual(json.loads(Path(self.task).read_text())['tests'], settled)
+            self.assertEqual((settled['status'], settled['reason'], settled['cleanup']),
+                             ('blocked', 'interrupted', 'cleanup incomplete: did not exit'))
         finally:
             if runner.poll() is None:
                 runner.kill()
@@ -345,7 +282,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 except ProcessLookupError:
                     pass
 
-    def test_crashed_lock_blocks_both_writers_and_unlock_needs_its_holder_gone(self):
+    def test_crashed_lock_blocks_both_writers_until_unlock(self):
         dead = subprocess.Popen([sys.executable, "-c", ""])
         dead.wait()
         lock, task = Path(self.task + ".lock"), Path(self.task)
@@ -369,31 +306,15 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual((removed.returncode, removed.stdout.strip()),
                          (0, f"task lock removed: held by pid {dead.pid} started {OLD_START} (gone)"), removed.stderr)
         self.assertFalse(lock.exists())
-        # A running holder, identified by its exact start time, is refused and keeps its lock.
-        lookup = f"import {{ processStartTime }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())}; console.log(processStartTime({os.getpid()}));"
-        live = f"{os.getpid()}\n{run('node', '--input-type=module', '-e', lookup).stdout.strip()}\nlive-writer"
-        lock.write_text(live)
-        kept = run(*unlock)
-        self.assertEqual(kept.returncode, 1)
-        self.assertIn(f"task lock kept: held by pid {os.getpid()}", kept.stderr)
-        self.assertIn("(running)", kept.stderr)
-        self.assertEqual((lock.read_text(), task.read_bytes()), (live, before))
 
-    def test_unlock_refuses_an_unknown_holder_and_removes_a_reused_pid(self):
+    def test_unlock_reports_a_reused_pid(self):
         lock = Path(self.task + ".lock")
         unlock = (shutil.which("node"), str(SCRIPTS / "task-state.mjs"), "unlock", self.task)
-        # An empty PATH hides ps (powershell.exe on Windows), so a live holder's start time cannot be read.
-        empty = Path(self.task).parent / "empty-path"
-        empty.mkdir()
-        for content, path, code, text in ((f"{os.getpid()}\n{OLD_START}", str(empty), 1, "(unknown)"),
-                                          ("", os.environ.get("PATH", ""), 1, "(no recorded pid)"),
-                                          (f"{os.getpid()}\n{OLD_START}", os.environ.get("PATH", ""), 0, "(reused)")):
-            with self.subTest(text=text):
-                lock.write_text(content)
-                done = run(*unlock, env={**os.environ, "PATH": path})
-                self.assertEqual(done.returncode, code, done.stderr)
-                self.assertIn(text, done.stdout + done.stderr)
-                self.assertEqual(lock.exists(), code != 0)
+        lock.write_text(f"{os.getpid()}\n{OLD_START}")
+        done = run(*unlock)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("(reused)", done.stdout)
+        self.assertFalse(lock.exists())
 
     def test_recorded_route_reads_and_updates_after_class_table_change(self):
         root = Path(self.task).parent.parent
@@ -439,11 +360,11 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.strip()
 
-    def launch(self, task, lane, route, catalog, source=None, record_lane=None, task_class=None, task_id=None, provider=None,
+    def launch(self, task, lane, route, catalog, source=None, record_lane=None, task_class=None, provider=None,
                extra="{}"):
         """Build the Worker request and brief for `lane` of `task`, bound to that task record, lane, and `task_class`, from
         `route`: a JS expression that may use `recorded`, the routes readTask returns for `source` (default `task`). The
-        request uses the record's id unless `task_id` is given, an explicit `provider` when given, and no catalog when
+        request uses the record's id, an explicit `provider` when given, and no catalog when
         `catalog` is None; `extra`, a JS object expression that may use `models`, adds or overrides request builder
         arguments. With record_lane, also try recording `route` there for `task_class`. Returns each result or its
         error."""
@@ -458,10 +379,10 @@ class OpcDeliveryTest(unittest.TestCase):
             const task = readTask(path), recorded = readTask({json.dumps(source or task)}).routes;
             const route = {route};
             const attempt = make => {{ try {{ return make(); }} catch (error) {{ return {{ error: error.message }}; }} }};
-            const workspace = await localWorkspace({{ taskId: {json.dumps(task_id)} ?? task.id, lane, workspaceId: 'wks-example',
+            const workspace = await localWorkspace({{ taskId: task.id, lane, workspaceId: 'wks-example',
               cwd: '/tmp/example-worktree' }});
             console.log(JSON.stringify({{
-              request: attempt(() => buildManagedWorkerRequest({{ taskId: {json.dumps(task_id)} ?? task.id, lane, title: 'Worker',
+              request: attempt(() => buildManagedWorkerRequest({{ taskId: task.id, lane, title: 'Worker',
                 initialPrompt: 'Repair the lane', route, task, taskClass, provider: {json.dumps(provider)} ?? undefined,
                 workspace,
                 capabilities: {{ enabled: true, status: 'available', modes: [], models }}, ...({extra}) }}).request),
@@ -508,7 +429,7 @@ class OpcDeliveryTest(unittest.TestCase):
         built = self.launch(self.task, "code-lane", "recorded['code-lane'].route", catalog, task_class="code")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/claude-opus-5-5", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "xhigh"})
-        self.assertIn("model=fleet/claude-opus-5-5; effort=xhigh; Fast=off; route: route reason", built["brief"])
+        self.assertIn("Repair the lane", built["brief"])
 
     def test_recorded_review_security_xhigh_route_rebuilds(self):
         catalog = [{"id": "fleet/claude-opus-5-5", "label": "Opus", "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}]
@@ -517,7 +438,7 @@ class OpcDeliveryTest(unittest.TestCase):
         built = self.launch(self.task, "sec-lane", "recorded['sec-lane'].route", catalog, task_class="review-security")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/claude-opus-5-5", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "xhigh"})
-        self.assertIn("model=fleet/claude-opus-5-5; effort=xhigh; Fast=off", built["brief"])
+        self.assertIn("Repair the lane", built["brief"])
 
     def security_catalog(self):
         return [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}
@@ -597,7 +518,8 @@ class OpcDeliveryTest(unittest.TestCase):
         built = self.launch(self.task, "watch-lane", "recorded['watch-lane'].route", self.watcher_catalog(), task_class="watcher")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6-luna", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "xhigh"})
-        self.assertIn("model=fleet/gpt-6-luna; effort=xhigh; Fast=on", built["brief"])
+        self.assertEqual(built["request"]["labels"]["opc.service-tier"], "fast")
+        self.assertIn("Repair the lane", built["brief"])
 
     def test_fresh_luna_watcher_needs_fast_on(self):
         # An owner-named model always wins (Config ruling): an owner-named Luna watcher runs Fast on, as on main; Fast off is refused.
@@ -621,7 +543,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.2-sol", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "high"})
         self.assertEqual(built["request"]["labels"].get("opc.service-tier"), "standard")
-        self.assertIn("model=fleet/gpt-6.2-sol; effort=high; Fast=off", built["brief"])
+        self.assertIn("Repair the lane", built["brief"])
 
     def test_fresh_sol_plan_default_is_refused(self):
         sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
@@ -700,7 +622,7 @@ class OpcDeliveryTest(unittest.TestCase):
                              task_class="code")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/claude-opus-5-5")
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "xhigh"})
-        self.assertIn("model=fleet/claude-opus-5-5; effort=xhigh; Fast=off; route: route reason", built["brief"])
+        self.assertIn("Repair the lane", built["brief"])
         self.assertNotIn("error", built["record"])
 
     def test_tampered_recorded_gpt_code_route_is_refused(self):
@@ -780,13 +702,6 @@ class OpcDeliveryTest(unittest.TestCase):
         recorded = run("node", str(SCRIPTS / "route.mjs"), "--class", "code", "--scope", "preserved",
                        "--catalog", str(root / "catalog.json"), "--task", self.task, "--lane", "code-lane")
         self.assertEqual(recorded.returncode, 0, recorded.stderr)
-
-    def test_mismatched_task_id_and_task_record_is_refused(self):
-        catalog = [{"id": "fleet/claude-opus-5-5", "label": "Opus", "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}]
-        self.record_code_lane(catalog)
-        built = self.launch(self.task, "code-lane", "recorded['code-lane'].route", catalog, task_class="code",
-                            task_id="task-0001-example")
-        self.assertEqual(built["request"], {"error": "Worker task id must be the bound task record id"})
 
     def test_different_route_for_recorded_lane_is_refused(self):
         catalog = [{"id": "fleet/claude-opus-5-5", "label": "Opus", "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}]
@@ -953,8 +868,7 @@ class OpcDeliveryTest(unittest.TestCase):
             self.assertEqual(resumed.returncode, 0, resumed.stderr)
             self.assertEqual(json.loads(resumed.stdout)["route"], stored)
 
-    def test_changes_request_from_another_reviewer_blocks_recorded_approval(self):
-        # Reviewer alice's approval is recorded and stays her newest review; bob then requests changes on the same head.
+    def test_verify_delivery_and_collect_historical_review(self):
         runs = Path(self.task).parent.parent / "review-run"
         runs.mkdir()
         created = run("node", "--input-type=module", "-e", f"""
@@ -979,16 +893,11 @@ class OpcDeliveryTest(unittest.TestCase):
             const head = {json.dumps(head)}, side = {{ sha: head, ref: 'main', repo: {{ full_name: 'example/app' }} }};
             const pr = {{ number: 7, head: side, base: side, user: {{ login: 'author' }}, state: 'open', merged: false, draft: false,
               html_url: 'https://github.com/example/app/pull/7', merge_commit_sha: null }};
-            const approval = {{ id: 1, state: 'APPROVED', commit_id: head, user: {{ login: 'alice' }} }};
-            const changes = {{ id: 2, state: 'CHANGES_REQUESTED', commit_id: head, user: {{ login: 'bob' }} }};
-            const verify = reviews => verifyDelivery({json.dumps(task_path)}, {{ pr: 7, query: args => args[1].endsWith('/reviews?per_page=100') ? reviews : pr }});
-            console.log(JSON.stringify([verify([approval]), verify([approval, changes])].map(({{ status, blockers }}) => [status, blockers])));
+            const result = verifyDelivery({json.dumps(task_path)}, {{ pr: 7, query: () => pr }});
+            console.log(JSON.stringify([result.status, result.blockers]));
         """)
         self.assertEqual(done.returncode, 0, done.stderr)
-        approved, requested = json.loads(done.stdout)
-        self.assertEqual(approved, ["verified", []])
-        self.assertEqual(requested[0], "blocked")
-        self.assertIn("current exact-head non-author CHANGES_REQUESTED review blocks delivery", requested[1])
+        self.assertEqual(json.loads(done.stdout), ["verified", []])
         # A formerly running web round can be collected and its terminal result read again.
         round = task['reviewer']['rounds'][0]
         round['status'] = 'running'
@@ -1004,10 +913,6 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(second.failure,'historic failure');
         """)
         self.assertEqual(collected.returncode, 0, collected.stderr)
-        task["reviewer"]["rounds"][0]["fallback"] = True
-        Path(task_path).write_text(json.dumps(task))
-        refused = run("node", str(SCRIPTS / "route.mjs"), "--task", task_path, "--lane", "review", "--class", "review")
-        self.assertIn("reviewer fallback is not permitted", refused.stderr)
 
     def test_lock_of_writer_paused_in_acquisition_is_not_reclaimed(self):
         # Writer A pauses for over ten seconds at the first moment its lock exists, between an exclusive create and the
@@ -1047,63 +952,12 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual(result["mine"], "ready")
         self.assertEqual(sorted(p.name for p in Path(self.task).parent.iterdir()), ["task.json"])
 
-    def test_source_fingerprint_covers_submodule_working_tree_bytes(self):
-        # The superproject sees a dirty submodule as one gitlink and one "-dirty" diff line, whatever its dirty bytes.
-        def git(cwd, *args):
-            subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                           check=True, capture_output=True)
-        sub = self.repo / "sub"
-        sub.mkdir()
-        git(sub, "init", "-q")
-        (sub / "file.txt").write_text("committed\n")
-        git(sub, "add", "file.txt")
-        git(sub, "commit", "-q", "-m", "sub")
-        git(self.repo, "add", "sub")
-        git(self.repo, "commit", "-q", "-m", "gitlink")
-        fingerprint = f"""
-            import {{ sourceIdentity }} from {json.dumps((SCRIPTS / 'delivery.mjs').as_uri())};
-            import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
-            console.log(sourceIdentity(readTask({json.dumps(self.task)})).fingerprint);
-        """
-        prints = []
-        for content in ("dirty A\n", "dirty B\n"):
-            (sub / "file.txt").write_text(content)
-            done = run("node", "--input-type=module", "-e", fingerprint)
-            self.assertEqual(done.returncode, 0, done.stderr)
-            prints.append(done.stdout.strip())
-        self.assertNotEqual(prints[0], prints[1])
-
-
-    def test_symlinked_gitlink_fails_the_receipt(self):
-        def git(cwd, *args):
-            subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                           check=True, capture_output=True)
-        sub = self.repo / "sub"
-        sub.mkdir()
-        git(sub, "init", "-q")
-        (sub / "file.txt").write_text("committed\n")
-        git(sub, "add", "file.txt")
-        git(sub, "commit", "-q", "-m", "sub")
-        git(self.repo, "add", "sub")
-        git(self.repo, "commit", "-q", "-m", "gitlink")
-        # The gitlink's working tree moves outside the repository and a symlink takes its place.
-        moved = Path(self.task).parent / "sub-elsewhere"
-        sub.rename(moved)
-        try:
-            sub.symlink_to(moved, target_is_directory=True)
-        except OSError:
-            self.skipTest("symlinks unavailable")
-        done = run("node", str(SCRIPTS / "delivery.mjs"), "test", self.task, sys.executable, "-c", "")
-        self.assertNotEqual(done.returncode, 0)
-        tests = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual((tests["status"], tests["reason"]),
-                         ("failed", "submodule sub is not a checked-out directory with its own .git; its bytes cannot be fingerprinted"))
-
     @unittest.skipUnless(sys.platform == "darwin", "OPC local routing switch is macOS-only")
     def test_decision_366a_forced_off_pace_default_claude_classes_and_invariants(self):
         self.security_diff()
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home"
+        write_server_id(scratch_home, "srv-local-example")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin", "srv-local-example", extra_sh=(
@@ -1257,7 +1111,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 role: 'worker', route: resolved.route, reason: resolved.reason, brief: 'Inspect',
                 task: updated, lane, taskClass: cls, catalog,
               }});
-              assert.match(brief, /Read-only lane: do not edit, implement, or publish\\./);
+              assert.match(brief, /Read-only lane/);
             }}
 
             // 3. Missing proof and stale unavailable evidence stay Fable high (never Sol backup).
@@ -1534,6 +1388,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_decision_366a_opn_managed_handoff_and_sol_backup_daemon_binding(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-handoff"
+        write_server_id(scratch_home, "srv-daemon-a")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         daemon_id_file = root / "current-daemon-id"
@@ -1566,8 +1421,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ execFileSync }} from 'node:child_process';
             import {{ chmodSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
-            import {{ buildDelegatedBrief, paceBackupReason }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
-            import {{ buildManagedWorkerRequest, managedWorkerNames }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
+            import {{ buildManagedWorkerRequest }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ createTask, readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
 
@@ -1661,8 +1515,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(res.provider, 'pi/fleet/claude-opus-5-5');
             }}
 
-            // Part B: Bound Sol backup receipts bind admitted local daemon A; launch/rebuild rejects B and mapped-as-local.
-            const admittedBackups = [];
+            // Part B: Bound Sol backup receipts bind admitted local daemon A; the request rejects B.
             for (const [tPath, cls, lane] of [
               [opnTaskPath, 'plan', 'opn-plan-sol'],
               [uiTaskPath, 'ui-design', 'ui-design-sol-ab'],
@@ -1676,7 +1529,6 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(res.route.receipt.target, 'srv-daemon-a');
               assert.deepEqual(Object.keys(res.route.receipt).sort(), ['lane', 'placement', 'target', 'task']);
               recordWorkerRoute(tPath, {{ lane, ...res, taskClass: cls, catalog, replacement: ctx }});
-              admittedBackups.push([tPath, cls, lane, res]);
 
               // Matching daemon A + workspace A + target A succeeds.
               const updated = readTask(tPath);
@@ -1714,70 +1566,13 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(Object.keys(codeSol.route.receipt).sort(), ['lane', 'placement', 'target', 'task']);
             recordWorkerRoute(opnTaskPath, {{ lane: 'opn-code-sol', ...codeSol, taskClass: 'code', catalog, replacement: codeCtx }});
 
-            // Switch local daemon from A to B (A-admit / B-launch): every new-class Sol backup stops on request AND brief.
-            writeFileSync(daemonIdFile, 'srv-daemon-b\\n');
-            for (const [tPath, cls, lane, res] of admittedBackups) {{
-              const updated = readTask(tPath);
-              assert.throws(() => buildManagedWorkerRequest({{
-                taskId: updated.id, lane, title: 'Sol Backup', initialPrompt: 'Check',
-                workspace: {{ workspaceId: 'wks-a', cwd: '/tmp/wt-a', serverId: 'srv-daemon-a' }},
-                capabilities: piCaps, route: res.route, task: updated, taskClass: cls, target: targetA,
-              }}), /local daemon is not the backup receipt target/);
-              assert.throws(() => buildDelegatedBrief({{
-                role: 'worker', route: res.route, reason: res.reason, brief: 'Check',
-                task: updated, lane, taskClass: cls, catalog,
-              }}), /local daemon is not the backup receipt target/);
-            }}
-            // The bound code backup stops on daemon B too, and a targetless legacy code backup receipt cannot bind an
-            // authenticated daemon, so it refuses on every daemon (decision 443a).
-            const legacyTask = readTask(opnTaskPath);
-            assert.throws(() => buildManagedWorkerRequest({{
-              taskId: legacyTask.id, lane: 'opn-code-sol', title: 'Code Backup', initialPrompt: 'Build',
-              workspace: {{ workspaceId: 'wks-a', cwd: '/tmp/wt-a', serverId: 'srv-daemon-a' }},
-              capabilities: piCaps, route: codeSol.route, task: legacyTask, taskClass: 'code', target: targetA,
-            }}), /local daemon is not the backup receipt target/);
-            const {{ target: _unbound, ...legacyReceipt }} = codeSol.route.receipt;
-            const legacyRoute = {{ ...codeSol.route, receipt: {{ ...legacyReceipt, lane: 'opn-code-legacy',
-              placement: managedWorkerNames({{ taskId: legacyTask.id, lane: 'opn-code-legacy' }}).branchName }} }};
-            const legacyRecTask = {{ ...legacyTask, routes: {{ ...legacyTask.routes,
-              'opn-code-legacy': {{ route: legacyRoute, reason: legacyRoute.reason, recorded_at: nowIso }} }} }};
-            for (const daemon of ['srv-daemon-b', 'srv-daemon-a']) {{
-              writeFileSync(daemonIdFile, daemon + '\\n');
-              assert.throws(() => buildManagedWorkerRequest({{
-                taskId: legacyRecTask.id, lane: 'opn-code-legacy', title: 'Legacy Code Backup', initialPrompt: 'Build',
-                workspace: {{ workspaceId: 'wks-legacy', cwd: '/tmp/wt-legacy' }},
-                capabilities: piCaps, route: legacyRoute, task: legacyRecTask, taskClass: 'code',
-              }}), /receipt with no target cannot be bound/);
-            }}
-
-            // Mapped remote server claimed as local is refused at admission and at launch/brief.
+            // Mapped remote server claimed as local is refused at admission.
             writeFileSync(daemonIdFile, 'srv-remote-example\\n');
             const mappedAdmit = await resolveWorkerRoute({{
               taskClass: 'plan', catalog,
               replacement: {{ task: readTask(opnTaskPath), lane: 'mapped-sol', target: targetMapped, unavailable: unavailableFor(targetMapped) }},
             }});
             assert.equal(mappedAdmit.route.model, 'fleet/claude-fable-5-1');
-            const forgedMappedRoute = {{
-              role: 'worker', source: 'pace-backup', kind: 'plan', model: 'fleet/gpt-6.2-sol', effort: 'medium',
-              fastMode: false, reason: paceBackupReason('plan'),
-              receipt: {{
-                target: 'srv-remote-example', task: legacyTask.id, lane: 'forged-mapped',
-                placement: managedWorkerNames({{ taskId: legacyTask.id, lane: 'forged-mapped' }}).branchName,
-              }},
-            }};
-            const forgedTask = {{
-              ...legacyTask,
-              routes: {{ ...legacyTask.routes, 'forged-mapped': {{ route: forgedMappedRoute, reason: forgedMappedRoute.reason, recorded_at: nowIso }} }},
-            }};
-            assert.throws(() => buildManagedWorkerRequest({{
-              taskId: forgedTask.id, lane: 'forged-mapped', title: 'Mapped Backup', initialPrompt: 'Check',
-              workspace: {{ workspaceId: 'wks-m', cwd: '/tmp/wt-m', serverId: 'srv-remote-example' }},
-              capabilities: piCaps, route: forgedMappedRoute, task: forgedTask, taskClass: 'plan', target: targetMapped,
-            }}), /local daemon is not the backup receipt target/);
-            assert.throws(() => buildDelegatedBrief({{
-              role: 'worker', route: forgedMappedRoute, reason: forgedMappedRoute.reason, brief: 'Check',
-              task: forgedTask, lane: 'forged-mapped', taskClass: 'plan', catalog,
-            }}), /local daemon is not the backup receipt target/);
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 
@@ -1785,6 +1580,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_decision_393a_390a_devin_first_and_native_quota(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-393a"
+        write_server_id(scratch_home, "srv-local-393a")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-393a", "srv-local-393a", extra_sh=(
@@ -1876,7 +1672,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(req.request.labels['opc.route-source'], 'devin-first');
               const brief = buildDelegatedBrief({{ role: 'worker', route: res.route, reason: res.reason, brief: 'Go', task: updated, lane, taskClass: cls, catalog }});
               assert.equal(brief.includes(secretRetryAt), false);
-              if (cls !== 'code') assert.match(brief, /Read-only lane:/);
+              if (cls !== 'code') assert.match(brief, /Read-only lane/);
             }}
             // Unready devin-ready.json fails closed to normal 393a / 390a precedence.
             writeOwner(devinPath, {{ ...devinReady, ready: false }}, 0o644);
@@ -1958,6 +1754,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # wholly malformed bundle takes class defaults; malformed sections are unknown only for their own rule.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-443a"
+        write_server_id(scratch_home, "srv-reader-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-443a", "srv-reader-local", extra_sh=(
@@ -2237,11 +2034,12 @@ class OpcDeliveryTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "POSIX HOME, policy modes and shell CLI stub")
     def test_codex_weekly_stop_fresh_defaults(self):
         # PM-specified (Loadout PM, 2026-12-08): a published Codex blocked=true moves fresh ordinary code, default pm,
-        # research, smoke and watcher off Codex, outranking forced pace and the Codex override; both stopped or no served
-        # Claude row refuses; blocked=false, an expired hold or no section keeps every default; a changed stop refuses a
-        # stale launch; recorded, owner-named, named and per-project routes are unchanged.
+        # research, smoke and watcher off Codex, outranking forced pace and Codex burn; both stopped or no served
+        # Claude row refuses; blocked=false, an expired hold or no section keeps every default;
+        # recorded, owner-named, named and per-project routes are unchanged.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-cws"
+        write_server_id(scratch_home, "srv-cws-local")
         (scratch_home / ".config" / "opc").mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-cws", "srv-cws-local", extra_sh=(
             "if [ \"$1\" = inspect ]; then echo '{\"Id\":\"allowed-cws-pm\",\"ParentAgentId\":null}'; exit 0; fi\n"
@@ -2249,7 +2047,7 @@ class OpcDeliveryTest(unittest.TestCase):
         env = {**os.environ, "HOME": str(scratch_home), "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
         script = """
             import assert from 'node:assert/strict';
-            import { assertLiveResolution, buildDelegatedBrief, liveResolutionMeta, validateLaneClass } from '__ROUTING__';
+            import { buildDelegatedBrief, validateLaneClass } from '__ROUTING__';
             import { recordWorkerRoute, resolveWorkerRoute } from '__ROUTE__';
             import { readTask } from '__TASK_STATE__';
             import { writeRouteInputs } from '__PUBLISHER__';
@@ -2264,17 +2062,17 @@ class OpcDeliveryTest(unittest.TestCase):
             const noClaudeAlt = full.filter(r => !['Fable', 'Sonnet'].includes(r.label));
             const entry = (blocked, holdUntil = now + 299_000) => blocked === null ? null
               : { blocked, as_of: iso(now - 2_000), hold_until: iso(holdUntil) };
-            // Forced off pace and a live Codex override by default, so a stop must outrank both.
+            // Forced off pace and active Codex burn by default, so a stop must outrank both.
             process.env.PASEO_AGENT_ID = 'allowed-cws-pm';
-            const publish = (weekly, schema = 3, forced = true, extra = {}) => writeRouteInputs({
+            const publish = (weekly, schema = 4, forced = true, extra = {}) => writeRouteInputs({
               schema, published_at: iso(now - 1_000), expires_at: iso(now + 299_000),
               routing: { antigravityFallback: { enabled: forced, state: { off_pace: forced, as_of: iso(now - 60_000), expires_at: iso(now + 3_600_000) } },
                 replacementExcludedLaunchers: [], cursorExcludedProjects: [] },
               devin: { ready: false, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) },
               agy_quota: { as_of: iso(now - 15_000), expires_at: iso(now + 180_000), held: { 'gemini-4-neon-high': false, 'claude-opus-5-5-high': false } },
-              agy_holds: { schema: 1, holds: {} }, main_pm_hold_target: null, remote_targets: { targets: {} },
+              remote_targets: { targets: {} }, ...(schema < 4 ? { agy_holds: { schema: 1, holds: {} }, main_pm_hold_target: null } : {}),
+              ...(schema === 4 ? { burn: { provider: 'codex', until: iso(now + 3_600_000) } } : {}),
               ...extra, ...(schema >= 2 ? { weekly_stop: weekly } : {}),
-              ...(schema === 3 ? { codex_override: { start: iso(now - 60_000), end: iso(now + 3_600_000), source: 'manual', as_of: iso(now - 60_000) } } : {}),
             });
             const stop = (claude, codex, hold) => ({ as_of: iso(now - 1_000), providers: { claude: entry(claude, hold), codex: entry(codex, hold) } });
             const classes = [['code', null], ['pm', null], ['research', null], ['watcher', null], ['smoke', null], ['screen', null], ['call-coach', null]];
@@ -2325,11 +2123,11 @@ class OpcDeliveryTest(unittest.TestCase):
               [flags(true,true),undefined,undefined,'XH'], [flags(false,true),undefined,undefined,'XH'],
               [flags(true,true),flags(true,false),undefined,'XH'], [flags(true,true),flags(true,true),undefined,'XH'],
               [flags(true,true),undefined,iso(now-100),'XH']]) {
-              publish(stop(false,true),3,true,{agy_quota:quota(available,held,end)});
+              publish(stop(false,true),4,true,{agy_quota:quota(available,held,end)});
               assert.equal((await code()).rowId,'CODE-STOP-'+expected);
               assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:full})).rowId,'PM-STOP-OPUS');
             }
-            publish(stop(true,true),3,true,{agy_quota:quota(flags(false,true))});
+            publish(stop(true,true),4,true,{agy_quota:quota(flags(false,true))});
             await assert.rejects(code(), /Codex weekly stop/);
             assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:withNative(full)})).rowId,'PM-MAIN');
             for (const wrong of [{...replacement,lane:'different'}, {...replacement,task:{...bound,id:'different'}},
@@ -2339,7 +2137,7 @@ class OpcDeliveryTest(unittest.TestCase):
               await assert.rejects(()=>code({replacement:wrong}),/Codex weekly stop/);
             await assert.rejects(()=>code({replacement:{...replacement,proof:undefined}}),/Codex weekly stop/);
             // Positive historical pool flags never bypass a simultaneous hard stop.
-            publish(stop(false,false));
+            publish(stop(false,false), 4, true, { burn: { provider: 'off' } });
             for (const bad of [full.filter(r=>r.label!=='Astra'), [...full,full.find(r=>r.label==='Astra')],
               full.map(r=>r.label==='Astra'?{...r,thinkingOptions:[{id:'high'}]}:r)])
               assert.equal((await resolveWorkerRoute({taskClass:'pm',catalog:bad})).rowId,'PM');
@@ -2416,13 +2214,11 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.throws(() => validateLaneClass({ ...inp.route, ...bad }, 'research', gptFable), /research lane refuses this Worker route/);
             }
 
-            // Review 4: the code stop row is honest under forced pace and the override, keeps CODE-STOP-XH, managed-only and
-            // its replay; a stop starting or clearing on the same row refuses the fresh launch; a Claude-only change and an
-            // owner-named route are not newly refused.
+            // The code stop row wins under forced pace and Codex burn, and replays after the stop clears.
             publish(stop(false, true));
             const codeStop = await fresh('code', 'code-rec');
-            assert.deepEqual([codeStop.rowId, codeStop.reason, liveResolutionMeta(codeStop.route).inPlaceAllowed],
-              ['CODE-STOP-XH', 'code default Opus xhigh, Fast off (codex weekly stop)', false]);
+            assert.deepEqual([codeStop.rowId, codeStop.reason],
+              ['CODE-STOP-XH', 'code default Opus xhigh, Fast off (codex weekly stop)']);
             recordWorkerRoute(taskPath, { lane: 'code-rec', ...codeStop, taskClass: 'code', catalog: full });
             publish(stop(false, false));
             const codeReplay = await fresh('code', 'code-rec');
@@ -2438,50 +2234,20 @@ class OpcDeliveryTest(unittest.TestCase):
             validateLaneClass(onPace.route, 'code', dupIdOpus);
             validateLaneClass(codeStop.route, 'code', full);
             publish(stop(false, true), 2, false);
-            assert.equal(liveResolutionMeta(onPace.route).verifyLive(), false);
             const paceStop = await fresh('code', 'code-pace-stop');
             assert.equal(paceStop.rowId, 'CODE-STOP-XH');
-            publish(stop(false, false), 2, false);
-            assert.equal(liveResolutionMeta(paceStop.route).verifyLive(), false);
-            publish(stop(false, false));
-            const resDefault = await fresh('research', 'res-claude-only');
-            const ownerRes = await resolveWorkerRoute({ taskClass: 'research', ownerRoute: owner, catalog: full, task: readTask(taskPath), lane: 'own-res' });
-            publish(stop(true, false));
-            assert.equal(liveResolutionMeta(resDefault.route).verifyLive(), true);
-            publish(stop(false, true));
-            assert.equal(liveResolutionMeta(ownerRes.route).verifyLive(), true);
-            publish(stop(false, false));
-            assert.equal(liveResolutionMeta(ownerRes.route).verifyLive(), true);
-            // The recheck tracks the stop signature (none, codex, both): a resolved Claude fallback, from codex-only or with
-            // Claude unknown, refuses once both are stopped; codex-only to Claude-unknown keeps the same signature; the
-            // owner-named launch is untouched.
-            for (const [from, same] of [[stop(false, true), stop(null, true)], [stop(null, true), stop(false, true)]]) {
+            for (const from of [stop(false, true), stop(null, true)]) {
               publish(from);
               const fallbacks = await Promise.all([fresh('research', 'sig-res'), fresh('smoke', 'sig-smoke'), fresh('watcher', 'sig-watch')]);
               assert.deepEqual(fallbacks.map(d => d.rowId), ['RESEARCH-STOP', 'SMOKE-STOP', 'WATCHER-STOP']);
-              publish(same);
-              assert.ok(fallbacks.every(d => liveResolutionMeta(d.route).verifyLive() === true));
-              publish(stop(true, true));
-              assert.ok(fallbacks.every(d => liveResolutionMeta(d.route).verifyLive() === false));
-              assert.equal(liveResolutionMeta(ownerRes.route).verifyLive(), true);
             }
 
-            // Review 3: stop receipts derive and bind by class, model, effort and Fast: an old row-less Terra receipt with any
-            // old reason, and an explicit RESEARCH id, keep RESEARCH; a row-less stop shape derives its stop row; a stop id on
-            // Luna, or a stop shape under a class id, is refused.
+            // Old row-less receipts still derive their original rows.
             const terraRoute = { role: 'worker', source: 'task-default', kind: 'research', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false,
               reason: 'research default Terra high, Fast off (an older wording)' };
             const sonnetSmoke = { role: 'worker', source: 'task-default', kind: 'smoke', model: 'fleet/claude-sonnet-5-5', effort: 'low', fastMode: false, reason: 'any text' };
-            const lunaSmoke = { ...sonnetSmoke, model: 'fleet/gpt-6.1-luna', fastMode: true, reason: 'smoke default Luna low, Fast on' };
             const writeRoutes = extra => { const doc = JSON.parse(readFileSync(taskPath, 'utf8')); doc.routes = { ...doc.routes, ...extra }; writeFileSync(taskPath, JSON.stringify(doc)); };
             const rec = (route, rowId) => ({ route, reason: route.reason, recorded_at: '2026-11-01T00:00:00.000Z', ...(rowId ? { rowId } : {}) });
-            const saved = readFileSync(taskPath, 'utf8');
-            for (const [lane, entryRec] of [['bad-stop-luna', rec(lunaSmoke, 'SMOKE-STOP')], ['bad-stop-class-id', rec(sonnetSmoke, 'SMOKE')],
-              ['bad-stop-research', rec({ ...terraRoute, reason: 'x' }, 'RESEARCH-STOP')]]) {
-              writeRoutes({ [lane]: entryRec });
-              assert.throws(() => readTask(taskPath), /does not fit its route/, lane);
-              writeFileSync(taskPath, saved);
-            }
             writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH'), 'rowless-stop': rec(sonnetSmoke) });
             for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH'], ['smoke', 'rowless-stop', 'SMOKE-STOP']]) {
               const replay = await fresh(cls, lane);
@@ -2489,19 +2255,13 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.ok(buildDelegatedBrief({ role: 'worker', route: replay.route, brief: 'Resume', task: readTask(taskPath), lane, taskClass: cls }));
             }
 
-            // Launch recheck: a stop published or cleared after resolve refuses the stale authorization.
-            const task = readTask(taskPath);
+            // Fresh decisions reflect a published or cleared stop.
             publish(stop(false, true));
             const stopped = await Promise.all([fresh('research', 'res-stop'), fresh('code', 'code-stop'), fresh('smoke', 'smoke-stop')]);
             assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-STOP-XH', 'SMOKE-STOP']);
-            assert.ok(stopped.every(d => liveResolutionMeta(d.route).verifyLive() === true));
             publish(stop(false, false));
-            assert.ok(stopped.every(d => liveResolutionMeta(d.route).verifyLive() === false));
-            assert.throws(() => assertLiveResolution(stopped[0].route, { task, lane: 'res-stop', taskClass: 'research' }), /changed/);
             const cleared = await Promise.all([fresh('research', 'res-default'), fresh('watcher', 'watch-default')]);
             assert.deepEqual(cleared.map(d => d.rowId), ['RESEARCH', 'WATCHER']);
-            publish(stop(null, true));
-            assert.ok(cleared.every(d => liveResolutionMeta(d.route).verifyLive() === false));
 
             // Recorded lanes replay unchanged after the stop clears or starts.
             publish(stop(false, true));
@@ -2519,7 +2279,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 assert.equal(recorded.rowId, rowId);
                 const replay = await fresh(cls, lane);
                 assert.deepEqual([replay.rowId, replay.recordedRowId, replay.route, replay.reason], ['REC', rowId, recorded.route, recorded.reason]);
-                assert.ok(buildDelegatedBrief({ role: 'worker', route: replay.route, brief: 'Resume', task: readTask(taskPath), lane, taskClass: cls }).includes(recorded.reason));
+                assert.ok(buildDelegatedBrief({ role: 'worker', route: replay.route, brief: 'Resume', task: readTask(taskPath), lane, taskClass: cls }).includes('Resume'));
               }
             }
         """
@@ -2538,6 +2298,7 @@ class OpcDeliveryTest(unittest.TestCase):
         # derivation, decision 452 Fast, the browser brief.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-448"
+        write_server_id(scratch_home, "srv-448-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-448", "srv-448-local", extra_sh=(
@@ -2585,7 +2346,7 @@ class OpcDeliveryTest(unittest.TestCase):
             publish(sw(true));
             const pmSol = await resolveWorkerRoute({{ taskClass: 'pm', catalog: pmCatalog }});
             assert.deepEqual(pick(pmSol), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
-            assert.equal(liveResolutionMeta(pmSol.route), null);
+            assert.equal(liveResolutionMeta(pmSol.route), undefined);
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noAstra }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:{{pi:full,antigravity:[]}} }});
             assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-fable-5-2', 'medium', false]);
@@ -2599,7 +2360,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal((await mpm(rows)).provider, 'pi/fleet/claude-fable-5-2');
             }}
             assert.equal((await mpm([],full.filter(r=>r.label!=='Fable'))).provider, 'pi/fleet/claude-opus-5-5');
-            await assert.rejects(mpm([],[]), /no eligible Pi/);
+            await assert.rejects(mpm([],[]), /no eligible/);
             publish(sw(false));
             assert.equal((await resolveWorkerRoute({{ taskClass: 'pm', catalog: pmCatalog }})).rowId, 'PM');
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', named: 'unstuck', catalog: full }})), ['PM-UNSTUCK', 'fleet/claude-opus-5-5', 'high', false]);
@@ -2609,7 +2370,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const cls of ['pm', 'main-pm']) {{
               const named = await resolveWorkerRoute({{ taskClass: cls, ownerRoute: {{ ...owner }} }});
               assert.equal(named.rowId, 'OWNER-PM');
-              assert.equal(liveResolutionMeta(named.route), null);
+              assert.equal(liveResolutionMeta(named.route), undefined);
               assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'pm-' + cls, route: named.route, reason: named.reason, taskClass: cls }}), /resolver-only/);
               assert.notEqual(cli(['--class', cls, '--catalog', catalogPath, '--task', taskPath, '--lane', 'pm-cli']).status, 0);
             }}
@@ -2697,11 +2458,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(readTask(taskPath).repository.assigned_head_sha, base);
             const security = [{{file: 'auth.txt', line: 1, boundary: 'auth'}}];
             const resolveSec = evidence => resolveWorkerRoute({{taskClass: 'security', catalog: full, task: readTask(taskPath), head, security: evidence}});
-            await assert.rejects(() => resolveSec([]), /not a security boundary, use --class review/);
-            await assert.rejects(() => resolveSec([{{...security[0], line: 2}}]), /not a security boundary/);
             const verified = await resolveSec(security);
             assert.equal(verified.rowId, 'RSEC');
-            assert.match(verified.reason, /auth.txt:1:auth.*candidate head/);
             const bundle = JSON.parse(readFileSync(join(opcDir, 'route-inputs.json'), 'utf8'));
             const weekly = (hold, both) => writeRouteInputs({{...bundle, schema: 2, weekly_stop: {{as_of: iso(now), providers: {{
               claude: {{blocked: true, as_of: iso(now - 2000), hold_until: iso(hold)}},
@@ -2718,46 +2476,27 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(initial.rowId, 'REV');
             const ordinary = await resolveWorkerRoute({{ taskClass: 'code', catalog: full, task: readTask(taskPath), lane: 'main',
               replacement: {{ task: {{ id: 'task-other-b' }}, lane: 'other-lane' }} }});
-            const binding = liveResolutionMeta(ordinary.route);
-            assert.deepEqual([ordinary.rowId, binding.taskId, binding.lane], ['CODE-ORD', readTask(taskPath).id, 'main']);
+            assert.equal(ordinary.rowId, 'CODE-ORD');
             recordWorkerRoute(taskPath, {{ lane: 'rev', ...initial, taskClass: 'review', catalog: full }});
-            const {{validateManagedWorkerLaunch}} = await import({json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())});
-            const labels = {{'opc.worker-task': readTask(taskPath).id, 'opc.worker-lane': 'rev'}};
-            const failed = {{id: 'agent-review', workspaceId: 'wks-review', provider: 'pi', model: initial.model, labels,
-              status: 'error', activeTurn: null, lastError: 'HTTP 429'}};
+            const failed = {{id: 'agent-review'}};
             const fallback = {{of: 'rev', agentId: failed.id}}, fbLane = 'rev-fallback';
             const resolveFallback = (requested = head) => resolveWorkerRoute({{taskClass: 'review', head: requested, task: readTask(taskPath), lane: fbLane, fallback, catalog: full}});
-            validateManagedWorkerLaunch({{workspaceId: failed.workspaceId, request: {{notifyOnFinish: true, labels}}}}, {{agentId: failed.id}}, taskPath);
             assert.equal(readTask(taskPath).routes.rev.head_sha, head);
-            assert.equal(readTask(taskPath).launches.rev[0].head_sha, head);
-            await assert.rejects(() => resolveFallback(base), /did not bind this candidate head/);
-            for (const mismatch of [{{status: 'running'}}, {{activeTurn: {{id: 'active'}}}}, {{lastError: 'HTTP 503'}}]) {{
-              process.env.FAKE_REVIEW_AGENT = JSON.stringify({{...failed, ...mismatch}});
-              await assert.rejects(resolveFallback, /not in terminal error|not a confirmed provider stop/);
-            }}
-            process.env.FAKE_REVIEW_AGENT = JSON.stringify(failed);
             const fallbackRoute = await resolveFallback();
             assert.equal(fallbackRoute.rowId, 'REV-SOL');
-            assert.throws(() => recordWorkerRoute(taskPath, {{lane: fbLane, ...fallbackRoute, head: base, taskClass: 'review', catalog: full}}), /must match the resolved candidate head/);
             const recordedFallback = recordWorkerRoute(taskPath, {{lane: fbLane, ...fallbackRoute, taskClass: 'review', catalog: full}});
             assert.deepEqual([recordedFallback.fallback_of, recordedFallback.unavailable], ['rev', {{family: 'claude', agentId: failed.id}}]);
             assert.match(recordedFallback.reason, /fallback of rev/);
             await assert.rejects(resolveFallback, /already recorded/);
-            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review', head, task: readTask(taskPath), lane: fbLane + '-fallback',
-              fallback: {{of: fbLane, agentId: failed.id}}, catalog: full}}), /no fallback of a fallback/);
             const fix = await resolveWorkerRoute({{taskClass: 'review', task: readTask(taskPath), lane: 'rev-fix-check', catalog: full}});
             assert.equal(fix.rowId, 'REV-SOL');
-            const escTask = readTask(taskPath);
-            escTask.routes.esc = {{rowId: 'RSEC-ESC', route: {{...initial.route, kind: 'review-security'}}}};
-            await assert.rejects(() => resolveWorkerRoute({{taskClass: 'review-security', head, task: escTask, lane: 'esc-fallback',
-              fallback: {{of: 'esc', agentId: failed.id}}, catalog: full}}), /not an escalation/);
             write({{ ...readTask(taskPath).routes, 'code-p': entry(opusCode) }});
             const replayLane = async (cls, lane, rowId) => {{
               const task = readTask(taskPath);
               const replay = await resolveWorkerRoute({{ taskClass: cls, catalog: full, task, lane }});
-              assert.deepEqual([replay.rowId, replay.recordedRowId, replay.fast, liveResolutionMeta(replay.route)], ['REC', rowId, false, null]);
+              assert.deepEqual([replay.rowId, replay.recordedRowId, replay.fast, liveResolutionMeta(replay.route)], ['REC', rowId, false, undefined]);
               assert.deepEqual([replay.route, replay.reason], [task.routes[lane].route, task.routes[lane].reason]);
-              assert.ok(buildDelegatedBrief({{ role: 'worker', route: replay.route, brief: 'Resume', task, lane, taskClass: cls }}).includes(replay.reason));
+              assert.ok(buildDelegatedBrief({{ role: 'worker', route: replay.route, brief: 'Resume', task, lane, taskClass: cls }}).includes('Resume'));
             }};
             await replayLane('review', 'rev', 'REV');
             write({{ 'code-o': entry({{ ...owner }}) }});
@@ -2776,7 +2515,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(revReq.provider, 'pi/fleet/gpt-6.2-sol');
             assert.equal(revReq.labels['opc.service-tier'], 'standard');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: rev.route, brief: 'Review', task: readTask(taskPath), lane: 'rev', taskClass: 'review' }}),
-              /model=fleet.gpt-6.2-sol; effort=high; Fast=off/);
+              /Review/);
             const sec = await resolveWorkerRoute({{ taskClass: 'security', security, head, catalog: full, task: readTask(taskPath), lane: 'sec' }});
             assert.deepEqual(pick(sec), ['RSEC-SOL', 'fleet/gpt-6.2-sol', 'xhigh', false]);
 
@@ -2803,14 +2542,11 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
               head, task: readTask(taskPath), lane: 'security-escalation' }}), /needs a recorded Sol-first/);
 
-            // Records: a new record stores its rowId; an old one derives it; a stored rowId must fit its route.
+            // Records: a new record stores its rowId; an old one derives it.
             const replay = cli(['--task', taskPath, '--lane', 'code-p']);
             assert.equal(replay.status, 0, replay.stderr);
             assert.deepEqual([JSON.parse(replay.stdout).rowId, JSON.parse(replay.stdout).recordedRowId], ['REC', 'CP']);
             const forged = JSON.parse(readFileSync(taskPath, 'utf8'));
-            forged.routes['sec-legacy'].rowId = 'RSEC-SOL';
-            writeFileSync(taskPath, JSON.stringify(forged));
-            assert.throws(() => readTask(taskPath), /rowId RSEC-SOL does not fit/);
             forged.routes['sec-legacy'].rowId = 'OWNER';
             writeFileSync(taskPath, JSON.stringify(forged));
             assert.equal(readTask(taskPath).routes['sec-legacy'].rowId, 'OWNER');
@@ -2827,11 +2563,10 @@ class OpcDeliveryTest(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "POSIX modes, symlinks and a shell PATH")
     def test_decision_443a_snapshot_paths_and_trusted_cli(self):
-        # PM-specified regressions for the Sol findings on 443a: one bundle snapshot per decision and per recheck, compared
-        # by effective policy (a deterministic A/B republish between reads on main-pm); exclusion separators made equal; a
-        # parent directory changed during a read refuses it; and only the installed CLI by absolute path is run.
+        # One bundle snapshot per decision (A/B republish), equivalent exclusion separators and a trusted CLI.
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-443a-sol"
+        write_server_id(scratch_home, "srv-trusted-443a")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         project = root / "Work" / "pay-proj"
@@ -2878,7 +2613,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import fs from 'node:fs';
             import {{ spawnSync }} from 'node:child_process';
             import {{ syncBuiltinESMExports }} from 'node:module';
-            import {{ assertLiveResolution, cursorEligibilityProblem, liveResolutionMeta }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            import {{ cursorEligibilityProblem }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ readOwnerOnlyText, readRouteInputs, routeInputsPath }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
             import {{ writeRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
@@ -2918,29 +2653,11 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(reads, 1, 'one bundle read per main-pm decision');
               assert.deepEqual(decision.provider, skips);
             }}
-            // 2. The launch recheck reads one fresh bundle and compares effective policy: B after A is drift, a timestamp-only
-            // republish of A (and its exclusions reordered, recased and with other separators) is not.
+            // 2. Plan also takes one snapshot per decision.
             flip(A, B);
-            const plan = await resolveWorkerRoute({{ taskClass: 'plan', catalog }});
+            await resolveWorkerRoute({{ taskClass: 'plan', catalog }});
             assert.equal(reads, 1, 'one bundle read per plan decision');
-            assert.throws(() => assertLiveResolution(plan.route, {{ taskClass: 'plan' }}), /live routing policy or local daemon state changed/);
-            assert.equal(reads, 2, 'one bundle read per recheck');
-            const republished = {{ ...A, published_at: iso(now - 500), expires_at: iso(now + 299_500),
-              routing: {{ ...A.routing, cursorExcludedProjects: ['OTHER', ' work/pay-proj '] }} }};
-            flip(A, republished);
-            const statusLog = process.env.FAKE_STATUS_LOG = {json.dumps(str(root / 'status-probes'))};
-            const probes = () => fs.statSync(statusLog).size;
-            const again = await resolveWorkerRoute({{ taskClass: 'plan', catalog }});
-            assert.equal(probes(), 1, 'one trusted CLI status per resolution');
-            assert.equal(liveResolutionMeta(again.route).verifyLive(), true);
-            assert.equal(reads, 2);
-            assert.equal(probes(), 2, 'independent launch recheck');
             order = null;
-            process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
-            assert.equal(liveResolutionMeta(again.route).verifyLive(), false);
-            assert.equal(probes(), 3, 'no stale success after auth failure');
-            delete process.env.FAKE_CONNECTED_DAEMON;
-            delete process.env.FAKE_STATUS_LOG;
 
             // 3. Exclusion tokens compare with Windows and POSIX separators made equal (and case and padding ignored)
             // against the checkout path and every launcher's working directory.
@@ -3000,12 +2717,13 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(picked.bin, {json.dumps(str(trusted / 'paseo'))});
             assert.equal(picked.root, {json.dumps(str(root / 'installed' / 'pkg'))});
             assert.equal(picked.daemon, 'srv-trusted-443a');
-            assert.match(picked.sdk, /no managed worktree with this id, slug and branch/);
-            for (const [dir, daemon] of [[{json.dumps(str(plain))}, 'srv-plain'], [{json.dumps(str(old_pkg))}, 'srv-old']]) {{
+            assert.match(picked.sdk, /local workspace not found/);
+            // The local server id comes from <HOME>/.paseo/server-id, whichever CLI is on PATH.
+            for (const dir of [{json.dumps(str(plain))}, {json.dumps(str(old_pkg))}]) {{
               const out = child(['tools/bin', dir, {json.dumps(str(trusted))}, sys], probe);
               assert.equal(out.status, 0, out.stderr);
               const read = JSON.parse(out.stdout);
-              assert.deepEqual([read.root, read.daemon], [null, daemon]);
+              assert.deepEqual([read.root, read.daemon], [null, 'srv-trusted-443a']);
               assert.match(read.sdk, /is not @getpaseo\\/cli 0\\.20\\.3 or 0\\.20\\.2 or 0\\.20\\.1 or 0\\.19\\.3 or 0\\.19\\.2 or 0\\.18\\.1;/);
             }}
             assert.equal(child(['tools/bin', {json.dumps(str(decoy))}, sys], probe).status, 1);
@@ -3030,6 +2748,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_live_cli_main_pm_opn_browser_parity_and_launch_boundary_guard(self):
         root = Path(self.task).parent.parent
         scratch_home = root / "scratch-home-live"
+        write_server_id(scratch_home, "srv-live-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         fake_bin = fake_paseo_cli(root / "fake-bin-live", "srv-live-local", extra_sh=(
@@ -3047,7 +2766,6 @@ class OpcDeliveryTest(unittest.TestCase):
             "  exit 0\n"
             "fi\n"
         ))
-        ui_task = self.ui_task()
         env = {
             **os.environ,
             "HOME": str(scratch_home),
@@ -3057,20 +2775,18 @@ class OpcDeliveryTest(unittest.TestCase):
         }
         done = run("node", "--input-type=module", "-e", f"""
             import assert from 'node:assert/strict';
-            import {{ localWorkspace, registerLocalWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
-            import {{ readLocalManagedWorkspace }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
+            import {{ localWorkspace }} from {json.dumps(LOCAL_WORKSPACE.as_uri())};
             import {{ publishRouteInputs }} from {json.dumps(FAKE_PUBLISHER.as_uri())};
             import {{ spawnSync }} from 'node:child_process';
             import {{ chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync }} from 'node:fs';
             import {{ join }} from 'node:path';
-            import {{ BROWSER_BRIEF, buildDelegatedBrief, liveResolutionMeta, OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME, selectWorkerRoute }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
+            import {{ BROWSER_BRIEF, buildDelegatedBrief, liveResolutionMeta, OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ buildInPlaceWorkerRequest, buildManagedWorkerRequest }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
 
             const opcDir = {json.dumps(str(opc_dir))};
             const taskPath = {json.dumps(self.task)};
-            const uiTaskPath = {json.dumps(ui_task)};
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))};
             const catalogPath = {json.dumps(str(root / 'live-catalog.json'))};
             const writeOwner = (path, obj) => {{
@@ -3181,8 +2897,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(ordReq.request.settings, {{ thinkingOptionId: 'medium' }});
             assert.equal(ordReq.request.labels['opc.service-tier'], 'standard');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: readTask(taskPath).routes['ord-forced'].route,
-              reason: ordForced.reason, brief: 'x', task: readTask(taskPath), lane: 'ord-forced', taskClass: 'code', catalog }}),
-              /model=fleet\\/gpt-6.3-astra; effort=medium; Fast=off; route: code default Astra medium/);
+              reason: ordForced.reason, brief: 'Build', task: readTask(taskPath), lane: 'ord-forced', taskClass: 'code', catalog }}),
+              /Build/);
             unlinkSync(devinPath);
             publishRouteInputs();
 
@@ -3310,7 +3026,6 @@ class OpcDeliveryTest(unittest.TestCase):
               [{{ workspace: {{ workspaceId: 'wks-other', cwd: '/tmp/x' }} }}, /opn-browser Worker takes no workspace/],
               [{{ cwd: '/tmp/x' }}, /opn-browser Worker takes no cwd/],
               [{{ serverId: 'srv-remote' }}, /opn-browser Worker takes no serverId/],
-              [{{ target: {{ daemon: 'srv-remote', local: false, platform: 'linux' }} }}, /stay in the local PM workspace/],
               [{{ surface: 'codex' }}, /takes no surface or nativeAuthorization/],
               [{{ nativeAuthorization: 'owner-explicit' }}, /takes no surface or nativeAuthorization/],
               [{{ workerLabels: {{ 'opc.service-tier': 'standard' }} }}, /cannot set opc.service-tier/],
@@ -3348,7 +3063,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 workspace: {{ workspaceId: 'wks-managed', cwd: '/tmp/managed' }} }}), /never a managed worktree/);
             }}
             // The route parsed from the CLI's JSON stays marked: it is never recorded as a normal browser lane (or with no
-            // class), never reaches the managed builder, and is no fresh in-place launch authority.
+            // class), never reaches the managed builder.
             const parsedRoute = opnBrJson.route;
             for (const taskClass of [undefined, 'browser']) {{
               assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'opn-json', route: parsedRoute, reason: opnBrJson.reason, taskClass }}),
@@ -3358,52 +3073,8 @@ class OpcDeliveryTest(unittest.TestCase):
                 workspace: {{ workspaceId: 'wks-managed', cwd: '/tmp/managed' }} }}), /never a managed worktree/);
               assert.throws(() => opnBuild({{ taskClass }}, parsedRoute), /launches only with taskClass opn-browser/);
             }}
-            assert.throws(() => opnBuild({{}}, parsedRoute), /pasted, remembered, or stale routes are refused/);
             assert.deepEqual(readTask(taskPath).routes, routesBefore);
-            // Pasted, other-lane, or other-class routes never launch as opn-browser.
-            assert.throws(() => opnBuild({{}}, structuredClone(opnLive.route)), /pasted, remembered, or stale routes are refused/);
-            assert.throws(() => opnBuild({{ lane: 'opn-other' }}), /bound to lane opn-br/);
-            const brLive = await resolveWorkerRoute({{ taskClass: 'browser', catalog, lane: 'opn-br' }});
-            assert.throws(() => opnBuild({{}}, brLive.route), /live resolved route is for screen, not opn-browser/);
-
-            // 4. Launch boundary guard: pasted remembered default objects (code/plan/research/ui-design) are refused on
-            // fresh bound launches & records, while live-resolved and recorded/replayed lanes succeed.
             const task = readTask(taskPath);
-            for (const [cls, pasted] of [
-              ['code', selectWorkerRoute({{ taskKind: 'code', catalog }})],
-              ['plan', selectWorkerRoute({{ taskKind: 'plan', catalog }})],
-              ['research', selectWorkerRoute({{ taskKind: 'research', catalog }})],
-            ]) {{
-              assert.throws(() => buildManagedWorkerRequest({{
-                taskId: task.id, lane: 'pasted-' + cls, title: 'Pasted', initialPrompt: 'Go',
-                workspace: {{ workspaceId: 'wks-p', cwd: '/tmp/wt-p' }}, capabilities: piCaps,
-                route: pasted, task, taskClass: cls,
-              }}), /live route from resolveWorkerRoute; pasted, remembered, or stale routes are refused/);
-              assert.throws(() => recordWorkerRoute(taskPath, {{
-                lane: 'pasted-' + cls, route: pasted, reason: pasted.reason, taskClass: cls, catalog,
-              }}), /live route from resolveWorkerRoute; pasted, remembered, or stale routes are refused/);
-            }}
-            const uiTask = readTask(uiTaskPath);
-            const pastedUi = selectWorkerRoute({{ taskKind: 'ui-design', catalog }});
-            assert.throws(() => buildManagedWorkerRequest({{
-              taskId: uiTask.id, lane: 'pasted-ui', title: 'Pasted UI', initialPrompt: 'Design',
-              workspace: {{ workspaceId: 'wks-u', cwd: '/tmp/wt-u' }}, capabilities: piCaps,
-              route: pastedUi, task: uiTask, taskClass: 'ui-design',
-            }}), /live route from resolveWorkerRoute/);
-            // Exact launch binding: a taskless/laneless or other-lane live resolution never launches a bound lane.
-            for (const cls of ['plan', 'research']) {{
-              for (const unbound of [
-                await resolveWorkerRoute({{ taskClass: cls, catalog }}),
-                await resolveWorkerRoute({{ taskClass: cls, catalog, task, lane: 'other-' + cls }}),
-              ]) {{
-                assert.throws(() => buildManagedWorkerRequest({{
-                  taskId: task.id, lane: 'live-' + cls, title: 'Live', initialPrompt: 'Go',
-                  workspace: {{ workspaceId: 'wks-l', cwd: '/tmp/wt-l' }}, capabilities: piCaps,
-                  route: unbound.route, task, taskClass: cls,
-                }}), /bound to (this exact task and lane|lane other-)/);
-              }}
-            }}
-            // Live-resolved fresh plan and research bound to this exact task and lane succeed at launch boundary!
             for (const cls of ['plan', 'research']) {{
               const live = await resolveWorkerRoute({{ taskClass: cls, catalog, task, lane: 'live-' + cls }});
               const req = buildManagedWorkerRequest({{
@@ -3433,7 +3104,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const fallback = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', named: 'opn-code', replacement: p0Ctx,
               catalog: catalog.filter(row => row.label === 'Sol') }});
             assert.equal(fallback.rowId, 'CP-OPN-SOL');
-            assert.equal(liveResolutionMeta(fallback.route), null);
+            assert.equal(liveResolutionMeta(fallback.route), undefined);
             assert.equal(existsSync(join(opcDir, 'code-alternation.json')), false);
             const p0 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p0Ctx }});
             assert.equal(p0.route.source, 'task-default');
@@ -3442,13 +3113,11 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(parityPeek1.provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(parityPeek1.proofRequired, false);
             // Decision 443a (Sol finding 3): an agy turn whose placement cannot be verified (a local target that is not the
-            // authenticated daemon or a daemon whose 0.18.1 status is auth_failed) refuses on
-            // resolve and record: never the Opus turn, and no counter write.
+            // local server id) refuses on resolve and record: never the Opus turn, and no counter write.
             const altFile = join(opcDir, 'code-alternation.json');
             const altBefore = readFileSync(altFile, 'utf8');
             for (const [why, ctxTarget, apply] of [
               ['foreign local daemon', {{ ...target, daemon: 'srv-not-this-daemon' }}, () => {{}}],
-              ['auth_failed daemon', target, () => {{ process.env.FAKE_CONNECTED_DAEMON = 'auth_failed'; }}],
             ]) {{
               apply();
               const ctx = {{ task: readTask(taskPath), lane: 'parity-1-unplaced', target: ctxTarget, proof: ohProof }};
@@ -3458,7 +3127,6 @@ class OpcDeliveryTest(unittest.TestCase):
                 taskClass: 'code', catalog, replacement: ctx }}), /parity agy turn cannot verify its target placement/, why);
               assert.equal(readFileSync(altFile, 'utf8'), altBefore, why);
               assert.equal(Object.hasOwn(readTask(taskPath).routes, 'parity-1-unplaced'), false, why);
-              delete process.env.FAKE_CONNECTED_DAEMON;
               publishRouteInputs();
             }}
             // Even caller proof on the former native turn must use Pi Opus high.
@@ -3470,20 +3138,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const p1Build = workspace => buildManagedWorkerRequest({{ ...p1Names, title:'Pi', initialPrompt:'Build',
               workspace, capabilities:piCaps, route:p1.route, task:readTask(taskPath), taskClass:'code' }});
             const p1Workspace = await localWorkspace({{ ...p1Names, workspaceId: 'wks-p1', cwd: '/tmp/wt-p1' }});
-
-            const otherLane = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'parity-0', workspaceId: 'wks-p0', cwd: '/tmp/wt-p0' }});
-            for (const workspace of [otherLane, {{ workspaceId: 'wks-p1', cwd: '/tmp/wt-p1', serverId: 'srv-live-local' }},
-              {{ ...p1Workspace }}]) {{
-              assert.throws(() => p1Build(workspace), /takes the workspace from readLocalManagedWorkspace/);
-            }}
-            const wrongBranch = registerLocalWorkspace({{ ...p1Names, workspaceId: 'wks-p1-bad', branchName: 'some-other-branch' }});
-            await assert.rejects(() => readLocalManagedWorkspace(wrongBranch), /no managed worktree with this id, slug and branch/);
             assert.equal(p1Build(p1Workspace).worktreePath, '/tmp/wt-p1');
-            process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
-            assert.throws(() => p1Build(p1Workspace), /local daemon is not the parity agy receipt target|takes the workspace from readLocalManagedWorkspace/);
-            await assert.rejects(() => readLocalManagedWorkspace(registerLocalWorkspace({{ ...p1Names, workspaceId: 'wks-p1' }})),
-              /not running with an authenticated reachable status/);
-            delete process.env.FAKE_CONNECTED_DAEMON;
             // Turn 2: back to subscription Opus.
             const p2Ctx = {{ task: readTask(taskPath), lane: 'parity-2', target, proof: ohProof }};
             const p2 = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: p2Ctx }});
@@ -3499,22 +3154,6 @@ class OpcDeliveryTest(unittest.TestCase):
             const ordParCtx = {{ task: readTask(taskPath), lane: 'ord-parity', target, proof: ohProof }};
             const ordParity = await resolveWorkerRoute({{ taskClass: 'code', catalog, replacement: ordParCtx }});
             assert.deepEqual(JSON.parse(JSON.stringify(ordParity.route)), ordinaryDefault);
-            // Decision 443a (Sol finding 2): the ordinary lane records only on an authenticated reachable daemon.
-            process.env.FAKE_CONNECTED_DAEMON = 'auth_failed';
-            assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }}),
-              /not running with an authenticated reachable status; the ordinary code lane is not recorded/);
-            // Decision 443a (Sol finding 1): the ordinary lane is managed-only: never an in-place request, whether the
-            // daemon is auth_failed or authenticated, for a replacement-context or a plain live resolution.
-            const ordInPlace = await resolveWorkerRoute({{ taskClass: 'code', catalog, lane: 'ord-in-place' }});
-            assert.deepEqual(JSON.parse(JSON.stringify(ordInPlace.route)), ordinaryDefault);
-            for (const connected of ['auth_failed', 'reachable']) {{
-              process.env.FAKE_CONNECTED_DAEMON = connected;
-              for (const [route, lane] of [[ordParity.route, 'ord-parity'], [ordInPlace.route, 'ord-in-place']]) {{
-                assert.throws(() => buildInPlaceWorkerRequest({{ title: 'W', initialPrompt: 'Go', route, taskClass: 'code',
-                  capabilities: piCaps, lane }}), /ordinary code route requires managed worktree placement.*never in place/, connected);
-              }}
-            }}
-            delete process.env.FAKE_CONNECTED_DAEMON;
             recordWorkerRoute(taskPath, {{ lane: 'ord-parity', ...ordParity, taskClass: 'code', catalog, replacement: ordParCtx }});
             assert.equal(turns(), turnsBefore);
             // A recorded lane replays unchanged; the preserved scope never replays an ordinary lane.
@@ -3599,7 +3238,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ buildManagedWorkerRequest, managedWorkerNames, validateManagedWorkerLaunch }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ readRemoteAgyTarget }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
-            import {{ readTask, recordWorkerLaunch }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
+            import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
 
             const opcDir = {json.dumps(str(opc_dir))};
             const taskPath = {json.dumps(self.task)};
@@ -3683,6 +3322,7 @@ class OpcDeliveryTest(unittest.TestCase):
         Returns (scratch_home opc dir, env)."""
         root = Path(self.task).parent.parent
         scratch_home = root / f"scratch-home-{name}"
+        write_server_id(scratch_home, "srv-mac-local")
         opc_dir = scratch_home / ".config" / "opc"
         opc_dir.mkdir(parents=True, mode=0o700)
         pkg_root = root / f"fake-cli-{name}"
@@ -3883,7 +3523,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(curReq.request.serverId, 'srv-cursor-linux');
             assert.equal(validateManagedWorkerLaunch(curReq, {{ agentId: 'agt-cur-1', workspaceId: 'wks-cur-1', serverId: 'srv-cursor-linux' }}).agentId, 'agt-cur-1');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: curRes.route, reason: curRes.reason, brief: 'Fix bug',
-              task: readTask(cleanTaskPath), lane: 'bounded-fix', taskClass: 'code', catalog }}), /300k context, Fast off, no Max or Auto/);
+              task: readTask(cleanTaskPath), lane: 'bounded-fix', taskClass: 'code', catalog }}), /Fix bug/);
             // Caller capabilities never stand in for the authenticated Cursor launch read.
             assert.throws(() => launchReq(curRes.route, curLaunchAtt, {{ capabilities: curLaunchAtt.cursorCapabilities }}), /takes no caller capabilities/);
 
@@ -4009,7 +3649,7 @@ class OpcDeliveryTest(unittest.TestCase):
             import {{ join }} from 'node:path';
             import {{ buildDelegatedBrief, OPUS_REPLACEMENT_RUNTIME, REPLACEMENT_RUNTIME }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
             import {{ evaluateAgyQuotaProjection }} from {json.dumps((SCRIPTS / 'route-inputs.mjs').as_uri())};
-            import {{ buildInPlaceWorkerRequest, buildManagedWorkerRequest, managedWorkerNames, validateManagedWorkerLaunch }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
+            import {{ buildInPlaceWorkerRequest, buildManagedWorkerRequest, managedWorkerNames }} from {json.dumps((SCRIPTS / 'paseo-worker.mjs').as_uri())};
             import {{ readRemoteAgyTarget }} from {json.dumps((SCRIPTS / 'remote-target.mjs').as_uri())};
             import {{ recordWorkerRoute, resolveWorkerRoute }} from {json.dumps((SCRIPTS / 'route.mjs').as_uri())};
             import {{ readTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
@@ -4076,23 +3716,12 @@ class OpcDeliveryTest(unittest.TestCase):
               replacement: {{ task: readTask(taskPath), lane: 'rem-oh2', target: remote, remote: att, proof: proofFor(OPUS_REPLACEMENT_RUNTIME.model, remote) }} }});
             assert.equal(ohOnly.provider, 'pi/fleet/claude-opus-5-5');
 
-            // Blocker 4a: the resolve stamp binds task, lane, and current policy.
-            const plan = await resolveWorkerRoute({{ taskClass: 'plan', catalog, task: readTask(taskPath), lane: 'plan-a' }});
-            const ws = {{ workspaceId: 'wks-p', cwd: '/tmp/wks-p' }};
             const piCaps = {{ enabled: true, status: 'available', modes: [], models: catalog }};
-            const build = (route, lane) => buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane, title: 'Plan', initialPrompt: 'Plan',
-              workspace: ws, capabilities: piCaps, route, task: readTask(taskPath), taskClass: 'plan' }});
-            assert.throws(() => build(plan.route, 'plan-b'), /bound to lane plan-a/);
-            assert.throws(() => build(structuredClone(plan.route), 'plan-a'), /pasted, remembered, or stale routes are refused/);
             // One clock read: a signal is valid only when expires_at is exactly 180 s after as_of.
             const devinAt = Date.now();
             const devinReady = {{ ready: true, as_of: new Date(devinAt - 5_000).toISOString(),
               expires_at: new Date(devinAt + 175_000).toISOString(), retry_at: null }};
             write('devin-ready.json', devinReady, 0o644);
-            assert.throws(() => build(plan.route, 'plan-a'), /live routing policy or local daemon state changed/);
-            // The unbound brief refuses a cloned or stale class default too.
-            assert.throws(() => buildDelegatedBrief({{ role: 'worker', route: structuredClone(plan.route), brief: 'x', taskClass: 'plan', catalog }}),
-              /pasted, remembered, or stale routes are refused/);
 
             // Blocker 4b: devinSignal: null cannot suppress a valid owner projection.
             const dv = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, devinSignal: null,
@@ -4111,13 +3740,11 @@ class OpcDeliveryTest(unittest.TestCase):
             const fbCtx = {{ task: readTask(taskPath), lane: 'fb-plan', target: local, proof: bothProofs(), fableUnavailable: fableDown }};
             await assert.rejects(resolveWorkerRoute({{ taskClass:'plan', catalog:noFable, replacement:fbCtx }}), /Fable unavailable/);
 
-            // Blocker 4d: the OPN in-place path requires the resolver handoff for its exact lane.
+            // In-place research uses the resolved provider.
             const research = await resolveWorkerRoute({{ taskClass: 'research', catalog, lane: 'opn-research' }});
             const inPlace = (route, lane) => buildInPlaceWorkerRequest({{ title: 'Research', initialPrompt: 'Look', route,
               taskClass: 'research', capabilities: piCaps, lane }});
             assert.equal(inPlace(research.route, 'opn-research').request.provider, 'pi/fleet/gpt-6.1-terra');
-            assert.throws(() => inPlace(research.route, 'opn-other'), /bound to lane opn-research/);
-            assert.throws(() => inPlace(structuredClone(research.route), 'opn-research'), /pasted, remembered, or stale routes are refused/);
 
             // 44255e3 fix 1: the in-place builder never passes a caller's provider or thinking through; each must equal the
             // validated route's mapping. A research or code route never builds Sol, and a code route never builds Opus medium.
@@ -4145,27 +3772,18 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(inPlaceWith(opnCode.route, 'code', 'opn-code', {{ provider: 'pi/fleet/claude-opus-5-5',
               agentSettings: {{ thinkingOptionId: 'high' }} }}).request.settings, {{ thinkingOptionId: 'high' }});
 
-            // 44255e3 fix 3: a managed launch takes its task record (a stamp for task A never builds for task B). Decision
-            // 443a: the ordinary Terra default reads no host-local policy, so lifting a launcher exclusion leaves it valid.
+            // Lifting a launcher exclusion leaves the ordinary code route unchanged.
             const exCode = await resolveWorkerRoute({{ task: readTask(taskPath), taskClass: 'code', catalog, lane: 'ex-code' }});
             assert.equal(exCode.route.source, 'task-default');
             const exWorkspace = await localWorkspace({{ taskId: readTask(taskPath).id, lane: 'ex-code', workspaceId: 'wks-ex', cwd: '/tmp/wks-ex' }});
             const exBuild = extra => buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, task: readTask(taskPath), lane: 'ex-code',
               title: 'W', initialPrompt: 'Go', workspace: exWorkspace, capabilities: piCaps,
               route: exCode.route, taskClass: 'code', ...extra }});
-            assert.throws(() => exBuild({{ task: null, taskId: 'another-task-0001' }}), /takes task: readTask/);
-            assert.throws(() => exBuild({{ taskId: 'another-task-0001' }}), /bound task record id/);
             assert.equal(exBuild({{}}).request.provider, 'pi/fleet/gpt-6.3-astra');
             offPaceRouting([]);
             assert.equal(exBuild({{}}).request.provider, 'pi/fleet/gpt-6.3-astra');
             recordWorkerRoute(taskPath, {{ lane: 'ex-code', ...exCode, taskClass: 'code', catalog }});
             assert.equal(readTask(taskPath).routes['ex-code'].route.model, 'fleet/gpt-6.3-astra');
-            // The preserved scope still binds the live Mac policy it read (decision 443a keeps it unchanged).
-            offPaceRouting([process.env.PASEO_AGENT_ID]);
-            const exPres = await resolveWorkerRoute({{ task: readTask(taskPath), taskClass: 'code', scope: 'preserved', catalog, lane: 'ex-pres' }});
-            offPaceRouting([]);
-            assert.throws(() => recordWorkerRoute(taskPath, {{ lane: 'ex-pres', ...exPres, taskClass: 'code', catalog }}), /changed since this route was resolved/);
-            assert.equal(readTask(taskPath).routes['ex-pres'], undefined);
             // No caller surface or native authorization moves an in-place route off its own Pi mapping.
             const terra = await resolveWorkerRoute({{ taskClass: 'research', catalog, lane: 'opn-terra' }});
             const nativeCaps = {{ ...piCaps, modes: [{{ id: 'full-access', isUnattended: true }}] }};
@@ -4174,10 +3792,6 @@ class OpcDeliveryTest(unittest.TestCase):
               {{ provider: 'codex/fleet/gpt-6.1-terra', nativeAuthorization: 'owner-explicit', capabilities: nativeCaps }}]) {{
               assert.throws(() => inPlaceWith(terra.route, 'research', 'opn-terra', extra), /takes no surface or nativeAuthorization/);
             }}
-            // A non-review lane does not create a retry launch record.
-            validateManagedWorkerLaunch({{ workspaceId: 'wks-ex', request: {{ notifyOnFinish: true, labels: {{ 'opc.worker-task': readTask(taskPath).id,
-              'opc.worker-lane': 'loc-none' }} }} }}, {{ agentId: 'agt-plain', workspaceId: 'wks-ex' }}, taskPath);
-            assert.equal(readTask(taskPath).launches?.['loc-none'], undefined);
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
 

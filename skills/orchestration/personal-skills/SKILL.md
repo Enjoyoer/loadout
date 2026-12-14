@@ -66,10 +66,8 @@ The plugins step (`scripts/plugins_sync.py`) implements these steps. Per staged 
 
 - It skips `npm ci` and the check only when staged source is unchanged, `node_modules` exists, and a passed check is recorded for that source.
 - A passed check is not an activation: an installed plugin is reloaded unless the record shows the daemon confirmed running this exact source. Before it installs or reloads, the step records the reload as owed and clears that only once the plugin is confirmed running, so a failed reload, a daemon gate, or a lost connection leaves it owed for the next run, reported as `reloaded (reload owed: <why>)`. A host with no activation recorded reloads each installed plugin once, since `paseo plugin ls` does not show which source a daemon loaded.
-- Files removed from a publication are candidates for deletion from `<plugin_root>/<id>/`. Files never published there, such as `node_modules`, are left alone.
+- Files never published there, such as `node_modules`, are left alone.
 - `--dry-run` shows the checks that would run again and the files that would be removed. It reports `blocked` when a daemon gate fails or a plugin is installed from another directory.
-
-Never write plugin state or `pluginsEnabled` as part of a sync. A plugin with an `armed` setting starts in dry-run when its settings file is absent; a plugin without one acts as soon as it runs, so read its README before listing it in `install`. Report staged, installed, running, blocked, and unreachable plugins per host.
 
 A plugin installed from another directory (for example after changing `plugin_root`) is reported `blocked: installed from <path>`. Move it by hand: `paseo plugin remove` deletes `<PASEO_HOME>/plugin-settings/<id>`, which holds the plugin's arming. After removal, sync, then run `paseo plugin reload <id>`.
 
@@ -103,7 +101,6 @@ The skills step (`scripts/skills_sync.py`) installs skills and global instructio
 - Maintainer-only files are published, so CI runs them, but never installed: `MAINTAINER_ONLY` in `scripts/skills_sync.py` lists the OPN `evals.json`, `scripts/validate-opn.py` and `scripts/test_validate_opn.py`, and the OPC `scripts/validate-opc.mjs`. Copies an earlier sync installed retire as above.
 
 - On a host with a configured Loadout Pi, a run that retires a skill also prints one line listing each Pi agent whose `<runtime-root>/agents/<agent id>/settings.overlay.json` names it in `skillsExclude`. It only reports: the Pi launcher skips an unknown `skillsExclude` name with a warning, and the sync never writes under `agents/`.
-- To retire all overlay skills on purpose, leave an empty `skills/` directory.
 
 Leave unselected files untouched.
 

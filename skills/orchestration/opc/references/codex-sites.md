@@ -2,11 +2,11 @@
 
 Codex Sites is OpenAI's hosted deployed-web-app surface in Codex, invoked with `@Sites` or by putting "website" in the prompt, and managed at chatgpt.com/sites or the desktop Sites section. Sites is a capability OPC may use, not an OPC outcome. OPC's user-facing outcome stays [merge](../../orchestrate/delivery-code.md#7-merge-and-cleanup "runtime"): repo-resident local Sites project source is delivered by merge, and the hosted Site is a separate surface whose state is reported, not merged.
 
-## Route and model
+## Route
 
-Resolve the route with `node scripts/route.mjs --class sites` (the `sites` class; never `browser`). The owning PM schedules Sites interaction as a durable Codex worker titled `Worker: <plain task>` that survives the PM being steered, on the route that command prints (Fast on, owner 2026-11-17), via Paseo `create_agent` with `settings.features.fast_mode: true` and explicit `settings.modeId` (a Pi parent cannot pass its mode to a native Codex child). When it may edit repository files, launch it under the managed worktree, unattended permission, and notification requirements in the [Worker placement](imp-execution.md#worker-placement "runtime"). This fixed contract applies only to Sites interaction.
+Resolve the route with `node scripts/route.mjs --class sites` (the `sites` class; never `browser`). The owning PM launches `Worker: <plain task>` with the returned settings. When it may edit repository files, launch it under the managed worktree, unattended permission, and notification requirements in the [Worker placement](imp-execution.md#worker-placement "runtime"). This fixed contract applies only to Sites interaction.
 
-Under a published Codex weekly stop the `sites` route is Pi Sonnet high, Fast off (SITES-STOP), with no Codex Sites tools: it may only edit and test the local project; hosted operations go to the user.
+Without Sites tools, edit and test only the local project; hosted operations go to the user.
 
 ## Fallback boundary
 

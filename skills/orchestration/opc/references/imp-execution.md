@@ -10,8 +10,6 @@ Use Paseo children that survive PM steering. Inspect providers: Pi must be avail
 On Pi, call `tools.mcp__paseo__create_agent` / `tools.mcp__paseo__send_agent_prompt` via codemode (`exposure: codemode`) with `notifyOnFinish: true`. On finish, call `get_agent_status` and `get_agent_activity` once each.
 Paste rule 1 from [orchestrate](../../orchestrate/SKILL.md#reporting "branch:maintenance") into the worker brief. Do not schedule a check-back for a worker that can reply.
 
-At most 5 Fable agents run at once across the fleet, PMs and `plan` lanes included; count the running ones on every host before starting one.
-
 Only explicitly read-only scouts, `plan` and `research` Workers, reviewers, and advisors may share the PM workspace (`workspaceId` omitted); anything that may edit needs Worker placement below.
 
 ## Worker placement
@@ -20,7 +18,7 @@ Use `scripts/paseo-worker.mjs` pure request builders; call MCP yourself:
 
 1. Inspect parent Git status and select an explicit committed base. Worktrees inherit no staged, unstaged, or untracked parent changes.
 2. Use `buildManagedWorkspaceRequest` for the unique branch and `worktreeSlug`; call direct `create_workspace({isolation:'worktree', ...})` with that request.
-3. Consult `resolveWorkerRoute({taskClass, catalog, task, lane})` live (plus `scope: 'preserved'` only for a UI build) for every fresh lane in the building process (other routes are refused; recorded lanes replay unchanged). `pace-backup` (Sol medium) and `devin-first` (Pi Opus high) launch on Pi. Otherwise inspect Codex for browser classes, otherwise Pi, at the returned path; supply verbatim catalog rows as `capabilities.models`. Pass the live or recorded `route`, `task: readTask(taskPath)`, and `taskClass`; omit `provider` and `agentSettings` to map its surface. Except browser classes, native or Pi-unserved routes need `nativeAuthorization: 'owner-explicit'`; Codex requires explicit `settings.modeId` (`full-access`, advertised unattended). For a local Worker, read the created workspace back with `readLocalManagedWorkspace({workspaceId, worktreeSlug, branchName})` (`scripts/remote-target.mjs`: the authenticated local daemon, `running` and `reachable`, never `auth_failed`, must report that managed worktree on that branch) and pass that result as `workspace` to `buildManagedWorkerRequest` within 2 minutes; a remote Worker passes the returned workspace with its launch attestation. Call direct `create_agent` with the unchanged request, then call `validateManagedWorkerLaunch(prepared, created, taskPath)`.
+3. Consult `resolveWorkerRoute({taskClass, catalog, task, lane})` live (plus `scope: 'preserved'` only for a UI build) for every fresh lane in the building process (other routes are refused; recorded lanes replay unchanged). Inspect the resolved provider and supply verbatim catalog rows as `capabilities.models`. Pass the live or recorded `route`, `task: readTask(taskPath)`, and `taskClass`; omit `provider` and `agentSettings` to map its surface. For a local Worker, read the created workspace back with `readLocalManagedWorkspace({workspaceId, worktreeSlug, branchName})` and pass that `workspace` to `buildManagedWorkerRequest`. Call direct `create_agent` with the unchanged request, then call `validateManagedWorkerLaunch(prepared, created)`.
 
 Record agent/workspace IDs, path, branch, base, and parentage. Permission requests require checking placement/settings, not accepting weaker permissions.
 
@@ -41,6 +39,5 @@ Use `scripts/delivery.mjs` on final content, including publication manifests:
 - `runTests(taskPath, {argv})` runs independent checks.
 - `verifyDelivery(taskPath, {pr})`. Worker compliance is reported separately.
 - `mergeDelivery(taskPath, {pr})` uses `gh pr merge --merge`. GitHub integrates the current base.
-- `reconcileMerge(taskPath)`. See [external merge disposition](recovery.md#external-squash "branch:recovery").
 
 Delete an authorized disposable remote branch only after confirmed merge.
