@@ -742,8 +742,9 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const routed = await deps.route(agent);
     const target = typeof routed === "string" ? null : await inCatalog(api, routed);
     const original = await inCatalog(api, live);
+    // A row on the stopped provider itself (route.mjs not caught up yet) moves nothing; the next trigger asks again.
     const skip = typeof routed === "string" ? routed : !target ? `route-not-in-catalog profile=${show(routed)}` : !original ? "original-not-in-catalog"
-      : await awayStopped(target) ? `${await stopText(target)} profile=${show(target)}` : null;
+      : agentPool("pi", target.model) === pool ? `route-same-provider profile=${show(target)}` : await awayStopped(target) ? `${await stopText(target)} profile=${show(target)}` : null;
     if (skip) {
       once(agent.id, `pm-fallback-skipped agentId=${agent.id} trigger=${why} weekly-stop=${pool} ${skip}`);
       return true;
