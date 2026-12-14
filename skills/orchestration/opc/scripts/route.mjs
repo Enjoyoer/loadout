@@ -23,14 +23,13 @@ import {
   staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   agyPool, liveResolutionMeta, deriveRowId, servesExactEffort,
 } from './agent-routing.mjs';
-import { activeModelHold, isDevinReadyProjection } from './agy-holds.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
 import {
   isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
   remoteServesOpus, verifiedRemote, verifyReviewProviderStop,
 } from './remote-target.mjs';
 import {
-  publishedDevinReady, publishedHolds, publishedMainPmHoldTarget, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
+  publishedDevinReady, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
   lastRouteInputsRead, publishedQuotaPreference, publishedCodexOverride, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
@@ -69,12 +68,7 @@ function switchMode(doc, now) {
   return fallback.enabled ? 'forced' : 'parity';
 }
 
-// Decision 399a / 397c: exported pure validator for the raw Config-owned devin-ready.json; live resolution reads only the
-// published bundle's devin decision (decision 443a, no caller override).
-export const isDevinFirstReady = (signal, now = Date.now()) => isDevinReadyProjection(signal, now);
-
-// Live policy snapshot used to verify at launch time that the published switch, Devin decision, quota flags, holds, the
-// main-PM hold target's skips, the launcher and Cursor exclusion lists, and the local daemon have not drifted since
+// Check the published switch, Devin decision, quota flags, launcher and Cursor exclusions and local daemon since
 // resolveWorkerRoute ran (every host). It holds only the effective, normalized policy (sorted lists, equal separators),
 // never publication times, so a republish of the same policy leaves it unchanged. Read inside one withRouteInputs scope.
 // stopAware (a fresh research, smoke or watcher default, never owner-named): only the effective Codex-stop signature
@@ -89,14 +83,8 @@ function liveLocalPolicySnapshot(taskClass, now, localSrv, stopAware = false) {
   const mode = switchMode(doc, now);
   const devin = publishedDevinReady(now);
   const proj = publishedQuotaHolds(now);
-  const holds = publishedHolds(now);
-  const holdsOk = holds != null;
-  const heldNH = holdsOk && localSrv ? activeModelHold(holds, localSrv, REPLACEMENT_RUNTIME.model, now) != null : false;
-  const heldOH = holdsOk && localSrv ? activeModelHold(holds, localSrv, OPUS_REPLACEMENT_RUNTIME.model, now) != null : false;
   const exclusions = [sortedList(doc?.replacementExcludedLaunchers), sortedList(doc?.cursorExcludedProjects, exclusionForm)];
-  const holdTarget = publishedMainPmHoldTarget(now);
-  const mainPm = Boolean(holdTarget && holdsOk && activeModelHold(holds, holdTarget, MAIN_PM_POLICY.defaultRoute.model, now));
-  return JSON.stringify([taskClass, localSrv, mode, devin, proj, holdsOk, heldNH, heldOH, exclusions, holdTarget, mainPm,
+  return JSON.stringify([taskClass, localSrv, mode, devin, proj, exclusions,
     ['code', 'review', 'review-security'].includes(taskClass) ? publishedWeeklyStop(now)
       : stopAware ? stopSignature(publishedWeeklyStop(now)) : null]);
 }
@@ -246,13 +234,9 @@ const piServesRow = (catalog, expected) => {
 
 // Legacy proof can contradict an unavailable finding, never authorize a Worker. Only positive exhaustion unlocks
 // existing backups. A partial remote capability subset is not exhaustion.
-function ladderEvidence({ targetId, isRemote, remote, proof, unavailable, target, catalog, holdsDoc, projectionHolds, now,
+function ladderEvidence({ isRemote, remote, proof, unavailable, target, catalog, projectionHolds, now,
   cursorEligible = false }) {
   const nhModel = REPLACEMENT_RUNTIME.model, ohModel = OPUS_REPLACEMENT_RUNTIME.model;
-  const heldNH = (targetId != null && activeModelHold(holdsDoc, targetId, nhModel, now) != null) ||
-    (!isRemote && projectionHolds?.[agyPool(nhModel)] === true);
-  const heldOH = (targetId != null && activeModelHold(holdsDoc, targetId, ohModel, now) != null) ||
-    (!isRemote && projectionHolds?.[agyPool(ohModel)] === true);
   const proofs = target ? parseProofs(proof, target, now) : { valid: true, byModel: new Map() };
   const unavails = target && !isRemote ? parseUnavailable(unavailable, target, now) : { valid: true, byModel: new Map() };
   if (!proofs.valid || !unavails.valid) return { inputs: { evidence: 'invalid' }, next: {}, modes: {} };
@@ -267,16 +251,15 @@ function ladderEvidence({ targetId, isRemote, remote, proof, unavailable, target
     const cursorStep = cursorEligible ? remoteCursorStep(remote) : { status: 'unavailable' };
     const cursor = cursorStep.status === 'available' ? 'available' : cursorStep.status === 'unavailable' ? 'no' : 'unknown';
     modes.cursor = cursorStep.mode;
-    const step = (serves, held, found) => providerDown || !serves || held ? 'blocked' : found ? 'ready' : 'unproven';
-    const nh = step(servesNH, heldNH, proofNH), oh = step(servesOH, heldOH, proofOH);
-    // Only provider-level positive unavailability or both models served and both held count as agy exhausted.
-    const agy = providerDown ? 'exhausted' : nh !== 'blocked' || oh !== 'blocked' ? 'open'
-      : servesNH && servesOH && heldNH && heldOH ? 'exhausted' : 'subset';
+    const step = (serves, found) => providerDown || !serves ? 'blocked' : found ? 'ready' : 'unproven';
+    const nh = step(servesNH, proofNH), oh = step(servesOH, proofOH);
+    const agy = providerDown ? 'exhausted' : servesNH || servesOH ? 'open' : 'subset';
     return { inputs: { evidence: 'valid', nh, oh, agy, cursor, sol }, modes, next: { cursor: solProvider } };
   }
   const unavailNH = unavails.byModel.has(nhModel) && (!proofNH || unavails.byModel.get(nhModel) > proofNH.verifiedAt);
   const unavailOH = unavails.byModel.has(ohModel) && (!proofOH || unavails.byModel.get(ohModel) > proofOH.verifiedAt);
-  const blockedNH = heldNH || unavailNH, blockedOH = heldOH || unavailOH;
+  const blockedNH = projectionHolds[agyPool(nhModel)] || unavailNH;
+  const blockedOH = projectionHolds[agyPool(ohModel)] || unavailOH;
   const nh = blockedNH ? 'blocked' : proofNH ? 'ready' : 'unproven';
   const oh = blockedOH ? 'blocked' : proofOH ? 'ready' : 'unproven';
   return { inputs: { evidence: 'valid', nh, oh, agy: blockedNH && blockedOH ? 'exhausted' : 'open', cursor: 'no', sol }, modes, next: {} };
@@ -303,8 +286,7 @@ function servesPm(catalog, provider, model, effort) {
 function nativePmUnavailable(catalog, { model, effort }, now) {
   if (!Array.isArray(catalog?.antigravity)) throw Error('native PM routing requires an explicit antigravity catalog for the target');
   if (!servesPm(catalog, 'antigravity', model, effort)) return 'exact native model and effort unavailable or ambiguous';
-  const target = publishedMainPmHoldTarget(now);
-  if (publishedQuotaHolds(now)[agyPool(model)] || target && activeModelHold(publishedHolds(now), target, model, now)) return 'published quota hold';
+  if (publishedQuotaHolds(now)[agyPool(model)]) return 'published quota hold';
   return null;
 }
 // Keep established owner aliases separate from provider-qualified native IDs (Cursor and Pi share their bare IDs).
@@ -407,17 +389,14 @@ function offPaceInputs({ kind, catalog, context, state, pre, now, localSrv }) {
     ev.turn = Object.freeze({ launcher, admitted });
     inputs.turn = admitted % 2 === 1 ? 'agy' : 'opus';
   }
-  if (inputs.bound === 'bad') return { inputs, ev };
-  const holdsDoc = publishedHolds(now);
-  inputs.holds = holdsDoc ? 'known' : 'unknown';
-  if (!holdsDoc || inputs.turn === 'opus') return { inputs, ev };
+  if (inputs.bound === 'bad' || inputs.turn === 'opus') return { inputs, ev };
   // Decision 398a: Cursor is considered only for an eligible bounded code lane on the configured Cursor host.
   const cursorEligible = !isFable && inputs.bound === 'remote' &&
     cursorEligibilityProblem({ task, lane, kind, targetDaemon: target.daemon, doc }) === null;
   ev.ladder = ladderEvidence({
-    targetId: bare ? (ev.host === 'local' ? null : ev.host) : target.daemon, isRemote: inputs.bound === 'remote',
+    isRemote: inputs.bound === 'remote',
     remote: bare ? null : remote, proof: bare ? undefined : proof, unavailable: bare ? undefined : unavailable,
-    target: bare ? null : target, catalog, holdsDoc, projectionHolds: publishedQuotaHolds(now), now, cursorEligible,
+    target: bare ? null : target, catalog, projectionHolds: publishedQuotaHolds(now), now, cursorEligible,
   });
   Object.assign(inputs, ev.ladder.inputs);
   return { inputs, ev };
@@ -504,7 +483,7 @@ function securityReason(security, task, head) {
 const ESCALATION_LANE = /^security-escalation(?:-(?:[2-9]|[1-9][0-9]))?$/;
 
 // Messages of the table's refusal codes; provider is the refusing row's runtime.
-const PARITY_UNPLACED = 'parity agy turn cannot verify its target placement (authenticated local daemon, armed remote attestation, or published holds); no Opus substitution, turn not consumed';
+const PARITY_UNPLACED = 'parity agy turn cannot verify its target placement (authenticated local daemon or armed remote attestation); no Opus substitution, turn not consumed';
 const PREVIEW_CLOSED = 'live off-pace code decision failed closed: both agy models held and Sol medium backup unavailable';
 const SUBSET = 'remote agy capability subset does not prove agy unavailable for Sol backup; failing closed';
 const missingProof = provider => `live policy selected ${provider}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`;
@@ -512,9 +491,6 @@ const REFUSALS = Object.freeze({
   'opn-browser-owner': () => 'opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast',
   unresolved: () => workerRouteUnresolved().message,
   'forced-target': () => 'forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol',
-  'forced-holds': inputs => `published agy model holds are missing, malformed, or stale; ${inputs.bound === 'none' ? 'refusing live off-pace decision' : 'refusing to route off-pace code lane'}`,
-  'fable-holds': () => 'published agy model holds are missing, malformed, or stale; refusing to route lane',
-  'parity-holds': () => PARITY_UNPLACED,
   'parity-unplaced': () => PARITY_UNPLACED,
   'forced-proof': (inputs, provider) => missingProof(provider),
   'fable-down': () => 'Fable unavailable and no eligible backup; resolve again after service recovers',

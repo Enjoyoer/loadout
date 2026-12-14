@@ -351,10 +351,7 @@ function releaseOwn(path, token) {
 // time. A running or unknown holder, or a lock with no pid, is refused. Nothing calls this implicitly.
 export function unlockTask(taskPath) {
   canonicalPath(taskPath);
-  // The same lock guards a task record, the decision 359 alternation state (route.mjs), and agy model holds (agy-holds.mjs).
-  const base = basename(taskPath);
-  const name = base === 'code-alternation.json' ? 'alternation lock'
-    : base === 'agy-model-holds.json' ? 'model-holds lock' : 'task lock';
+  const name = basename(taskPath) === 'code-alternation.json' ? 'alternation lock' : 'task lock';
   const lock = `${taskPath}.lock`, held = lockHolder(lock);
   if (!held) return `no ${name}`;
   if (!['gone', 'reused'].includes(held.state)) throw Error(`${name} kept: held by ${holderText(held)}`);
@@ -426,7 +423,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const [command, path, ...rest] = process.argv.slice(2);
     if (command !== 'unlock' || !path || rest.length) {
-      throw Error('usage: task-state.mjs unlock <task.json | code-alternation.json | agy-model-holds.json>');
+      throw Error('usage: task-state.mjs unlock <task.json | code-alternation.json>');
     }
     console.log(unlockTask(path));
   } catch (error) { console.error(error.message); process.exitCode = 1; }

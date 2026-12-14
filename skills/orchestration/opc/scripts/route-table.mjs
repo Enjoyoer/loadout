@@ -25,7 +25,6 @@ export const INPUTS = Object.freeze({
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
   bound: ['none', 'inert', 'bad', 'local', 'remote'],
-  holds: ['unknown', 'known'],
   turn: ['unknown', 'opus', 'agy'],
   fable: ['ok', 'down'],
   evidence: ['valid', 'invalid'],
@@ -65,7 +64,6 @@ const LIVE_BOUND = ['none', 'local', 'remote'];
 // Retiring native Workers does not establish exhaustion. Only positive evidence unlocks the existing backups.
 const PREVIEW = { bound: ['none'] };
 const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
-  { order: base, id: `${prefix}-HOLDS`, when: { ...when, holds: ['unknown'] }, refuse: `${family}-holds` },
   { order: base + 2, id: `${prefix}-EVID`, when: { ...when, evidence: ['invalid'] }, refuse: `${family}-closed` },
   ...(!cursor ? [{ order: base + 4, id: 'FBL-DOWN', when: { ...when, agy: ['open'] }, refuse: 'fable-down' }] : []),
   ...(cursor ? [{ order: base + 8, id: `${prefix}-CUR`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['available', 'unknown'] },
@@ -145,7 +143,7 @@ const ROWS = [
   ...ladder(270, 'CP-P', 'parity', PARITY_AGY),
   // Same catalog-only limit as PM-UNSTUCK-SOL; this profile never grants code Worker launch authority.
   { order: 330, id: 'CP-OPN-SOL', when: { ...PRESERVED, named: ['opn-code'], opus: ['no'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
-  { order: 335, id: 'CP-P-OPUS', when: { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['opus'], bound: LIVE_BOUND, holds: ['known'] },
+  { order: 335, id: 'CP-P-OPUS', when: { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['opus'], bound: LIVE_BOUND },
     source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
