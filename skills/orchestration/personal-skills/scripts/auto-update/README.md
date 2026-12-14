@@ -19,7 +19,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | Pi | npm | `app-<v>` folder beside, `pi-app` pointer; the new Pi answers RPC before the pointer moves | the launcher answers RPC |
 | Antigravity CLI | its updater's stable version | binary copy, `agy update` | `--version` |
 | Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd`) | formulae.brew.sh | the previous keg | `brew linkage --test` |
-| Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI) | version, npm, native packages of the Paseo install load, Pi starts |
+| Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
@@ -33,7 +33,7 @@ Optional environment: `UPDATE_PM_HOST` (`ssh://<alias>` of the PM's daemon), `UP
 `UPDATE_BREW`, `UPDATE_LOADOUT`, `UPDATE_CPA_PATCH`, `UPDATE_CPA_MODEL` (default `claude-opus-5-5`), and
 `UPDATE_PASEO_HOOK` (run with the new Paseo install folder and version before the switch, for local patches).
 
-State: `${XDG_STATE_HOME:-~/.local/state}/loadout/auto-update/` (`%LOCALAPPDATA%\loadout\auto-update\`): `update.log`,
+State: `${XDG_STATE_HOME:-~/.local/state}/loadout/update/` (`%LOCALAPPDATA%\loadout\update\`): `update.log`,
 `backup/`, `stage/`, `failed` (versions never retried), `said`, and `outbox.<project>` for lines not yet delivered.
 Stop one host with a `STOP` file there. Stop every host with `auto-update/switch.json` in the fleet directory set to
 anything but `"apply": "allowed"`; the fleet push copies it.

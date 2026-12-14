@@ -9,15 +9,16 @@
 param([string]$Mode = 'plan', [Parameter(ValueFromRemainingArguments = $true)][string[]]$Only = @())
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $env:DISABLE_AUTOUPDATER = '1'
-$LA = $env:LOCALAPPDATA; $St = "$LA\loadout\auto-update"; $B = "$St\backup"; $S = "$St\stage"; $Log = "$St\update.log"
+$LA = $env:LOCALAPPDATA; $St = "$LA\loadout\update"; $B = "$St\backup"; $S = "$St\stage"; $Log = "$St\update.log"
 New-Item -ItemType Directory -Force $B, $S | Out-Null
 function Log($m) { Add-Content $Log ('{0} {1}' -f [DateTime]::UtcNow.ToString('s'), $m) }
 function Say($m, $p = $(if ($env:UPDATE_PM_PROJECT) { $env:UPDATE_PM_PROJECT } else { 'config' })) { Add-Content "$St\outbox.$p" "[auto-update $env:COMPUTERNAME] $m"; Log "say: $m" }
 function Has($f, $line) { (Test-Path $f) -and @(Get-Content $f) -contains $line }
 function Once($k, $m) { if (-not (Has "$St\said" $k)) { Add-Content "$St\said" $k; Say $m } }
-function X([string]$exe) {  # a native command; throws on a nonzero exit (PS 5.1 makes native stderr an error under Stop)
-  $ErrorActionPreference = 'Continue'; $o = @(& $exe @args 2>&1 | ForEach-Object { "$_" })
-  if ($LASTEXITCODE) { throw "$exe $($args -join ' ') exit ${LASTEXITCODE}: $($o | Select-Object -Last 1)" }; $o
+function X {  # X EXE ARGS: a native command; throws on a nonzero exit (PS 5.1 makes native stderr an error under Stop).
+  # No named parameters, so an argument such as -e can never bind to one.
+  $exe = $args[0]; $rest = @($args | Select-Object -Skip 1); $ErrorActionPreference = 'Continue'; $o = @(& $exe @rest 2>&1 | ForEach-Object { "$_" })
+  if ($LASTEXITCODE) { throw "$exe $($rest -join ' ') exit ${LASTEXITCODE}: $($o | Select-Object -Last 1)" }; $o
 }
 function Newer($a, $b) { try { [version]$a -gt [version]$b } catch { $false } }
 function Sha($f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
@@ -103,9 +104,16 @@ $agy = @{
   back = { param($c, $n) Swap $AG "$B\agy.exe" }
 }
 
-# Node (latest LTS) from the official MSI; the replaced version's MSI is the backup. Running services keep the old
-# node.exe until they restart, so health loads each native package of the Paseo install and starts Pi.
+# Node (latest LTS) from the official MSI; the replaced version's MSI is the backup. The MSI stops every running node.exe,
+# so the Paseo daemon is stopped before it and started after it; health loads each native package of the Paseo install,
+# starts Pi and needs the daemon reachable again.
 function Paseo-Root { $shim = Get-Content "$env:APPDATA\npm\paseo.cmd" -Raw; if ($shim -match '(?i)(\\paseo-[\d.]+\\release)') { "$LA$($Matches[1])" } }
+function Daemon-Stop { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) {
+    try { X paseo.cmd daemon stop | Out-Null } catch { Log "daemon stop: $_" }; Stop-ScheduledTask -TaskName paseo-daemon } }
+function Daemon-Start { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName paseo-daemon } }
+function Daemon-Ok { if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
+  for ($i = 0; $i -lt 36; $i++) { try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }; Start-Sleep 5 }
+  throw 'Paseo daemon not reachable' }
 function Node-Msi($v, $dir) { $f = "node-v$v-x64.msi"; if (-not (Test-Path "$dir\$f")) {
     $sum = ((Invoke-RestMethod "https://nodejs.org/dist/v$v/SHASUMS256.txt" -TimeoutSec 30) -split "`n" | Where-Object { $_ -match " $f$" }) -split ' ' | Select-Object -First 1
     Get-File "https://nodejs.org/dist/v$v/$f" "$dir\$f" $sum }; "$dir\$f" }
@@ -113,12 +121,12 @@ $node = @{
   cur = { if ($NodeExe) { "$(X $NodeExe --version)".TrimStart('v') } }
   new = { ((Invoke-RestMethod https://nodejs.org/dist/index.json -TimeoutSec 30) | Where-Object { $_.lts -and $_.version -notmatch '-' } | Select-Object -First 1).version.TrimStart('v') }
   stage = { param($c, $n) Get-ChildItem "$B\node-v*.msi" | Where-Object Name -ne "node-v$c-x64.msi" | Remove-Item; Node-Msi $c $B | Out-Null; Node-Msi $n $S | Out-Null }
-  apply = { param($c, $n) Msi '/i' "$S\node-v$n-x64.msi" }
+  apply = { param($c, $n) Daemon-Stop; try { Msi '/i' "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
   ok = { param($v) if ("$(X $NodeExe --version)" -ne "v$v") { throw "node is not $v" }; X npm.cmd --version | Out-Null
     $r = Paseo-Root; if ($r) { Get-ChildItem $r -Recurse -Filter *.node | ForEach-Object { $_.FullName -replace '^(.*\\node_modules\\(@[^\\]+\\)?[^\\]+)\\.*$', '$1' } |
         Sort-Object -Unique | ForEach-Object { X $NodeExe -e 'require(process.argv[1])' $_ | Out-Null } }
-    if ($PIR) { Rpc $NodeExe "$PIR\launch.mjs" } }
-  back = { param($c, $n) Msi '/x' "$S\node-v$n-x64.msi"; Msi '/i' "$B\node-v$c-x64.msi" }
+    if ($PIR) { Rpc $NodeExe "$PIR\launch.mjs" }; Daemon-Ok }
+  back = { param($c, $n) Daemon-Stop; try { Msi '/x' "$S\node-v$n-x64.msi"; Msi '/i' "$B\node-v$c-x64.msi" } finally { Daemon-Start } }
 }
 
 # Paseo: an npm install per version in %LOCALAPPDATA%\paseo-<v>\release; the paseo-daemon task's arguments and the npm
@@ -198,7 +206,7 @@ function Flush {  # one message per PM; what could not be delivered waits for th
 
 if ($Mode -eq 'run') {
   $sw = if ($env:LOADOUT_FLEET) { "$env:LOADOUT_FLEET\auto-update\switch.json" } else { "$env:APPDATA\loadout\fleet\auto-update\switch.json" }
-  if ((Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"')) { exit 0 }
+  if ((Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"')) { Log "stopped by $St\STOP or $sw"; exit 0 }
   try { $lock = [IO.File]::Open("$St\update.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
   if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 5MB) { Move-Item $Log "$Log.1" -Force }
   Get-ChildItem "$S\*.old" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Flush

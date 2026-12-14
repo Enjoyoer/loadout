@@ -14,7 +14,7 @@ umask 077
 export PATH="$HOME/.local/bin:$HOME/.local/node-stable/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 DISABLE_AUTOUPDATER=1
 MODE=${1:-plan}; shift; ONLY=" $* "
-ST=${XDG_STATE_HOME:-$HOME/.local/state}/loadout/auto-update; B=$ST/backup; S=$ST/stage; mkdir -p "$B" "$S"
+ST=${XDG_STATE_HOME:-$HOME/.local/state}/loadout/update; B=$ST/backup; S=$ST/stage; mkdir -p "$B" "$S"
 LOG=$ST/update.log; OS=$(uname -s); HOST=$(hostname -s)
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$LOG"; }
 say() { printf '%s\n' "[auto-update $HOST] $1" >> "$ST/outbox.${2:-${UPDATE_PM_PROJECT:-config}}"; log "say: $1"; }
@@ -334,7 +334,7 @@ genui_pr() {
 
 if [[ $MODE == run ]]; then
   SW=${LOADOUT_FLEET:-${XDG_CONFIG_HOME:-$HOME/.config}/loadout/fleet}/auto-update/switch.json
-  [[ -e $ST/STOP ]] && exit 0; [[ ! -e $SW ]] || grep -q '"apply": *"allowed"' "$SW" || exit 0
+  if [[ -e $ST/STOP ]] || { [[ -e $SW ]] && ! grep -q '"apply": *"allowed"' "$SW"; }; then log "stopped by $ST/STOP or $SW"; exit 0; fi
   K=$ST/update.lock; if ! mkdir "$K" 2>/dev/null; then kill -0 "$(cat "$K/pid" 2>/dev/null)" 2>/dev/null && exit 0; rm -rf "$K"; mkdir "$K"; fi
   echo $$ > "$K/pid"; trap 'rm -rf "$K"' EXIT
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
