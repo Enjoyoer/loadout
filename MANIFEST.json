@@ -524,8 +524,8 @@
       "path": "skills/orchestration/personal-skills/scripts/antigravity-hook.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1260,
-      "sha256": "1d1d41b6c5dba91b9adad7e519b00d716c19b06b0404c22caffa8e714e006e80"
+      "bytes": 1293,
+      "sha256": "efefb3eb5a07d0c710d7862609518ca2a4343ec67a2f13a3042b94fb9d107120"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
@@ -741,8 +741,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 24507,
-      "sha256": "c5709414418e16f19ee5a16505766aefaac3af33ed901012b7c7df09bf3fbd9a"
+      "bytes": 24937,
+      "sha256": "b8bf1fd93ec98c65d3a499a8ec3f2307f153fcfe11cab676c8b3cb4651691d66"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",

@@ -180,7 +180,15 @@ try {
   const merge = raw => {
     const cfg = JSON.parse(raw), agents = cfg.agents || {}, prev = agents.providers || {};
     const merged = Object.assign({}, prev);
-    for (const k of Object.keys(p.providers)) merged[k] = Object.assign({}, prev[k] || {}, p.providers[k]);
+    for (const [k, row] of Object.entries(p.providers)) {
+      merged[k] = Object.assign({}, prev[k] || {}, row);
+      // Pi has already consumed apiModelId. Keep only the native model's existing value, if any.
+      if (Array.isArray(row.models)) merged[k].models = row.models.map(({ apiModelId, ...model }) => {
+        const prior = Array.isArray(prev[k]?.models) && prev[k].models.find(m => m?.id === model.id);
+        if (prior && Object.hasOwn(prior, 'apiModelId')) model.apiModelId = prior.apiModelId;
+        return model;
+      });
+    }
     if (native) {
       const prior = prev.antigravity || {};
       if (Object.hasOwn(prior, 'models') && (!Array.isArray(prior.models) || digestOf(prior.models) !== p.retireAntigravityModels))
@@ -235,7 +243,7 @@ try {
     for (const k of Object.keys(p.required_env))
       for (const key of p.required_env[k]) if (!((merged[k] || {}).env || {})[key]) missing.push(k + "." + key);
     if (missing.length) throw new Error("required env missing: " + missing.join(", "));
-    return { raw, prev, merged, removed, rows: JSON.stringify(prev) !== JSON.stringify(merged),
+    return { raw, prev, merged, removed, rows: digestOf(prev) !== digestOf(merged),
              text: JSON.stringify({ ...cfg, agents: { ...agents, providers: merged } }, null, 2) };
   };
   let m = merge(read());
