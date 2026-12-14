@@ -251,8 +251,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 97762,
-      "sha256": "37ffc5de2f30e867742ad14a5cd9bc055bebace5612cd289a31dc935177e1778"
+      "bytes": 97763,
+      "sha256": "99c8135c28df1278c6d4273709e4ac879aab03b3f02653ae401c1049f836e8eb"
     },
     {
       "path": "skills/orchestration/opc/scripts/delivery.mjs",
