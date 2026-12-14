@@ -4224,8 +4224,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback-runner.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 77738,
-      "sha256": "e58ff79953b12a3d296a847b22f89d5d310146b539b0fefd28d168c67631893a"
+      "bytes": 77945,
+      "sha256": "d5b1e17788cabc7b75f1480c0dfe2d85692f755b930998f1d09385f7f86e0900"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
