@@ -23,9 +23,9 @@ flush() {  # one message per PM; what could not be delivered waits for the next 
   local f p id h=(); [[ -n ${UPDATE_PM_HOST:-} ]] && h=(--host "$UPDATE_PM_HOST")
   for f in "$ST"/outbox.*; do
     [[ -s $f ]] || continue; p=${f##*.}
-    id=$(paseo ls "${h[@]}" --label role=pm --label "project=$p" -q 2>/dev/null)
+    id=$(paseo ls ${h[@]+"${h[@]}"} --label role=pm --label "project=$p" -q 2>/dev/null)
     [[ -n $id && $id != *$'\n'* ]] || { log "notify: no single $p PM"; continue; }
-    paseo send "${h[@]}" --behavior steer --no-wait "$id" "$(cat "$f")" >/dev/null 2>&1 && rm -f "$f"
+    paseo send ${h[@]+"${h[@]}"} --behavior steer --no-wait "$id" "$(cat "$f")" >/dev/null 2>&1 && rm -f "$f"
   done
 }
 newer() { [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1) == "$1" ]]; }
@@ -335,8 +335,8 @@ genui_pr() {
 if [[ $MODE == run ]]; then
   SW=${LOADOUT_FLEET:-${XDG_CONFIG_HOME:-$HOME/.config}/loadout/fleet}/auto-update/switch.json
   [[ -e $ST/STOP ]] && exit 0; [[ ! -e $SW ]] || grep -q '"apply": *"allowed"' "$SW" || exit 0
-  if ! mkdir "$ST/lock" 2>/dev/null; then kill -0 "$(cat "$ST/lock/pid" 2>/dev/null)" 2>/dev/null && exit 0; rm -rf "$ST/lock"; mkdir "$ST/lock"; fi
-  echo $$ > "$ST/lock/pid"; trap 'rm -rf "$ST/lock"' EXIT
+  K=$ST/update.lock; if ! mkdir "$K" 2>/dev/null; then kill -0 "$(cat "$K/pid" 2>/dev/null)" 2>/dev/null && exit 0; rm -rf "$K"; mkdir "$K"; fi
+  echo $$ > "$K/pid"; trap 'rm -rf "$K"' EXIT
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 update claude; update codex; update pi; update agy

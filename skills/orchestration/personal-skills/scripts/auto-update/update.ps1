@@ -199,7 +199,7 @@ function Flush {  # one message per PM; what could not be delivered waits for th
 if ($Mode -eq 'run') {
   $sw = if ($env:LOADOUT_FLEET) { "$env:LOADOUT_FLEET\auto-update\switch.json" } else { "$env:APPDATA\loadout\fleet\auto-update\switch.json" }
   if ((Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"')) { exit 0 }
-  try { $lock = [IO.File]::Open("$St\lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
+  try { $lock = [IO.File]::Open("$St\update.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
   if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 5MB) { Move-Item $Log "$Log.1" -Force }
   Get-ChildItem "$S\*.old" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Flush
 } elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
