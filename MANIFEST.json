@@ -524,8 +524,8 @@
       "path": "skills/orchestration/personal-skills/scripts/antigravity-hook.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1260,
-      "sha256": "1d1d41b6c5dba91b9adad7e519b00d716c19b06b0404c22caffa8e714e006e80"
+      "bytes": 1293,
+      "sha256": "efefb3eb5a07d0c710d7862609518ca2a4343ec67a2f13a3042b94fb9d107120"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
