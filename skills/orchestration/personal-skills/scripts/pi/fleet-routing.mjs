@@ -364,10 +364,12 @@ export function tierDecision(intent, model, catalogTiers) {
     return { status: 'unsupported', error: `service tier "${intent.tier}" is not supported for ${model.id}: the fleet catalog lists [${catalogTiers.join(', ')}]` };
   return { status: catalogTiers ? 'explicit' : 'explicit-unverified', wire: TIER_WIRE[intent.tier], header: intent.tier };
 }
-async function agentLabels() {
+// The Bearer of the scoped "paseo" server Paseo registers for this agent: Paseo 0.21 refuses /mcp/agents without one.
+async function agentLabels(pi) {
   const url=process.env.LOADOUT_PI_MCP_URL;const id=process.env.PASEO_AGENT_ID;
   if (!url || !id) return {};
-  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:'route-status',method:'tools/call',params:{name:'get_agent_status',arguments:{agentId:id}}}),signal:AbortSignal.timeout(10000)});
+  const auth=pi?.getMcpServers?.().find(server=>server.name==='paseo')?.config?.headers?.Authorization;
+  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...(typeof auth==='string'?{Authorization:auth}:{})},body:JSON.stringify({jsonrpc:'2.0',id:'route-status',method:'tools/call',params:{name:'get_agent_status',arguments:{agentId:id}}}),signal:AbortSignal.timeout(10000)});
   const text=await response.text();const value=response.headers.get('content-type')?.includes('text/event-stream') ? JSON.parse(text.split('\n').find(line=>line.startsWith('data:')).slice(5)) : JSON.parse(text);
   if (!response.ok || value.error || value.result?.isError) throw Error('route snapshot unavailable');
   return value.result?.structuredContent?.snapshot?.labels ?? {};
@@ -1985,7 +1987,7 @@ export default function(pi) {
     }
     // Fail closed for this turn until its own lookup succeeds; never keep the previous turn's tier.
     intent={tier:null,source:'opc labels',lookupFailed:true,error:'agent label lookup did not complete'};tiers=null;
-    try{const labels=await agentLabels();limit.labels(labels);intent=resolveTierIntent(labels);}
+    try{const labels=await agentLabels(pi);limit.labels(labels);intent=resolveTierIntent(labels);}
     catch(error){limit.labels(null);intent={tier:null,source:'opc labels',lookupFailed:true,error:`agent label lookup failed: ${String(error?.message??error).slice(0,80)}`};}
     try{tiers=ctx?.model?await catalogTiers(ctx):null;}catch{tiers=null;}
   });

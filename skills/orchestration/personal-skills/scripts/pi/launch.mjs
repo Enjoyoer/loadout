@@ -269,8 +269,6 @@ const piPackage = JSON.parse(readFileSync(join(dirname(dirname(cli)), '../packag
 if (!PI_VERSIONS.includes(piPackage.version)) throw Error(`official Pi ${PI_VERSIONS.join(' or ')} required`);
 const env = { ...process.env, PI_CODING_AGENT_DIR: join(root, 'agent') };
 env.LOADOUT_PI_MCP_URL = spec.paseoMcp.url;
-env.LOADOUT_PI_PARENT_MODEL = '';
-env.LOADOUT_PI_PARENT_THINKING = spec.settings?.defaultThinkingLevel || '';
 const caller = env.PASEO_AGENT_ID;
 // Paseo 0.11 probes Pi (model catalog, MCP support) with only --mode rpc. A catalog probe's PASEO_AGENT_ID is
 // inherited from whoever started the daemon, so a probe runs like an uncalled launch and writes no agent home.
@@ -541,11 +539,8 @@ if (caller && !probe) {
   for (const [file, data] of Object.entries(files)) writeFresh(join(home, file), data);
   if (existsSync(join(root, 'agent/AGENTS.md'))) writeFresh(join(home, 'AGENTS.md'), readFileSync(join(root, 'agent/AGENTS.md')));
   const modelIndex = args.lastIndexOf('--model');
-  // Paseo 0.11 resumes with --session and applies the model over RPC; mcp_bridge reads the live model.
-  if (modelIndex >= 0 && args[modelIndex + 1]) env.LOADOUT_PI_PARENT_MODEL = args[modelIndex + 1];
-  else if (!args.includes('--session')) throw Error('Paseo must resolve a concrete catalog model');
-  const thinkingIndex = args.lastIndexOf('--thinking');
-  env.LOADOUT_PI_PARENT_THINKING = thinkingIndex < 0 ? spec.settings?.defaultThinkingLevel || '' : args[thinkingIndex + 1];
+  // Paseo 0.11 resumes with --session and applies the model over RPC.
+  if (!(modelIndex >= 0 && args[modelIndex + 1]) && !args.includes('--session')) throw Error('Paseo must resolve a concrete catalog model');
   if (isolated) {
     // No MCP config at all, and a stale one from an earlier launch goes before Pi starts. Without the Paseo MCP URL
     // the routing extension reads no agent labels, so Fast labels are ignored.
@@ -559,10 +554,6 @@ if (caller && !probe) {
     url.searchParams.set('callerAgentId', caller);
     const mcp = JSON.parse(readFileSync(join(root, 'agent/mcp.json'), 'utf8'));
     env.LOADOUT_PI_MCP_URL = url.href;
-    // Pi treats an empty ${VAR} as missing and drops the server, so omit empty parent values (resume has no --model).
-    const bridgeEnv = mcp.mcpServers?.paseo?.env;
-    if (bridgeEnv) for (const key of ['LOADOUT_PI_PARENT_MODEL', 'LOADOUT_PI_PARENT_THINKING'])
-      if (!env[key]) delete bridgeEnv[key];
     writeFresh(join(home, 'mcp.json'), JSON.stringify(mcp, null, 2) + '\n');
   }
   env.PI_CODING_AGENT_DIR = home;

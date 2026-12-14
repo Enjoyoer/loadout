@@ -10,7 +10,7 @@ import {
 } from './agent-routing.mjs';
 import { publishedRemoteTargets } from './route-inputs.mjs';
 
-export const REMOTE_SDK_VERSIONS = Object.freeze(['0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
+export const REMOTE_SDK_VERSIONS = Object.freeze(['0.21.3', '0.20.3', '0.20.2', '0.20.1', '0.19.3', '0.19.2', '0.18.1']);
 const SDK_VERSION_TEXT = REMOTE_SDK_VERSIONS.join(' or ');
 // Where each accepted CLI version keeps connectToDaemon: 0.18.1 as dist/utils/client.js; later accepted releases bundle it into a
 // content-hashed chunk (0.18.2 removed dist/utils), exported under a minified name, fixed for that exact release.
@@ -20,6 +20,7 @@ const SDK_ENTRY = Object.freeze({
   '0.20.1': Object.freeze({ path: ['dist', 'chunks', 'chunk-3S7GOCEE.js'], name: 'e' }),
   '0.20.2': Object.freeze({ path: ['dist', 'chunks', 'chunk-FF5IOAWD.js'], name: 'e' }),
   '0.20.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-KSY6RZPJ.js'], name: 'e' }),
+  '0.21.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-FS2NN4LS.js'], name: 'e' }),
   '0.19.3': Object.freeze({ path: ['dist', 'chunks', 'chunk-ZVZESREN.js'], name: 'c' }),
 });
 // The raw producer registry, ~/.config/opc/neon-remote-targets.json on the Mac, for Config's publisher and the hold writer.
@@ -50,7 +51,7 @@ export const cursorHostServerId = () => cursorHostIn(policyTargets());
 const rawCursorHostServerId = () => cursorHostIn(readRemoteTargets()?.targets);
 export const isCursorHostServer = serverId => typeof serverId === 'string' && serverId === cursorHostServerId();
 
-// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2 or 0.20.3, by
+// The SDK of the trusted installed Paseo CLI (agent-routing trustedPaseo: exactly @getpaseo/cli 0.18.1, 0.19.2, 0.19.3, 0.20.1, 0.20.2, 0.20.3 or 0.21.3, by
 // absolute path).
 async function loadSdk() {
   const { root, version } = trustedPaseo();
