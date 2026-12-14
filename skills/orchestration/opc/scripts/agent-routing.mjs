@@ -943,7 +943,7 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   // With no row from the live resolver, the class's row for the static inputs (class and scope) of the one table.
   const id = rowId ?? selectRow(staticInputs(taskKind, scope)).rowId;
   const selected = rowById(id);
-  if (!selected?.when?.class.includes(taskKind) || (id !== 'UI' && selected.source !== 'task-default')) throw workerRouteUnresolved();
+  if (!selected?.when?.class?.includes(taskKind) || (id !== 'UI' && selected.source !== 'task-default')) throw workerRouteUnresolved();
   const rule = selected.output, row = ruleRow(rows, rule, ['CODE-STOP-XH', 'RESEARCH-QUOTA'].includes(id)), effort = rule.effort;
   requireWorkerModel(row.id, rows);
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
