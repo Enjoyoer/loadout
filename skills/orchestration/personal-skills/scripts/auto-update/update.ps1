@@ -219,7 +219,7 @@ function Reload-Idle {
   function Mt($f, $p = 'LastWriteTime') { $i = Get-Item $f -ErrorAction SilentlyContinue; if ($i) { $i.$p } }
   foreach ($p in @{ claude = Mt $CL; codex = Mt $CXD CreationTime; pi = Mt "$PIR\pi-app"; antigravity = Mt $AG }.GetEnumerator()) {
     if (-not $p.Value) { continue }
-    foreach ($a in $agents | Where-Object { ($_.provider -split '/')[0] -eq $p.Key -and $_.status -eq 'idle' -and -not $_.waitingOn }) {
+    foreach ($a in $agents | Where-Object { ($_.provider -split '/')[0] -eq $p.Key -and $_.status -eq 'idle' -and -not $_.waitingOn -and ($_ | ConvertTo-Json -Compress -Depth 3) -notmatch '"runningCount":[1-9]' }) {
       $since = @($d, [DateTime]$a.createdAt, $last[$a.id]) | Where-Object { $_ } | Sort-Object | Select-Object -Last 1
       if ($since -ge $p.Value) { continue }
       try { X paseo.cmd agent reload $a.id | Out-Null; Add-Content "$St\reloaded" "$($a.id) $([DateTime]::Now.ToString('o'))"; Log "reloaded idle $($p.Key) agent $($a.id)" }

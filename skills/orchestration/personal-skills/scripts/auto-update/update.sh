@@ -364,7 +364,7 @@ reload_idle() {
     for id in $(paseo ls -g --json 2>>"$LOG" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
       const [p,t,pid,rf]=process.argv.slice(1),fs=require("fs"),last={},d=Date.parse(JSON.parse(fs.readFileSync(pid)).startedAt)||0;
       try{for(const l of fs.readFileSync(rf,"utf8").split("\n")){const [i,x]=l.split(" ");if(i)last[i]=x*1000}}catch{}
-      for(const a of JSON.parse(s))if(a.provider.split("/")[0]===p&&a.status==="idle"&&!a.waitingOn&&
+      for(const a of JSON.parse(s))if(a.provider.split("/")[0]===p&&a.status==="idle"&&!a.waitingOn&&!a.backgroundWork?.runningCount&&
         Math.max(d,Date.parse(a.createdAt),last[a.id]||0)<t*1000)console.log(a.id)})' "$p" "$t" "$pid" "$ST/reloaded"); do
       if paseo agent reload "$id" >/dev/null 2>>"$LOG"; then echo "$id $(date +%s)" >> "$ST/reloaded"; log "reloaded idle $p agent $id"
       else once "reload $id $t" "reload of idle $p agent $id onto the updated CLI failed: $(tail -1 "$LOG" | cut -c1-160)"; fi
