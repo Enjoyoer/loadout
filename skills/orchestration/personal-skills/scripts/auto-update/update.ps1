@@ -76,11 +76,15 @@ $mcporter = @{
     if (Test-Path "$MP\stage") { Remove-Item "$MP\stage" -Recurse -Force }
     X npm.cmd install --prefix "$MP\stage" --ignore-scripts --no-audit --no-fund "mcporter@$n" | Out-Null
     if ("$(X "$MP\stage\node_modules\.bin\mcporter.cmd" --version)" -ne $n) { throw 'staged mcporter version mismatch' }
-    if (Test-Path "$MP\v$n") { Remove-Item "$MP\v$n" -Recurse -Force }
+    if (Test-Path "$MP\v$n") {
+      if (Busy ([regex]::Escape("$MP\v$n\"))) { Later 'mcporter running' }
+      Remove-Item "$MP\v$n" -Recurse -Force
+    }
     Move-Item "$MP\stage" "$MP\v$n"
   }
   apply = { param($c, $n)
-    Get-ChildItem $MP -Directory | Where-Object { $_.Name -match '^v\d+(\.\d+)+$' -and $_.Name -notin "v$c", "v$n" } | Remove-Item -Recurse -Force
+    Get-ChildItem $MP -Directory | Where-Object { $_.Name -match '^v\d+(\.\d+)+$' -and $_.Name -notin "v$c", "v$n" -and
+      -not (Busy ([regex]::Escape($_.FullName + '\'))) } | Remove-Item -Recurse -Force
     Set-MpVersion $n
   }
   ok = { param($v) if ((& $mcporter.cur) -ne $v -or "$(X "$MP\v$v\node_modules\.bin\mcporter.cmd" --version)" -ne $v) { throw 'mcporter version mismatch' } }

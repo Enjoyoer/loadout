@@ -7,7 +7,7 @@
 #                             paseo tailscale rustdesk)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
-# (formulae, default "ripgrep fd"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
+# (formulae, default "ripgrep fd bun python@3.14"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
 # (CLIProxyAPI fork patch; without it CPA is skipped), UPDATE_CPA_MODEL (smoke model, default claude-opus-5-5).
 set -uo pipefail
 umask 077
@@ -157,7 +157,7 @@ mcporter_back() { mp_point "$1"; }
 bw_cur() { [[ $OS == Darwin && -f $BWPKG/package.json ]] && json 'j.version' < "$BWPKG/package.json"; }
 bw_new() { npm view @bitwarden/cli version; }
 bw_stage() { rm -rf "$B/bw"; cp -pR "$BWPKG" "$B/bw"; }
-bw_apply() { npm install -g --no-audit --no-fund "@bitwarden/cli@$2"; }
+bw_apply() { npm install -g --ignore-scripts --no-audit --no-fund "@bitwarden/cli@$2"; }
 bw_ok() { [[ $(bw_cur) == "$1" ]]; [[ $(bw --version) == "$1" ]]; }
 bw_back() { rm -rf "$BWPKG"; cp -pR "$B/bw" "$BWPKG"; relink ../lib/node_modules/@bitwarden/cli/build/bw.js "$(npm prefix -g)/bin/bw"; }
 
@@ -166,7 +166,7 @@ UVENV=$HOME/.local/share/pipx/venvs/uv
 uv_cur() { [[ $OS == Linux && -x $UVENV/bin/uv ]] && "$UVENV/bin/uv" --version | awk '{print $2}'; }
 uv_new() { curl -fsS -m 30 https://pypi.org/pypi/uv/json | json 'j.info.version'; }
 uv_stage() { rm -rf "$B/uv"; cp -pR "$UVENV" "$B/uv"; }
-uv_apply() { pipx upgrade uv; }
+uv_apply() { pipx install --force "uv==$2"; }
 uv_ok() { [[ $(uv_cur) == "$1" ]]; [[ $(uv --version | awk '{print $2}') == "$1" ]]; uvx --version >/dev/null; }
 uv_back() { rm -rf "$UVENV"; cp -pR "$B/uv" "$UVENV"; }
 
@@ -175,7 +175,10 @@ brew_cur() { command -v brew >/dev/null && brew list --formula --versions "$F" |
 brew_new() { curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; }
 brew_stage() { brewup; brew cleanup -q "$F"; }
 brew_apply() { brew upgrade --formula "$F"; }
-brew_ok() { [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null; }
+brew_ok() {
+  [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null
+  if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
+}
 brew_back() { brew uninstall --ignore-dependencies "$F"; brew link "$F"; }
 
 # Node (latest LTS): the bin/node and npm of the prefix the node on PATH runs from are swapped in place. Running

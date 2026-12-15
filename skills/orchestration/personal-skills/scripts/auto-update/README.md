@@ -25,7 +25,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | mcporter | npm | private npm prefixes in `~/.local/share/loadout/mcporter/v<version>`, switch `current` (plain version text) after staging | `--version` |
 | Bitwarden CLI (macOS, npm global) | npm | package directory and CLI link | `--version` |
 | uv (Linux, pipx default location) | PyPI | pipx environment | uv and uvx versions |
-| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test` |
+| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |

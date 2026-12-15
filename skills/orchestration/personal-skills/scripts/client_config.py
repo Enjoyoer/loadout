@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,7 +32,7 @@ LAUNCHER_SHA256 = hashlib.sha256((MERGE_JS.parent / "mcp_env.cjs").read_text().e
 TIMEOUT_SECONDS = 300
 # --update-claude lets the host run `claude update` for up to 10 minutes.
 UPDATE_TIMEOUT_SECONDS = 900
-CATALOG_KEYS = {"token_file", "codex", "claude", "roles", "hosts", "mcpServers"}
+CATALOG_KEYS = {"token_file", "codex", "claude", "roles", "hosts", "mcpServers", "stripBearerEnv"}
 CODEX_KEYS = {"top", "sections", "reportOnly", "removeTop"}
 CLAUDE_KEYS = {"minVersion", "settings", "env", "token_env", "removeEnv"}
 LAYER_CODEX_KEYS = {"top", "sections", "removeTop"}
@@ -83,6 +84,9 @@ def load_catalog(path: Path, fleet_doc: dict) -> dict:
     except (OSError, ValueError) as error:
         raise fleet.FleetError(f"cannot read {path}: {error}") from error
     fleet._keys(data, CATALOG_KEYS, path.name)
+    for name in fleet._strings(data.get('stripBearerEnv', []), 'stripBearerEnv'):
+        if not re.fullmatch(r'[A-Z_][A-Z0-9_]*', name):
+            raise fleet.FleetError('stripBearerEnv needs uppercase environment variable names')
     mcp_config.validate(data.get('mcpServers', {}), fleet_doc, path.parent / 'paseo-providers.json')
     _layer({"codex": data.get("codex", {}), "claude": data.get("claude", {})}, "base", base=True)
     fleet._strings(data.get("codex", {}).get("reportOnly", []), "codex.reportOnly")

@@ -323,6 +323,8 @@ Only these keys are written; everything else stays host-local, and a missing cli
 
 ### Fleet MCP servers
 
+After removing an attachment, keep its credential variable name in the optional top-level `stripBearerEnv` list in `client-config.json` (for example, `["ARCHIVE_API_TOKEN"]`). On hosts with client-config and providers sync, the launch wrapper strips these inherited names without publishing tools. An enabled server can still supply a fresh token from its managed file. Keep providers sync paused until agents using old header helpers have reloaded.
+
 `client-config.json` accepts `mcpServers`, an object keyed by server name. Declare each Streamable HTTP endpoint once, for example (all addresses and host names here are made up):
 
 ```json

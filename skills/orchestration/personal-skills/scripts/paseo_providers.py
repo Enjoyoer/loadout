@@ -518,6 +518,7 @@ def payload(config: dict, host: str, stamp: str, dry_run: bool, paseo_home: Opti
         pi = {**pi, 'runtime': {**pi['runtime'], 'advisor': config['advisor']}}
     generated = None
     mcp_servers = config.get('_mcpHosts', {}).get(host, [])
+    strip = config.get('_stripBearerEnv', {}).get(host, [])
     launch = launch_for(config, host)
     # Codex reads an HTTP bearer only from its environment, so only its launch gets the MCP tokens; Claude Code and Pi
     # read each one when they connect (the Pi entries come from the merge, which knows this host's paths).
@@ -558,7 +559,8 @@ def payload(config: dict, host: str, stamp: str, dry_run: bool, paseo_home: Opti
     return {
         "pi": generated,
         "mcpServers": mcp_servers,
-        "mcp_env_launcher": (Path(__file__).parent / 'mcp_env.cjs').read_text() if mcp_servers or launch else None,
+        "stripBearerEnv": strip,
+        "mcp_env_launcher": (Path(__file__).parent / 'mcp_env.cjs').read_text() if mcp_servers or strip or launch else None,
         "launch": launch,
         "pi_files": ({f.name: f.read_text() for f in (Path(__file__).parent / 'pi').glob('*') if f.suffix in {'.py', '.mjs'}} if generated else {}),
         "host": host,
@@ -782,6 +784,8 @@ def load_for_hosts(fleet_doc: dict, fleet_dir: Path) -> dict:
         import client_config
         import mcp_config
         clients = client_config.load_catalog(client_path, fleet_doc)
+        config['_stripBearerEnv'] = {h['name']: clients.get('stripBearerEnv', [])
+                                     for h in fleet.hosts_for(fleet_doc, 'client-config')}
         config['_mcpHosts'] = {h['name']: mcp_config.for_host(clients.get('mcpServers', {}), h)
                                for h in fleet_doc['hosts']}
     return config
