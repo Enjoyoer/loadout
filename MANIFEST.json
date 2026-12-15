@@ -748,8 +748,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 16911,
-      "sha256": "fae4c93e3505c57388c879706fa1c8ba44e7ab19eddeacedb1d1030bfca04961"
+      "bytes": 16741,
+      "sha256": "7ea8757fb2c7dfc3d2f20184878a012efd44df8dd96412747cc5a9a84f7653c2"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
@@ -825,8 +825,8 @@
       "path": "skills/planning-writing/call-coach/SKILL.md",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 29386,
-      "sha256": "b69f0069a67b6ac712fcb380db95128e3037d3e9a01eb460079f41fa8f0c105a"
+      "bytes": 29098,
+      "sha256": "b38fd84680e47c44bd2ee35721099d5db9212942fa26effc07f0b8a8e6df4651"
     },
     {
       "path": "skills/planning-writing/call-coach/agents/openai.yaml",
