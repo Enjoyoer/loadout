@@ -175,9 +175,13 @@ brew_cur() { command -v brew >/dev/null && brew list --formula --versions "$F" |
 brew_new() { curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; }
 brew_stage() { brewup; brew cleanup -q "$F"; }
 brew_apply() { brew upgrade --formula "$F"; }
+# Also the Python the Pi runtime runs its fleet credential with (runtime.json "python"); relink once before failing.
+pi_cred() { local r=$HOME/.local/share/loadout-pi-1.0.0 p; [[ -f $r/runtime.json ]] || return 0
+  p=$(json 'j.python' < "$r/runtime.json"); [[ -x $p ]] && "$p" "$r/credential.py" "$r/runtime.json" >/dev/null 2>&1; }
 brew_ok() {
   [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null
   if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
+  pi_cred || { brew link --overwrite "$F" >/dev/null; pi_cred; }
 }
 brew_back() { brew uninstall --ignore-dependencies "$F"; brew link "$F"; }
 
