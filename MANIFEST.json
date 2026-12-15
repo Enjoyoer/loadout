@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 6625,
-      "sha256": "288606aa29b59a957bd6632192180cdcae79ed91f9c8789b8b25173ed1583bdc"
+      "bytes": 6710,
+      "sha256": "67ad2b0c4c88c721064da54b17a42d8ed23f1369be8675497c2e200636a8f715"
     },
     {
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
@@ -251,8 +251,8 @@
       "path": "skills/orchestration/opc/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 101010,
-      "sha256": "44859c3d274f963f329d8366c2b0adbd6b9f3c32c17e1247d8b7e4fd253ddfcd"
+      "bytes": 100619,
+      "sha256": "2629bc41409cd72ba82fcfb6ad8c70b35ab23e49a62a7947521bd90d08b76a6c"
     },
     {
       "path": "skills/orchestration/opc/scripts/delivery.mjs",
@@ -622,8 +622,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 25150,
-      "sha256": "1863bbdc368166a18fe48303d9a5c092c25ba5fb9a027fe87c273d1272c5da37"
+      "bytes": 25158,
+      "sha256": "bea4c79df927b79d45f1f14f3b146e3252db665c20a9602e86d356e40d946970"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",
@@ -678,8 +678,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 14672,
-      "sha256": "ee5c43c582830e89e8d75c3817b9b2bf8100429c0078cb4d1d2fe696698f3bb6"
+      "bytes": 14680,
+      "sha256": "17ce4c6849bad55bab594120e334b7c1e91689cfe10c9663fce6850ed3ed2e28"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
@@ -692,8 +692,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 43263,
-      "sha256": "8318dca8027a441866f893030e9789989118a09e0319ad880d7c32fed5fdb85f"
+      "bytes": 43029,
+      "sha256": "bb431703e3b7fc0588b83cc12b734734ab9019453b0e971b6a9436776290a2c2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/persistent.mjs",
@@ -1117,7 +1117,7 @@
     },
     {
       "id": "merged-worker-archiver",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
+      "paseo": ">=0.21.0"
     },
     {
       "id": "orphan-project-sweeper",
@@ -3754,8 +3754,8 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 50917,
-      "sha256": "acdb6eefced4597d3ddc6655b64ad37d052c3595af9e2c68400543fc982d2efa"
+      "bytes": 51266,
+      "sha256": "724a8a17c0cc45079035a211ca917d87260c2852dc7c296c754132a34147bacb"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
@@ -3778,8 +3778,8 @@
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 503,
-      "sha256": "348705c27d13477981c1a16dd75671ca7fb2ba217043f3e230ea4696365926d2"
+      "bytes": 430,
+      "sha256": "5117cbb887b06716a02c408fb89f69789acf872b0395553baf2121107ac9f1fe"
     },
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
@@ -3904,8 +3904,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/worker-notices.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 5497,
-      "sha256": "ee0b91f96a608d874106110de87ece74faf3372501fbb178d38bf1dbe6551a06"
+      "bytes": 7365,
+      "sha256": "3104d30950c30efb07a9780577aa75b3cc4711febf3ff2da6b030c960aa8668d"
     },
     {
       "path": "plugins/merged-worker-archiver/test/config.test.ts",
