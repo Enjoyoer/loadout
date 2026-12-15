@@ -398,8 +398,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 85513,
-      "sha256": "427992f2333b7294c36469a22b3bc8ba78948f19810b422b9cde45430e7cff11"
+      "bytes": 85964,
+      "sha256": "7d4ce69699660639a739c2eb2c813da3ff73866b78f81e293cf48b619f3c948a"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
@@ -440,8 +440,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/mcp-servers-overlay.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 278,
-      "sha256": "faf993e6dd9828c8518b5ed0ad99e04e4840950f5600227f1a943525bf6ad88c"
+      "bytes": 321,
+      "sha256": "378ca681948e5e80d6815146a49c64c8baf2c279877a29b9051cd8d04e7d47c5"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/paseo-providers.json",
@@ -468,29 +468,29 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 6017,
-      "sha256": "f31570ef62ea46bbe821c99aa142b1ab9f31d8eb23ac77771bf8ce2eca712118"
+      "bytes": 6404,
+      "sha256": "a55dedb3e270c26b71cd3ec85c273fda4b2d395f097a82458b949f5ace219fa9"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 22656,
-      "sha256": "bb9df31314a8125da0506e519420ab471da1b21f648a5e56265d0d2166b5e630"
+      "bytes": 24096,
+      "sha256": "17c0f4d0cc601a790ad03b9df2ade475c4c673e807f2e6e03af0a74f8a9435fa"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 29983,
-      "sha256": "d9cf88562a5c4f2dc6c5fa093bbf052425eb64c3b94ab60d7dd49b371755f89b"
+      "bytes": 32248,
+      "sha256": "70f5e8a746a57b0c998f88729e15dc3a616d4716249cd501cb33e44e3f15447a"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 16392,
-      "sha256": "968c53cc7b45d598ca822676452c103b82299419317a289dc43295165f1bb3e7"
+      "bytes": 16654,
+      "sha256": "e76e9e32bbd9c722ae9918082aeccbe0a6d692182e39f04e3a77dc2d109bb843"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config_merge.js",
@@ -587,15 +587,15 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 45760,
-      "sha256": "ba9f9f3fb44311f0efc5febaea99b111f58a4237ab7b113da04514eab3be11e4"
+      "bytes": 46035,
+      "sha256": "01defc67e5b7783f1ff44958f33e74915e003a4510b0380fe3598a4634285733"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 25158,
-      "sha256": "bea4c79df927b79d45f1f14f3b146e3252db665c20a9602e86d356e40d946970"
+      "bytes": 25558,
+      "sha256": "446cf40e0e1612e99c99c1c19e9e671334d7377f4a6f75ab0ad4c75b48fe4929"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",

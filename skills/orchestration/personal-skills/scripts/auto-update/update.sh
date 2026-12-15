@@ -3,11 +3,11 @@
 # release automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   update.sh plan            tool, installed, latest; changes nothing
-#   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy brew node genui cpa
+#   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
 #                             paseo tailscale rustdesk)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
-# (formulae, default "ripgrep fd"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
+# (formulae, default "ripgrep fd bun python@3.14"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
 # (CLIProxyAPI fork patch; without it CPA is skipped), UPDATE_CPA_MODEL (smoke model, default claude-opus-5-5).
 set -uo pipefail
 umask 077
@@ -138,12 +138,47 @@ agy_apply() { cp -p "$AG" "$B/agy"; timeout 900 "$AG" update < /dev/null; }
 agy_ok() { [[ $(agy_cur) == "$1" ]]; }
 agy_back() { cp -p "$B/agy" "$AG.new"; sign "$AG.new"; mv -f "$AG.new" "$AG"; }
 
+# Private npm prefix: no global shims. Readers resolve current once per invocation.
+MP=$HOME/.local/share/loadout/mcporter
+mcporter_cur() { [[ -f $MP/current ]] && cat "$MP/current"; }
+mcporter_new() { npm view mcporter version; }
+mcporter_stage() {
+  rm -rf "$MP/stage"
+  npm install --prefix "$MP/stage" --ignore-scripts --no-audit --no-fund "mcporter@$2"
+  [[ $("$MP/stage/node_modules/.bin/mcporter" --version) == "$2" ]]
+  rm -rf "$MP/v$2"; mv "$MP/stage" "$MP/v$2"
+}
+mp_point() { printf '%s\n' "$1" > "$MP/current.new"; mv -f "$MP/current.new" "$MP/current"; }
+mcporter_apply() { keep "$MP/v" "$1" "$2"; mp_point "$2"; }
+mcporter_ok() { [[ $(mcporter_cur) == "$1" ]]; [[ $("$MP/v$1/node_modules/.bin/mcporter" --version) == "$1" ]]; }
+mcporter_back() { mp_point "$1"; }
+
+# Read package metadata, never vault state. Only manage the global npm install.
+bw_cur() { [[ $OS == Darwin && -f $BWPKG/package.json ]] && json 'j.version' < "$BWPKG/package.json"; }
+bw_new() { npm view @bitwarden/cli version; }
+bw_stage() { rm -rf "$B/bw"; cp -pR "$BWPKG" "$B/bw"; }
+bw_apply() { npm install -g --ignore-scripts --no-audit --no-fund "@bitwarden/cli@$2"; }
+bw_ok() { [[ $(bw_cur) == "$1" ]]; [[ $(bw --version) == "$1" ]]; }
+bw_back() { rm -rf "$BWPKG"; cp -pR "$B/bw" "$BWPKG"; relink ../lib/node_modules/@bitwarden/cli/build/bw.js "$(npm prefix -g)/bin/bw"; }
+
+# Only pipx-managed uv on Linux. Keep the whole environment, including uvx and pipx metadata.
+UVENV=$HOME/.local/share/pipx/venvs/uv
+uv_cur() { [[ $OS == Linux && -x $UVENV/bin/uv ]] && "$UVENV/bin/uv" --version | awk '{print $2}'; }
+uv_new() { curl -fsS -m 30 https://pypi.org/pypi/uv/json | json 'j.info.version'; }
+uv_stage() { rm -rf "$B/uv"; cp -pR "$UVENV" "$B/uv"; }
+uv_apply() { pipx install --force "uv==$2"; }
+uv_ok() { [[ $(uv_cur) == "$1" ]]; [[ $(uv --version | awk '{print $2}') == "$1" ]]; uvx --version >/dev/null; }
+uv_back() { rm -rf "$UVENV"; cp -pR "$B/uv" "$UVENV"; }
+
 # Homebrew formulae (UPDATE_BREW): the previous keg stays in the Cellar as the backup.
 brew_cur() { command -v brew >/dev/null && brew list --formula --versions "$F" | awk '{print $NF}'; }
 brew_new() { curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; }
 brew_stage() { brewup; brew cleanup -q "$F"; }
 brew_apply() { brew upgrade --formula "$F"; }
-brew_ok() { [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null; }
+brew_ok() {
+  [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null
+  if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
+}
 brew_back() { brew uninstall --ignore-dependencies "$F"; brew link "$F"; }
 
 # Node (latest LTS): the bin/node and npm of the prefix the node on PATH runs from are swapped in place. Running
@@ -380,7 +415,11 @@ if [[ $MODE == run ]]; then
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 update claude; update codex; update pi; update agy
-for F in ${UPDATE_BREW:-ripgrep fd}; do update brew "brew.$F"; done
+update mcporter; update uv
+if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_modules ]]; then
+  BWPKG=$BWROOT/@bitwarden/cli; update bw
+fi
+for F in ${UPDATE_BREW:-ripgrep fd bun python@3.14}; do update brew "brew.$F"; done
 update node; genui
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle

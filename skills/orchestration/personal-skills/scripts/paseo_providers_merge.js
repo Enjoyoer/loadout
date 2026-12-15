@@ -100,6 +100,13 @@ try {
   // when they connect.
   // The launcher needs no description, so mcp-env.json leaves it out.
   const envServers = servers.filter(s => s.envFile).map(({ description, ...s }) => s);
+  // Strip inherited credentials even after the client attachments retire. These disabled
+  // rows go only to the launcher, never to clients or the Pi runtime.
+  const strip = p.stripBearerEnv || [];
+  for (const bearerTokenEnvVar of strip) {
+    if (!envServers.some(s => s.bearerTokenEnvVar === bearerTokenEnvVar))
+      envServers.push({ bearerTokenEnvVar, enabled: false });
+  }
   // Per provider launch settings, read by the launcher for the harness it names: token files, leading args, and for
   // Codex mcpTokens, the MCP bearers in its environment.
   const launch = { ...(p.launch || {}) };
@@ -236,7 +243,7 @@ try {
       const own = launch[provider];
       if (own && own.args && original.length !== 1)
         throw Error('launch args for ' + provider + ' need a command that is the executable alone');
-      merged[provider] = { ...merged[provider], command: own || envServers.some(s => s.enabled)
+      merged[provider] = { ...merged[provider], command: own || strip.length || envServers.some(s => s.enabled)
         ? [process.execPath, launcher, ...(own ? ['--provider', provider] : []), '--', ...original] : original };
     }
     const missing = [];

@@ -2,7 +2,7 @@
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
-# Tools: claude codex pi agy node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
+# Tools: claude codex pi agy mcporter node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
@@ -62,6 +62,33 @@ $codex = @{
     X npm.cmd install -g --no-audit --no-fund "@openai/codex@$n" | Out-Null }
   ok = { param($v) if ("$(X codex.cmd --version)" -ne "codex-cli $v") { throw "codex --version is not $v" }; X codex.cmd exec --help | Out-Null }
   back = { param($c, $n) Remove-Item $CXD -Recurse -Force; Copy-Item "$B\codex" $CXD -Recurse }
+}
+
+# Private npm prefix; switch the version pointer only after the staged CLI runs.
+$MP = "$env:USERPROFILE\.local\share\loadout\mcporter"
+function Set-MpVersion($v) {
+  [IO.File]::WriteAllText("$MP\current.new", "$v"); [IO.File]::Replace("$MP\current.new", "$MP\current", "$MP\previous")
+}
+$mcporter = @{
+  cur = { if (Test-Path "$MP\current") { (Get-Content "$MP\current" -Raw).Trim() } }
+  new = { X npm.cmd view mcporter version }
+  stage = { param($c, $n)
+    if (Test-Path "$MP\stage") { Remove-Item "$MP\stage" -Recurse -Force }
+    X npm.cmd install --prefix "$MP\stage" --ignore-scripts --no-audit --no-fund "mcporter@$n" | Out-Null
+    if ("$(X "$MP\stage\node_modules\.bin\mcporter.cmd" --version)" -ne $n) { throw 'staged mcporter version mismatch' }
+    if (Test-Path "$MP\v$n") {
+      if (Busy ([regex]::Escape("$MP\v$n\"))) { Later 'mcporter running' }
+      Remove-Item "$MP\v$n" -Recurse -Force
+    }
+    Move-Item "$MP\stage" "$MP\v$n"
+  }
+  apply = { param($c, $n)
+    Get-ChildItem $MP -Directory | Where-Object { $_.Name -match '^v\d+(\.\d+)+$' -and $_.Name -notin "v$c", "v$n" -and
+      -not (Busy ([regex]::Escape($_.FullName + '\'))) } | Remove-Item -Recurse -Force
+    Set-MpVersion $n
+  }
+  ok = { param($v) if ((& $mcporter.cur) -ne $v -or "$(X "$MP\v$v\node_modules\.bin\mcporter.cmd" --version)" -ne $v) { throw 'mcporter version mismatch' } }
+  back = { param($c, $n) Set-MpVersion $c }
 }
 
 # Pi: the Loadout Pi root holds one app-<v> folder per version; the one-line file pi-app selects one (else app\).
@@ -236,7 +263,7 @@ if ($Mode -eq 'run') {
   Get-ChildItem "$S\*.old" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Flush
 } elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
 
-foreach ($name in 'claude', 'codex', 'pi', 'agy', 'node', 'paseo', 'rustdesk', 'tailscale') {
+foreach ($name in 'claude', 'codex', 'pi', 'agy', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
   $t = Get-Variable $name -ValueOnly; $c = try { "$(& $t.cur)".Trim() } catch { '' }; if (-not $c) { continue }
   $n = try { "$(& $t.new)".Trim() } catch { '' }
