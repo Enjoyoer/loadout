@@ -283,7 +283,7 @@ export function matchProjectPms(live: readonly AgentView[], names: readonly stri
   const wanted = new Set(names.map((name) => name.trim().toLowerCase()).filter(Boolean));
   return live.filter((agent) => {
     const project = nonEmpty(agent.labels?.project)?.toLowerCase();
-    return !agent.archivedAt && agent.labels?.role?.trim().toLowerCase() === "pm" && project !== undefined && project !== null && wanted.has(project);
+    return !agent.archivedAt && ["pm", "mpm"].includes(agent.labels?.role?.trim().toLowerCase() ?? "") && project !== undefined && project !== null && wanted.has(project);
   });
 }
 

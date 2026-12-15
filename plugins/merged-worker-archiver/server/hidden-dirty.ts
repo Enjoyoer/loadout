@@ -147,8 +147,9 @@ export function registerHiddenDirty(server: PluginServerContext, launch: typeof 
     const agent = snapshot?.agent;
     if (signal.aborted || (agent && agent.id !== id)) return;
     const labels = agent?.labels;
-    const pm = labels?.role === "pm" && labels.project?.trim();
-    const unresolved = !labels?.role || (labels.role === "pm" && !pm);
+    const isPm = labels?.role === "pm" || labels?.role === "mpm";
+    const pm = isPm && labels.project?.trim();
+    const unresolved = !labels?.role || (isPm && !pm);
     if (pm || unresolved) enqueue(id);
   }
 

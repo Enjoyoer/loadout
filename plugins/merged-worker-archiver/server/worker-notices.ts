@@ -68,7 +68,7 @@ async function notify(event: End, since: number, config: ArchiverConfig, defer?:
   async function deliver(client: DaemonClient, target: string) {
     const pm = (await client.fetchAgent({ agentId: target, timeout }))?.agent;
     if (!pm) return false;
-    if (pm.id !== target || pm.archivedAt || pm.labels?.role !== "pm") return true;
+    if (pm.id !== target || pm.archivedAt || !["pm", "mpm"].includes(pm.labels?.role ?? "")) return true;
     if (!failed && await reported(client, target, id, since)) return true;
     if (defer) { defer(); return true; }
     if (failed && !await updateFailure(id, target)) return true;
@@ -81,8 +81,8 @@ async function notify(event: End, since: number, config: ArchiverConfig, defer?:
   try {
     const child = (await local.client.fetchAgent({ agentId: id, timeout }))?.agent;
     const role = child?.labels?.role?.toLowerCase();
-    if (!child || child.archivedAt || child.background || role === "pm" || role?.startsWith("pm-") || role === "relay" ||
-        ["program", "project"].includes(child.labels?.tier?.toLowerCase() ?? "") || child.labels?.["paseo.parent-agent-id"] !== parent ||
+    if (!child || child.archivedAt || child.background || role === "pm" || role === "mpm" || role?.startsWith("pm-") || role === "relay" ||
+        child.labels?.["paseo.parent-agent-id"] !== parent ||
         child.labels["paseo.parent-server-id"]) return; // Remote agent-scoped launches use Paseo's own subscription.
     if (!failed && (child.status !== "idle" || child.pendingPermissions?.length || child.backgroundWork?.count)) return;
     if (await deliver(local.client, parent)) return;

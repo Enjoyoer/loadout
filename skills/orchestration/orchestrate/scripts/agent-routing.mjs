@@ -438,7 +438,6 @@ const approvedBackupReasons = kind => kind === 'code' ? [PACE_BACKUP_REASON, PAR
 // bounded remote code lane, only after both agy models are held or positively unavailable on the authenticated target, and
 // before Sol medium. Explicit cursor/gemini-4-neon, model-fixed thinking, 300k context, Fast off, no Max or Auto.
 export const CURSOR_OVERFLOW_SOURCE = 'cursor-overflow';
-export const CURSOR_OVERFLOW_LABEL = 'cursor-overflow';
 export const CURSOR_OVERFLOW_RUNTIME = rowOutput('CP-F-CUR');
 export const CURSOR_OVERFLOW_REASON = 'code overflow while Claude is off pace and both agy models cannot launch: Cursor Neon, 300k context, Fast off, no Max or Auto';
 // Policy constants: an authenticated fresh reading of the Cursor pool the lane's model draws (Neon is a third-party model) (the stock `paseo usage` report of source cursor,

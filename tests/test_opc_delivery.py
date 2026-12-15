@@ -1104,8 +1104,7 @@ class OpcDeliveryTest(unittest.TestCase):
               }});
               assert.equal(req.request.provider, 'pi/fleet/gpt-6.2-sol');
               assert.deepEqual(req.request.settings, {{ thinkingOptionId: 'medium' }});
-              assert.equal(req.request.labels['opc.service-tier'], 'standard');
-              assert.equal(req.request.labels['opc.route-source'], 'pace-backup');
+              assert.equal(req.request.labels['opc.service-tier'], undefined);
 
               const brief = buildDelegatedBrief({{
                 role: 'worker', route: resolved.route, reason: resolved.reason, brief: 'Inspect',
@@ -1538,8 +1537,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 capabilities: piCaps, route: res.route, task: updated, taskClass: cls, target: targetA,
               }});
               assert.equal(okReq.request.provider, 'pi/fleet/gpt-6.2-sol');
-              assert.equal(okReq.request.labels['opc.service-tier'], 'standard');
-              assert.equal(okReq.request.labels['opc.route-source'], 'pace-backup');
+              assert.equal(okReq.request.labels['opc.service-tier'], undefined);
 
               // Workspace on B (while daemon is A) is refused.
               assert.throws(() => buildManagedWorkerRequest({{
@@ -1669,7 +1667,6 @@ class OpcDeliveryTest(unittest.TestCase):
                 capabilities: piCaps, route: res.route, task: updated, taskClass: cls,
               }});
               assert.equal(req.request.provider, 'pi/fleet/claude-opus-5-5');
-              assert.equal(req.request.labels['opc.route-source'], 'devin-first');
               const brief = buildDelegatedBrief({{ role: 'worker', route: res.route, reason: res.reason, brief: 'Go', task: updated, lane, taskClass: cls, catalog }});
               assert.equal(brief.includes(secretRetryAt), false);
               if (cls !== 'code') assert.match(brief, /Read-only lane/);
@@ -2510,7 +2507,7 @@ class OpcDeliveryTest(unittest.TestCase):
               route: rev.route, task: readTask(taskPath), taskClass: 'review', workspace,
               capabilities: {{ enabled: true, status: 'available', modes: [], models: full }} }}).request;
             assert.equal(revReq.provider, 'pi/fleet/gpt-6.2-sol');
-            assert.equal(revReq.labels['opc.service-tier'], 'standard');
+            assert.equal(revReq.labels['opc.service-tier'], undefined);
             assert.match(buildDelegatedBrief({{ role: 'worker', route: rev.route, brief: 'Review', task: readTask(taskPath), lane: 'rev', taskClass: 'review' }}),
               /Review/);
             const sec = await resolveWorkerRoute({{ taskClass: 'security', security, head, catalog: full, task: readTask(taskPath), lane: 'sec' }});
@@ -2892,7 +2889,7 @@ class OpcDeliveryTest(unittest.TestCase):
               task: readTask(taskPath), taskClass: 'code' }});
             assert.equal(ordReq.request.provider, 'pi/fleet/gpt-6.3-astra');
             assert.deepEqual(ordReq.request.settings, {{ thinkingOptionId: 'medium' }});
-            assert.equal(ordReq.request.labels['opc.service-tier'], 'standard');
+            assert.equal(ordReq.request.labels['opc.service-tier'], undefined);
             assert.match(buildDelegatedBrief({{ role: 'worker', route: readTask(taskPath).routes['ord-forced'].route,
               reason: ordForced.reason, brief: 'Build', task: readTask(taskPath), lane: 'ord-forced', taskClass: 'code', catalog }}),
               /Build/);
@@ -3007,7 +3004,7 @@ class OpcDeliveryTest(unittest.TestCase):
               // Decision 451a: the browser brief rides the OPN browser launch, as buildDelegatedBrief adds it for browser lanes.
               title: 'Worker: Browse', provider: 'codex/gpt-6.1-terra', initialPrompt: `${{BROWSER_BRIEF}}\n\nGo`, notifyOnFinish: true,
               settings: {{ thinkingOptionId: 'high', features: {{ fast_mode: false }}, modeId: 'full-access' }},
-              labels: {{ role: 'worker', 'opc.worker-lane': 'opn-br', 'opc.route-source': 'opn-browser' }},
+              labels: {{ role: 'worker' }},
             }});
             assert.equal(Object.hasOwn(opnReq.request, 'workspaceId'), false);
             assert.equal(Object.hasOwn(opnReq.request, 'serverId'), false);
@@ -3306,7 +3303,7 @@ class OpcDeliveryTest(unittest.TestCase):
             }});
             assert.equal(solReq.request.provider, 'pi/fleet/gpt-6.2-sol');
             assert.deepEqual(solReq.request.settings, {{ thinkingOptionId: 'medium' }});
-            assert.equal(solReq.request.labels['opc.service-tier'], 'standard');
+            assert.equal(solReq.request.labels['opc.service-tier'], undefined);
             assert.equal(solReq.request.serverId, 'srv-armed-393a');
             const launched = validateManagedWorkerLaunch(solReq, {{ agentId: 'agt-rem-sol', workspaceId: 'wks-rem-sol', serverId: 'srv-armed-393a' }});
             assert.equal(launched.agentId, 'agt-rem-sol');
@@ -3515,8 +3512,6 @@ class OpcDeliveryTest(unittest.TestCase):
             const curReq = launchReq(curRes.route, curLaunchAtt);
             assert.equal(curReq.request.provider, 'cursor/gemini-4-neon');
             assert.deepEqual(curReq.request.settings, {{ modeId: 'force' }});
-            assert.equal(curReq.request.labels.lane, 'cursor-overflow');
-            assert.equal(curReq.request.labels['opc.route-source'], 'cursor-overflow');
             assert.equal(curReq.request.serverId, 'srv-cursor-linux');
             assert.equal(validateManagedWorkerLaunch(curReq, {{ agentId: 'agt-cur-1', workspaceId: 'wks-cur-1', serverId: 'srv-cursor-linux' }}).agentId, 'agt-cur-1');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: curRes.route, reason: curRes.reason, brief: 'Fix bug',

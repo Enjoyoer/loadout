@@ -1,5 +1,5 @@
 import {
-  CURSOR_OVERFLOW_LABEL, CURSOR_OVERFLOW_SOURCE, exactClaudeRow, isGptOrWebRoute, OFF_PACE_SOURCES,
+  CURSOR_OVERFLOW_SOURCE, exactClaudeRow, OFF_PACE_SOURCES,
   OPN_BROWSER_EXCEPTION, OPN_BROWSER_STOP, opnBrowserStopRoute,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, recordedRouteEntry, resolveOpnBrowserRow,
   resolveWorkerSurface, selectOpnBrowserMode, withBrowserBrief,
@@ -159,14 +159,9 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
       notifyOnFinish: true,
       ...(remoteLaunch ? { serverId: remote.serverId } : {}),
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
-      // Fast is the Pi Fast toggle label, from the launch Fast (launchFastMode, decision 452). A GPT route with no label
-      // runs Standard (Fast is off by default), and Off on a GPT route is still an explicit Standard; other routes have no
-      // service tier and get no label.
-      labels: { ...labels(workerLabels), ...(cursorOverflow ? { lane: CURSOR_OVERFLOW_LABEL } : {}), role: 'worker',
-        'opc.worker-task': taskId, 'opc.worker-lane': lane,
-        ...(pi && launchFast ? { 'opc.service-tier': 'fast' }
-          : pi && isGptOrWebRoute(route, effectiveCapabilities?.models) ? { 'opc.service-tier': 'standard' } : {}),
-        ...(typeof route?.source === 'string' ? { 'opc.route-source': route.source } : {}) },
+      // Fast is the Pi Fast toggle label, from the launch Fast (launchFastMode, decision 452). No label is Standard, the
+      // fleet default, so only Fast gets one.
+      labels: { ...labels(workerLabels), role: 'worker', ...(pi && launchFast ? { 'opc.service-tier': 'fast' } : {}) },
     }),
   });
 }
@@ -213,7 +208,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       request: Object.freeze({
         title: agentTitle, provider: mapped, initialPrompt: withBrowserBrief(prompt), notifyOnFinish: true,
         settings: { ...requested, ...(modeId ? { modeId } : {}) },
-        labels: { ...labels(workerLabels), role: 'worker', 'opc.worker-lane': laneSlug, 'opc.route-source': 'opn-browser' },
+        labels: { ...labels(workerLabels), role: 'worker' },
       }),
     });
   }
@@ -233,10 +228,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       initialPrompt: prompt,
       notifyOnFinish: true,
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
-      labels: { ...labels(workerLabels), role: 'worker', 'opc.worker-lane': laneSlug,
-        ...(pi && launchFast ? { 'opc.service-tier': 'fast' }
-          : pi && isGptOrWebRoute(route, capabilities?.models) ? { 'opc.service-tier': 'standard' } : {}),
-        ...(typeof route?.source === 'string' ? { 'opc.route-source': route.source } : {}) },
+      labels: { ...labels(workerLabels), role: 'worker', ...(pi && launchFast ? { 'opc.service-tier': 'fast' } : {}) },
     }),
   });
 }
