@@ -9,7 +9,7 @@ A round counts only when a score proves it. An estimate or a diff is not a resul
 
 ## 1. Agree the score first
 - The PM proposes what the score means: the metric, the scenario it runs on, the categories, the bar, and the budget (rounds, hours or units).
-- Target or baseline unknown? `$attribution` can measure them; skip it when the user names the target.
+- Target unknown? `$attribution` can find it and the baseline; skip it when the user names one.
 - The user confirms before any round runs. Record the agreed definition in the project's root `STATUS.html`.
 - Prefer a programmatic score: tests, an eval built from real past failures, a benchmark, latency, size or token count. Use model judges only for taste (UI, writing, design).
 - A score that a builder can raise without the work getting better is the wrong score. Fix the score with the user before climbing.
