@@ -2,19 +2,13 @@
 
 You talk to one PM (project manager) agent per project. The PM sends workers, reviews their work, merges it and keeps the project's memory.
 
-## The layers
+## Three tiers
 
-| Layer | What it is | Needed to start? |
-|---|---|---|
-| [Paseo](https://paseo.sh) | Runs your agents and shows them in one app | Yes |
-| A harness | Codex, Claude Code or Pi: the agent itself | Yes |
-| PM agent | One per project; you only talk to this one | Yes |
-| Workers | Short-lived agents the PM sends on small tasks | Comes with `orchestrate` (expects Pi by default) |
-| Skills | [`orchestrate`](skills/orchestration/orchestrate/SKILL.md), [`wo`](skills/orchestration/wo/SKILL.md), [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md), [`handoff`](skills/orchestration/handoff/SKILL.md) | Pick a few |
-| Memory | `STATUS.html` and `LESSONS.md` in each project root | Via `repo-lessons` or `handoff` |
-| Rules | One global `AGENTS.md` all agents read | Write your own |
-| Plugins | Optional [Paseo automation](README.md#paseo-plugins) | Later |
-| Fleet sync | [`personal-skills`](skills/orchestration/personal-skills/fleet/README.md) keeps machines identical | Only with more than one machine |
+1. **Core:** [Paseo](https://paseo.sh), one harness (Codex, Claude Code or Pi) and the skills [`orchestrate`](skills/orchestration/orchestrate/SKILL.md), [`wo`](skills/orchestration/wo/SKILL.md) and [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md). The PM sends workers and keeps `STATUS.html` and `LESSONS.md` in each project root.
+2. **Pick and choose:** any other skill in [`skills/`](skills/), such as [`handoff`](skills/orchestration/handoff/SKILL.md).
+3. **Power users:** [Paseo plugins](README.md#paseo-plugins) and [fleet sync](skills/orchestration/personal-skills/fleet/README.md), which keeps several machines identical.
+
+A private fleet folder adds or overrides your own skills, `references/local.md` files and global `AGENTS.md` without forking this repo. A skill lives in public or private, never both.
 
 ## How the owner works
 
