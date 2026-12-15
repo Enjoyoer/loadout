@@ -7,7 +7,7 @@ version, and nothing on success. A version that failed is not tried again; the n
 
 Every run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
-Busy agents wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
+Busy agents, including those with running background jobs, wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
 - `update.sh plan|run [tool ...]` for macOS and Linux.
 - `update.ps1 plan|run [tool ...]` for Windows, run elevated.
