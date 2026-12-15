@@ -1,8 +1,0 @@
-{
-  "id": "pm-bootstrap",
-  "name": "PM bootstrap",
-  "description": "Remind project managers to load orchestrate when their agent session opens.",
-  "requirements": {
-    "paseo": ">=0.21.3"
-  }
-}

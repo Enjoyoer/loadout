@@ -1077,31 +1077,15 @@
       "paseo": ">=0.14.0"
     },
     {
-      "id": "history-cwd-fallback",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
-    },
-    {
       "id": "merged-worker-archiver",
       "paseo": ">=0.21.0"
     },
     {
-      "id": "orphan-project-sweeper",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
-    },
-    {
       "id": "pi-fast-toggle",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
-    },
-    {
-      "id": "pm-bootstrap",
       "paseo": ">=0.21.3"
     },
     {
       "id": "usage-limit-auto-resume",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
-    },
-    {
-      "id": "workspace-folder-title",
       "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
     }
   ],
@@ -3717,76 +3701,16 @@
       "sha256": "bb4e45817d7533dbd7516a68ed1ec367f6d869b69a126fb223e25ca25e28de21"
     },
     {
-      "path": "plugins/history-cwd-fallback/README.md",
-      "plugin": "history-cwd-fallback",
-      "bytes": 7571,
-      "sha256": "f38c508eea992ab0ce4e3fe752b0fa296caaee7809e913e7e68d4f3ee769a545"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/index.server.ts",
-      "plugin": "history-cwd-fallback",
-      "bytes": 2056,
-      "sha256": "2f293dc8d17768cd4e3a1cad68ebfaa457bfa73f500d3da8e096d8acd63a739f"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/package-lock.json",
-      "plugin": "history-cwd-fallback",
-      "bytes": 23566,
-      "sha256": "973049add574fdefb4f33a9097d5238b8eae0383adbc4074fca5415992481a84"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/package.json",
-      "plugin": "history-cwd-fallback",
-      "bytes": 888,
-      "sha256": "04bc426e4a002acf839a5963f75c6f7e0d22ce82981d558b2357f5ecd8a8d419"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/paseo-plugin.json",
-      "plugin": "history-cwd-fallback",
-      "bytes": 324,
-      "sha256": "c77e0df7a2be4d593c5ee9f5ea995660302347d64e983b064f7e023b24e2d937"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/server/bridge.ts",
-      "plugin": "history-cwd-fallback",
-      "bytes": 14013,
-      "sha256": "61c796fd1be8475a4f1a6a4da2c82a1dded70b6a64261264e4a8e9f67bb674fd"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/server/vendor/atomic-json.ts",
-      "plugin": "history-cwd-fallback",
-      "bytes": 5779,
-      "sha256": "72826d243ab105ed64cfa5ec5160b8b593027565945506c71f8d2a1291658788"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/server/vendor/daemon-target.ts",
-      "plugin": "history-cwd-fallback",
-      "bytes": 2548,
-      "sha256": "75deb48944f5b7cba479246550378784e7d5d056092f948e87ac784e9534bcd7"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/server/vendor/fs-probe.ts",
-      "plugin": "history-cwd-fallback",
-      "bytes": 1000,
-      "sha256": "d2533899f9deff38dffd4a1f259e57e90b1fea6b0eba6e738ba4076aeb03e562"
-    },
-    {
-      "path": "plugins/history-cwd-fallback/tsconfig.json",
-      "plugin": "history-cwd-fallback",
-      "bytes": 488,
-      "sha256": "83695bbed350671a5930fca385962425b85dcfcc08581f6f42d6214da9e20d15"
-    },
-    {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 51298,
-      "sha256": "4a72c57cebda6b81bc5091462c837d5d3a31613aeea6e3a68a3ff14730cf65da"
+      "bytes": 58766,
+      "sha256": "37da96e48c61e836e47b244eb98275b2bc4b7219ec8a86b3f47981bbd5666a9a"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7407,
-      "sha256": "dc0382c6099fec5b5fce76b55693b6965e5855c1c8244489154a1a36397694b9"
+      "bytes": 7593,
+      "sha256": "f9e3f75cd42825d36c15b4bb4040f99ea0ff564cf28763173459b1f9548b0f41"
     },
     {
       "path": "plugins/merged-worker-archiver/package-lock.json",
@@ -3797,20 +3721,20 @@
     {
       "path": "plugins/merged-worker-archiver/package.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 1133,
-      "sha256": "aad0da7f5eff16650329e2948505940ee3c7d3be6e052d23cc99ce3f411a3911"
+      "bytes": 1193,
+      "sha256": "b87eff44b845fafd9e66437332d6409da695ebe763582ba3ccc5d5bd019d72e8"
     },
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 430,
-      "sha256": "5117cbb887b06716a02c408fb89f69789acf872b0395553baf2121107ac9f1fe"
+      "bytes": 481,
+      "sha256": "1a0de10cdb8884a4380dabe3299b40e01b595bca875cee8343094de7f69595c5"
     },
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 5478,
-      "sha256": "b1281cbdda948afa28bad5048333fa79cf3431f5fa99a54f7d87bdca31f93c7b"
+      "bytes": 6593,
+      "sha256": "cd5f149ab72f2be70da1cacbefeb51fa37e57a57ffbbe6cbbee5d08c83f24241"
     },
     {
       "path": "plugins/merged-worker-archiver/server/cleanup.ts",
@@ -3821,8 +3745,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/config.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 5156,
-      "sha256": "030229d269cb49228cdbbfcbc58f3ead0848b42a7bccf2624042a02257225df6"
+      "bytes": 5285,
+      "sha256": "6bcf7a512732b448030652090a7ad2c6524ea6c52474d81816d991b367b3ed16"
     },
     {
       "path": "plugins/merged-worker-archiver/server/daemon.ts",
@@ -3865,6 +3789,30 @@
       "plugin": "merged-worker-archiver",
       "bytes": 2694,
       "sha256": "563320d637188c2a2b41f9fc3e9a297352a9e407495aa131a13cd9ccf4e17a9e"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/orphans/config.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 2025,
+      "sha256": "1f1f257eaf129f83e666b2f2bf0f64025eb71962e2d83cce2acf8774651d377c"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/orphans/daemon.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 1848,
+      "sha256": "93d2a5712047fbbb9ac681d909808cec2134282abdb12ed44a75bf6c328b4d6f"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/orphans/register.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 1598,
+      "sha256": "f195b0800eee6363a85c49a8799640baaccbfe45407a8b16fb1e218a56f03f4c"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/orphans/sweeper.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 22153,
+      "sha256": "af22d4a68e7b03a46cf0ae2da621035a50a193956fc746d745806adbf5ce1cac"
     },
     {
       "path": "plugins/merged-worker-archiver/server/peer-session.ts",
@@ -3969,6 +3917,24 @@
       "sha256": "0cc53d8756e060545aa5f3b0ace711b8b0fb0a6728c280864b4668202b7a9605"
     },
     {
+      "path": "plugins/merged-worker-archiver/test/orphan-config.test.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 1573,
+      "sha256": "8254da476e37e22f36a50fce5be0a6bd2e184f3acbaf15b112b4d5bf3bcdbf3f"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/test/orphan-daemon.test.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 2299,
+      "sha256": "2c751cff23a823adb8be6fef1d8a1b07789e2459481408c06d21304834da495b"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/test/orphan-sweeper.test.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 14645,
+      "sha256": "8f96c86795c23ecf36b7a9f483febe3ba77fafcb20ebcf4f6f4daea2d9e6be8b"
+    },
+    {
       "path": "plugins/merged-worker-archiver/test/scheduler.test.ts",
       "plugin": "merged-worker-archiver",
       "bytes": 5702,
@@ -3993,94 +3959,10 @@
       "sha256": "56d76219c406b78100bd65f675811cbda5af947ae76b390f65ffd396aadbd75b"
     },
     {
-      "path": "plugins/orphan-project-sweeper/README.md",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 9525,
-      "sha256": "c2bbbc0071e44b6bf71809bc622e203d9f8a7cd511024629f37b8920c93866a2"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/index.server.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 1643,
-      "sha256": "25b4200ef8ee81f9b5c05f6f3dc674bd6c63810a030205390055be02d33facb0"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/package-lock.json",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 23597,
-      "sha256": "0002e03112880851e7753ced7e1bb452425b670fe0698e43bfbb6834a03dbf3c"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/package.json",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 964,
-      "sha256": "73c5754b32e6f89edeaf8ada775851dfaaa6e70ecc965d36f43f62816af01367"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/paseo-plugin.json",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 159,
-      "sha256": "3083b841f4be282868e1e882f5daed322f8616bf44e64615f76948e909ac8500"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/scripts/dry-run.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 1400,
-      "sha256": "8cb9e6fe11144d98a49101f8b93b6a77822b7e6dfd3982a45c3313bf8b02309a"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/server/config.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 2097,
-      "sha256": "d09c17904d4b83768c972da0fa8bf2c6b99827aea8209e4c5bdc17bb2923d05f"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/server/daemon.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 1846,
-      "sha256": "47c65c5d42c26bae03c9f2a50230074db46bfd4ae379d8ddb1a45bc3e43ef2fc"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/server/sweeper.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 22153,
-      "sha256": "af22d4a68e7b03a46cf0ae2da621035a50a193956fc746d745806adbf5ce1cac"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/server/vendor/daemon-target.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 2548,
-      "sha256": "75deb48944f5b7cba479246550378784e7d5d056092f948e87ac784e9534bcd7"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/test/config.test.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 1565,
-      "sha256": "52cd28b376e56949528658d5b3e35d94c32904010d07922dffba35043208fb92"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/test/daemon.test.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 2283,
-      "sha256": "3d95dce68ff3824c6b32d5ae5659566164643996e8bb718736b2efa952f6c8fa"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/test/sweeper.test.ts",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 14629,
-      "sha256": "b41f6c88f84c8fef8f88ebd2a78738c68958d9e34d62c0db9d31a88835019c39"
-    },
-    {
-      "path": "plugins/orphan-project-sweeper/tsconfig.json",
-      "plugin": "orphan-project-sweeper",
-      "bytes": 431,
-      "sha256": "71819031dad2e0012a805e45013ae4d0576477a8722e334562f8c9668c27834a"
-    },
-    {
       "path": "plugins/pi-fast-toggle/README.md",
       "plugin": "pi-fast-toggle",
-      "bytes": 14279,
-      "sha256": "e02e10f71eecb1d483eb79c944b174be7a5808353a6bcfd2384f5f51c7ac0f28"
+      "bytes": 21027,
+      "sha256": "893e6b9784bce71a7643bfa01dc121ef33b8cea2c1dbebb9fe6ddc4bbb573320"
     },
     {
       "path": "plugins/pi-fast-toggle/client/effort.tsx",
@@ -4115,26 +3997,32 @@
     {
       "path": "plugins/pi-fast-toggle/index.server.ts",
       "plugin": "pi-fast-toggle",
-      "bytes": 3242,
-      "sha256": "78f463ac31f9417f6a807730173ebda10d7bb61dd334b9c1e2af98c44e88b3ba"
+      "bytes": 3747,
+      "sha256": "dbcdd745cc3534fcf3a29d9a98a580e936301f40de0388e726a707f9e37bc8f8"
     },
     {
       "path": "plugins/pi-fast-toggle/package-lock.json",
       "plugin": "pi-fast-toggle",
-      "bytes": 164461,
-      "sha256": "4d4c0baa0c9874f3dc493f1bc981558226c80e1ac1f9ebe8a8b07b719b128c62"
+      "bytes": 164565,
+      "sha256": "e4ee26ef29436012b15ba681bbc609e7911a7e8b71a2814c048fed401e6a39dc"
     },
     {
       "path": "plugins/pi-fast-toggle/package.json",
       "plugin": "pi-fast-toggle",
       "bytes": 777,
-      "sha256": "8057a0e8dd1be6fcdc5fdf6b6a8db44cbfd3ff1f565f65fc9531a52ac0fbd540"
+      "sha256": "689895e3c77b592e078515554fa2ff3b0000153dddee4cfa8927acc69abf7420"
     },
     {
       "path": "plugins/pi-fast-toggle/paseo-plugin.json",
       "plugin": "pi-fast-toggle",
-      "bytes": 229,
-      "sha256": "901fd4c6e3101df7b3c294a0e5d5cac515c67b58e19e0486d945e75183019ee2"
+      "bytes": 223,
+      "sha256": "06fcbdd76be50836fd021e0d9aedc5d0ea6e1b0cc4ca25d653245511dc4ad31b"
+    },
+    {
+      "path": "plugins/pi-fast-toggle/server/bridge.ts",
+      "plugin": "pi-fast-toggle",
+      "bytes": 14013,
+      "sha256": "61c796fd1be8475a4f1a6a4da2c82a1dded70b6a64261264e4a8e9f67bb674fd"
     },
     {
       "path": "plugins/pi-fast-toggle/server/daemon.ts",
@@ -4149,16 +4037,46 @@
       "sha256": "9501804ac322356968d20a31240ff521cd65452c18a4a45bbcff1d06d69d10b1"
     },
     {
+      "path": "plugins/pi-fast-toggle/server/history-cwd-fallback.ts",
+      "plugin": "pi-fast-toggle",
+      "bytes": 1918,
+      "sha256": "9519278c0a4b2c7eac815b55a522e75d876b7364c0a51e324c10e2616c99b00b"
+    },
+    {
+      "path": "plugins/pi-fast-toggle/server/pm-bootstrap.ts",
+      "plugin": "pi-fast-toggle",
+      "bytes": 650,
+      "sha256": "f3bf77b9b9da5e82eb54d2a0f5ce1b2e2f05fa5aa586a8fe6522b37ea261eb60"
+    },
+    {
       "path": "plugins/pi-fast-toggle/server/routing.ts",
       "plugin": "pi-fast-toggle",
       "bytes": 3765,
       "sha256": "421ee80105245331fca6cbf4c0fe55bcdccf9050346c87eb3add1988034be72e"
     },
     {
+      "path": "plugins/pi-fast-toggle/server/vendor/atomic-json.ts",
+      "plugin": "pi-fast-toggle",
+      "bytes": 5779,
+      "sha256": "72826d243ab105ed64cfa5ec5160b8b593027565945506c71f8d2a1291658788"
+    },
+    {
       "path": "plugins/pi-fast-toggle/server/vendor/daemon-target.ts",
       "plugin": "pi-fast-toggle",
       "bytes": 2548,
       "sha256": "75deb48944f5b7cba479246550378784e7d5d056092f948e87ac784e9534bcd7"
+    },
+    {
+      "path": "plugins/pi-fast-toggle/server/vendor/fs-probe.ts",
+      "plugin": "pi-fast-toggle",
+      "bytes": 1000,
+      "sha256": "d2533899f9deff38dffd4a1f259e57e90b1fea6b0eba6e738ba4076aeb03e562"
+    },
+    {
+      "path": "plugins/pi-fast-toggle/server/workspace-folder-title.ts",
+      "plugin": "pi-fast-toggle",
+      "bytes": 2152,
+      "sha256": "2991919f7c8a1d0b5ba6f06ffd6d11148b3e0eff49fa80159f4921af3aff786d"
     },
     {
       "path": "plugins/pi-fast-toggle/shared/contracts.ts",
@@ -4193,44 +4111,14 @@
     {
       "path": "plugins/pi-fast-toggle/test/server.test.ts",
       "plugin": "pi-fast-toggle",
-      "bytes": 3910,
-      "sha256": "61774b843d7f8c146797c46c8579aaf71565a3615f34dcb0a94ab3a5bb62595e"
+      "bytes": 3965,
+      "sha256": "ec38d29bdba67da1d7d68b00fd76254ffd4525e1ad690e36081c792da4c17716"
     },
     {
       "path": "plugins/pi-fast-toggle/tsconfig.json",
       "plugin": "pi-fast-toggle",
-      "bytes": 482,
-      "sha256": "0fba3130cc24097aae01df58238fedfaaddb0e9a1c621cec1584c725f4610f93"
-    },
-    {
-      "path": "plugins/pm-bootstrap/README.md",
-      "plugin": "pm-bootstrap",
-      "bytes": 703,
-      "sha256": "b048127dacb99130dee1653e6809153d70e470dd938fd137033f1c4ce356a08d"
-    },
-    {
-      "path": "plugins/pm-bootstrap/index.server.ts",
-      "plugin": "pm-bootstrap",
-      "bytes": 757,
-      "sha256": "6d09b510a53f7a963fa48d119bce0fb71ba8f94d5c8c41e35d67f1736a9c422e"
-    },
-    {
-      "path": "plugins/pm-bootstrap/package-lock.json",
-      "plugin": "pm-bootstrap",
-      "bytes": 8950,
-      "sha256": "5daf81c640bf394ffadd3c62b2e22c4d8d5ecfaf77170e41bee9d86d538a250c"
-    },
-    {
-      "path": "plugins/pm-bootstrap/package.json",
-      "plugin": "pm-bootstrap",
-      "bytes": 278,
-      "sha256": "1e10b6bab4f5615b097fc06a086cd9a55ac37bcf43d7ef524d903dbd83c9d739"
-    },
-    {
-      "path": "plugins/pm-bootstrap/paseo-plugin.json",
-      "plugin": "pm-bootstrap",
-      "bytes": 198,
-      "sha256": "da41c06816d11f4aa123c2443083db3153749efbe05cb25b72db6521a7369c1b"
+      "bytes": 522,
+      "sha256": "990828a9f76e2616e161831d8792b9eed3e9b27a41cef34f06f4896ffdc9905f"
     },
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
@@ -4429,42 +4317,6 @@
       "plugin": "usage-limit-auto-resume",
       "bytes": 482,
       "sha256": "e0116f74c00cfd653f60d07f80a36d08396f1979263f0d2f83a97b87a86deb32"
-    },
-    {
-      "path": "plugins/workspace-folder-title/README.md",
-      "plugin": "workspace-folder-title",
-      "bytes": 1316,
-      "sha256": "25b94d218ef45788ad7b9a478f365b2d7b8a7a5bce867a62d8ce0b11acac16bc"
-    },
-    {
-      "path": "plugins/workspace-folder-title/index.server.ts",
-      "plugin": "workspace-folder-title",
-      "bytes": 2128,
-      "sha256": "b245942dae59818f04094a59d4cab96c80a28fb4b39d6618bfc9207511375bcd"
-    },
-    {
-      "path": "plugins/workspace-folder-title/package-lock.json",
-      "plugin": "workspace-folder-title",
-      "bytes": 23570,
-      "sha256": "93ed03264a6fb23055360a33160f78090e1f13e33011ce96deebbee6a523f3a3"
-    },
-    {
-      "path": "plugins/workspace-folder-title/package.json",
-      "plugin": "workspace-folder-title",
-      "bytes": 861,
-      "sha256": "43140821a065c99c4fef2623ac49982a65e820420c4480fa9b0dba22f8d16cb3"
-    },
-    {
-      "path": "plugins/workspace-folder-title/paseo-plugin.json",
-      "plugin": "workspace-folder-title",
-      "bytes": 281,
-      "sha256": "fc04f0e257efa4a34b96f3b3528533cc6a9869eb4b44ac62a4955c6baa4d36c0"
-    },
-    {
-      "path": "plugins/workspace-folder-title/tsconfig.json",
-      "plugin": "workspace-folder-title",
-      "bytes": 470,
-      "sha256": "02762367fc58004ef5d053f645436ac4734f633b3f61753d0e164622eac37630"
     }
   ]
 }

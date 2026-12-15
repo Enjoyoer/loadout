@@ -1,3 +1,5 @@
+import { readConfig as readOrphanConfig } from "../server/orphans/config.ts";
+import { OrphanProjectSweeper } from "../server/orphans/sweeper.ts";
 import { readFile } from "node:fs/promises";
 import { ConfigSchema, type ArchiverConfig } from "../server/config.ts";
 import { openDaemonClient } from "../server/daemon.ts";
@@ -16,7 +18,10 @@ import { Sweeper, type ArchiverApi } from "../server/sweeper.ts";
 
 function argValue(name: string): string | null {
   const index = process.argv.indexOf(name);
-  return index >= 0 ? process.argv[index + 1] ?? null : null;
+  if (index < 0) return null;
+  const value = process.argv[index + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${name} requires a value`);
+  return value;
 }
 
 async function readConfig(path: string | null, graceOverride: number | null): Promise<ArchiverConfig> {
@@ -41,9 +46,30 @@ function readOnly(api: ArchiverApi): ArchiverApi {
   };
 }
 
+async function previewOrphans(): Promise<void> {
+  if (process.argv.includes("--help")) {
+    console.log("Usage: npm run dry-run:orphans -- [--host <host:port>] [--config <values.json>]");
+    console.log("Preview one local daemon sweep. Always dry-run, even when config has armed=true.");
+    return;
+  }
+  const configPath = argValue("--config");
+  const values: unknown = configPath ? JSON.parse(await readFile(configPath, "utf8")) : {};
+  const log = (line: string) => console.log(line);
+  const config = readOrphanConfig(values, log);
+  const sweeper = new OrphanProjectSweeper({ log, error: (line) => console.error(line) }, {
+    config: async () => config,
+  });
+  try {
+    await sweeper.sweep({ forceDryRun: true, source: "cli-dry-run" });
+  } finally {
+    sweeper.stop();
+  }
+}
+
 async function run(): Promise<void> {
   const host = argValue("--host");
   if (host) process.env.PASEO_HOST = host;
+  if (process.argv.includes("--orphans")) return previewOrphans();
   const graceText = argValue("--grace");
   const grace = graceText === null ? null : Number(graceText);
   if (grace !== null && (!Number.isFinite(grace) || grace < 0)) throw new Error("--grace must be a non-negative number");

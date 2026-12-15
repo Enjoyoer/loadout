@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { it } from "node:test";
-import { resolveDaemonTarget } from "../server/daemon.ts";
+import { resolveDaemonTarget } from "../server/orphans/daemon.ts";
 const url = (env: NodeJS.ProcessEnv) => resolveDaemonTarget(env).url;
 it("fails closed for an explicit non-default home and invalid metadata or host", async () => {
   const root = path.resolve("node_modules/.cache"); await mkdir(root, { recursive: true });
@@ -25,7 +25,7 @@ it("permits legacy fallback only for unset or explicit default home", async () =
   const root = path.resolve("node_modules/.cache"); await mkdir(root, { recursive: true });
   const home = await mkdtemp(path.join(root, "default-home-test-"));
   try {
-    const script = `import { resolveDaemonTarget } from ${JSON.stringify(new URL("../server/daemon.ts", import.meta.url).href)};
+    const script = `import { resolveDaemonTarget } from ${JSON.stringify(new URL("../server/orphans/daemon.ts", import.meta.url).href)};
       import { homedir } from "node:os";
       import path from "node:path";
       console.log(JSON.stringify([resolveDaemonTarget({}), resolveDaemonTarget({ PASEO_HOME: path.join(homedir(), ".paseo") })]));`;

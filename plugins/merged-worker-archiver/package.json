@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "build": "esbuild index.server.ts --bundle --platform=node --format=cjs --target=node20 --outfile=node_modules/.cache/merged-worker-archiver/index.server.cjs --external:@getpaseo/plugin --external:@getpaseo/plugin/server --external:zod --log-level=warning && echo build ok",
+    "dry-run:orphans": "node scripts/dry-run.ts --orphans",
     "dry-run": "node scripts/dry-run.ts",
     "check": "npm run typecheck && npm test && npm run build"
   },

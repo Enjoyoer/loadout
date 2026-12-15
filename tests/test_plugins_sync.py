@@ -314,7 +314,7 @@ class PluginsSyncDriverTest(Fixture):
         hosts = {"schema_version": 2, "source_host": "laptop", "transport": "ssh", "hosts": [
             {"name": "laptop", "os": "macos", "clients": ["claude"], "sync": ["skills"]},
             {"name": "desktop", "os": "linux", "clients": ["codex"],
-             "paseo": {"plugin_root": "~/.local/share/loadout/plugins", "stage": ["orphan-project-sweeper"], "install": []}},
+             "paseo": {"plugin_root": "~/.local/share/loadout/plugins", "stage": ["merged-worker-archiver"], "install": []}},
         ]}
         (self.fleet / "hosts.json").write_text(json.dumps(hosts))
         (self.root / "hosts/desktop").mkdir(parents=True)
@@ -327,12 +327,12 @@ class PluginsSyncDriverTest(Fixture):
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("desktop: plugins updated", done.stdout)
-        self.assertIn("orphan-project-sweeper: staged changed; check check", done.stdout)
+        self.assertIn("merged-worker-archiver: staged changed; check check", done.stdout)
         self.assertNotIn("laptop", done.stdout.split("\n  commit ")[1])
         manifest = json.loads((REPO / "MANIFEST.json").read_text())
-        staged = self.root / "hosts/desktop/.local/share/loadout/plugins/orphan-project-sweeper"
+        staged = self.root / "hosts/desktop/.local/share/loadout/plugins/merged-worker-archiver"
         for entry in manifest["plugin_files"]:
-            if entry["plugin"] == "orphan-project-sweeper":
+            if entry["plugin"] == "merged-worker-archiver":
                 data = (staged / "/".join(entry["path"].split("/")[2:])).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
         self.assertNotIn("paseo", self.calls())

@@ -29,7 +29,7 @@ HOSTS = {
          "exclude_skills": ["call-coach"]},
         {"name": "desktop", "os": "linux", "clients": ["codex", "claude"],
          "sync": ["skills", "plugins", "providers", "client-config"],
-         "paseo": {"plugin_root": "~/plugins", "stage": ["orphan-project-sweeper"], "install": []}},
+         "paseo": {"plugin_root": "~/plugins", "stage": ["merged-worker-archiver"], "install": []}},
         {"name": "devbox", "os": "linux", "clients": ["codex"], "sync": ["skills", "client-config"]},
         {"name": "tablet", "os": "linux", "sync": ["providers"], "paseo_offer": "offers/tablet.offer"},
     ],
@@ -118,7 +118,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.row(out, "tablet"), {"fleet": "updated", "skills": "skipped", "plugins": "skipped",
                                                    "providers": "updated", "client-config": "skipped"})
         self.assertTrue((self.root / "hosts/desktop/.config/loadout/fleet/hosts.json").exists())
-        self.assertTrue((self.root / "hosts/desktop/plugins/orphan-project-sweeper/node_modules").exists())
+        self.assertTrue((self.root / "hosts/desktop/plugins/merged-worker-archiver/node_modules").exists())
         self.assertFalse((self.root / "hosts/laptop/.claude/skills/call-coach").exists())
 
         code, out = self.sync()

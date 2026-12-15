@@ -10,7 +10,7 @@ Agent skills for Claude Code and Codex, a fleet sync that keeps them identical a
 
 - **26 skills** for resource attribution, multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
 - **Fleet sync**: one command installs verified skills (every file checked against a SHA256 manifest) on every host over SSH, and never overwrites a local edit.
-- **Paseo plugins**: `pm-bootstrap` reminds project managers to load orchestrate; four server plugins that resume agents after usage limits, archive merged worker workspaces, compact idle agents to save prompt-cache cost, and clean up orphaned projects, each only logging what it would do until you arm it; plus `workspace-folder-title`, which titles new workspaces with their folder name, `history-cwd-fallback`, which opens the history of archived agents whose Paseo worktree was deleted, and `pi-fast-toggle`, composer Fast shortcuts and a per-agent thinking level menu.
+- **Paseo plugins**: composer controls, PM reminders, workspace titles, archived history access, usage-limit recovery, worker and orphan project cleanup, and idle-agent compaction.
 
 Each skill lives at `skills/<category>/<name>`. The repository contains no credentials or private host configuration.
 
@@ -150,13 +150,9 @@ Some packages need an external CLI, connected service, or local credential. Read
 | Plugin | Does | Default on a fresh install |
 |---|---|---|
 | [`cache-aware-autocompact`](plugins/cache-aware-autocompact/README.md) | Sends `/compact` to idle Claude, Codex and Pi agents before their prompt cache expires; by default it also compacts cold Claude-family agents above the context threshold (Pi GPT models are off by default) | Dry-run until `armed` |
-| [`merged-worker-archiver`](plugins/merged-worker-archiver/README.md) | Archives clean, idle worker worktree workspaces whose branch is merged into its base; optionally flags stale agents and workspaces to their PM once a day | Dry-run until `armed`; stale flags off until `staleSweep` |
+| [`merged-worker-archiver`](plugins/merged-worker-archiver/README.md) | Archives worker workspaces, flags stale agents and removes orphan project rows | Finished-worker archive on; orphan deletion needs `orphanProjects.armed` independently of `armed` |
 | [`usage-limit-auto-resume`](plugins/usage-limit-auto-resume/README.md) | Resumes an agent after a usage limit or a transient provider error, in the same session | Dry-run until `armed` |
-| [`orphan-project-sweeper`](plugins/orphan-project-sweeper/README.md) | Deletes Paseo project rows with no active workspace and a missing root path | Dry-run until `armed` |
-| [`pm-bootstrap`](plugins/pm-bootstrap/README.md) | Reminds `role=pm` agents to load orchestrate when a session opens | Active when installed |
-| [`workspace-folder-title`](plugins/workspace-folder-title/README.md) | Titles new workspaces with their folder name instead of a bare git branch name, without replacing caller-supplied titles | Active when installed |
-| [`history-cwd-fallback`](plugins/history-cwd-fallback/README.md) | Opens the timeline of an archived agent whose Paseo worktree was deleted, by giving that history load a brief link to an empty read-only directory (only inside the worktrees root, never creating directories); never lets a real turn run there | Active when installed |
-| [`pi-fast-toggle`](plugins/pi-fast-toggle/README.md) | Composer Fast shortcuts and per-agent thinking level menu (Paseo `>=0.11.1 <0.16.0`): Ctrl/Cmd+Shift+F toggles Fast for tier-capable Pi agents and Ctrl/Cmd+Shift+M opens the thinking level menu | Fast inactive until its `routing.json` setting exists |
+| [`pi-fast-toggle`](plugins/pi-fast-toggle/README.md) | Composer Fast and thinking controls, PM prompt reminders, folder-based workspace titles and archived history for deleted worktrees | Server hooks active when installed; Fast needs `routing.json` |
 
 `plugins/_shared` is not a plugin. It holds the canonical source of code that several plugins vendor into their own folders, such as the fail-closed daemon endpoint resolver and the atomic JSON state writer; see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
