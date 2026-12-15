@@ -9,7 +9,7 @@ Use the directory containing the project’s own `STATUS.html` as the PM’s cwd
 
 GenUI injects only on `agent.create`, not import, so a main PM moved by import loses GenUI.
 
-**Launcher, before the first turn:** Create the successor with `--label role=pm --label project=<name>` (`create_agent` labels `{ "role": "pm", "project": "<name>" }`; `role=mpm` for a main PM), using the verified project slug. Never create first and label later. If a copy cannot set or verify both labels before launch, create a labeled agent with the source context instead.
+**Launcher, before the first turn:** Create the successor with `orchestrate/scripts/route.mjs --class pm|main-pm --project <name>` (it sets `role` and `project` at creation), using the verified project slug.
 
 **Existing chat promoted in place:** Its opening prompt predates the role. Load `orchestrate` and its `references/local.md` before proceeding; verify the project in step 1 before changing labels.
 
