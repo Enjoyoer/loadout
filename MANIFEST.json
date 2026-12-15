@@ -3754,8 +3754,8 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 51266,
-      "sha256": "724a8a17c0cc45079035a211ca917d87260c2852dc7c296c754132a34147bacb"
+      "bytes": 51268,
+      "sha256": "8f28c235cf12217163ee6721ab03d2e73baa38b7cea19217cc2d33db831d2fd6"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
@@ -3904,8 +3904,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/worker-notices.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7365,
-      "sha256": "3104d30950c30efb07a9780577aa75b3cc4711febf3ff2da6b030c960aa8668d"
+      "bytes": 7536,
+      "sha256": "298ce93ba9f57dd42fca72c29f5fe4f47a0f82f2c3a17e94efe1e2a9dab7a01b"
     },
     {
       "path": "plugins/merged-worker-archiver/test/config.test.ts",
