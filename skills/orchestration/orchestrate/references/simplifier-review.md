@@ -1,13 +1,5 @@
 # Simplifier remit
 
-Default review runs read-only on the exact PR head on the `review` class, not a web lane. Review for simplicity and long-term maintainability: can required behavior be preserved with less code, fewer layers, clearer ownership, or existing facilities? Recommend only concrete changes whose maintenance benefit is worth making now. Preserve scope; report only concrete simplifications worth making now and real bugs, security or data-loss issues supported by repository evidence. No nits, style preferences, speculative items, invented requirements, or expanded infrastructure. The PM owns correctness and tests.
+Default review runs read-only on the exact PR head on the `review` class, not a web lane. Make this smaller and simpler without breaking it or widening its scope. Preserve existing behavior and refusals, listed or not. Suggest only changes worth making; if none, say so.
 
-Audit targets, alongside that remit:
-
-- Framework friction: code that works against the framework or language instead of using its idioms.
-- Reinvention: code that reimplements what an existing dependency or the standard library already provides, including duplicate dependencies that serve the same purpose.
-- Deprecated or known-buggy APIs: reliance on APIs or behavior the framework or dependency has deprecated or documents as defective.
-- Needless complexity: indirection, abstraction, configuration, or generality that no current requirement uses.
-- Low-value tests: tests whose maintenance cost exceeds their signal, such as tests that restate the implementation or break on behavior-preserving refactors. OPC keeps existing tests otherwise, so this target is how they get pruned.
-
-Every finding names `file:line` at the exact head and the exact change to make. State the demonstrated impact for a bug, security or data-loss issue; for a simplification state its maintenance benefit. Do not send the implementer vague fix work or unactionable concerns. A simplification must preserve required behavior and pass the acceptance checks. A test is proposed for removal only with a stated reason that it adds no signal the remaining tests lack.
+Every finding names `file:line` at the exact head and the exact change to make.

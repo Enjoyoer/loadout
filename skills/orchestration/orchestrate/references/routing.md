@@ -44,8 +44,6 @@ Use `--class pm --project NAME` for a project PM, `--class main-pm --project NAM
 
 For a terminal provider stop use `--class review` or `--class review-security` with `--task TASK --head SHA --lane ORIGINAL-fallback --fallback-of ORIGINAL --fallback-agent ID` (API: `fallback: {of, agentId}`). Omit the fallback flags to resume a recorded lane.
 
-R1 defines a fix check but had no Worker lane identifier. Name it `ORIGINAL-fix-check` in this task, or `fix-check` when exactly one fallback exists. It stays on the fallback family, or refuses if that family is stopped.
-
 ## Security review escalation
 
 Use `--class review-security --escalation --task T --head SHA --lane security-escalation` (suffix `-2`, `-3` for later candidates). See [R1](web-reviewer.md#review-rules "branch:review").
