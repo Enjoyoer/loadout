@@ -658,7 +658,7 @@ When armed, the turn hooks tell the exact parent (a live `role=pm` agent here or
 For cross-host CLI runs, set the full `paseo.parent-agent-id`. The worker host's archiver
 must list the parent's host in `peerHosts`. PMs, relays, PM tiers and background agents
 are excluded. Archive holds (`keep=1` and `noarchive`) do not silence notices.
-The first failure creates a marker under `plugin-state/merged-worker-archiver/worker-errors/`;
+The first failure records the child in `plugin-state/merged-worker-archiver/worker-errors.json`;
 retries stay silent until a completed turn clears it. On idle completion, check the parent
 queue and history for direct or fleet-send reports since turn start and recheck once after
 three minutes before sending. Canceled turns, pending work and native finish subscriptions

@@ -1,9 +1,10 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginHookEvents, PluginServerContext } from "@getpaseo/plugin/server";
 import type { ArchiverConfig } from "./config.ts";
 import { openDaemonClient } from "./daemon.ts";
+import { NotifyStore } from "./notify-store.ts";
 import { openPeerSession } from "./peer-session.ts";
 import { paseoHome } from "./vendor/daemon-target.ts";
 
@@ -19,18 +20,21 @@ async function subscribed(child: string, parent: string) {
   }
 }
 
-// One exclusive marker per worker survives plugin reloads and concurrent retry failures.
-const errors = join(paseoHome(), "plugin-state", "merged-worker-archiver", "worker-errors");
-const marker = (id: string) => join(errors, encodeURIComponent(id) + ".json");
-async function firstFailure(id: string) {
-  await mkdir(errors, { recursive: true });
-  try {
-    await writeFile(marker(id), JSON.stringify({ id }), { flag: "wx", mode: 0o600 });
+// Serialize read-modify-write across concurrent hooks. Claim before sending, including across reloads.
+const errors = new NotifyStore(join(paseoHome(), "plugin-state", "merged-worker-archiver", "worker-errors.json"));
+let pending = Promise.resolve();
+function updateFailure(id: string, parent: string | null) {
+  const change = pending.then(async () => {
+    const entries = await errors.read();
+    if (parent) {
+      if (entries.has(id)) return false;
+      entries.set(id, { agentId: parent, at: new Date().toISOString(), status: "sending" });
+    } else if (!entries.delete(id)) return false;
+    await errors.write(entries);
     return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw error;
-  }
+  });
+  pending = change.then(() => {}, () => {});
+  return change;
 }
 
 async function reported(client: DaemonClient, parent: string, child: string, since: number) {
@@ -67,7 +71,7 @@ async function notify(event: End, since: number, config: ArchiverConfig, defer?:
     if (pm.id !== target || pm.archivedAt || pm.labels?.role !== "pm") return true;
     if (!failed && await reported(client, target, id, since)) return true;
     if (defer) { defer(); return true; }
-    if (failed && !await firstFailure(id)) return true;
+    if (failed && !await updateFailure(id, target)) return true;
     const title = (event.agent.title || "Worker").replace(/\s+/g, " ");
     const text = `${title} (${id}) ${failed ? "errored" : "finished without a report to you"}.`;
     await client.sendAgentMessage(target, text, { activeTurnBehavior: "steer", sourceAgentId: "merged-worker-archiver",
@@ -104,7 +108,7 @@ export function registerWorkerNotices(server: PluginServerContext, load: () => P
     if (!parentAgentId || (turn && turn.turnId !== event.turnId)) return;
     const completed = event.outcome.kind === "completed";
     try {
-      if (completed) await rm(marker(id), { force: true });
+      if (completed) await updateFailure(id, null);
       if (event.outcome.kind === "canceled" || (!turn && (!event.turnId || completed))) return;
       if (await (turn?.native ?? subscribed(id, parentAgentId))) return;
       const config = await load();
