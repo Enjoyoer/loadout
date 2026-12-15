@@ -132,8 +132,8 @@
       "path": "skills/orchestration/attribution/SKILL.md",
       "category": "orchestration",
       "skill": "attribution",
-      "bytes": 2406,
-      "sha256": "ee20df4213f0fc2ea72557eefe8322c93d03504dac37c27aa84f9e6a56a115be"
+      "bytes": 2433,
+      "sha256": "7e1c8988460649ab2709db21968dc9f6fd8b1e9ed32088335c486c9d7998e5e9"
     },
     {
       "path": "skills/orchestration/attribution/agents/openai.yaml",
@@ -160,8 +160,8 @@
       "path": "skills/orchestration/hill-climb/SKILL.md",
       "category": "orchestration",
       "skill": "hill-climb",
-      "bytes": 7200,
-      "sha256": "6afcabf2ca5d882d86f0d7e2ab3ce6463374407749480454c246af7fc9ed9dc8"
+      "bytes": 7232,
+      "sha256": "b337957f2dfde882025df2a86c03e4d970c95d20dd82e6569402f80fb5683c8e"
     },
     {
       "path": "skills/orchestration/hill-climb/agents/openai.yaml",
