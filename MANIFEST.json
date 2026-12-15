@@ -342,8 +342,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 76415,
-      "sha256": "cef0d7e6247116b417d08050753cf43e575a401e5ea53e9b8135cd02714239f5"
+      "bytes": 76708,
+      "sha256": "186e52c4d4776f8a142eadd848b36a664198b4861d88a300995ded076d22d749"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/task-state.mjs",

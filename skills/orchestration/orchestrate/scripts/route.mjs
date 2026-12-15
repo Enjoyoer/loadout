@@ -36,7 +36,7 @@ import { ROUTE_BENCH } from './route-bench.mjs';
 import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach|advisor> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
+const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach|advisor> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] [--title T] [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
@@ -1058,9 +1058,12 @@ function withBench(flags, result) {
 const LAUNCH_MODE = { codex: 'full-access', claude: 'bypassPermissions' };
 function splitLaunch(argv) {
   const launch = { labels: [] }, rest = [];
+  const pmClass = ['pm', 'main-pm'].includes(argv[argv.indexOf('--class') + 1]);
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].slice(2);
-    if (['host', 'cwd', 'title', 'label', 'brief-file'].includes(key) && argv[i + 1] != null) {
+    // A worker's --project is only its label; PM classes also route on it.
+    if (key === 'project' && !pmClass && argv[i + 1] != null) launch.labels.push(`project=${argv[++i]}`);
+    else if (['host', 'cwd', 'title', 'label', 'brief-file'].includes(key) && argv[i + 1] != null) {
       if (key === 'label') launch.labels.push(argv[++i]); else launch[key] = argv[++i];
     } else if (!argv[i].startsWith('--') && (i === 0 || !argv[i - 1].startsWith('--') || BOOLEAN_FLAGS.includes(argv[i - 1].slice(2)))) {
       launch.prompt = argv[i];
