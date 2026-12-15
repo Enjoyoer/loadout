@@ -76,8 +76,8 @@
       "path": "skills/operations-integrations/bw-login/SKILL.md",
       "category": "operations-integrations",
       "skill": "bw-login",
-      "bytes": 33125,
-      "sha256": "ccebe6f67f03aaa2a8583e4694873ea1c25c3086b580a1c58415b1296ebfe737"
+      "bytes": 33133,
+      "sha256": "8709b04f7dc84ffc2bd82a0b63e89c5ede90b1157b8536012d1f1c7ca008dad6"
     },
     {
       "path": "skills/operations-integrations/bw-login/agents/openai.yaml",
@@ -398,8 +398,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 85964,
-      "sha256": "7d4ce69699660639a739c2eb2c813da3ff73866b78f81e293cf48b619f3c948a"
+      "bytes": 86405,
+      "sha256": "6358f385f9cb59c52fcd589076ff61b75151fe7db4355a90e15821a2ac868452"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
@@ -426,8 +426,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/global/AGENTS.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1094,
-      "sha256": "fa9fae60ddd9f949f2d765ce7f58a460c97d0c515a04de53f8c3480212a9ef29"
+      "bytes": 1133,
+      "sha256": "99bb09cd5afa267b902ffac2f7bf1fa32d3b12bb77e7e13a26055c474493e456"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/hosts.json",
@@ -484,6 +484,13 @@
       "skill": "personal-skills",
       "bytes": 33631,
       "sha256": "06ca9828a26c24b9b73473de78ee28d100ef9001cd2b69a9c914ea01ec17ef7c"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 3715,
+      "sha256": "3d615b583fad2002e14ab739024669f8d846836985f4a987efb08f060375cb46"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
@@ -811,8 +818,8 @@
       "path": "skills/orchestration/wo/SKILL.md",
       "category": "orchestration",
       "skill": "wo",
-      "bytes": 16153,
-      "sha256": "b168f25e22b593d89614a3c82b42147d108dc6fb2a6fb55abd9bfec638499d12"
+      "bytes": 16145,
+      "sha256": "f3d762e9f50fa98ddea92485096120fcd91f67170807fb6481d9ed2a1ec1da7f"
     },
     {
       "path": "skills/orchestration/wo/agents/openai.yaml",
