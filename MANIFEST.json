@@ -293,8 +293,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 100619,
-      "sha256": "2629bc41409cd72ba82fcfb6ad8c70b35ab23e49a62a7947521bd90d08b76a6c"
+      "bytes": 100680,
+      "sha256": "749120eb243cb00f3627522f6e0dcb9f4d94121cd31e026ae09ee8dd5ae8b19c"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -314,8 +314,8 @@
       "path": "skills/orchestration/orchestrate/scripts/remote-target.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 21048,
-      "sha256": "043d877f74f68986e0996509b63a6e0752c01eff1c4aa0fb450824673dd46a37"
+      "bytes": 21055,
+      "sha256": "665c5f8b9c324adb00d9132d237638a030c37478eaec614ff1113d96a31d5a2f"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-bench.mjs",
