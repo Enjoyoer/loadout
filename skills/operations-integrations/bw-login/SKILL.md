@@ -13,6 +13,7 @@ Sign in with the `bw-paste` helper. Values never appear in output, logs, files, 
 | --- | --- |
 | Paseo `browser_*` tools | Use path c only in an existing automation-owned Chromium session on your host that meets its checks. Otherwise stop automation and use the manual handoff below. Never pass credentials to `type` or `fill`, paste them into Paseo, or enable debugging on the live app. |
 | Codex app Browser Use | Path b |
+| Codex Chrome extension (e.g. Helium on the PC) | Path c in a Playwright browser; the extension has its own virtual clipboard, so path a cannot paste there |
 | Desktop browser (Chrome, Edge, Safari) | Path a only when the checks below pass; otherwise stop |
 | Playwright, `playwright-cli` or another Chromium this task launched | Path c |
 | Firefox or WebKit automation | Stop |
@@ -150,6 +151,7 @@ When the task is done, close every tab you opened unless the user still has to a
   3. The main PM asks the user (or the person the user named) for the code and immediately steers the reply verbatim to the agent. The agent enters it at once, only in the current site's matching prompt.
   4. If the code or prompt expires, wait for the next `STAGE NOW` and start again. Do not save, echo, or reuse the code. Never ask the user to type a code in a non-main-PM chat.
   Push approvals, passkeys, and hardware keys stay with the user.
+- Authenticator-app (TOTP) code: when `ente-fill` is on PATH, click the code field and run `ente-fill <site> --cdp-profile <dir>/profile --submit` (path c endpoints). It types the current code from the user's Ente Auth vault into that field, for allowlisted sites only, and prints `filled code for <site>`; the code never reaches you. On any other exit, use the relay above.
 - Passkey prompt (the browser or system passkey dialog, "Use a passkey", "Sign in with Face ID/Touch ID"), at sign-in and in the sign-ins of add and rotate: press Escape once, then look once for the site's own password option ("Use password instead", "Try another way", "Sign in with password", "More options"). Click it and continue the normal password fill. If there is none, skip the site and report it as "passkey only: the user signs in by hand". Never create, register or use a passkey, and never repeat these steps.
 - Vault locked (exit 3): ask the user to run `bw-unlock`. Never run `bw-unlock` or `bw-lock` yourself, not even with `--help`.
 
