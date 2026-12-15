@@ -15,8 +15,8 @@ export function documentLinks(text) {
     .map(([, target, route]) => ({ target, route }));
 }
 
-const delivery = 'orchestrate/delivery-code.md';
-const core = 'orchestrate/SKILL.md';
+const delivery = 'delivery-code.md';
+const core = 'SKILL.md';
 
 export function instructionPath(documents, branches = [], entry = 'SKILL.md') {
   const visited = new Set();
@@ -57,18 +57,17 @@ export function validateInstructions(documents, entry = 'SKILL.md') {
 }
 
 export async function validatePackage(root = defaultRoot) {
-  const base = resolve(root, '..');
-  const paths = ['opc/SKILL.md', 'opn/SKILL.md', 'opn/references/host-adapters.md',
-    ...(await readdir(resolve(base, 'orchestrate'))).filter(file => file.endsWith('.md')).map(file => 'orchestrate/' + file),
-    ...(await readdir(resolve(root, 'references'))).filter(file => file.endsWith('.md')).map(file => 'opc/references/' + file)];
+  const paths = [
+    ...(await readdir(root)).filter(file => file.endsWith('.md')),
+    ...(await readdir(resolve(root, 'references'))).filter(file => file.endsWith('.md')).map(file => 'references/' + file)];
   const documents = Object.fromEntries(await Promise.all(paths.map(async relative =>
-    [relative, await readFile(resolve(base, relative), 'utf8')])));
+    [relative, await readFile(resolve(root, relative), 'utf8')])));
   for (const [relative, text] of Object.entries(documents)) {
     assert.ok(text.trim(), relative + ' is empty');
     for (const { target } of documentLinks(text)) {
       if (/^[a-z]+:/i.test(target)) continue;
       const [link, anchor] = target.split('#');
-      const absolute = resolve(base, dirname(relative), link || relative.split('/').at(-1));
+      const absolute = resolve(root, dirname(relative), link || relative.split('/').at(-1));
       await access(absolute);
       if (anchor && absolute.endsWith('.md')) {
         const headings = (await readFile(absolute, 'utf8')).match(/^#+ .+$/gm) ?? [];
@@ -78,27 +77,20 @@ export async function validatePackage(root = defaultRoot) {
       }
     }
   }
-  // Redirects are independent external entrypoints, not delivery instructions.
-  for (const [alias, target] of [['opc', delivery], ['opn', 'orchestrate/delivery-noncode.md']]) {
-    const key = alias + '/SKILL.md';
-    assert.deepEqual(documentLinks(documents[key]).map(link => link.target), ['../' + core, '../' + target], key);
-    delete documents[key];
-  }
-  const pointer = 'opc/references/shared-pm-rules.md';
-  assert.deepEqual(documentLinks(documents[pointer]).map(link => link.target), ['../../' + core + '#reporting'], pointer);
+  const pointer = 'references/shared-pm-rules.md';
+  assert.deepEqual(documentLinks(documents[pointer]).map(link => link.target), ['../' + core + '#reporting'], pointer);
   delete documents[pointer];
-  for (const name of ['opc', 'opn', 'orchestrate']) await access(resolve(base, name, 'agents/openai.yaml'));
-  // Budget the code guide and its runtime closure, not the redirect. Report common PM entry separately.
+  await access(resolve(root, 'agents/openai.yaml'));
   const instructions = validateInstructions(documents, delivery);
   const coreWords = wordCount(documents[core]);
   assert.ok(coreWords >= 500 && coreWords <= 700, 'core word budget: ' + coreWords);
   for (const branch of ['code', 'noncode']) {
-    assert.ok(instructionPath(documents, [branch], core).files.includes('orchestrate/delivery-' + branch + '.md'),
+    assert.ok(instructionPath(documents, [branch], core).files.includes('delivery-' + branch + '.md'),
       branch + ' delivery missing from core');
   }
   for (const branch of ['main', 'project']) {
     const startup = instructionPath(documents, [branch], core);
-    assert.ok(startup.files.includes('orchestrate/' + branch + '-pm.md'), branch + ' card missing');
+    assert.ok(startup.files.includes(branch + '-pm.md'), branch + ' card missing');
     instructions[branch + 'CodeWords'] = startup.words + instructions.entryWords;
   }
   const contracts = {

@@ -8,49 +8,58 @@ New here and want to copy a few skills? Read [START-HERE.md](START-HERE.md) firs
 
 Agent skills for Claude Code and Codex, a fleet sync that keeps them identical across machines, and plugins for the [Paseo](https://paseo.sh) agent daemon. Together they run coding agents as a small team: you give a project manager (PM) agent an outcome; it delegates bounded work to workers, reviews their changes, lands approved work, and syncs the fleet. You remain the owner who sets scope and approves decisions.
 
-- **27 skills** (including two compatibility redirects) for multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
+- **25 skills** for multi-agent orchestration, project memory and handoffs, architecture, docs lookup, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
 - **Fleet sync**: one command installs verified skills (every file checked against a SHA256 manifest) on every host over SSH, and never overwrites a local edit.
 - **Paseo plugins**: `pm-bootstrap` reminds project managers to load orchestrate; four server plugins that resume agents after usage limits, archive merged worker workspaces, compact idle agents to save prompt-cache cost, and clean up orphaned projects, each only logging what it would do until you arm it; plus `workspace-folder-title`, which titles new workspaces with their folder name, `history-cwd-fallback`, which opens the history of archived agents whose Paseo worktree was deleted, and `pi-fast-toggle`, composer Fast shortcuts and a per-agent thinking level menu.
 
-Each skill lives at `skills/<category>/<name>` and installs flat as `<client skills directory>/<name>`. The repository contains no credentials or private host configuration.
+Each skill lives at `skills/<category>/<name>`. The repository contains no credentials or private host configuration.
 
-## Quickstart
+## Installation
 
-**Claude Code**, in two commands:
+Pick one method per agent to avoid duplicates. Both plugins install all 25 skills together. Fleet sync is optional.
 
-```bash
-claude plugin marketplace add Enjoyoer/loadout
-claude plugin install loadout-engineering@loadout
-```
-
-Skills then appear as `/loadout-engineering:codebase-design` and so on. The marketplace groups the skills into six plugins, listed in [Skills](#skills); install any of them.
-
-**Codex, or any client that reads a skills folder:** clone, verify, and copy the packages you want:
+**Claude Code**
 
 ```bash
-git clone https://github.com/Enjoyoer/loadout && cd loadout
-python3 scripts/verify_manifest.py
-cp -R skills/orchestration/handoff "${CODEX_HOME:-$HOME/.codex}/skills/"
+claude plugin marketplace add Enjoyoer/loadout && claude plugin install loadout-skills@loadout
 ```
 
-**Fleet sync, without touching your machine:** `python3 examples/fleet_demo.py` runs a dry run, a sync, a no-op rerun, and a local-edit conflict against two simulated hosts in a temporary folder.
+Enable auto-update for the Loadout marketplace in `/plugin` → Marketplaces. Invoke a skill with `/loadout-skills:orchestrate`.
+
+**Codex**
+
+```bash
+codex plugin marketplace add Enjoyoer/loadout && codex plugin add loadout-skills@loadout
+```
+
+Codex checks for plugin updates at startup.
+
+**Other agents**
+
+```bash
+npx skills@latest add Enjoyoer/loadout
+```
+
+Choose your agent and skills. For the PM workflow select **all skills** so the PM set (`orchestrate`, `wo`, `repo-lessons`, `handoff`, `reassign-pm`, `unstuck`) and its helpers stay together. For standalone tools, pick only what you need. Update copies with `npx skills@latest update`.
 
 ### Supported versions
 
 | Component | Supported |
 |---|---|
 | Claude Code | Current release with plugin marketplaces |
-| Codex | Current release with a `skills` folder |
+| Codex | Current release with plugin marketplaces |
 | Paseo plugins | See each `paseo-plugin.json` for supported Paseo versions |
 | Fleet sync and tests | Python 3 and Node on each host; CI runs Python 3.12 and Node 24 on Ubuntu, macOS and Windows |
 
-## Set up your own agent fleet
+## Optional tier 3: fleet sync and Paseo plugins
+
+Use [personal-skills](skills/orchestration/personal-skills/SKILL.md) instead of a second install on managed hosts. From a Git checkout, try `python3 examples/fleet_demo.py` against two simulated hosts.
 
 ### 1. Get the basics working
 
 Install [Paseo](https://paseo.sh) (desktop app and daemon), at least one agent harness (Codex, Claude Code, or Pi), Git, GitHub CLI (`gh`), Python 3, and Node. Authenticate your harness and GitHub CLI yourself. Confirm you can run one agent in Paseo before adding more machines. The bundled OPC worker workflow expects Pi by default; having another harness alone does not configure that workflow.
 
-Clone and verify this repository as in the [Quickstart](#quickstart), and work from the checkout root. Remote file sync needs working SSH aliases and Node on each target host. Start with one machine if that is easier.
+Work from the root of your Loadout checkout. Remote file sync needs working SSH aliases and Node on each target host. Start with one machine if that is easier.
 
 ### 2. Make a private fleet, then sync
 
@@ -108,41 +117,24 @@ Plugins are optional, trusted, unsandboxed daemon code. Read each plugin's READM
 
 ### 5. Adapt, do not copy
 
-Install `orchestrate`, `wo` and `repo-lessons` together with `opc` and `opn`. The latter two entrypoints redirect for one compatibility release; their directories still supply the scripts, references and host adapters. Keep private assignments in each skill's untracked `references/local.md`.
+Keep private assignments in each skill's untracked `references/local.md`.
 
-OPC's [routing classes](skills/orchestration/opc/references/routing.md) assume the original owner's models and subscriptions. Edit the rows of the one route table, `skills/orchestration/opc/scripts/route-table.mjs`, for your own models before delegating. Use exact provider catalog IDs, not guessed names. An unavailable route is a reason to stop, not silently substitute a model.
+OPC's [routing classes](skills/orchestration/orchestrate/references/routing.md) assume the original owner's models and subscriptions. Edit the rows of the one route table, `skills/orchestration/orchestrate/scripts/route-table.mjs`, for your own models before delegating. Use exact provider catalog IDs, not guessed names. An unavailable route is a reason to stop, not silently substitute a model.
 
 Keep secrets in a secrets manager and authenticate locally. Never commit credentials, tokens, pairing offers, real fleet configuration, or private paths. The example fleet's names are illustrations, not machines to connect to. Start small, review what the PM and plugins actually do, and expand only after the loop works for you.
 
 ## Skills
 
-All 27 active packages, including two compatibility redirects. Install them flat under the target client's `skills` directory, or through the Claude Code plugin that groups them. There are no archived packages in this public repository.
-
-| Category (`skills/<category>`) | Packages | Claude Code plugin |
-|---|---|---|
-| Engineering (`engineering`) | `codebase-design`, `improve-codebase-architecture`, `uv-python` | `loadout-engineering` |
-| Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` | `loadout-ops` |
-| Orchestration (`orchestration`) | `handoff`, `hill-climb`, `orchestrate`, `opc`, `opn`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` | `loadout-orchestration` |
-| Orchestration (`orchestration`) | `personal-skills` | none; install from a clone |
-| Planning and writing (`planning-writing`) | `call-coach`, `sample` | `loadout-writing` |
-| Research and documentation (`research-docs`) | `find-docs`, `liteparse`, `tco-search` | `loadout-research` |
-| Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design`, `playwright` | `loadout-web` |
+| Category (`skills/<category>`) | Packages |
+|---|---|
+| Engineering (`engineering`) | `codebase-design`, `improve-codebase-architecture`, `uv-python` |
+| Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` |
+| Orchestration (`orchestration`) | `handoff`, `hill-climb`, `orchestrate`, `personal-skills`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` |
+| Planning and writing (`planning-writing`) | `call-coach`, `sample` |
+| Research and documentation (`research-docs`) | `find-docs`, `liteparse`, `tco-search` |
+| Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design`, `playwright` |
 
 Some packages need an external CLI, connected service, or local credential. Read each `SKILL.md` before using it. Personal, account-bound, or credential-bearing skills are not published here; keep them in your private skill overlay (see [step 2](#2-make-a-private-fleet-then-sync)).
-
-## Verified install
-
-For a verified install that protects local edits, clone this repository to a local filesystem, then verify its committed publication:
-
-```bash
-python3 scripts/verify_manifest.py
-```
-
-Choose the packages you want and follow the `personal-skills` skill or the manifest-based install instructions below. Codex uses `${CODEX_HOME:-$HOME/.codex}/skills/<name>` on Unix and `%USERPROFILE%\.codex\skills\<name>` on Windows. Claude Code uses `~/.claude/skills/<name>` on Unix and `%USERPROFILE%\.claude\skills\<name>` on Windows. Install only into clients present on the host. This repository does not install global agent instructions, provider settings, or credentials.
-
-For a manual install, read `MANIFEST.json` from the commit you install, verify each selected blob at that same commit by byte count and SHA256, then copy it to the flat destination after checking for local edits and symlink or junction ancestors. `skills/orchestration/personal-skills/SKILL.md` describes the full preflight. A changed installed file that matches no verified prior publication is a conflict; leave it untouched.
-
-A package may read an optional private `references/local.md` for host-specific settings, and `personal-skills` reads your private fleet from `$LOADOUT_FLEET` or the fleet directory from [step 2](#2-make-a-private-fleet-then-sync). Both are ignored by Git, absent from the manifest, and never published. The `sample` package learns style from examples supplied by the user; this public version contains no personal voice profile.
 
 ## Paseo plugins
 
@@ -171,17 +163,17 @@ Every plugin pins a Paseo version range in `paseo-plugin.json`. To install one m
 python3 -m unittest discover -s tests
 ```
 
-CI runs these on Ubuntu, macOS, and Windows for every pull request, together with manifest verification, the `opc` package validator, and each plugin's `npm run check` (or `typecheck`) on Ubuntu and Windows.
+CI runs these on Ubuntu, macOS, and Windows for every pull request, together with manifest verification, the `orchestrate` validators, and each plugin's `npm run check` (or `typecheck`) on Ubuntu and Windows.
 
-After changing [non-code delivery](skills/orchestration/orchestrate/delivery-noncode.md), run its maintainer checks from the repository root (installed hosts get no copy of these scripts or [`evals.json`](skills/orchestration/opn/evals.json)):
+After changing [non-code delivery](skills/orchestration/orchestrate/delivery-noncode.md), run its maintainer checks from the repository root:
 
 ```bash
-python3 skills/orchestration/opn/scripts/validate-opn.py
-python3 -m unittest discover -s skills/orchestration/opn/scripts -p "test_*.py"
+python3 skills/orchestration/orchestrate/scripts/validate-opn.py
+python3 -m unittest discover -s skills/orchestration/orchestrate/scripts -p "test_*.py"
 python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" skills/orchestration/orchestrate
 ```
 
-The [`evals.json`](skills/orchestration/opn/evals.json) scenarios require a separate behavioral evaluator; without one, report them unexecuted.
+The [non-code scenarios](tests/noncode_scenarios.json) require a separate behavioral evaluator; without one, report them unexecuted.
 
 ## Publication integrity
 

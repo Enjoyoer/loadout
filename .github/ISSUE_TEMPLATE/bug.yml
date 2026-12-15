@@ -13,7 +13,7 @@ body:
     id: component
     attributes:
       label: Skill, script, or plugin name
-      placeholder: e.g. opc, sync.py, merged-worker-archiver
+      placeholder: e.g. orchestrate, sync.py, merged-worker-archiver
   - type: textarea
     id: what
     attributes:

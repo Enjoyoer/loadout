@@ -8,7 +8,7 @@ Call `createTask({workingDirectory, runDirectory, owner, baseRef, delivery:'merg
 
 Use Paseo children that survive PM steering. Inspect providers: Pi must be available with no modes (omit `modeId`); others need one advertised unattended full-permission mode. Stop on ambiguity. Never discover or narrate Paseo profiles. CLI launch/wait lack finish callbacks; never substitute them.
 On Pi, call `tools.mcp__paseo__create_agent` / `tools.mcp__paseo__send_agent_prompt` via codemode (`exposure: codemode`) with `notifyOnFinish: true`. On finish, call `get_agent_status` and `get_agent_activity` once each.
-Paste rule 1 from [orchestrate](../../orchestrate/SKILL.md#reporting "branch:maintenance") into the worker brief. Do not schedule a check-back for a worker that can reply.
+Paste rule 1 from [orchestrate](../SKILL.md#reporting "branch:maintenance") into the worker brief. Do not schedule a check-back for a worker that can reply.
 
 Only explicitly read-only scouts, `plan` and `research` Workers, reviewers, and advisors may share the PM workspace (`workspaceId` omitted); anything that may edit needs Worker placement below.
 

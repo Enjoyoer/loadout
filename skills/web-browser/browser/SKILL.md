@@ -27,7 +27,7 @@ Only the owning PM launches browser workers, including fallbacks, as `Worker: <p
 
 ## Start a browser worker
 
-From the installed OPC skill, run `node scripts/route.mjs --class screen` (`opn-browser` in place). On `SCREEN-STOP` or `OPNB-STOP`, use the Paseo browser tools instead of the extension. If the task needs the user’s existing desktop browser profile, use the Chrome fallback instead. Report a resolver refusal.
+From the skills directory, run `node orchestrate/scripts/route.mjs --class screen` (`opn-browser` in place). On `SCREEN-STOP` or `OPNB-STOP`, use the Paseo browser tools instead of the extension. If the task needs the user’s existing desktop browser profile, use the Chrome fallback instead. Report a resolver refusal.
 
 For the extension, tell the worker to drive web pages only through the Codex **chrome** plugin. Verify the selected catalog serves the exact resolved model and the provider offers the `full-access` mode. Keep the worker visible on the host with the intended browser profile. In the brief, name the host and plugin browser ID from `references/local.md`, not the product name. Do not add a “stop if the product is not listed” condition. Do not use the Codex **browser** plugin in Paseo or CLI; it is for the Codex app's in-app browser, not the extension.
 

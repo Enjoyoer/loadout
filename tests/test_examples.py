@@ -9,20 +9,20 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 class MarketplaceTest(unittest.TestCase):
-    def test_every_portable_skill_is_in_exactly_one_plugin(self):
+    def test_every_skill_is_in_exactly_one_plugin(self):
         market = json.loads((REPO / ".claude-plugin/marketplace.json").read_text())
+        entry, = market["plugins"]
+        plugin = json.loads((REPO / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(entry["source"], "./")
+        self.assertEqual(entry["name"], plugin["name"])
+        self.assertEqual(entry["version"], plugin["version"])
         manifest = json.loads((REPO / "MANIFEST.json").read_text())
         published = {e["path"].split("/")[1] + "/" + e["skill"] for e in manifest["files"]}
-        listed = [path.removeprefix("./skills/") for plugin in market["plugins"] for path in plugin["skills"]]
+        listed = [path.removeprefix("./skills/") for path in plugin["skills"]]
         self.assertEqual(len(listed), len(set(listed)), "a skill is listed twice")
-        # personal-skills runs from a clone with a private fleet, so it is not a marketplace plugin.
-        self.assertEqual(set(listed), published - {"orchestration/personal-skills"})
-        for plugin in market["plugins"]:
-            self.assertTrue(plugin["name"].startswith("loadout-"))
-            self.assertEqual(plugin["source"], "./")
-            for path in plugin["skills"]:
-                self.assertTrue((REPO / path / "SKILL.md").is_file(), path)
-        self.assertEqual(len({p["version"] for p in market["plugins"]}), 1, "plugins share one release version")
+        self.assertEqual(set(listed), published)
+        for path in plugin["skills"]:
+            self.assertTrue((REPO / path / "SKILL.md").is_file(), path)
 
 
 class FleetDemoTest(unittest.TestCase):
