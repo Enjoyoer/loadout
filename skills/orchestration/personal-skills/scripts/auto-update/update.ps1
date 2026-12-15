@@ -208,6 +208,26 @@ function Flush {  # one message per PM; what could not be delivered waits for th
   }
 }
 
+# Idle agents still on a replaced CLI: reload each one whose provider's CLI changed after the agent last started
+# (daemon start, agent creation, or this script's last reload of it). Busy ones wait for the next run.
+function Reload-Idle {
+  $et = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Eastern Standard Time')
+  if ($et.DayOfWeek -ge 1 -and $et.DayOfWeek -le 5 -and $et.TimeOfDay -ge '08:00' -and $et.TimeOfDay -lt '09:30') { return }
+  $d = try { [DateTime](Get-Content "$env:USERPROFILE\.paseo\paseo.pid" -Raw | ConvertFrom-Json).startedAt } catch { [DateTime]::MinValue }
+  $last = @{}; if (Test-Path "$St\reloaded") { Get-Content "$St\reloaded" | ForEach-Object { $i, $x = $_ -split ' '; $last[$i] = [DateTime]$x } }
+  $agents = try { X paseo.cmd ls -g --json | Out-String | ConvertFrom-Json } catch { Log "reload: $_"; return }
+  function Mt($f, $p = 'LastWriteTime') { $i = Get-Item $f -ErrorAction SilentlyContinue; if ($i) { $i.$p } }
+  foreach ($p in @{ claude = Mt $CL; codex = Mt $CXD CreationTime; pi = Mt "$PIR\pi-app"; antigravity = Mt $AG }.GetEnumerator()) {
+    if (-not $p.Value) { continue }
+    foreach ($a in $agents | Where-Object { ($_.provider -split '/')[0] -eq $p.Key -and $_.status -eq 'idle' -and -not $_.waitingOn }) {
+      $since = @($d, [DateTime]$a.createdAt, $last[$a.id]) | Where-Object { $_ } | Sort-Object | Select-Object -Last 1
+      if ($since -ge $p.Value) { continue }
+      try { X paseo.cmd agent reload $a.id | Out-Null; Add-Content "$St\reloaded" "$($a.id) $([DateTime]::Now.ToString('o'))"; Log "reloaded idle $($p.Key) agent $($a.id)" }
+      catch { Once "reload $($a.id) $($p.Value.Ticks)" "reload of idle $($p.Key) agent $($a.id) onto the updated CLI failed: $_" }
+    }
+  }
+}
+
 if ($Mode -eq 'run') {
   $sw = if ($env:LOADOUT_FLEET) { "$env:LOADOUT_FLEET\auto-update\switch.json" } else { "$env:APPDATA\loadout\fleet\auto-update\switch.json" }
   if ((Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"')) { Log "stopped by $St\STOP or $sw"; exit 0 }
@@ -229,5 +249,5 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'node', 'paseo', 'rustdesk', '
   try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
   catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person" }
 }
-if ($Mode -eq 'run') { Flush }
+if ($Mode -eq 'run') { Reload-Idle; Flush }
 exit 0
