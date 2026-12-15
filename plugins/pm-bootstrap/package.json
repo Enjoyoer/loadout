@@ -1,0 +1,12 @@
+{
+  "name": "pm-bootstrap",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext index.server.ts"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.21.3",
+    "typescript": "5.9.3"
+  }
+}
