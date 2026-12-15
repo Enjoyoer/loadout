@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
+  EDGE_LABEL_FONT,
   layoutFlowchart,
   layoutSequence,
   type FlowLayout,
@@ -395,17 +396,20 @@ function EdgeView({ edge, theme }: { edge: LaidOutEdge; theme: PluginTheme }) {
         <View
           style={{
             position: "absolute",
-            left: edge.labelAt.x - 40,
-            top: edge.labelAt.y - 10,
-            minWidth: 80,
+            left: edge.labelAt.x - edge.labelAt.width / 2,
+            top: edge.labelAt.y - edge.labelAt.height / 2,
+            width: edge.labelAt.width,
+            height: edge.labelAt.height,
             alignItems: "center",
+            justifyContent: "center",
           }}
         >
           <Text
+            numberOfLines={1}
             style={{
               color: theme.colors.foregroundMuted,
               backgroundColor: theme.colors.surface1,
-              fontSize: 10.5,
+              fontSize: EDGE_LABEL_FONT,
               paddingHorizontal: 4,
             }}
           >

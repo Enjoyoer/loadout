@@ -19,6 +19,7 @@ import { useAudioLoader, useImageLoader, useLoadedData, useTextLoader, type File
 import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
+import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
 import { UiRuntimeContext, type UiRuntime } from "./runtime";
 import { canRenderWebIframe, mountSandboxedAppIframe, openWorkspaceFile, readStorage, writeStorage } from "./web";
 
@@ -93,7 +94,15 @@ export function LiveUi({
   }, [stateKey, changed]);
 
   const answerKey = `${stateKey}:answer`;
-  const [answer, setAnswer] = useState<string | null>(() => readStorage(answerKey));
+  const [answer, setAnswer] = useState<string | null>(() => readStorage(answerKey) || null);
+
+  const storeAnswer = useCallback(
+    (next: string | null) => {
+      setAnswer(next);
+      writeStorage(answerKey, next ?? "");
+    },
+    [answerKey],
+  );
 
   const setValue = useCallback(
     (name: string, value: Value) => {
@@ -126,10 +135,10 @@ export function LiveUi({
           return;
         }
         case "send":
-          await send(composeReply(queueOf(queueAgent).map((item) => item.text), action.text));
+          await answerThenDeliver(answer, action.text, storeAnswer, () =>
+            send(composeReply(queueOf(queueAgent).map((item) => item.text), action.text)),
+          );
           clearQueue(queueAgent);
-          setAnswer(action.text);
-          writeStorage(answerKey, action.text);
           return;
         case "openUrl":
           await openExternalUrl(action.url);
@@ -140,7 +149,7 @@ export function LiveUi({
           return;
       }
     },
-    [answerKey, queueAgent, queuePrefix, send, setQueued, setValue, toast],
+    [answer, storeAnswer, queueAgent, queuePrefix, send, setQueued, setValue, toast],
   );
 
   const runtime = useMemo<UiRuntime>(
@@ -152,6 +161,7 @@ export function LiveUi({
       loadAudio,
       playAudio,
       answer,
+      dismiss: () => storeAnswer(DISMISSED_ANSWER),
       queue,
       setQueued,
       queued: (id) => queue.find((item) => item.id === `${queuePrefix}:${id}`)?.text ?? null,
@@ -177,6 +187,7 @@ export function LiveUi({
       loadAudio,
       playAudio,
       answer,
+      storeAnswer,
       queue,
       queuePrefix,
       setQueued,
@@ -514,7 +525,7 @@ export function TimelineBlockItem({
 
   const send = useCallback(
     async (text: string) => {
-      await paseo.agents.ref(agentId).send(text);
+      await paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" });
     },
     [paseo, agentId],
   );

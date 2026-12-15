@@ -26,7 +26,7 @@ export interface LaidOutEdge extends FlowEdge {
   segments: Segment[];
   /** Where the arrowhead sits and which way it points. */
   arrowAt: { x: number; y: number; direction: "up" | "down" | "left" | "right" } | null;
-  labelAt: { x: number; y: number } | null;
+  labelAt: { x: number; y: number; width: number; height: number } | null;
 }
 
 export interface FlowLayout {
@@ -37,21 +37,54 @@ export interface FlowLayout {
   height: number;
 }
 
-const CHAR_WIDTH = 7.1;
+const NODE_FONT = 12;
+export const EDGE_LABEL_FONT = 10.5;
 const LINE_HEIGHT = 17;
 const PADDING_X = 14;
 const PADDING_Y = 10;
 const MIN_WIDTH = 56;
 const LAYER_GAP = 56;
+const LABEL_MARGIN = 12;
 const NODE_GAP = 22;
 const LINE = 1.5;
 /** Breadth reserved for each lane an edge that skips a layer runs through. */
 const LANE_GAP = 26;
 
+function isWideCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x1100 && cp <= 0x11ff) ||
+    (cp >= 0x3130 && cp <= 0x318f) ||
+    (cp >= 0xac00 && cp <= 0xd7af) ||
+    (cp >= 0x2e80 && cp <= 0x9fff) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    cp >= 0x1f000
+  );
+}
+
+export function textWidth(text: string, fontSize: number): number {
+  let wide = 0;
+  let narrow = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (isWideCodePoint(cp)) wide += 1;
+    else narrow += 1;
+  }
+  return (wide + narrow * 0.6) * fontSize;
+}
+
+export function measureEdgeLabel(label: string): { width: number; height: number } {
+  return {
+    width: Math.ceil(textWidth(label, EDGE_LABEL_FONT)) + 8,
+    height: 16,
+  };
+}
+
 export function measureNode(node: FlowNode): { width: number; height: number } {
   const lines = node.label.split("\n");
-  const longest = Math.max(...lines.map((line) => line.length), 1);
-  const width = Math.max(MIN_WIDTH, Math.round(longest * CHAR_WIDTH) + PADDING_X * 2);
+  const longest = Math.max(...lines.map((line) => textWidth(line, NODE_FONT)), 0);
+  const width = Math.max(MIN_WIDTH, Math.ceil(longest) + PADDING_X * 2);
   const height = lines.length * LINE_HEIGHT + PADDING_Y * 2;
   // A diamond is a square rotated 45 degrees, so its box has to be square too:
   // the rendered corners then touch the box edges exactly, and an edge routed to
@@ -145,8 +178,13 @@ export function orderLayers(
 const horizontal = (direction: Direction) => direction === "LR" || direction === "RL";
 
 export function layoutFlowchart(chart: Flowchart): FlowLayout {
-  const layers = assignLayers(chart.nodes, chart.edges);
-  const rows = orderLayers(chart.nodes, chart.edges, layers);
+  // Edge labels render on one line; collapse line breaks from `<br>` here so
+  // measurement and rendering agree.
+  const edges = chart.edges.map((edge) =>
+    edge.label ? { ...edge, label: edge.label.replace(/\s*\n\s*/g, " ") } : edge,
+  );
+  const layers = assignLayers(chart.nodes, edges);
+  const rows = orderLayers(chart.nodes, edges, layers);
   const sizes = new Map(chart.nodes.map((node) => [node.id, measureNode(node)]));
   const byId = new Map(chart.nodes.map((node) => [node.id, node]));
   const across = horizontal(chart.direction);
@@ -164,7 +202,20 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   });
   const widestRow = Math.max(...rowBreadth, 0);
 
-  for (const row of rows) {
+  const gaps = rows.map(() => LAYER_GAP);
+  for (const edge of edges) {
+    if (!edge.label) continue;
+    const layerA = layers.get(edge.from);
+    const layerB = layers.get(edge.to);
+    if (layerA === undefined || layerB === undefined || Math.abs(layerA - layerB) !== 1) continue;
+    const g = Math.min(layerA, layerB);
+    const { width: labelWidth, height: labelHeight } = measureEdgeLabel(edge.label);
+    const need = (across ? labelWidth : labelHeight) + 2 * LABEL_MARGIN;
+    gaps[g] = Math.max(gaps[g], need);
+  }
+
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex];
     depthOffsets.push(depthCursor);
     const deepest = Math.max(
       ...row.map((id) => {
@@ -173,9 +224,9 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
       }),
       0,
     );
-    depthCursor += deepest + LAYER_GAP;
+    depthCursor += deepest + gaps[rowIndex];
   }
-  const totalDepth = Math.max(0, depthCursor - LAYER_GAP);
+  const totalDepth = Math.max(0, depthCursor - (gaps[rows.length - 1] ?? LAYER_GAP));
 
   const placed = new Map<string, LaidOutNode>();
   rows.forEach((row, rowIndex) => {
@@ -216,24 +267,61 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
     const to = finals.get(edge.to);
     return !!from && !!to && Math.abs(to.layer - from.layer) > 1;
   };
-  const longEdges = chart.edges.filter(spans);
+  const longEdges = edges.filter(spans);
   const laneBand = longEdges.length * LANE_GAP + (longEdges.length > 0 ? LANE_GAP : 0);
 
   const contentBreadth = across ? widestRow : totalDepth;
   const lanes = new Map(longEdges.map((edge, index) => [edge, contentBreadth + LANE_GAP * (index + 1)]));
 
-  const edges = chart.edges.map((edge) =>
+  const routed = edges.map((edge) =>
     route(edge, finals.get(edge.from), finals.get(edge.to), across, lanes.get(edge)),
   );
 
+  const width = across ? totalDepth : widestRow + laneBand;
+  const height = across ? widestRow + laneBand : totalDepth;
+
+  let minX = 0;
+  let minY = 0;
+  let maxX = width;
+  let maxY = height;
+  for (const edge of routed) {
+    if (!edge.labelAt) continue;
+    const halfW = edge.labelAt.width / 2;
+    const halfH = edge.labelAt.height / 2;
+    minX = Math.min(minX, edge.labelAt.x - halfW);
+    minY = Math.min(minY, edge.labelAt.y - halfH);
+    maxX = Math.max(maxX, edge.labelAt.x + halfW);
+    maxY = Math.max(maxY, edge.labelAt.y + halfH);
+  }
+
+  const dx = minX < 0 ? -minX : 0;
+  const dy = minY < 0 ? -minY : 0;
+  const shiftedNodes =
+    dx > 0 || dy > 0 ? nodes.map((node) => ({ ...node, x: node.x + dx, y: node.y + dy })) : nodes;
+  const shiftedEdges =
+    dx > 0 || dy > 0
+      ? routed.map((edge) => ({
+          ...edge,
+          segments: edge.segments.map((seg) => ({ ...seg, x: seg.x + dx, y: seg.y + dy })),
+          arrowAt: edge.arrowAt ? { ...edge.arrowAt, x: edge.arrowAt.x + dx, y: edge.arrowAt.y + dy } : null,
+          labelAt: edge.labelAt ? { ...edge.labelAt, x: edge.labelAt.x + dx, y: edge.labelAt.y + dy } : null,
+        }))
+      : routed;
+
   return {
     direction: chart.direction,
-    nodes,
-    edges,
-    width: across ? totalDepth : widestRow + laneBand,
-    height: across ? widestRow + laneBand : totalDepth,
+    nodes: shiftedNodes,
+    edges: shiftedEdges,
+    width: maxX - minX,
+    height: maxY - minY,
   };
 }
+
+const placeLabel = (edge: FlowEdge, x: number, y: number): LaidOutEdge["labelAt"] => {
+  if (!edge.label) return null;
+  const { width, height } = measureEdgeLabel(edge.label);
+  return { x, y, width, height };
+};
 
 /** Three orthogonal segments between neighbours; five through a lane when not. */
 function route(
@@ -262,7 +350,7 @@ function route(
         span(Math.min(midX, endX), endY, Math.abs(endX - midX), LINE),
       ],
       arrowAt: edge.arrow ? { x: endX, y: endY, direction: forward ? "right" : "left" } : null,
-      labelAt: { x: midX, y: (startY + endY) / 2 },
+      labelAt: placeLabel(edge, midX, (startY + endY) / 2),
     };
   }
 
@@ -281,7 +369,7 @@ function route(
       span(endX - LINE / 2, Math.min(midY, endY), LINE, Math.abs(endY - midY)),
     ],
     arrowAt: edge.arrow ? { x: endX, y: endY, direction: forward ? "down" : "up" } : null,
-    labelAt: { x: (startX + endX) / 2, y: midY },
+    labelAt: placeLabel(edge, (startX + endX) / 2, midY),
   };
 }
 
@@ -315,7 +403,7 @@ function routeThroughLane(
         span(inX, endY, endX - inX, LINE),
       ],
       arrowAt: edge.arrow ? { x: endX, y: endY, direction: "right" } : null,
-      labelAt: { x: (outX + inX) / 2, y: lane },
+      labelAt: placeLabel(edge, (outX + inX) / 2, lane),
     };
   }
 
@@ -336,7 +424,7 @@ function routeThroughLane(
       span(endX - LINE / 2, inY, LINE, endY - inY),
     ],
     arrowAt: edge.arrow ? { x: endX, y: endY, direction: "down" } : null,
-    labelAt: { x: lane, y: (outY + inY) / 2 },
+    labelAt: placeLabel(edge, lane, (outY + inY) / 2),
   };
 }
 
@@ -389,7 +477,7 @@ export function layoutSequence(
   let cursor = 0;
 
   for (const participant of participants) {
-    const width = Math.max(SEQ_MIN_COLUMN, Math.round(participant.label.length * CHAR_WIDTH) + PADDING_X * 2);
+    const width = Math.max(SEQ_MIN_COLUMN, Math.ceil(textWidth(participant.label, NODE_FONT)) + PADDING_X * 2);
     columns.push({ ...participant, width, centerX: cursor + width / 2 });
     cursor += width + SEQ_GAP;
   }

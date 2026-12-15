@@ -50,7 +50,7 @@ export function registerQueuePills(client: PluginClientContext): () => void {
           behavior: {
             kind: "popover",
             Content: (props) => (
-              <QueuePopover {...props} send={(text) => client.paseo.agents.ref(agentId).send(text)} />
+              <QueuePopover {...props} send={(text) => client.paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" })} />
             ),
           },
         },

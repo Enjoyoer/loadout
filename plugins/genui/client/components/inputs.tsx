@@ -25,6 +25,7 @@ import {
   stepRange,
 } from "../../shared/logic/fieldLogic";
 import { resolveIconName } from "../../shared/logic/icons";
+import { buttonSendState } from "../../shared/logic/button-state";
 import {
   finiteNumber,
   formatNumber,
@@ -38,6 +39,7 @@ import {
   type Props,
 } from "../../shared/logic/values";
 import { ErrorLine, RenderNodes, type GroupedButton } from "../node-renderer";
+import { DISMISSED_ANSWER } from "../../shared/logic/answer";
 import { propsKey, useUiRuntime } from "../runtime";
 import { useItemFeedback } from "./feedback";
 import { LoadedImageView } from "./content";
@@ -848,7 +850,7 @@ export function EditableTable({ props }: { props: Props }) {
 }
 
 export function Button({ props }: { props: Props }) {
-  const { theme, run, queued } = useUiRuntime();
+  const { theme, run, queued, answer, superseded } = useUiRuntime();
   const label = text(props.label);
   const variant = text(props.variant) || "secondary";
   const rawIcon = optionalText(props.icon);
@@ -861,6 +863,11 @@ export function Button({ props }: { props: Props }) {
   // A button whose actions only queue shows as pressed while its text is in the reply.
   const queueTexts = actions.flatMap((action) => (action.type === "queue" ? [action.text] : []));
   const isQueued = queueTexts.length > 0 && queueTexts.every((t) => queued(`queue:${t}`) !== null);
+  // Once the block has replied, its Send buttons stop being pressable: the one that went out
+  // shows a check, the others dim, so a handled card doesn't read as still waiting.
+  const sendState = buttonSendState(actions, answer, superseded);
+  const isChosen = sendState === "chosen";
+  const isDone = sendState !== "open";
 
   const bg =
     variant === "primary"
@@ -876,10 +883,12 @@ export function Button({ props }: { props: Props }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: isQueued }}
+      accessibilityState={{ selected: isQueued || isChosen, disabled: isDone }}
+      disabled={isDone}
       onPress={() => void run(actions)}
       style={{
         alignSelf: "flex-start",
+        opacity: sendState === "locked" ? 0.45 : 1,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
@@ -891,7 +900,7 @@ export function Button({ props }: { props: Props }) {
         borderColor: variant === "secondary" ? theme.colors.border : bg,
       }}
     >
-      {isQueued ? <Icon name="Check" size={14} color={fg} /> : iconName ? <Icon name={iconName} size={14} color={fg} /> : null}
+      {isQueued || isChosen ? <Icon name="Check" size={14} color={fg} /> : iconName ? <Icon name={iconName} size={14} color={fg} /> : null}
       <Text style={{ color: fg, fontSize: 12.5, fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
@@ -908,7 +917,7 @@ export function ButtonGroup({ buttons }: { buttons: readonly GroupedButton[] }) 
 }
 
 export function Form({ props }: { props: Props }) {
-  const { theme, run, answer } = useUiRuntime();
+  const { theme, run, answer, dismiss } = useUiRuntime();
   const children = nodes(props.children);
   const submitLabel = optionalText(props.submit) ?? "Submit";
   const formNode: UiNode = { kind: "node", type: "Form", key: "form", props };
@@ -925,29 +934,38 @@ export function Form({ props }: { props: Props }) {
             backgroundColor: theme.colors.surface2,
           }}
         >
-          <Text style={{ color: theme.colors.statusSuccess, fontSize: 12 }}>Submitted</Text>
+          {answer === DISMISSED_ANSWER ? (
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>Dismissed</Text>
+          ) : (
+            <Text style={{ color: theme.colors.statusSuccess, fontSize: 12 }}>Submitted</Text>
+          )}
         </View>
       ) : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            const msg = formMessage(formNode);
-            if (msg.trim() !== "") {
-              void run([{ kind: "action", type: "send", text: msg }]);
-            }
-          }}
-          style={{
-            alignSelf: "flex-start",
-            paddingHorizontal: 14,
-            paddingVertical: 8,
-            borderRadius: 8,
-            backgroundColor: theme.colors.accent,
-          }}
-        >
-          <Text style={{ color: theme.colors.accentForeground, fontSize: 13, fontWeight: "600" }}>
-            {submitLabel}
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              const msg = formMessage(formNode);
+              if (msg.trim() !== "") {
+                void run([{ kind: "action", type: "send", text: msg }]);
+              }
+            }}
+            style={{
+              alignSelf: "flex-start",
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 8,
+              backgroundColor: theme.colors.accent,
+            }}
+          >
+            <Text style={{ color: theme.colors.accentForeground, fontSize: 13, fontWeight: "600" }}>
+              {submitLabel}
+            </Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={dismiss}>
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Dismiss</Text>
+          </Pressable>
+        </View>
       )}
     </View>
   );

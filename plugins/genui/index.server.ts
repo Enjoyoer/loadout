@@ -28,6 +28,7 @@ import {
   webSearchRpc,
   webTileRpc,
 } from "./shared/rpc";
+import { parsePullRequestTarget } from "./shared/core/project";
 import { GENUI_BLOCK_KIND } from "./shared/segment";
 import { genuiSettings, parseFolders } from "./shared/settings";
 import {
@@ -115,7 +116,7 @@ export default function contribute(server: PluginServerContext) {
   server.on("agent.turn_ended", async (event, { paseo }) => {
     if (event.outcome.kind !== "completed" || event.agent.parentAgentId) return;
     const current = await settings.read();
-    if (current.status === "ready" && !current.values.autoInstructions) return;
+    if (current.status === "ready" && (!current.values.autoInstructions || !current.values.autoRepair)) return;
     const agent = paseo.agents.ref(event.agent.id);
     const page = await agent.timeline.refetch({ direction: "tail", limit: 40 });
     if (page.error) return;
@@ -124,8 +125,7 @@ export default function contribute(server: PluginServerContext) {
     if (lastUser >= 0 && items[lastUser].type === "user_message" && items[lastUser].text.startsWith(REPAIR_MARKER)) return;
     const reply = items
       .slice(lastUser + 1)
-      .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []))
-      .join("\n\n");
+      .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []));
     const request = await repairRequest(reply, (req) => loadAgentFile(paseo, event.agent.id, req.path, req));
     if (request !== null) await agent.send(request);
   });
@@ -204,9 +204,11 @@ export default function contribute(server: PluginServerContext) {
   server.handle(projectCommitsRpc, ({ agentId }, { paseo }) =>
     readProjectCommits(paseo, agentId),
   );
-  server.handle(projectPullRequestRpc, ({ agentId }, { paseo }) =>
-    readProjectPullRequest(paseo, agentId),
-  );
+  server.handle(projectPullRequestRpc, ({ agentId, target }, { paseo }) => {
+    const parsed = parsePullRequestTarget(target);
+    if (!parsed.ok) return { ok: false as const, reason: "invalid" as const, message: parsed.error };
+    return readProjectPullRequest(paseo, agentId, parsed.value);
+  });
   server.handle(projectThreadsRpc, ({ agentId, ids }, { paseo }) =>
     readProjectThreads(paseo, agentId, ids),
   );
