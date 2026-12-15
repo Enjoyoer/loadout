@@ -3,6 +3,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { ConfigSchema, SETTINGS_ID, SETTINGS_VERSION, type ArchiverConfig } from "./server/config.ts";
 import { openDaemonClient, resolveDaemonTarget } from "./server/daemon.ts";
 import { createCommonDirResolver, nodeFileSystem, runCommand } from "./server/io.ts";
+import { registerWorkerNotices } from "./server/worker-notices.ts";
 import { registerHiddenDirty } from "./server/hidden-dirty.ts";
 import { NotifyStore } from "./server/notify-store.ts";
 import { openPeerSession } from "./server/peer-session.ts";
@@ -113,6 +114,7 @@ export default function contribute(server: PluginServerContext) {
   };
 
   // Record and return: hooks abort after 30 s, so the evaluation runs later, coalesced.
+  const removeNotices = registerWorkerNotices(server, loadConfig);
   const removeHiddenDirty = registerHiddenDirty(server);
   const removeTurnEnded = server.addHook("agent.turn.after", async (event) => {
     const workspaceId = event.agent.workspaceId;
@@ -156,6 +158,7 @@ export default function contribute(server: PluginServerContext) {
 
   return () => {
     stopped = true;
+    removeNotices();
     removeHiddenDirty();
     removeTurnEnded();
     removeArchived();

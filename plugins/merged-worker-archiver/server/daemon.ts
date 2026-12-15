@@ -11,6 +11,7 @@ export { resolveDaemonTarget, type DaemonTarget } from "./vendor/daemon-target.t
 const CONNECT_TIMEOUT_MS = 10_000;
 
 export interface DaemonConnection {
+  client: DaemonClient;
   api: ArchiverApi;
   close(): Promise<void>;
 }
@@ -64,6 +65,6 @@ export async function openDaemonClient(env: NodeJS.ProcessEnv = process.env): Pr
     },
     sendAgentMessage: (agentId, text, options) => client.sendAgentMessage(agentId, text, options),
   };
-  return { api, close: () => client.close() };
+  return { client, api, close: () => client.close() };
 }
 

@@ -1255,7 +1255,8 @@ const levels=ids=>ids.map(id=>({id}));
 const catalog=[['claude-opus-5-5','Opus'],['claude-fable-5-1','Fable'],['gpt-6.2-sol','Sol'],['gpt-6.1-terra','Terra'],['gpt-6-luna','Luna'],['gpt-6.3-astra','Astra'],['chatgpt-web/pro','Web Pro']]
  .map(([id,label])=>({id:'fleet/'+id,label,thinkingOptions:levels(['low','medium','high','xhigh','max'])}));
 const piCaps={enabled:true,status:'available',modes:[],models:catalog};
-const nativeCaps={enabled:true,status:'available',modes:[{id:'full-access',isUnattended:true}],models:catalog};
+const nativeCaps={enabled:true,status:'available',modes:[{id:'full-access',isUnattended:true}],
+ models:catalog.filter(row=>row.id.startsWith('fleet/gpt-')).map(row=>({...row,id:row.id.slice(6)}))};
 // Decision 443a: a local Worker's workspace is read from the authenticated local daemon (here the fake 0.18.1 CLI).
 const workspace=await (await import(process.argv[4])).localWorkspace({taskId:'task-0001-example',lane:'lane',workspaceId:'wks-example',cwd:'/tmp/example-worktree'});
 const boundTask={id:'task-0001-example',routes:{},repository:JSON.parse(process.env.REVIEW_REPOSITORY)};

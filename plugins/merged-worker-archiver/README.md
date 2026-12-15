@@ -1,6 +1,6 @@
 # merged-worker-archiver
 
-Server-only Paseo plugin. Requires Paseo 0.15. It archives worker **worktree** workspaces,
+Server-only Paseo plugin. Requires Paseo 0.21.0 or newer. It archives worker **worktree** workspaces,
 and through Paseo's own workspace archive the agents in them, once the worker branch
 is merged into its base. It is **event-driven**: every finished agent turn (PM or
 worker) evaluates the worktrees of that agent's project and repository within seconds.
@@ -643,15 +643,26 @@ then `127.0.0.1:6767` only for an unset home or `~/.paseo`. A non-default home w
 listen metadata, or an invalid explicit host, refuses to connect, and that sweep logs
 `sweep-aborted`.
 
-`paseo-plugin.json` pins `"paseo": ">=0.15.0 <0.16.0"` and `package.json` pins
-`@getpaseo/client`, `@getpaseo/plugin`, and `@getpaseo/protocol` to exactly `0.15.3`, as
-`orphan-project-sweeper` does. The plugin depends on Paseo's archive semantics (directory
-removed, branch kept), `<git-dir>/paseo/worktree.json`, and snapshot field names. Re-check
-before admitting 0.16.
+`package.json` pins `@getpaseo/client`, `@getpaseo/plugin`, and `@getpaseo/protocol` to
+`0.21.4` for sender and queue provenance. See `paseo-plugin.json` for supported hosts. The plugin depends on Paseo's archive semantics (directory
+removed, branch kept), `<git-dir>/paseo/worktree.json`, and snapshot field names. Re-check before admitting new versions.
 
 Paseo compiles the plugin from source with esbuild and bundles `@getpaseo/client` (with
 `@getpaseo/protocol`), about 8.4 MB, so `npm install` must have run here before install or
 reload. Loading takes about 10 s.
+
+## Worker finish notices
+
+When armed, the turn hooks tell the exact parent (a live `role=pm` agent here or on
+`peerHosts`) about a worker error or an idle completion without a report.
+For cross-host CLI runs, set the full `paseo.parent-agent-id`. The worker host's archiver
+must list the parent's host in `peerHosts`. PMs, relays, PM tiers and background agents
+are excluded. Archive holds (`keep=1` and `noarchive`) do not silence notices.
+The first failure records the child in `plugin-state/merged-worker-archiver/worker-errors.json`;
+retries stay silent until a completed turn clears it. On idle completion, check the parent
+queue and history for direct or fleet-send reports since turn start and recheck once after
+three minutes before sending. Canceled turns, pending work and native finish subscriptions
+are not silent finishes. No polling or worker prompt.
 
 ## Develop and verify
 

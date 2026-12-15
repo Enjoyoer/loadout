@@ -244,8 +244,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 6141,
-      "sha256": "c8088a53c317ecec0bcf882ab78d573f62845e90fa96db2b041d59b4d93d972e"
+      "bytes": 6752,
+      "sha256": "80223c19407a0d5b22114248bb217c1be460cc112a72c198651aaced3c958736"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -279,8 +279,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 99878,
-      "sha256": "117cd6cf7227e5392c7ca5fc633315db67e8178556a999b7a1c7b2dce8986275"
+      "bytes": 100619,
+      "sha256": "2629bc41409cd72ba82fcfb6ad8c70b35ab23e49a62a7947521bd90d08b76a6c"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -328,8 +328,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 73004,
-      "sha256": "9daf9cf22b77d41bbf8bceb5a926cd6bd6cba2cc581e420327b6587cb37bb389"
+      "bytes": 73220,
+      "sha256": "9c945ccc442fcbe950d0b2c0138c6f49951ef605f4a6eda9f02ea29942a5a31b"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/task-state.mjs",
@@ -580,8 +580,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 25008,
-      "sha256": "0e41d0c185b3b701001b6bc264d7084506c961c2ac72b633a11a9be84b2e1a0d"
+      "bytes": 25158,
+      "sha256": "bea4c79df927b79d45f1f14f3b146e3252db665c20a9602e86d356e40d946970"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_reload_remote.js",
@@ -636,8 +636,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/deploy.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 14566,
-      "sha256": "78fa840ad7cab4d53bbb995b1754027bb1f9df86cf52302d86c7468776096981"
+      "bytes": 14680,
+      "sha256": "17ce4c6849bad55bab594120e334b7c1e91689cfe10c9663fce6850ed3ed2e28"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
@@ -650,8 +650,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 42556,
-      "sha256": "1060f2717232090a6234d2c4992dcbcd8630e5e8026625a0fe9273f16eada18b"
+      "bytes": 43029,
+      "sha256": "bb431703e3b7fc0588b83cc12b734734ab9019453b0e971b6a9436776290a2c2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/persistent.mjs",
@@ -951,8 +951,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 7943,
-      "sha256": "30cdd99d2bdacedfc51ad605a8be75d5d77402010f20497eac75d4892a464e5f"
+      "bytes": 8021,
+      "sha256": "5c03d2623ab759720b1542ad6fcf37d1b1a3f348afa7a2226d041517e9df6d6e"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
@@ -1075,7 +1075,7 @@
     },
     {
       "id": "merged-worker-archiver",
-      "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
+      "paseo": ">=0.21.0"
     },
     {
       "id": "orphan-project-sweeper",
@@ -3712,32 +3712,32 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 50407,
-      "sha256": "d9c85d4b028685eb9a08c771e49bfa88e409b50d26fc9a259fe4d06e994dcfc7"
+      "bytes": 51268,
+      "sha256": "8f28c235cf12217163ee6721ab03d2e73baa38b7cea19217cc2d33db831d2fd6"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7251,
-      "sha256": "de6c2ccf18b9fb6fb71abfa52b6a4719e837291e4f412b241cfeecba94cc84e2"
+      "bytes": 7407,
+      "sha256": "dc0382c6099fec5b5fce76b55693b6965e5855c1c8244489154a1a36397694b9"
     },
     {
       "path": "plugins/merged-worker-archiver/package-lock.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 23597,
-      "sha256": "8b5a71a7090aad8a877ee3a8938b032e38f62580744e3bb65eeb8149673e6ac5"
+      "bytes": 23701,
+      "sha256": "cc549ab210e3827b7447e7b1407dc677b9e6f1e5fbf1f00acba63b9b4ebe4162"
     },
     {
       "path": "plugins/merged-worker-archiver/package.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 1132,
-      "sha256": "651bbb65146e1d3aaffff4c495c28cd47c3d1e45f3e50fe63d0c8b84df06d66e"
+      "bytes": 1133,
+      "sha256": "aad0da7f5eff16650329e2948505940ee3c7d3be6e052d23cc99ce3f411a3911"
     },
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
       "plugin": "merged-worker-archiver",
-      "bytes": 503,
-      "sha256": "348705c27d13477981c1a16dd75671ca7fb2ba217043f3e230ea4696365926d2"
+      "bytes": 430,
+      "sha256": "5117cbb887b06716a02c408fb89f69789acf872b0395553baf2121107ac9f1fe"
     },
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
@@ -3760,8 +3760,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/daemon.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 2737,
-      "sha256": "525e722afd3a57305026df70aeb2c9db153ccf291362a35815691d37d89c956d"
+      "bytes": 2769,
+      "sha256": "2d2e2b0fee9840db3920cc5cbaa34e9e63dc78c4311e31ab515b10cd7ae1e2c1"
     },
     {
       "path": "plugins/merged-worker-archiver/server/evaluate.ts",
@@ -3802,8 +3802,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/peer-session.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 8579,
-      "sha256": "b4ddba42f98bfe994b29f8474a04bb6592370d5aa73984fdb5fa015581f3d10a"
+      "bytes": 8611,
+      "sha256": "5c2dc2ff3b23e70e35299098eb469a0c8df3e62c2cb621411a215720c0bb77a5"
     },
     {
       "path": "plugins/merged-worker-archiver/server/peers.ts",
@@ -3858,6 +3858,12 @@
       "plugin": "merged-worker-archiver",
       "bytes": 1000,
       "sha256": "d2533899f9deff38dffd4a1f259e57e90b1fea6b0eba6e738ba4076aeb03e562"
+    },
+    {
+      "path": "plugins/merged-worker-archiver/server/worker-notices.ts",
+      "plugin": "merged-worker-archiver",
+      "bytes": 7536,
+      "sha256": "298ce93ba9f57dd42fca72c29f5fe4f47a0f82f2c3a17e94efe1e2a9dab7a01b"
     },
     {
       "path": "plugins/merged-worker-archiver/test/config.test.ts",
