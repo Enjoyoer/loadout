@@ -376,31 +376,35 @@ rustdesk_back() { if [[ $OS == Darwin ]]; then rd_app "$B/RustDesk.app"; else su
 # GenUI is vendored in Loadout, so a new npm release becomes a re-vendor pull request there (normal CI, merge and
 # sync install it), never a host install. Runs only with UPDATE_LOADOUT.
 genui() {
-  local r=${UPDATE_LOADOUT:-} cur new w; [[ -n $r && ( $ONLY == "  " || $ONLY == *" genui "* ) ]] || return 0
+  local r=${UPDATE_LOADOUT:-} cur new w c=; [[ -n $r && ( $ONLY == "  " || $ONLY == *" genui "* ) ]] || return 0
   git -C "$r" fetch -q origin main || return 0
   cur=$(git -C "$r" show origin/main:plugins/genui/package.json | json 'j.version'); new=$(npm view paseo-plugin-genui version)
+  # No newer npm release: follow upstream main when its HEAD is not the vendored commit.
+  if ! newer "$new" "$cur"; then c=$(git ls-remote https://github.com/anh-chu/paseo-plugin-genui HEAD | cut -c1-40)
+    git -C "$r" show origin/main:plugins/genui/VENDORING.md | grep -q "$c" && c= || new=$cur-${c:0:12}; fi
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' genui "$cur" "${new:-?}"; return 0; fi
-  [[ -n $new ]] && newer "$new" "$cur" && ! grep -qxF "genui $new" "$ST/said" 2>/dev/null || return 0
-  w=$S/genui-$new; step genui_pr "$r" "$w" "$new"
-  if [[ $? == 0 ]]; then once "genui $new" "GenUI $new is on npm (vendored $cur): re-vendor PR $(cat "$w.url") opened; CI decides, then merge and sync" loadout
-  else once "genui $new" "GenUI $new is on npm (vendored $cur): opening the re-vendor PR failed ($(tail -1 "$LOG" | cut -c1-160))" loadout; fi
+  [[ -n $new ]] && { newer "$new" "$cur" || [[ -n $c ]]; } && ! grep -qxF "genui $new" "$ST/said" 2>/dev/null || return 0
+  w=$S/genui-$new; step genui_pr "$r" "$w" "$new" "$c"
+  if [[ $? == 0 ]]; then once "genui $new" "GenUI $new is upstream (vendored $cur): re-vendor PR $(cat "$w.url") opened; CI decides, then merge and sync" loadout
+  else once "genui $new" "GenUI $new is upstream (vendored $cur): opening the re-vendor PR failed ($(tail -1 "$LOG" | cut -c1-160))" loadout; fi
   git -C "$r" worktree remove --force "$w" 2>/dev/null
 }
 genui_pr() {
-  local r=$1 w=$2 v=$3 c i; git -C "$r" worktree remove --force "$w" 2>/dev/null || true
+  local r=$1 w=$2 v=$3 c=$4 i=git p; git -C "$r" worktree remove --force "$w" 2>/dev/null || true
   git -C "$r" worktree add -q -B "auto/genui-$v" "$w" origin/main; cd "$w/plugins/genui"
-  c=$(npm view "paseo-plugin-genui@$v" gitHead); i=$(npm view "paseo-plugin-genui@$v" dist.integrity)
+  p=github:anh-chu/paseo-plugin-genui#$c
+  [[ -n $c ]] || { p=paseo-plugin-genui@$v; c=$(npm view "$p" gitHead); i=$(npm view "$p" dist.integrity); }
   find . -mindepth 1 -maxdepth 1 ! -name VENDORING.md -exec rm -rf {} +
-  rm -f "$S"/paseo-plugin-genui-*.tgz; npm pack -q --pack-destination "$S" "paseo-plugin-genui@$v" >/dev/null  # npm checks the integrity
-  tar -xzf "$S/paseo-plugin-genui-$v.tgz" --strip-components 1
+  rm -f "$S"/paseo-plugin-genui-*.tgz; npm pack -q --ignore-scripts --pack-destination "$S" "$p" >/dev/null  # npm checks the integrity
+  tar -xzf "$S"/paseo-plugin-genui-*.tgz --strip-components 1
   for f in package-lock.json tsconfig.json; do curl -fsSL -m 60 -o "$f" "https://raw.githubusercontent.com/anh-chu/paseo-plugin-genui/$c/$f"; done
   node -e 'const fs=require("fs"),f="gallery/data/coverage-summary.json";if(fs.existsSync(f)){const j=JSON.parse(fs.readFileSync(f));
     fs.writeFileSync(f,JSON.stringify(Object.fromEntries(Object.entries(j).map(([k,x])=>[k.replace(/^\/.*?\/(?=[^/]*plugin-genui\/)/,"/example/project/"),x])),null,2)+"\n")}'
   perl -pi -e "s/paseo-plugin-genui\@[0-9.]+/paseo-plugin-genui\@$v/g; s{sha512-[A-Za-z0-9+/=]+}{$i}g; s/\b[0-9a-f]{40}\b/$c/g" VENDORING.md
-  cd "$w"; git add -A; git commit -qm "Vendor GenUI $v from npm"
+  cd "$w"; git add -A; git commit -qm "Vendor GenUI $v ($p)"
   python3 scripts/generate_manifest.py; git add -A; git commit -qm "Refresh manifest for GenUI $v"
   git push -q -u origin "auto/genui-$v"
-  gh pr create --head "auto/genui-$v" --title "Vendor GenUI $v" --body "Automatic re-vendor of npm paseo-plugin-genui@$v (upstream $c). check_io.py pins the GenUI files it acknowledges; a changed pin fails CI and needs the usual re-audit." > "$w.url"
+  gh pr create --head "auto/genui-$v" --title "Vendor GenUI $v" --body "Automatic re-vendor of $p (upstream $c). check_io.py pins the GenUI files it acknowledges; a changed pin fails CI and needs the usual re-audit." > "$w.url"
 }
 
 # Idle agents still on a replaced CLI: reload each one whose provider's CLI changed after the agent last started
