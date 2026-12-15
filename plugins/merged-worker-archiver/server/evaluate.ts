@@ -69,7 +69,7 @@ const NO_PR_FALLTHROUGH = ["dirty(ignored=", "not-merged(", "no-branch-commits",
 
 export function isPmAgent(agent: AgentView): boolean {
   const role = agent.labels?.role?.trim().toLowerCase();
-  if (role === "pm") return true;
+  if (role === "pm" || role === "mpm") return true;
   if (role === "worker" || typeof agent.title !== "string") return false;
   const title = agent.title.trim();
   return !title.startsWith("Worker:") && PM_TITLE.test(title);

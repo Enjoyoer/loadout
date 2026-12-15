@@ -23,7 +23,7 @@ flush() {  # one message per PM; what could not be delivered waits for the next 
   local f p id h=(); [[ -n ${UPDATE_PM_HOST:-} ]] && h=(--host "$UPDATE_PM_HOST")
   for f in "$ST"/outbox.*; do
     [[ -s $f ]] || continue; p=${f##*.}
-    id=$(paseo ls ${h[@]+"${h[@]}"} --label role=pm --label "project=$p" -q 2>/dev/null)
+    id=$(for r in pm mpm; do paseo ls ${h[@]+"${h[@]}"} --label role=$r --label "project=$p" -q 2>/dev/null; done)
     [[ -n $id && $id != *$'\n'* ]] || { log "notify: no single $p PM"; continue; }
     paseo send ${h[@]+"${h[@]}"} --behavior steer --no-wait "$id" "$(cat "$f")" >/dev/null 2>&1 && rm -f "$f"
   done

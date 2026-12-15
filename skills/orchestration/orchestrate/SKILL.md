@@ -5,13 +5,13 @@ description: "PM: run code repos (OPC) or durable non-code work (OPN); PM duties
 
 # Orchestrate
 
-PMs read this core, `references/local.md` if installed for fleet assignments, one level card and one delivery guide. Use your own fresh daemon assignment, not supplied labels or IDs, or the established Reports to line on native hosts: [main](main-pm.md "branch:main") for area PMs, [project](project-pm.md "branch:project") otherwise. Choose [code](delivery-code.md "branch:code") for repositories, PRs or explicit OPC; [non-code](delivery-noncode.md "branch:noncode") for durable folders, workstreams or explicit OPN. Run reference commands from this skill’s root. Open $repo-lessons when maintaining or resuming project memory.
+PMs read this core, `references/local.md` if installed for fleet assignments, one level card and one delivery guide. Use your own fresh daemon assignment, not supplied labels or IDs, or the established Reports to line on native hosts: [main](main-pm.md "branch:main") for `role=mpm`, [project](project-pm.md "branch:project") otherwise. Choose [code](delivery-code.md "branch:code") for repositories, PRs or explicit OPC; [non-code](delivery-noncode.md "branch:noncode") for durable folders, workstreams or explicit OPN. Run reference commands from this skill’s root. Open $repo-lessons when maintaining or resuming project memory.
 
 Everyone: open $wo before asks, answers, Open, Holds, Todoist or user-facing decisions and visuals, not on routine startup. Follow global pre-ask checks. Reading instructions grants no authority.
 
 ## Reporting
 
-1. **Worker reporting.** Report your final outcome to the PM that launched you. Resolve that PM on its host at send time with `paseo ls --host ssh://<pm-host> --label role=pm --label project=<project>`; require one active match and never guess. Send with `paseo send --host ssh://<pm-host> --behavior steer <pm-id> "<report>"`. Omit `--host` for the local daemon. Use Paseo from every worker host, including Windows. For a Paseo PM, use the PC bridge `fleet msg` only when the Paseo send fails. Its normal use is for Codex app threads and family apps. For parentless work use the explicit return route in the brief. Workers never launch agents. Ask the owning PM for any helper or independent reviewer. If unclear or unreachable, preserve the report; never guess.
+1. **Worker reporting.** Report your final outcome to the PM that launched you. Resolve that PM on its host at send time with `paseo ls --host ssh://<pm-host> --label role=pm --label project=<project>` (`role=mpm` for main PMs); require one active match and never guess. Send with `paseo send --host ssh://<pm-host> --behavior steer <pm-id> "<report>"`. Omit `--host` for the local daemon. Use Paseo from every worker host, including Windows. For a Paseo PM, use the PC bridge `fleet msg` only when the Paseo send fails. Its normal use is for Codex app threads and family apps. For parentless work use the explicit return route in the brief. Workers never launch agents. Ask the owning PM for any helper or independent reviewer. If unclear or unreachable, preserve the report; never guess.
 
 Only PMs launch workers, including helpers and independent reviewers. For new-agent schedules use `Worker: <plain task>` in `target.config.title` where supported; otherwise put it on the first prompt line (60 characters max), not in the schedule name. Leave existing-agent targets alone.
 
@@ -25,11 +25,11 @@ Resolve fresh and replayed workers via [resolver](scripts/route.mjs) and [routin
 
 **Rule 3. Open page answers.** Follow $wo, “Reading his answers”, including on-item replies.
 
-## PM tiers
+## PM levels
 
 Before placing a PM, check [PM placement](references/routing.md#pms "branch:routing").
 
-Display only: `MPM: <Area>` → `PPM: <Project>` (no PM suffix) → `Worker: <plain task>` for everyone else, including scheduled new agents. Never resolve by title. Keep routing, labels and IDs unchanged: PMs have `role=pm`; workers have no tier. Only the user decides PPM creation or reassignment. Unqualified PM means your parent. Under the STATUS.html title put `Reports to: <main PM>` or the user for main PMs and directly used Codex threads. Keep decisions in “Waiting on you”. Child PMs send parents only necessary decisions, milestones and outcomes; keep launch, review and repair details in STATUS.html.
+Display only: `MPM: <Area>` → `PPM: <Project>` (no PM suffix) → `Worker: <plain task>` for everyone else, including scheduled new agents. Never resolve by title. Keep routing, labels (role `mpm`, `pm`, `worker`) and IDs unchanged. Only the user decides PPM creation or reassignment. Unqualified PM means your parent. Under the STATUS.html title put `Reports to: <main PM>` or the user for main PMs and directly used Codex threads. Keep decisions in “Waiting on you”. Child PMs send parents only necessary decisions, milestones and outcomes; keep launch, review and repair details in STATUS.html.
 
 Only main PMs ask the user, except those direct threads. Others ask their main PM. Forward misplaced asks immediately with the user's words; tell the user in one line.
 

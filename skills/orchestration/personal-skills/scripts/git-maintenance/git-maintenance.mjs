@@ -150,9 +150,16 @@ function stateDir() {
 function sendLine(a, line) {
   if (!a.notify.length) return false;
   const host = a.notifyHost ? ["--host", a.notifyHost] : [];
-  const ls = run([...a.notify, "ls", ...a.labels.flatMap((l) => ["--label", l]), "--json", ...host], { timeout: 60 });
-  const agents = parseOrNull(ls.out);
-  if (!ls.ok || !Array.isArray(agents) || agents.length !== 1 || typeof agents[0].id !== "string") return false;
+  // role=pm also finds a main PM (role=mpm).
+  const sets = a.labels.includes("role=pm") ? [a.labels, a.labels.map((l) => (l === "role=pm" ? "role=mpm" : l))] : [a.labels];
+  const agents = [];
+  for (const labels of sets) {
+    const ls = run([...a.notify, "ls", ...labels.flatMap((l) => ["--label", l]), "--json", ...host], { timeout: 60 });
+    const found = parseOrNull(ls.out);
+    if (!ls.ok || !Array.isArray(found)) return false;
+    agents.push(...found);
+  }
+  if (agents.length !== 1 || typeof agents[0].id !== "string") return false;
   return run([...a.notify, "send", "--no-wait", ...host, agents[0].id, line], { timeout: 60 }).ok;
 }
 

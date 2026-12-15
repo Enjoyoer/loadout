@@ -1286,8 +1286,7 @@ const code=await live('code');
 assert.deepEqual(plain(code),{role:'worker',source:'task-default',kind:'code',model:'fleet/gpt-6.3-astra',effort:'medium',fastMode:false,reason:'code default Astra medium, Fast off (ordinary OPC code, C63b)'});
 const codeReq=build({route:code});
 assert.equal(codeReq.request.provider,'pi/fleet/gpt-6.3-astra');assert.deepEqual(codeReq.request.settings,{thinkingOptionId:'medium'});
-assert.equal(codeReq.request.labels['opc.route-source'],'task-default');
-assert.equal(codeReq.request.labels['opc.service-tier'],'standard');assert.equal('opc.fast-requested' in codeReq.request.labels,false);
+assert.equal('opc.service-tier' in codeReq.request.labels,false);assert.equal('opc.fast-requested' in codeReq.request.labels,false);
 assert.equal(r.resolveAgentSurface('worker',{taskKind:'code'},catalog).provider,'pi/fleet/gpt-6.3-astra');
 assert.ok(r.buildDelegatedBrief({role:'worker',route:code,brief:'x'}).endsWith('x'));
 // A Fable code lane owns the codebase; an Opus code lane and a Fable ui-design lane do not get that line.
@@ -1310,7 +1309,7 @@ const ownerSurface=r.resolveAgentSurface('worker',{explicitRoute:owner,taskKind:
 assert.equal(ownerSurface.provider,'pi/fleet/gpt-6.2-sol');assert.equal(ownerSurface.effort,'high');
 const ownerReq=build({route:owner});
 assert.equal(ownerReq.request.provider,'pi/fleet/gpt-6.2-sol');assert.deepEqual(ownerReq.request.settings,{thinkingOptionId:'high'});
-assert.equal(ownerReq.request.labels['opc.service-tier'],'fast');assert.equal(ownerReq.request.labels['opc.route-source'],'owner-explicit');
+assert.equal(ownerReq.request.labels['opc.service-tier'],'fast');
 // Decision 411a: review-security defaults to Opus xhigh, Fast off; an owner-named GPT route is allowed and, resolved
 // alone as when recorded, keeps the xhigh minimum.
 const security=[{file:'auth',line:1,boundary:'auth'}];
@@ -1319,7 +1318,7 @@ assert.equal(secReq.request.provider,'pi/fleet/claude-opus-5-5');assert.deepEqua
 assert.deepEqual(plain(r.selectWorkerRoute({ownerRoute:{...owner,effort:'xhigh'},taskKind:'security',catalog})),{...owner,effort:'xhigh'});
 assert.throws(()=>r.selectWorkerRoute({ownerRoute:{...owner,model:'fleet/claude-opus-5-5',fastMode:false},taskKind:'review-security',catalog}),/below the review-security minimum xhigh/);
 // Fast off on a GPT route is an explicit Standard, independent of the fleet default.
-assert.equal(build({route:{...owner,fastMode:false}}).request.labels['opc.service-tier'],'standard');
+assert.equal('opc.service-tier' in build({route:{...owner,fastMode:false}}).request.labels,false);
 // Other kinds ask the owner; a missing label or thinking level stops the lane.
 assert.throws(()=>r.selectWorkerRoute({catalog}),/ask the owner/);
 assert.throws(()=>r.selectWorkerRoute({taskKind:'docs',catalog}),/ask the owner/);

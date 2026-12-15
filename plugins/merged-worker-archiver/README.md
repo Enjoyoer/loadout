@@ -105,7 +105,7 @@ Every decision is `skip` unless its applicable gates pass. Reasons appear verbat
 | `empty-disposable-workspace` | Archive reason: non-worktree under a disposable root, no non-archived agents, no running scripts, status and grace gates passed. |
 | `already-archiving` | Paseo is already archiving it. |
 | `no-directory` | Workspace has no directory. |
-| `pm-agent` | The `role` label wins for `pm` and `worker` (case-insensitive). Otherwise `Worker:` excludes a title; `MPM:`, `PPM:` or a legacy standalone `PM` identifies a PM. |
+| `pm-agent` | The `role` label wins for `pm`, `mpm` and `worker` (case-insensitive). Otherwise `Worker:` excludes a title; `MPM:`, `PPM:` or a legacy standalone `PM` identifies a PM. |
 | `no-agents` | Worktree with no live agents (opt in with `allowAgentlessWorkspaces`). In a full sweep, workspace cleanup decides it instead. |
 | `agent-running` / `agent-initializing` | Any agent running or initializing. |
 | `agent-status-<s>` | Any agent in a status other than `idle` or `closed` (for example `error`). |
@@ -241,7 +241,7 @@ made outside Paseo and not committed are not activity.
 A kept agentless worktree is reported once, with its path, branch, last commit, age since
 last activity, and why it was kept. The owner is the parent named by the
 `paseo.parent-agent-id` (full id) or `parent` (id prefix) label of the worktree's last agent,
-when that parent is live. Otherwise it is the one live agent labelled `role=pm` whose
+when that parent is live. Otherwise it is the one live agent labelled `role=pm` (or `role=mpm`) whose
 `project` label matches, case-insensitively, the last agent's `project` label or the
 workspace's project name. The owner is resolved again just before sending. With several, or
 with none here and none on a peer daemon, the plugin logs `notify-unrouted` and sends
@@ -283,7 +283,7 @@ the connection, the plugin goes away, or the peer budget ends.
 
 1. The last agent's `paseo.parent-agent-id` (full id; `parent` is not used): a live, not
    archived agent with exactly that id on the peer.
-2. Otherwise the peer's live `role=pm` agents whose `project` label matches as above.
+2. Otherwise the peer's live `role=pm` (or `role=mpm`) agents whose `project` label matches as above.
 
 The owner must be unique across all peers: the parent on exactly one peer, else exactly one
 project PM across all of them. Several matches log `notify-unrouted` with `several owners on
@@ -356,11 +356,11 @@ does not affect workspace cleanup's kept-worktree report.
 
 **The PM.** Up the item's parent labels, `paseo.parent-agent-id` or `parent` (for a
 workspace, those of its last agent), through live agents to the first PM, at most 8 links,
-so a sub-worker goes to its worker's PM. Else the one live `role=pm` agent matching the
+so a sub-worker goes to its worker's PM. Else the one live `role=pm` (or `role=mpm`) agent matching the
 item's `project` label or workspace project name. With none here, the `peerHosts` daemons
 are asked as in PMs on other daemons, except that a parent found on a peer that is not a PM
 is climbed there to the first PM, and with none above it the project names met on the way
-are matched to a peer's `role=pm` agent. With none or several, the item is logged
+are matched to a peer's `role=pm` (or `role=mpm`) agent. With none or several, the item is logged
 `stale-unrouted` once a day and nothing is sent, unless `staleArchiveAll` is on (below).
 
 **Messages.** Each PM gets one message listing its items (at most 50): name and id, status
@@ -418,10 +418,10 @@ Every full sweep archives each **finished worker** on this daemon, so a PM no lo
 finished workers by hand (it still may, at once). A live agent is a finished worker when all of
 these hold, on a fresh read and again right before the archive:
 
-1. **Not a PM or long-lived agent.** No `role=pm`, `role=pm-*` (for example `pm-backup`) or
+1. **Not a PM or long-lived agent.** No `role=pm`, `role=mpm`, `role=pm-*` (for example `pm-backup`) or
    `role=relay` label; with no `role` label at
    all, no PM title per `pm-agent` above; no
-   `tier=program` or `tier=project` label; no `keep=1` label; no `noarchive` label; not a background
+   `keep=1` label; no `noarchive` label; not a background
    agent. Set `keep=1` (`paseo agent update <id> --label keep=1`) to hold one.
 2. **Done.** Status `closed` with no activity for 60 minutes, or `idle` with none for 24 hours.
    Activity is the stale sweep's agent activity: the newest of `createdAt`, `updatedAt`,
@@ -656,7 +656,7 @@ reload. Loading takes about 10 s.
 When armed, the turn hooks tell the exact parent (a live `role=pm` agent here or on
 `peerHosts`) about a worker error or an idle completion without a report.
 For cross-host CLI runs, set the full `paseo.parent-agent-id`. The worker host's archiver
-must list the parent's host in `peerHosts`. PMs, relays, PM tiers and background agents
+must list the parent's host in `peerHosts`. PMs, relays and background agents
 are excluded. Archive holds (`keep=1` and `noarchive`) do not silence notices.
 The first failure records the child in `plugin-state/merged-worker-archiver/worker-errors.json`;
 retries stay silent until a completed turn clears it. On idle completion, check the parent

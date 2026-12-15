@@ -34,7 +34,7 @@ For one hard ordinary code job, the PM may choose `route.mjs --class code --name
 
 ## PMs
 
-Use the directory containing the project’s own `STATUS.html` as the PM’s cwd. Before creation or transfer, run `paseo ls --global --label role=pm --json` on each involved host. If another unarchived PM owns the destination cwd, stop and report the host, cwd and conflicting agent ID.
+Use the directory containing the project’s own `STATUS.html` as the PM’s cwd. Before creation or transfer, run `paseo ls --global --label role=pm --json`, and again with `role=mpm`, on each involved host. If another unarchived PM owns the destination cwd, stop and report the host, cwd and conflicting agent ID.
 
 Use `--class pm --project NAME` for a project PM, `--class main-pm --project NAME` for a main PM, or `--class pm --named unstuck`. Read the returned profile and fallback chain, not a Worker request. A provider change needs a new agent.
 

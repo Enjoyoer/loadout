@@ -2,7 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 
 export default function contribute(server: PluginServerContext) {
   server.addHook("agent.open.before", async ({ request }) => {
-    if (request.labels.role !== "pm" || !request.capabilities.appendSystemPrompt) return;
+    if (!["pm", "mpm"].includes(request.labels.role ?? "") || !request.capabilities.appendSystemPrompt) return;
 
     // Labels are data, not arbitrary system instructions.
     const project = request.labels.project ?? "";

@@ -1590,7 +1590,7 @@ export function inputKind(text) {
  * is attended for every input too, on any Claude model: the plugin moves it after two such failures in a row. Every
  * other agent, and an Opus PM's plain account 429, is as above.
  */
-export const isPmLabels = labels => typeof labels?.role === 'string' && labels.role.trim().toLowerCase() === 'pm';
+export const isPmLabels = labels => typeof labels?.role === 'string' && ['pm', 'mpm'].includes(labels.role.trim().toLowerCase());
 export function accountAttendance({ mode, labels, input, model, cpa = false }) {
   if (mode === 'print' || mode === 'json') return { unattended: true, reason: 'headless' };
   const pm = isPmLabels(labels);

@@ -41,4 +41,4 @@ An outbound action for the user (email, call, order, payment, post or quote to a
 
 Confirm a message to another PM arrived. For a Codex app thread, use `codex-send --notify HOST THREAD -`: it returns at once, and the outcome (reply, busy, duplicate, failure or timeout) arrives later as one Paseo message. Correct a wrong broadcast at once, and verify with a fresh scan that anything it started has stopped.
 
-Main-PM duties are in the program-tier card selected at core entry, never inferred from this delivery type.
+Main-PM duties are in the main-PM card selected at core entry, never inferred from this delivery type.
