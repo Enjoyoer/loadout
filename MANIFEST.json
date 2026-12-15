@@ -160,8 +160,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4972,
-      "sha256": "c29f7bdac76cf6d516578bf8f492ca24210484c7650a171e7063d886d665e248"
+      "bytes": 4944,
+      "sha256": "03fcafb6126d0eb89f26726c6f8f540edae0439410e33cfb19305436cf236ef7"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
