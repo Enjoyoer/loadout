@@ -160,8 +160,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4856,
-      "sha256": "f9f889ae7aea4ab0ecae5073243ffef946f6dc8c419cc685228135adce28e7f0"
+      "bytes": 4972,
+      "sha256": "c29f7bdac76cf6d516578bf8f492ca24210484c7650a171e7063d886d665e248"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -244,8 +244,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 6752,
-      "sha256": "80223c19407a0d5b22114248bb217c1be460cc112a72c198651aaced3c958736"
+      "bytes": 7041,
+      "sha256": "15be766b6a084a5536421108691f0b81d4d9c502c6b28c508237acd69737325a"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -734,8 +734,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 16433,
-      "sha256": "4a96c2137ba3bbb98336e4e83edbeb4e61ea105b63165a5cf506944d4d0bf59d"
+      "bytes": 16815,
+      "sha256": "5f74c1dba5678514e2277c954c7038d3eb48f51a3cd2df941a1eaead711a51db"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
