@@ -129,6 +129,20 @@
       "sha256": "cb252a59564c96c48ea033559b02378d9ece6a9080637bf33d576ee8170c571b"
     },
     {
+      "path": "skills/orchestration/attribution/SKILL.md",
+      "category": "orchestration",
+      "skill": "attribution",
+      "bytes": 2406,
+      "sha256": "ee20df4213f0fc2ea72557eefe8322c93d03504dac37c27aa84f9e6a56a115be"
+    },
+    {
+      "path": "skills/orchestration/attribution/agents/openai.yaml",
+      "category": "orchestration",
+      "skill": "attribution",
+      "bytes": 235,
+      "sha256": "bf325c91031873bb3b012db65aa195908bac00226e7cdd327e7b91641ee9e221"
+    },
+    {
       "path": "skills/orchestration/handoff/SKILL.md",
       "category": "orchestration",
       "skill": "handoff",
@@ -146,8 +160,8 @@
       "path": "skills/orchestration/hill-climb/SKILL.md",
       "category": "orchestration",
       "skill": "hill-climb",
-      "bytes": 7276,
-      "sha256": "e3fa3e73f73bf2b240dae49be1e2dbc4a3ac75a1bb34fd0ebd4f02aa712b9f0c"
+      "bytes": 7200,
+      "sha256": "6afcabf2ca5d882d86f0d7e2ab3ce6463374407749480454c246af7fc9ed9dc8"
     },
     {
       "path": "skills/orchestration/hill-climb/agents/openai.yaml",

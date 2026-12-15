@@ -1,0 +1,4 @@
+interface:
+  display_name: "Attribution"
+  short_description: "Trace time, storage, spending or ownership to its sources"
+  default_prompt: "Use $attribution to show where this resource goes, who uses it and what we could safely cut."
