@@ -26,7 +26,7 @@ HOSTS = {
     "schema_version": 2, "source_host": "laptop", "transport": "ssh",
     "hosts": [
         {"name": "laptop", "os": "macos", "clients": ["claude"], "sync": ["skills", "providers", "client-config"],
-         "exclude_skills": ["sample"]},
+         "exclude_skills": ["call-coach"]},
         {"name": "desktop", "os": "linux", "clients": ["codex", "claude"],
          "sync": ["skills", "plugins", "providers", "client-config"],
          "paseo": {"plugin_root": "~/plugins", "stage": ["orphan-project-sweeper"], "install": []}},
@@ -119,7 +119,7 @@ class SyncTest(unittest.TestCase):
                                                    "providers": "updated", "client-config": "skipped"})
         self.assertTrue((self.root / "hosts/desktop/.config/loadout/fleet/hosts.json").exists())
         self.assertTrue((self.root / "hosts/desktop/plugins/orphan-project-sweeper/node_modules").exists())
-        self.assertFalse((self.root / "hosts/laptop/.claude/skills/sample").exists())
+        self.assertFalse((self.root / "hosts/laptop/.claude/skills/call-coach").exists())
 
         code, out = self.sync()
         self.assertEqual(code, 0, out)

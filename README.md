@@ -137,7 +137,7 @@ Keep secrets in a secrets manager and authenticate locally. Never commit credent
 | Engineering (`engineering`) | `codebase-design`, `improve-codebase-architecture`, `uv-python` |
 | Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` |
 | Orchestration (`orchestration`) | `attribution`, `handoff`, `hill-climb`, `orchestrate`, `personal-skills`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` |
-| Planning and writing (`planning-writing`) | `call-coach`, `sample` |
+| Planning and writing (`planning-writing`) | `call-coach` |
 | Research and documentation (`research-docs`) | `find-docs`, `liteparse`, `tco-search` |
 | Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design`, `playwright` |
 

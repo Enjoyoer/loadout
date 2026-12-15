@@ -433,8 +433,8 @@
       "path": "skills/orchestration/personal-skills/fleet/example/hosts.json",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 1432,
-      "sha256": "dd49f386f2e39b3b1a43210c0f11e73caaced65b49b511bdaa9ed05388fcb52f"
+      "bytes": 1436,
+      "sha256": "0e9af99d614c497da7a42f18481ea521b53b88bba0bf664033ae8407aea24cc9"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/mcp-servers-overlay.json",
@@ -841,20 +841,6 @@
       "skill": "call-coach",
       "bytes": 102164,
       "sha256": "657b8c217e6a8e328952ee9344e9e70b41607f7d31da4b12bf7e852cc03caaa3"
-    },
-    {
-      "path": "skills/planning-writing/sample/SKILL.md",
-      "category": "planning-writing",
-      "skill": "sample",
-      "bytes": 2301,
-      "sha256": "9cc32d97308c20b015b7b0aa1cda9830cebfe0dd2ca88ae9c4e8cdc3e945eb95"
-    },
-    {
-      "path": "skills/planning-writing/sample/agents/openai.yaml",
-      "category": "planning-writing",
-      "skill": "sample",
-      "bytes": 267,
-      "sha256": "3b7ba4552b3f9d77b9f730a66d158bd582efb2790f48343bf898ca1e783cdf66"
     },
     {
       "path": "skills/research-docs/find-docs/LICENSE.txt",
