@@ -209,8 +209,8 @@
       "path": "skills/orchestration/opc/references/routing.md",
       "category": "orchestration",
       "skill": "opc",
-      "bytes": 6099,
-      "sha256": "7003f4b4510757bf5f4dec51ae19ae9c8f3a4b1966dd8b2bed70e66b23db7bd4"
+      "bytes": 6625,
+      "sha256": "288606aa29b59a957bd6632192180cdcae79ed91f9c8789b8b25173ed1583bdc"
     },
     {
       "path": "skills/orchestration/opc/references/shared-pm-rules.md",
@@ -370,8 +370,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 5421,
-      "sha256": "f5e038ff231648342ab7888287c6a85b093a3a8459d2799f8eebefe6786b760f"
+      "bytes": 4895,
+      "sha256": "f01bfdfad5a5f1fb764b8313444a6d8bc1ddb0eb89e03387efae6d353117ddcb"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
