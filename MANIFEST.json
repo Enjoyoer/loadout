@@ -496,8 +496,8 @@
       "path": "skills/orchestration/personal-skills/scripts/client_config_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 28905,
-      "sha256": "1a1e668132b57ff1e64c3988b6dd599180aaaa708c0cbcd60e76e4d3fe439342"
+      "bytes": 28916,
+      "sha256": "c54116e7d0424369ad7241a1c46f78795046e45e52ecee94e4f787ab8abe2b86"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/fleet.py",
