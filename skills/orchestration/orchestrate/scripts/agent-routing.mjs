@@ -441,12 +441,12 @@ export const CURSOR_OVERFLOW_SOURCE = 'cursor-overflow';
 export const CURSOR_OVERFLOW_LABEL = 'cursor-overflow';
 export const CURSOR_OVERFLOW_RUNTIME = rowOutput('CP-F-CUR');
 export const CURSOR_OVERFLOW_REASON = 'code overflow while Claude is off pace and both agy models cannot launch: Cursor Neon, 300k context, Fast off, no Max or Auto';
-// Policy constants: an authenticated fresh Cursor plan_usage reading (the stock `paseo usage` report of source cursor,
+// Policy constants: an authenticated fresh reading of the Cursor pool the lane's model draws (Neon is a third-party model) (the stock `paseo usage` report of source cursor,
 // last success within the max age) must be strictly below this used percentage.
 export const CURSOR_USAGE_MAX_USED_PCT = 98;
 export const CURSOR_USAGE_MAX_AGE_MS = 10 * 60 * 1000;
 export const CURSOR_USAGE_SOURCE = 'cursor';
-export const CURSOR_USAGE_WINDOW = 'plan_usage';
+export const CURSOR_USAGE_WINDOW = 'third_party_usage';
 // The existing bounded native Cursor path runs only on the configured Cursor host entry (remote-target.mjs), a linux host.
 export const CURSOR_HOST_PLATFORM = 'linux';
 const CURSOR_EXCLUSIONS_MAX = 64;
