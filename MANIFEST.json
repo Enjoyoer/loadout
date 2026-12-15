@@ -489,8 +489,8 @@
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 3715,
-      "sha256": "3d615b583fad2002e14ab739024669f8d846836985f4a987efb08f060375cb46"
+      "bytes": 3862,
+      "sha256": "109dde8e6915914ecbed68a5fec925a3fa6fc04e4ebfd907f1275a4b6a4f414d"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
