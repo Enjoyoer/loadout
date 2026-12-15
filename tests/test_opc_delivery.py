@@ -3353,7 +3353,7 @@ class OpcDeliveryTest(unittest.TestCase):
             "      id: 'rep-1', account: { label: 'acct-secret-label' }, sourceId: 'cursor', sourceLabel: 'Cursor',\n"
             "      fetchedAt: new Date().toISOString(),\n"
             "      successfulAt: new Date(Date.now() - 1000 * Number(env.FAKE_CURSOR_USAGE_AGE_S ?? 5)).toISOString(),\n"
-            "      report: { status: 'available', windows: [{ id: 'plan_usage', label: 'Total', usedPct: Number(env.FAKE_CURSOR_USED_PCT),\n"
+            "      report: { status: 'available', windows: [{ id: 'third_party_usage', label: 'Third Party', usedPct: Number(env.FAKE_CURSOR_USED_PCT),\n"
             "        resetsAt: '2026-12-01T00:00:00Z' }] } }] },\n"
             "    fetchAgent: async ({ agentId }) => {\n"
             "      const agents = JSON.parse(env.FAKE_REMOTE_AGENTS || '{}');\n"
@@ -3482,12 +3482,12 @@ class OpcDeliveryTest(unittest.TestCase):
               /cursor\\/gemini-4-neon.*missing or stale/);
             process.env.FAKE_CURSOR_USAGE_AGE_S = '5';
 
-            // 2. Fresh authenticated plan_usage below the policy max -> cursor/gemini-4-neon on the configured Cursor host BEFORE Sol.
+            // 2. Fresh authenticated third_party_usage below the policy max -> cursor/gemini-4-neon on the configured Cursor host BEFORE Sol.
             const att = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }});
             // Only the usage code and its last-success time leave the reader; no figure, window, or account label.
             assert.equal(att.cursorUsage, 'ok');
             assert.equal(Number.isFinite(att.cursorUsageAt), true);
-            assert.equal(/usedPct|plan_usage|acct-secret-label|:40[,}}]/.test(JSON.stringify(att)), false);
+            assert.equal(/usedPct|third_party_usage|acct-secret-label|:40[,}}]/.test(JSON.stringify(att)), false);
             const curCtx = {{ task: readTask(cleanTaskPath), lane: 'bounded-fix', target: cursorHost, remote: att }};
             const curRes = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: curCtx }});
             assert.equal(curRes.route.source, CURSOR_OVERFLOW_SOURCE);

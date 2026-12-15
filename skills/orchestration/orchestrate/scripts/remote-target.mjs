@@ -88,7 +88,7 @@ const answered = (payload, what) => {
 
 // Decision 398a quota preflight, read on the same authenticated connection (the stock `paseo usage` report, cached, no
 // prompt or refresh): exactly one available `cursor` report whose last success is fresh, with exactly one numeric
-// `plan_usage` window. 'ok' below the policy maximum, 'spent' at or above it (positive unavailability), else 'unknown'.
+// `third_party_usage` window. 'ok' below the policy maximum, 'spent' at or above it (positive unavailability), else 'unknown'.
 // Only this code and the report's last-success time (`at`, re-checked for age wherever the reading is used) leave here;
 // no figure, reset, or account label does.
 const UNKNOWN_USAGE = Object.freeze({ state: 'unknown', at: null });
