@@ -300,7 +300,7 @@ function tomlKeys(text) {
   });
   return keys;
 }
-function ownCheck(before, after, top, sections, removeTop) {
+function ownCheck(before, after, top, sections, removeTop = []) {
   const managed = new Set([...Object.keys(top), ...removeTop,
     ...Object.entries(sections).flatMap(([name, keys]) => Object.keys(keys).map(k => name + "." + k))]);
   const now = tomlKeys(after), bad = [];
@@ -449,7 +449,7 @@ try {
     const before = bytes.toString("utf8");
     const sections = withHostEntries(before, p.codex.sections);
     const r = mergeToml(before, p.codex.top, sections, p.codex.removeTop, p.hold_removal);
-    ownCheck(before, r.text, p.codex.top, sections, p.codex.removeTop);
+    ownCheck(before, r.text, p.codex.top, sections, p.codex.removeTop || []);
     const report = {}, lines = before.split(/\r?\n/), kinds = tomlScan(lines);
     let first = kinds.findIndex(l => l.kind === "header");
     if (first < 0) first = lines.length;

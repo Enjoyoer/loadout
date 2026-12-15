@@ -30,7 +30,6 @@ CODEX_TOML = "\r\n".join([
     "# my settings",
     'model = "host-model"',
     'approval_policy = "never"',
-    'model_provider = "example_router"',
     "",
     "",
     "[projects.alpha]",
@@ -104,7 +103,7 @@ class ClientConfigTest(unittest.TestCase):
         section = lines[lines.index("[model_providers.example_router]"):]
         self.assertEqual(section[:5], ["[model_providers.example_router]", 'base_url = "https://router.example.test/v1"',
                                        "# keep this comment", 'extra = "kept"', 'wire_api = "responses"'])
-        self.assertIn("desktop (remote): codex CHANGED -model_provider,approval_policy,+sandbox_mode,"
+        self.assertIn("desktop (remote): codex CHANGED approval_policy,+sandbox_mode,"
                       "model_providers.example_router.base_url,+model_providers.example_router.wire_api", out)
         self.assertIn('host-local model="host-model"', out)
 
@@ -137,8 +136,6 @@ class ClientConfigTest(unittest.TestCase):
         settings = json.loads((self.home("laptop") / ".claude/settings.json").read_text())
         self.assertEqual(settings["theme"], "dark")
         self.assertEqual(settings["env"], {"LOCAL_ONLY": "1", "CLAUDE_CODE_SUBAGENT_MODEL": "example-small"})
-        # Only the remote role removes model_provider, so the local host keeps its own.
-        self.assertIn('model_provider = "example_router"', (self.home("laptop") / ".codex/config.toml").read_text())
         self.assertFalse((self.root / "calls.log").exists(), "the source host runs locally")
 
     def test_backup_then_idempotent(self):
