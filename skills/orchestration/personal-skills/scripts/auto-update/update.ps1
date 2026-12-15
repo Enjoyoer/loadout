@@ -241,7 +241,7 @@ $tailscale = @{
 function Flush {  # one message per PM; what could not be delivered waits for the next run
   $h = if ($env:UPDATE_PM_HOST) { @('--host', $env:UPDATE_PM_HOST) } else { @() }
   foreach ($f in Get-ChildItem "$St\outbox.*" -ErrorAction SilentlyContinue) {
-    try { $id = @(foreach ($r in 'pm', 'mpm') { X paseo.cmd ls @h --label "role=$r" --label "project=$($f.Extension.TrimStart('.'))" -q } | Where-Object { $_ })
+    try { $id = @($(foreach ($r in 'pm', 'mpm') { X paseo.cmd ls @h --label "role=$r" --label "project=$($f.Extension.TrimStart('.'))" -q }) | Where-Object { $_ })
       if ($id.Count -ne 1) { throw "$($id.Count) PM matches" }
       X paseo.cmd send @h --behavior steer --no-wait $id[0] ((Get-Content $f.FullName) -join "`n") | Out-Null; Remove-Item $f.FullName } catch { Log "notify: $_" }
   }
