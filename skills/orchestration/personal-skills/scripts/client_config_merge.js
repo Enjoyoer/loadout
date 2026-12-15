@@ -306,7 +306,7 @@ function ownCheck(before, after, top, sections, removeTop = []) {
   const now = tomlKeys(after), bad = [];
   for (const [k, v] of tomlKeys(before))
     if (now.get(k) !== v && (own(k) || !managed.has(k))) bad.push(`${k} ${v} -> ${now.get(k) ?? "(removed)"}`);
-  if (bad.length) throw new Error(`refused, nothing written: the sync would change Tri's own config.toml choices: ${bad.join("; ")}`);
+  if (bad.length) throw Object.assign(new Error(`refused, config.toml not written: the sync would change Tri's own choices: ${bad.join("; ")}`), { own: true });
 }
 
 // An optimistic update. Read the file and merge; back up exactly the bytes read, under a name no other run uses;
@@ -444,7 +444,7 @@ try {
   if (!p.codex.skip) checkConfigPath(fs, path, os, codexFile);
   if (p.codex.skip) result.codex = { status: "host-owned" };
   else if (!fs.existsSync(codexFile)) result.codex = { status: "absent" };
-  else result.codex = update(p, codexFile, bytes => {
+  else try { result.codex = update(p, codexFile, bytes => {
     if (bytes === null) throw new Error("config.toml disappeared during the merge, so nothing was written");
     const before = bytes.toString("utf8");
     const sections = withHostEntries(before, p.codex.sections);
@@ -459,7 +459,7 @@ try {
     }
     return { status: r.changes.length ? "changed" : "unchanged", changes: r.changes, held: r.held, report,
              after: r.text === before ? null : r.text };
-  });
+  }); } catch (e) { if (!e.own) throw e; result.codex = { status: "refused", error: e.message }; }
 
   const claudeFile = path.join(os.homedir(), ".claude", "settings.json");
   checkConfigPath(fs, path, os, claudeFile);

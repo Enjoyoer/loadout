@@ -166,6 +166,8 @@ def describe(name: str, result: dict) -> list:
         lines.append(f"{name}: codex absent, skipped")
     elif codex["status"] == "host-owned":
         lines.append(f"{name}: codex host-owned, skipped")
+    elif codex["status"] == "refused":
+        lines.append(f"{name}: codex FAILED: {codex['error']}")
     else:
         state = "CHANGED " + ",".join(codex["changes"]) if codex["changes"] else "unchanged"
         backup = f" (backup {codex['backup']})" if codex.get("backup") else ""
@@ -199,6 +201,8 @@ def describe(name: str, result: dict) -> list:
 
 
 def status_of(result: dict, dry_run: bool) -> str:
+    if result["codex"]["status"] == "refused":
+        return "FAILED"
     changed = any(result.get(k, {}).get("status") == "changed" for k in ("codex", "claude", "claude_mcp", "pi_mcp", "antigravity_mcp"))
     if not changed:
         return "same"
