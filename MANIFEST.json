@@ -174,8 +174,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 5039,
-      "sha256": "e3bd33790043f21d6142fe2e8dddf408bff773eb7eabdcd2e4cb4318f1216a67"
+      "bytes": 4960,
+      "sha256": "6d432c4014d3a9fa96f7f9fca2c844cb7d4d0af20ea4211b0e6eabd256c8140b"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -4300,8 +4300,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 3841,
-      "sha256": "ae78737bd6c1649e03c26f19bd4f98f7ffcd5a9a1b22e49920a2b33c5efc0e99"
+      "bytes": 3847,
+      "sha256": "771cb27f9ef6b27bedd5e19f5a30443b85a5d7e4c0cab7df145211704c7d17c8"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
