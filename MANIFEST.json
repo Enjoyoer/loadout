@@ -482,8 +482,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 32248,
-      "sha256": "70f5e8a746a57b0c998f88729e15dc3a616d4716249cd501cb33e44e3f15447a"
+      "bytes": 32379,
+      "sha256": "a7fbf7f7bdb708fb93c43b077a0a8d03d6f353f03b80b3e863dab8537357a8a3"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
