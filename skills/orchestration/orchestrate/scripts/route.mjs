@@ -38,7 +38,7 @@ import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach|advisor> [--project NAME (pm, main-pm)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
-  '[--task TASK_JSON --lane SLUG] [--bench] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
+  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] [--title T] [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
 export { PARITY_OPUS_REASON };
@@ -1053,13 +1053,59 @@ function withBench(flags, result) {
   return { out: { ...result.out, bench }, summary: [result.summary, ...lines].join('\n') };
 }
 
+// Launch: a prompt (or --brief-file) after the route flags runs `paseo run` on the resolved route and prints the new id.
+// --host, --cwd, --title and repeated --label go to paseo run; role and project labels follow the class.
+const LAUNCH_MODE = { codex: 'full-access', claude: 'bypassPermissions' };
+function splitLaunch(argv) {
+  const launch = { labels: [] }, rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const key = argv[i].slice(2);
+    if (['host', 'cwd', 'title', 'label', 'brief-file'].includes(key) && argv[i + 1] != null) {
+      if (key === 'label') launch.labels.push(argv[++i]); else launch[key] = argv[++i];
+    } else if (!argv[i].startsWith('--') && (i === 0 || !argv[i - 1].startsWith('--') || BOOLEAN_FLAGS.includes(argv[i - 1].slice(2)))) {
+      launch.prompt = argv[i];
+    } else rest.push(argv[i]);
+  }
+  if (launch['brief-file']) launch.prompt = readFileSync(launch['brief-file'], 'utf8');
+  return { launch: launch.prompt ? launch : null, rest };
+}
+async function launchAgent(out, launch, flags) {
+  if (out.launchable === false || out.proofRequired) throw Error(`route not launchable: ${out.reason}`);
+  const family = out.provider.split('/')[0], cls = flags[flags.indexOf('--class') + 1];
+  const project = flags.includes('--project') ? flags[flags.indexOf('--project') + 1] : null;
+  const role = cls === 'main-pm' ? 'mpm' : cls === 'pm' ? 'pm' : 'worker';
+  const labels = [`role=${role}`, ...(project ? [`project=${project}`] : []), ...launch.labels,
+    ...(family === 'pi' && out.fast ? ['opc.service-tier=fast'] : [])];
+  const env = { ...process.env };
+  if (launch.host && process.env.PASEO_AGENT_ID) { delete env.PASEO_WORKSPACE_ID; labels.push(`paseo.parent-agent-id=${process.env.PASEO_AGENT_ID}`); }
+  const args = ['run', '--no-wait', '--json', '--provider', out.provider, ...(out.effort ? ['--thinking', out.effort] : []),
+    ...(LAUNCH_MODE[family] ? ['--mode', LAUNCH_MODE[family]] : []), ...(launch.host ? ['--host', launch.host] : []),
+    ...(launch.cwd ? ['--new-workspace', 'local', '--cwd', launch.cwd] : []), ...(launch.title ? ['--title', launch.title] : []),
+    ...labels.flatMap(label => ['--label', label]), launch.prompt];
+  // Windows: cmd.exe cannot carry a multi-line brief, so run the node command line that paseo.cmd wraps.
+  let cmd = 'paseo';
+  if (process.platform === 'win32') {
+    const shim = readFileSync(join(process.env.APPDATA, 'npm', 'paseo.cmd'), 'utf8');
+    const [, script] = /node\.exe"\s+"([^"]+)"/i.exec(shim) ?? [];
+    if (!script) throw Error('paseo.cmd: node command line not found');
+    cmd = process.execPath; args.unshift(script); env.PATH = join(process.env.ProgramFiles, 'Git', 'usr', 'bin') + ';' + env.PATH;
+  }
+  const { stdout } = await promisify(execFile)(cmd, args, { env, maxBuffer: 1 << 24 });
+  const made = JSON.parse(stdout), agent = Array.isArray(made) ? made[0] : made;
+  return agent.id ?? agent.agentId;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    const { out, summary } = await main(process.argv.slice(2));
-    // Say when the published inputs could not be used, instead of showing class defaults silently.
-    const inputs = lastRouteInputsRead();
-    const unusable = inputs && inputs !== 'ok' && inputs !== 'missing' ? inputs : null;
-    console.error(summary + (unusable ? ` inputs=${unusable}` : ''));
-    console.log(JSON.stringify(unusable ? { ...out, routeInputs: unusable } : out, null, 2));
+    const { launch, rest } = splitLaunch(process.argv.slice(2));
+    const { out, summary } = await main(rest);
+    if (launch) { console.error(summary); console.log(await launchAgent(out, launch, rest)); }
+    else {
+      // Say when the published inputs could not be used, instead of showing class defaults silently.
+      const inputs = lastRouteInputsRead();
+      const unusable = inputs && inputs !== 'ok' && inputs !== 'missing' ? inputs : null;
+      console.error(summary + (unusable ? ` inputs=${unusable}` : ''));
+      console.log(JSON.stringify(unusable ? { ...out, routeInputs: unusable } : out, null, 2));
+    }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

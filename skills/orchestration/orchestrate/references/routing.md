@@ -2,7 +2,9 @@
 
 Run from the `orchestrate` skill directory. Choose a class in [lane operation](lane-operation.md "branch:routing"). The policy lives in `scripts/route-table.mjs`.
 
-Prefer agent-scoped creation with `notifyOnFinish: true`. For `paseo run`, keep `PASEO_AGENT_ID` locally. Across daemons use `env -u PASEO_WORKSPACE_ID paseo run --host ssh://<alias> --label "paseo.parent-agent-id=${PASEO_AGENT_ID:?}"` with a target workspace or directory. The CLI does not register a finish subscription. Verify the parent on the target. The worker host's merged-worker-archiver must list the parent's host in `peerHosts`. Before launch compare the **exact** model ID with `paseo provider models <provider> --json` there; never append a context suffix or remove a provider prefix from an ID.
+## Launch
+
+Launch every agent, PMs included, with `node scripts/route.mjs --class CLASS [--project NAME] [--host ssh://ALIAS] [--cwd DIR] [--title TITLE] [--label K=V]... (--brief-file FILE | "PROMPT")`. It resolves the route, runs `paseo run` with it, sets `role` (and `project`), links the parent across hosts, and prints the new agent ID. Never pass a provider, model, effort or mode yourself. The worker host's merged-worker-archiver must list the parent's host in `peerHosts`.
 
 ## Resolve
 
