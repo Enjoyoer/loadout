@@ -401,6 +401,7 @@ genui_pr() {
   node -e 'const fs=require("fs"),f="gallery/data/coverage-summary.json";if(fs.existsSync(f)){const j=JSON.parse(fs.readFileSync(f));
     fs.writeFileSync(f,JSON.stringify(Object.fromEntries(Object.entries(j).map(([k,x])=>[k.replace(/^\/.*?\/(?=[^/]*plugin-genui\/)/,"/example/project/"),x])),null,2)+"\n")}'
   perl -pi -e "s/paseo-plugin-genui\@[0-9.]+/paseo-plugin-genui\@$v/g; s{sha512-[A-Za-z0-9+/=]+}{$i}g; s/\b[0-9a-f]{40}\b/$c/g" VENDORING.md
+  [[ $i == git ]] && perl -pi -e "s/^Source: npm \`[^\`]*\`, (Apache-2\.0)\. The npm integrity is \`git\`\. The package identifies upstream/Source: upstream Git main (no newer npm release), \$1. Packed from/" VENDORING.md
   cd "$w"; git add -A; git commit -qm "Vendor GenUI $v ($p)"
   python3 scripts/generate_manifest.py; git add -A; git commit -qm "Refresh manifest for GenUI $v"
   git push -q -u origin "auto/genui-$v"
