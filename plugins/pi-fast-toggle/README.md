@@ -1,6 +1,6 @@
 # Pi Fast toggle
 
-Per-agent composer controls. Requires **Paseo 0.15**. Fast requests a service tier for eligible Pi agents. Effort offers the selected model's advertised thinking levels for any provider. Neither changes models, global provider defaults, prompts, or other agents. Fast never changes thinking; Effort never changes labels.
+Per-agent composer controls. Requires **Paseo 0.21.3 or newer**. Fast requests a service tier for eligible Pi agents. Effort offers the selected model's advertised thinking levels for any provider. Neither changes models, global provider defaults, prompts, or other agents. Fast never changes thinking; Effort never changes labels.
 
 ## Keyboard shortcuts: desktop and web only
 
@@ -48,6 +48,44 @@ These markers and overlay behaviors are implementation details, not public focus
 - The directory subscription handles existing agents, pagination, live label/model changes, reconnect snapshots, removals, and late async results after cleanup. The button uses Paseo's native icon, label, accessible title, pending state, and error toast on desktop and compact/mobile layouts.
 
 There is no Command Center item: agent items had no per-model visibility predicate when this was checked on an older Paseo. An unconditional item would expose Fast for non-capable models, contrary to this plugin's scope.
+
+## Server hooks
+
+These run even without Fast routing settings. Disable the three former standalone plugins before upgrading. Keep the history state directory for crash recovery.
+
+### PM bootstrap
+
+Install the orchestrate skill and its private `references/local.md` for each PM provider. Set `role=pm` (`role=mpm` for a main PM) and `project=<slug>` at creation. On each interactive open (including resume, reload and provider switch), the hook appends one reminder to the system prompt for PMs only. Missing or non-slug project names get a generic PM reminder. An in-session model change keeps the session prompt; reload after changing labels. Providers must support appended system prompts. The hook does not read files or enforce compliance.
+
+### Workspace folder titles
+
+For a directory source, `workspace.create.before` fills an omitted title with the folder name. After creation (including worktrees), `workspace.create.after` replaces only blank names or names matching the current branch, `main`, `master`, `trunk` or `develop` with the basename of the actual working directory. Each rename is logged.
+
+### History of deleted worktrees
+
+Paseo starts the provider in the agent's stored directory to load history. If that worktree is gone, the spawn would fail with ENOENT. The shared `agent.open.before` hook checks the directory before applying the PM reminder.
+
+- **History open of a missing worktree directory:** the plugin creates a link at the missing path that points to an empty, read-only directory, `<PASEO_HOME>/plugin-state/history-cwd-fallback/empty` (a junction on Windows). The provider starts there, so the timeline opens. Six seconds after the last history open that needed it, the plugin removes the link. That is long enough for the provider to start, and no longer. The provider keeps running in the empty directory, which stays valid. The agent's stored directory never changes.
+- **Where it links:** only a path strictly inside Paseo's worktrees root, which is `worktrees.root` in `<PASEO_HOME>/config.json` when set and otherwise `<PASEO_HOME>/worktrees`. Containment is decided on the resolved path text, without following links. The path's parent must already exist. Every directory from the root down to that parent must be a real directory, not a link, and must hold no `.git` entry, so a link never lands inside a live git work tree. The plugin never creates a directory there. For any other missing path it does nothing, and the history read fails as it would without the plugin.
+- **Present directory:** nothing happens. The provider runs in its real directory, exactly as without the plugin.
+- **Any other open of a linked path:** this covers a new turn, an unarchive and a new agent. The plugin refuses it with `Working directory does not exist`, as Paseo itself refuses once the link is gone. A real turn never runs in the stand-in.
+
+Sending a message to an archived agent whose worktree is missing works like this. Paseo first loads the agent for history, which the plugin cannot tell apart from a timeline open, so that load may create the link. Paseo then opens the agent for the turn, and the plugin refuses that open. The agent stays archived and no turn runs.
+
+Each link is recorded in `<PASEO_HOME>/plugin-state/history-cwd-fallback/links.json` before it is made. When the plugin stops, it removes its links at once. After a crash, it removes any recorded link the next time it starts. A path is removed only while it is still a link to the plugin's own empty directory. If something wrote into that directory through a link, the plugin leaves the link in place and stops making new links until the directory is empty again. Either case writes a log line. A ledger that cannot be read is moved aside (`links.json.bad-<time>`) and logged. Links made by the running plugin are still removed, because it keeps its own record of them.
+
+#### Known limits
+
+- **The six-second window.** While a link exists, the missing worktree looks present to the rest of Paseo. If someone restores the agent's archived workspace in those seconds, Paseo takes its "unarchive" path instead of "restore". It does not recreate the worktree, and it rewrites the workspace record as a plain directory workspace (`kind: "directory"`, with no branch or worktree root). After the link is gone, that workspace can no longer be restored as a worktree; the git branch and its commits are unaffected. Opening an archived agent and then clicking restore within six seconds hits this. Wait a few seconds after opening the agent before you restore. Likewise, `paseo run --cwd <that path>` in the window creates a stray directory workspace at that path before the plugin refuses the agent. The title hooks do not prevent this.
+- **A crashed plugin.** If the plugin process dies while a link exists, the link stays and the refusal of other opens is off. A send to that agent can then unarchive it and run a real turn in the read-only stand-in. Paseo marks the plugin `failed` and does not restart it; a reload or daemon restart removes the link.
+- **Refusal is by path text.** An alias of a live link is not refused: a different letter case in the root part on a case-insensitive disk, the real path under a symlinked worktrees root, or a symlink elsewhere that points in. Paseo stores agent directories in one form, so this needs a hand-made directory.
+- **The root's own ancestors are not checked for git.** The `.git` guard covers the worktrees root and the directories below it. If `worktrees.root` is inside a git repository, a link shows in that repository's `git status` for those seconds. If the root is reached through a symbolic link, Paseo stores real paths that are outside the configured root, so the plugin does nothing.
+- An agent whose working directory was a subdirectory of a deleted worktree, or whose directory lay outside the worktrees root, still cannot open its history. That is no worse than without the plugin.
+- On Windows the empty directory is not read-only, since an ACL deny did not stop writes in testing. The plugin checks that the directory is empty before each link and before each removal.
+- History opens that need a link run one at a time. A worktrees root on a slow or hung network mount can delay them past Paseo's plugin request timeout. Paths outside the root are never touched on disk.
+- A ledger moved aside after a crash loses the links it listed. Those links stay until they are removed by hand.
+- Removal checks the link and then removes it. A link replaced by something else in the moment between those two steps could still be removed.
+- Two plugin processes sharing one Paseo home, for example one left orphaned by a daemon crash, could each overwrite the other's ledger entries.
 
 ## Configure and install, only on an authorized host
 

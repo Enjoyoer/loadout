@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { readConfig } from "../server/config.ts";
+import { readConfig } from "../server/orphans/config.ts";
 
 it("defaults to unarmed", () => {
   assert.equal(readConfig().armed, false);

@@ -1,7 +1,7 @@
 {
   "id": "pi-fast-toggle",
-  "description": "Composer Fast shortcuts and per-agent thinking level menu",
+  "description": "Composer Fast shortcuts and per-agent thinking level menu, PM reminders, workspace folder titles and archived history access",
   "requirements": {
-    "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
+    "paseo": ">=0.21.3"
   }
 }

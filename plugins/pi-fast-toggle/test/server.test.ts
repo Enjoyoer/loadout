@@ -14,9 +14,9 @@ async function fixture(model='example-sol',labels:Record<string,string>={}){
  await writeFile(join(root,'runtime.json'),JSON.stringify({python:process.env.PYTHON??(process.platform==='win32'?'python':'python3')}));await writeFile(join(root,'credential.py'),'print("fixture-key")\n');
  await writeFile(join(root,'agent/models.json'),JSON.stringify({providers:{fleet:{api:'openai-responses',baseUrl:base,models:[{id:model}]}}}));
  const handlers=new Map<string,any>();let configured=true;
- contribute({registerSettings(){return {read:async()=>({status:'ready',values:{runtimeRoot:configured?root:''}})}},handle(contract:any,fn:any){handlers.set(contract.name,fn)}} as any);
+ const dispose=contribute({addHook(){return ()=>{}},registerSettings(){return {read:async()=>({status:'ready',values:{runtimeRoot:configured?root:''}})}},handle(contract:any,fn:any){handlers.set(contract.name,fn)}} as any);
  const context={paseo:{agents:{ref(){return {refresh:async()=>({agent})}}}}};
- return {call:(method:string,input:any)=>handlers.get(method)(input,context),get agent(){return agent},setAgent(v:any){agent=v},setRows(v:any[]){rows=v},fail(){fail=true},unconfigure(){configured=false},get writes(){return writes},async cleanup(){for(const [name,value] of [['PASEO_HOME',env.home],['PASEO_HOST',env.host]]as const)if(value===undefined)delete process.env[name];else process.env[name]=value;await new Promise<void>(r=>server.close(()=>r()));await rm(root,{recursive:true,force:true})}};
+ return {call:(method:string,input:any)=>handlers.get(method)(input,context),get agent(){return agent},setAgent(v:any){agent=v},setRows(v:any[]){rows=v},fail(){fail=true},unconfigure(){configured=false},get writes(){return writes},async cleanup(){await dispose();for(const [name,value] of [['PASEO_HOME',env.home],['PASEO_HOST',env.host]]as const)if(value===undefined)delete process.env[name];else process.env[name]=value;await new Promise<void>(r=>server.close(()=>r()));await rm(root,{recursive:true,force:true})}};
 }
 // No label on a priority route is the fleet default, Standard. Luna is fixed on, and an ultrafast label on a
 // priority-only catalog row requests Fast, as the routing does.

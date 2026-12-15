@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { resolveDaemonTarget } from "./vendor/daemon-target.ts";
+import { resolveDaemonTarget } from "../vendor/daemon-target.ts";
 
 // The PluginServerContext passed to contribute() carries no Paseo SDK handle; the
 // hook-supplied `paseo` (PaseoApi) only exists inside hook and RPC callbacks, and it
@@ -9,7 +9,7 @@ import { resolveDaemonTarget } from "./vendor/daemon-target.ts";
 // connection, exactly the way the Paseo CLI does, and uses the typed
 // DaemonClient.removeProject() that `paseo project delete` itself calls.
 
-export { resolveDaemonTarget, type DaemonTarget } from "./vendor/daemon-target.ts";
+export { resolveDaemonTarget, type DaemonTarget } from "../vendor/daemon-target.ts";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const clientId = `cid_plugin_orphan_sweeper_${randomUUID().replace(/-/g, "")}`;

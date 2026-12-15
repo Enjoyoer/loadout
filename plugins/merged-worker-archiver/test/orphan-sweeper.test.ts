@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { it, type TestContext } from "node:test";
-import { readConfig } from "../server/config.ts";
-import { OrphanProjectSweeper, type SweeperApi, type SweeperHost } from "../server/sweeper.ts";
+import { readConfig } from "../server/orphans/config.ts";
+import { OrphanProjectSweeper, type SweeperApi, type SweeperHost } from "../server/orphans/sweeper.ts";
 
 type Project = Awaited<ReturnType<SweeperApi["listProjects"]>>["projects"][number];
 

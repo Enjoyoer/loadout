@@ -2,6 +2,10 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { config, inspect, toggle, effortInspect, effortSet } from "./shared/contracts";
 import { inspectEffort, setEffort } from "./server/effort";
 import { runtime, catalog, requestedState, tierCapable, lunaModel, writeTier } from "./server/routing";
+import registerWorkspaceTitles from "./server/workspace-folder-title";
+import registerHistory from "./server/history-cwd-fallback";
+import { pmReminder } from "./server/pm-bootstrap";
+
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(config);
   server.handle(effortInspect, ({ agentId }, { paseo }) => inspectEffort(paseo, agentId));
@@ -41,5 +45,15 @@ export default function contribute(server: PluginServerContext) {
     if (result?.labels?.["opc.service-tier"] !== (fast ? "fast" : "standard")) throw Error("Tier update was not confirmed");
     return { capable: true, ...requestedState(result.labels), fixed: false };
   });
-  return () => {};
+  const removeTitles = registerWorkspaceTitles(server);
+  const history = registerHistory();
+  const removeOpen = server.addHook("agent.open.before", async ({ request }) => {
+    await history.check(request);
+    return pmReminder(request);
+  });
+  return async () => {
+    removeOpen();
+    removeTitles();
+    await history.stop();
+  };
 }

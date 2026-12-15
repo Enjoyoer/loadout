@@ -24,15 +24,13 @@ SHARED = PLUGINS / "_shared"
 CONSUMERS = {
     "atomic-json.ts": (
         "cache-aware-autocompact",
-        "history-cwd-fallback",
         "merged-worker-archiver",
+        "pi-fast-toggle",
         "usage-limit-auto-resume",
     ),
     "daemon-target.ts": (
         "cache-aware-autocompact",
-        "history-cwd-fallback",
         "merged-worker-archiver",
-        "orphan-project-sweeper",
         "pi-fast-toggle",
         "usage-limit-auto-resume",
     ),
@@ -42,8 +40,8 @@ CONSUMERS = {
     ),
     "fs-probe.ts": (
         "cache-aware-autocompact",
-        "history-cwd-fallback",
         "merged-worker-archiver",
+        "pi-fast-toggle",
         "usage-limit-auto-resume",
     ),
     "turn-input.ts": (

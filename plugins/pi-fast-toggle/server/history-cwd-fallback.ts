@@ -1,7 +1,6 @@
 import path from "node:path";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { CwdBridge } from "./server/bridge.ts";
-import { paseoHome } from "./server/vendor/daemon-target.ts";
+import { CwdBridge } from "./bridge";
+import { paseoHome } from "./vendor/daemon-target";
 
 // Server-only plugin. When Paseo opens an archived agent's history (agent.session_open with
 // purpose "history") and the agent's stored cwd, a Paseo worktree, no longer exists, the provider
@@ -19,7 +18,7 @@ import { paseoHome } from "./server/vendor/daemon-target.ts";
 // respawn for later timeline reads.
 const HOLD_MS = 6_000;
 
-export default function contribute(server: PluginServerContext) {
+export default function registerHistory() {
   const home = paseoHome();
   const bridge = new CwdBridge({
     paseoHome: home,
@@ -29,13 +28,11 @@ export default function contribute(server: PluginServerContext) {
   });
   void bridge.sweep();
 
-  const removeBefore = server.before("agent.session_open", async ({ request }) => {
-    if (request.purpose === "history") await bridge.open(request.cwd, request.agentId);
-    else await bridge.refuseStandIn(request.cwd);
-  });
-
-  return async () => {
-    removeBefore();
-    await bridge.stop();
+  return {
+    async check(request: { purpose: string; cwd: string; agentId: string }) {
+      if (request.purpose === "history") await bridge.open(request.cwd, request.agentId);
+      else await bridge.refuseStandIn(request.cwd);
+    },
+    stop: () => bridge.stop(),
   };
 }

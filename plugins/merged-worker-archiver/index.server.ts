@@ -1,3 +1,4 @@
+import { registerOrphans } from "./server/orphans/register.ts";
 import { defineSettings } from "@getpaseo/plugin";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { ConfigSchema, SETTINGS_ID, SETTINGS_VERSION, type ArchiverConfig } from "./server/config.ts";
@@ -149,15 +150,17 @@ export default function contribute(server: PluginServerContext) {
         cleanupMode: config ? (config.armed && config.armWorkspaceCleanup ? "armed" : "dry-run") : "config-invalid",
         staleSweep: config ? (config.staleSweep ? "on" : "off") : "config-invalid",
         finishedWorkerArchive: config ? config.finishedWorkerArchive : "config-invalid",
-        config,
+        config: config && { ...config, orphanProjects: undefined },
         daemon: target,
       })}`,
     );
   });
+  const stopOrphans = registerOrphans(loadConfig);
   void scheduleNextSweep(STARTUP_DELAY_MS);
 
   return () => {
     stopped = true;
+    stopOrphans();
     removeNotices();
     removeHiddenDirty();
     removeTurnEnded();

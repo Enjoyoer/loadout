@@ -3,8 +3,6 @@ import { z } from "zod";
 export const DEFAULT_MAX_DELETES_PER_SWEEP = 5;
 export const DEFAULT_SWEEP_INTERVAL_HOURS = 6;
 export const MAX_SWEEP_INTERVAL_HOURS = 168;
-export const SETTINGS_ID = "config";
-export const SETTINGS_VERSION = 1;
 
 // Keep raw values until sweep time so invalid values can fall back with a log.
 // Only literal true can arm the sweeper, regardless of the stored value's type.

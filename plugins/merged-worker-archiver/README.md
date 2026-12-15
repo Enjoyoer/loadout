@@ -1,6 +1,6 @@
 # merged-worker-archiver
 
-Server-only Paseo plugin. Requires Paseo 0.21.0 or newer. It archives worker **worktree** workspaces,
+Server-only Paseo plugin. See [orphan project cleanup](#orphan-project-cleanup) for separate settings and migration. Requires Paseo 0.21.0 or newer. It archives worker **worktree** workspaces,
 and through Paseo's own workspace archive the agents in them, once the worker branch
 is merged into its base. It is **event-driven**: every finished agent turn (PM or
 worker) evaluates the worktrees of that agent's project and repository within seconds.
@@ -157,7 +157,7 @@ A `local_checkout` or `directory` record never claims to be Paseo-owned (cleanup
 that does, `paseo-owned-worktree-record`), so archiving it runs no teardown and deletes no
 file. Archiving a project's last or main checkout record does **not** remove the project:
 `project ls` still lists it, and opening the folder again makes a new record in the same
-project. Only `project.remove` archives a project's workspaces, and `orphan-project-sweeper`
+project. Only `project.remove` archives a project's workspaces, and the orphan sweep
 removes a project only when its root folder is gone.
 
 The plugin never deletes branches, never forces anything itself, and never edits
@@ -318,7 +318,7 @@ Requirements and limits:
 ### Background workspaces and cleanup listings
 
 Every sweep sets `filter.includeBackground` on its workspace and agent listings, as
-`orphan-project-sweeper` does. Full sweeps also list every agent with the archived ones
+the orphan sweep does. Full sweeps also list every agent with the archived ones
 (capped at 50 pages of 200) and the terminals. If that listing or the terminal list fails or
 is incomplete, the sweep logs `cleanup-skipped` (and `cleanupSkipped` in `sweep-done`) and
 runs only the worker path; an armed cleanup action whose fresh re-read fails is skipped or
@@ -710,4 +710,132 @@ archiving armed.
 
 Upgrading a directory install: `npm install && npm run check`, then
 `paseo plugin reload merged-worker-archiver` and confirm `running` in `paseo plugin ls`.
-Existing settings files keep loading.
+Existing archiver settings files keep loading.
+
+## Orphan project cleanup
+
+This independent sweep deletes project rows, not worktrees. The archiver's top-level
+`armed` never enables project deletion.
+
+### Migration from orphan-project-sweeper
+
+Before uninstalling the old plugin, back up both version-1 settings documents under
+`<PASEO_HOME>/plugin-settings/`. Copy the **entire `values` object** from
+`orphan-project-sweeper/config.json` into `values.orphanProjects` in
+`merged-worker-archiver/config.json`. Preserve existing archiver settings. If the
+key already exists, reconcile it before proceeding. For example:
+
+```json
+{"version":1,"values":{"armed":false,"orphanProjects":{"armed":true,"maxDeletesPerSweep":5,"sweepIntervalHours":6}}}
+```
+
+Stop the standalone sweeper before starting this version. Verify the nested values
+against the backup and check `paseo plugin logs merged-worker-archiver` for the
+`[orphan-project-sweeper]` prefix. A missing key means dry-run with defaults and
+logs a warning if the old file still exists. The old file never arms this plugin.
+
+A project is orphaned only when all of these hold at evaluation time:
+
+1. it has zero active (non-archived) workspaces, joined on `projectId`, background workspaces
+   included, and
+2. its `projectRootPath` no longer exists on disk (`lstat` fails with `ENOENT`/`ENOTDIR`),
+   while its parent directory (and, on Windows, its drive root) still exists and is not empty.
+   A root on an unmounted or late-mounting volume is skipped as `parent-missing`, never deleted.
+   An unmounted volume usually leaves its mount point as an empty directory, so an empty parent
+   counts as absent.
+3. On Linux and macOS, every mount point `/etc/fstab` declares over the root path is mounted now.
+   A non-empty parent alone proves nothing, because the directory under a mount point can hold
+   unrelated files. Linux reads `/proc/self/mountinfo` (an automount trigger alone does not count);
+   macOS and other POSIX systems compare the mount point's device id with its parent directory's.
+   A declared mount that is absent skips the project as `mount-absent`. If `/etc/fstab` exists but
+   cannot be read, or the mount table cannot be read, the project is kept as `mount-unverifiable`.
+   A mount the host does not declare (mounted by hand or by a desktop session) looks like a plain
+   directory, so only the empty-parent rule covers it.
+4. On Windows, no existing ancestor of the root is a reparse point. A junction or directory symlink
+   (`lstat` reports a symbolic link), an ancestor `lstat` reports as anything but a directory, a
+   volume mount point (a folder whose device id differs from its parent's), or an ancestor `lstat`
+   cannot read for a reason other than `ENOENT` keeps the project as `mount-unverifiable`. So does
+   a `stat` of the parent or drive root that fails with `EPERM`, `EACCES` or any error other than
+   `ENOENT`, or that finds something other than a directory; a missing or empty parent stays
+   `parent-missing`. A missing folder under plain folders
+   on a present drive is still a candidate.
+
+It defaults to dry-run until `armed` is exactly `true`. It removes Paseo bookkeeping,
+never git branches or repository/worktree directories. The daemon also removes the
+project's custom icon when deleting its row (see Recovery).
+
+### Triggers
+
+- **Startup sweep**: 5 seconds after the plugin loads, every project is evaluated once.
+  The daemon may not accept connections yet while it is still loading plugins, so a sweep
+  that cannot connect retries after 5s, 10s, 20s, 40s, then every 60s, for up to 10 minutes.
+- **Periodic sweep**: when a sweep ends (or gives up), the next full sweep runs after
+  `sweepIntervalHours` (default 6), with the same connection retries.
+
+Every decision logs one stdout line (`paseo plugin logs merged-worker-archiver`) with
+`projectId`, `path`, and a reason (including `would-delete` when unarmed and
+`cap-reached` for candidates beyond the sweep limit): `orphaned(...)`, `path-still-exists`,
+`active-workspaces`, `path-unverifiable`, `parent-missing`, `mount-absent`, `mount-unverifiable`,
+or `project-missing`. The project is re-evaluated immediately before each delete: filesystem and
+mount checks first, then the daemon's workspace count, then the root, parent and mount checks
+once more right before `removeProject`; any absent or unverifiable state skips the delete. A
+workspace listing that is incomplete (a page reports more without a cursor, a cursor repeats,
+or it runs past 50 pages) aborts the sweep without deleting anything. The
+daemon's `project.remove.request` carries only the project ID, so it cannot refuse a row that
+changed after that last check; closing the remaining gap needs a daemon-side precondition on the
+request.
+
+### Orphan settings
+
+Keys below are relative to `values.orphanProjects`. Invalid objects fall back to dry-run.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `armed` | `false` | Only JSON boolean `true` allows deletion. Every other value is dry-run. |
+| `maxDeletesPerSweep` | `5` | Positive safe integer limiting successful deletions per sweep. Invalid values fall back to `5` and log the invalid setting. |
+| `sweepIntervalHours` | `6` | Integer hours from 1 to 168 between the end of one sweep and the next. Read when a sweep ends. Invalid values fall back to `6` and log the invalid setting. |
+
+A full sweep deletes at most the cap, then logs `cap-reached` with each remaining
+candidate's project ID, path, and reason. Those rows stay for the next sweep.
+The next periodic sweep revisits them. Dry-run uses the same cap for `would-delete` previews.
+Skipped candidates and failed deletions do not consume the cap. Every delete or
+`would-delete` preview re-evaluates the project against live daemon and filesystem
+state immediately before the decision.
+
+### Dry run
+
+Preview one full sweep without installing the plugin:
+
+```bash
+npm ci
+npm run dry-run:orphans
+npm run dry-run:orphans -- --host <host:port> --config <values.json>
+```
+
+This opens a short-lived connection to the local daemon using the resolution above,
+logs `would-delete`, `cap-reached`, and skip decisions, and closes the connection.
+`--config` takes a plain settings values object, not the versioned envelope.
+Defaults apply when omitted. The script forces dry-run even if the file says
+`"armed": true`. It does not write settings or call `removeProject`.
+`npm run dry-run:orphans -- --help` prints usage without connecting.
+
+### Recovery
+
+Deletion removes the persisted project record, including its root-path registration,
+custom name, and custom icon metadata. Paseo also removes the custom icon file.
+With this plugin's zero-active-workspace gate, already archived workspace records
+are left in place. Re-adding a directory registers a project again; it does not
+restore the deleted record's customizations or reconnect those old workspace records.
+
+Restore the directory first, then register it with the CLI:
+
+```bash
+paseo project create <project-directory>
+```
+
+`paseo project create --help` describes this as "Register a project directory".
+The 0.9.2 server rejects a missing directory, and allocates a new project ID when no
+active project is registered for that root. Reapply any custom name or icon separately.
+This is registration, not an undo of the removed row.
+
+To disarm, set `values.orphanProjects.armed` to `false`. An in-progress sweep uses the settings it read at the start.

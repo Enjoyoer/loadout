@@ -9,6 +9,8 @@ import { PEER_HOST_PATTERN } from "./peers.ts";
 export const ConfigSchema = z
   .object({
     armed: z.boolean().default(false),
+    // Validated separately so a malformed orphan policy cannot stop worker cleanup.
+    orphanProjects: z.unknown().optional(),
     /**
      * Archive attempts per sweep; the rest are deferred to the next sweep. An armed archive call
      * that fails still uses a slot, and dry-run previews the same number as would-archive.

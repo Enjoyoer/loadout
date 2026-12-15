@@ -35,14 +35,14 @@ function shouldReplace(name: string | null, branch: string | null): boolean {
 }
 
 export default function contribute(server: PluginServerContext) {
-  const removeBefore = server.before("workspace.create", ({ request }) => {
+  const removeBefore = server.addHook("workspace.create.before", async ({ request }) => {
     if (request.title !== undefined && request.title !== null && request.title !== "") return;
     const directory = sourceDirectory(request.source);
     const title = directory ? basenamePortable(directory) : null;
     return title ? { ...request, title } : undefined;
   });
 
-  const removeCreated = server.on("workspace.created", async (event, context) => {
+  const removeCreated = server.addHook("workspace.create.after", async (event, context) => {
     const workspace = event.workspace;
     if (!shouldReplace(workspace.name, await currentBranch(workspace.cwd))) return;
     const title = basenamePortable(workspace.cwd);
