@@ -20,6 +20,7 @@
     "./skills/operations-integrations/bw-login",
     "./skills/operations-integrations/recover-mouse-input",
     "./skills/operations-integrations/wizard",
+    "./skills/orchestration/attribution",
     "./skills/orchestration/handoff",
     "./skills/orchestration/hill-climb",
     "./skills/orchestration/orchestrate",
