@@ -2,7 +2,7 @@
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
-# Tools: claude codex pi agy mcporter node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
+# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
@@ -122,6 +122,18 @@ $pi = @{
 
 # Antigravity CLI: updates itself; the copy kept in the backup folder is the backup.
 $AG = "$LA\agy\bin\agy.exe"
+# Cursor CLI: its launcher runs the newest folder in versions\ (YYYY.MM.DD-commit); versions compare by date, and
+# rollback removes the new folder so the kept one is newest again.
+$CU = "$LA\cursor-agent"
+$cursor = @{
+  cur = { if (Test-Path "$CU\cursor-agent.cmd") { ("$(X "$CU\cursor-agent.cmd" --version)".Trim() -split '-')[0] } }
+  new = { if ((Invoke-RestMethod 'https://cursor.com/install?win32=true' -TimeoutSec 30) -match "\`$version = '([\d.]+)-") { $Matches[1] } }
+  stage = { param($c, $n) if (Busy 'cursor-agent[\\/]versions') { Later 'cursor-agent running' } }
+  apply = { param($c, $n) Invoke-Expression (Invoke-RestMethod 'https://cursor.com/install?win32=true' -TimeoutSec 60) }
+  ok = { param($v) if ((& $cursor.cur) -ne $v) { throw "cursor-agent is not $v" } }
+  back = { param($c, $n) Get-ChildItem "$CU\versions" -Directory -Filter "$n-*" | Remove-Item -Recurse -Force }
+}
+
 $agy = @{
   cur = { if (Test-Path $AG) { ("$(X $AG --version)" -split ' ')[0] } }
   new = { if ("$(Invoke-RestMethod https://antigravity-cli-auto-updater-974169037036.us-central1.run.app -TimeoutSec 30)" -match 'Stable Version: (\d[\d.]*\d)') { $Matches[1] } }
@@ -263,7 +275,7 @@ if ($Mode -eq 'run') {
   Get-ChildItem "$S\*.old" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Flush
 } elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
 
-foreach ($name in 'claude', 'codex', 'pi', 'agy', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
+foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
   $t = Get-Variable $name -ValueOnly; $c = try { "$(& $t.cur)".Trim() } catch { '' }; if (-not $c) { continue }
   $n = try { "$(& $t.new)".Trim() } catch { '' }
