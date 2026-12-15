@@ -1,6 +1,6 @@
 ---
 name: bw-login
-description: "Use Bitwarden for website login, signup and saving or updating logins without seeing values. For any sign-in or sign-up step, \"use bw\" or \"sign into X\"."
+description: "Bitwarden sign-in, signup and saves without seeing values: `bw-login <site>`, `bw-paste <id>`, TOTP `ente-fill <site>`. For any sign-in, \"use bw\" or \"sign into X\"."
 ---
 
 # bw-login
