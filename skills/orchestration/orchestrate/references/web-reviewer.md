@@ -6,7 +6,7 @@ The former [web lane](web-lane.md "runtime") is retired. These review rules stil
 
 These rules bind every review of a candidate, browser or not, and other skills point here.
 
-- **R1 Review budget.** At most one ordinary review per PR. For `review-security`, one round and one fix check of accepted repairs on the repaired head. See [security review escalation](routing.md#security-review-escalation "branch:routing").
+- **R1 Review budget.** One review per task, across heads and PR versions; accepted fixes go in without another round. `review-security` too: the PM checks its fixes by reading the diff. See [security review escalation](routing.md#security-review-escalation "branch:routing").
 - **R2 One reviewer.** The owning PM launches one authoritative reviewer per candidate head at a time. Owner-requested research panels and separately scoped audits are exempt from the count only. Reviewers never launch agents.
 
 ## Collect and repair
