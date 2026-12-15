@@ -1,6 +1,6 @@
 # GenUI vendoring
 
-Source: npm `paseo-plugin-genui@0.3.3-675d62be2676`, Apache-2.0. The npm integrity is `git`. The package identifies upstream Git commit [`675d62be26764348ec0d74f1f29f242dd0ecb889`](https://github.com/anh-chu/paseo-plugin-genui/commit/675d62be26764348ec0d74f1f29f242dd0ecb889).
+Source: upstream Git main (no newer npm release), Apache-2.0. Packed from Git commit [`675d62be26764348ec0d74f1f29f242dd0ecb889`](https://github.com/anh-chu/paseo-plugin-genui/commit/675d62be26764348ec0d74f1f29f242dd0ecb889).
 
 All npm payload files are byte-identical except `gallery/data/coverage-summary.json`, a gallery fixture. Its 21 absolute coverage key prefixes were changed to `/example/project`; test counts and coverage values were not changed. The fixture's original SHA-256 was `eb0f06e16b0a4ddb59e18a3c083bbaacddba63ede2acb8c1d9b7d025bd34f46d`.
 
