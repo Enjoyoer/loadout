@@ -289,6 +289,26 @@ function mergeToml(text, top, sections, removeTop = [], hold = false) {
   return { text: merged, changes, held };
 }
 
+// Tri's own Codex choices: a sync may add these where unset but never change or drop them, nor any key it does not manage.
+const own = k => /^(model|model_reasoning_effort|model_provider)$/.test(k) || k.startsWith("profiles.");
+function tomlKeys(text) {
+  const lines = text.split(/\r?\n/), keys = new Map();
+  let header = [];
+  tomlScan(lines).forEach((l, i) => {
+    if (l.kind === "header") header = l.array ? null : l.keys;
+    else if (l.kind === "key" && header) keys.set([...header, ...l.keys].join("."), lines[i].split("=").slice(1).join("=").trim());
+  });
+  return keys;
+}
+function ownCheck(before, after, top, sections, removeTop) {
+  const managed = new Set([...Object.keys(top), ...removeTop,
+    ...Object.entries(sections).flatMap(([name, keys]) => Object.keys(keys).map(k => name + "." + k))]);
+  const now = tomlKeys(after), bad = [];
+  for (const [k, v] of tomlKeys(before))
+    if (now.get(k) !== v && (own(k) || !managed.has(k))) bad.push(`${k} ${v} -> ${now.get(k) ?? "(removed)"}`);
+  if (bad.length) throw new Error(`refused, nothing written: the sync would change Tri's own config.toml choices: ${bad.join("; ")}`);
+}
+
 // An optimistic update. Read the file and merge; back up exactly the bytes read, under a name no other run uses;
 // write the result to an exclusive temp file and fsync it; then read the file again and rename the temp over it at
 // once if it still holds those bytes. If it changed, the temp and that backup go, and the whole read and merge runs
@@ -427,7 +447,9 @@ try {
   else result.codex = update(p, codexFile, bytes => {
     if (bytes === null) throw new Error("config.toml disappeared during the merge, so nothing was written");
     const before = bytes.toString("utf8");
-    const r = mergeToml(before, p.codex.top, withHostEntries(before, p.codex.sections), p.codex.removeTop, p.hold_removal);
+    const sections = withHostEntries(before, p.codex.sections);
+    const r = mergeToml(before, p.codex.top, sections, p.codex.removeTop, p.hold_removal);
+    ownCheck(before, r.text, p.codex.top, sections, p.codex.removeTop);
     const report = {}, lines = before.split(/\r?\n/), kinds = tomlScan(lines);
     let first = kinds.findIndex(l => l.kind === "header");
     if (first < 0) first = lines.length;
