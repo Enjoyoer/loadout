@@ -25,6 +25,13 @@ def descriptions(root: Path) -> dict:
     return out
 
 
+def text_of(path: Path, absent: str = "") -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return absent
+
+
 def fleet_clis(fleet: Path, skip: set) -> set:
     names = {re.sub(r"\.(cmd|exe|ps1|sh)$", "", f.name) for f in (fleet / "bin").glob("*/*")
              if f.is_file() and not HELPER.search(f.name)}
@@ -35,17 +42,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fleet", default=os.environ.get("LOADOUT_FLEET", str(Path.home() / ".config/loadout/fleet")))
     ap.add_argument("--help-check", action="store_true", help="also run <cli> --help for each fleet CLI on PATH")
+    ap.add_argument("--no-path", action="store_true", help="skip the on-PATH check (CI: the real fleet's commands are absent)")
     a = ap.parse_args()
     fleet = Path(a.fleet)
-    cfg = json.loads((fleet / "cli-lint.json").read_text()) if (fleet / "cli-lint.json").is_file() else {}
-    public, private = descriptions(REPO / "skills"), descriptions(fleet / "skills") if (fleet / "skills").is_dir() else {}
-    agents = (fleet / "global" / "AGENTS.md").read_text(encoding="utf-8") if (fleet / "global" / "AGENTS.md").is_file() else ""
+    cfg = json.loads(text_of(fleet / "cli-lint.json", "{}"))
+    public, private = descriptions(REPO / "skills"), descriptions(fleet / "skills")
+    agents = text_of(fleet / "global" / "AGENTS.md")
     clis, text = fleet_clis(fleet, set(cfg.get("operatorOnly", []))), " ".join([*public.values(), *private.values()]) + " "
     named = set(COMMAND.findall(text)) | set(COMMAND.findall(agents + " "))
     problems = [f"fleet CLI `{c}` is named in no skill description or global AGENTS.md" for c in sorted(clis - named)]
     for skill, desc in {**public, **private}.items():
         problems += [f"{skill}: names `{c}`, which is not a fleet CLI and not on PATH"
-                     for c in COMMAND.findall(desc + " ") if c not in clis and not shutil.which(c)]
+                     for c in COMMAND.findall(desc + " ") if not a.no_path and c not in clis and not shutil.which(c)]
     if a.help_check:
         for c in sorted(clis):
             if shutil.which(c) and subprocess.run([c, "--help"], capture_output=True, timeout=60).returncode:

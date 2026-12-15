@@ -55,7 +55,7 @@ jobs:
         run: node skills/orchestration/orchestrate/scripts/validate-opc.mjs skills/orchestration/orchestrate
       - name: Check fleet CLIs and skill descriptions
         if: matrix.shard == 0
-        run: python3 skills/orchestration/personal-skills/scripts/cli_lint.py --fleet skills/orchestration/personal-skills/fleet/example
+        run: python3 skills/orchestration/personal-skills/scripts/cli_lint.py --fleet skills/orchestration/personal-skills/fleet/example --no-path
       - name: Validate orchestrate non-code delivery
         if: matrix.shard == 0
         run: python3 skills/orchestration/orchestrate/scripts/validate-opn.py
