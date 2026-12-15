@@ -325,8 +325,9 @@ tailscale_apply() {
   if [[ $OS == Darwin ]]; then rm -rf "$B/tailscale"; mkdir -p "$B/tailscale"; cp -p /usr/local/bin/tailscale /usr/local/bin/tailscaled "$B/tailscale/"; ts_put "$(brew --prefix)/Cellar/tailscale/$2/bin"
   else sudo -n apt-get install -y -qq "tailscale=$2"; fi
 }
-tailscale_ok() {  # back on the tailnet within a minute, else the rollback runs at once
-  local i want; want="$1 $(cat "$B/ts-ips")"; for i in $(seq 12); do sleep 5; [[ $(ts 2>/dev/null) == "$want" ]] && break; done
+tailscale_ok() {  # back on the tailnet within a minute; launchd may refuse a just-signed daemon once, so restart it
+  local i n want; want="$1 $(cat "$B/ts-ips")"   # once more before the rollback runs
+  for n in 1 2; do for i in $(seq 12); do sleep 5; [[ $(ts 2>/dev/null) == "$want" ]] && break 2; done; [[ $OS == Darwin ]] && ts_restart; done
   [[ $(ts) == "$want" ]]; tailscale serve status --json | cmp -s - "$B/ts-serve.json"
 }
 tailscale_back() { if [[ $OS == Darwin ]]; then ts_put "$B/tailscale"; else sudo -n apt-get install -y -qq --allow-downgrades "$B"/tailscale_*.deb; fi; }
