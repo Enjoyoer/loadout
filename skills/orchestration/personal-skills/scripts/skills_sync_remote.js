@@ -337,14 +337,6 @@ try {
       }
     }
   }
-  const retireUnpublished = (root, client) => {
-    if (!p.keep) return;
-    for (const skill of new Set(Object.keys(owned[root] || {}).map(r => r.split("/")[0])))
-      if (!p.keep.some(k => foldPath(k) === foldPath(skill))) retire(root, skill, client + ":" + skill);
-  };
-  // Shared with other installers: retire only recorded, unchanged skills, never install here.
-  const shared = path.join(home, '.agents', 'skills');
-  if (!p.antigravity_only && !Object.values(SKILL_ROOTS).includes(shared)) retireUnpublished(shared, 'agents');
   const filesFor = root => root === SKILL_ROOTS.antigravity ? allFiles : p.files;
   for (const client of p.clients) {
     if (!CLIENT_HOMES[client] || !fs.existsSync(CLIENT_HOMES[client])) { result.clients[client] = "absent"; continue; }
@@ -357,7 +349,8 @@ try {
         consider(path.join(root, ...rel.split("/")), root, f.sha256, [...f.prior, ...accepted(path.join(root, ...rel.split("/")), root, rel)],
           client + ":" + rel, data[rel], false, f.private);
       // A skill renamed only in case is the kept skill itself on a macOS or Windows host, so it stays.
-      retireUnpublished(root, client);
+      for (const skill of p.keep ? new Set(Object.keys(owned[root] || {}).map(r => r.split("/")[0])) : [])
+        if (!p.keep.some(k => foldPath(k) === foldPath(skill))) retire(root, skill, client + ":" + skill);
       // A file this run's skills no longer hold. A path the payload holds in another case is the same file on a
       // macOS or Windows host, so it stays.
       const installing = new Set(Object.keys(p.files).map(rel => foldPath(rel.split("/")[0])));

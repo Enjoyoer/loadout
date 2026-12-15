@@ -70,7 +70,7 @@ Each rule has a check that fails on the mistake it names. An exception goes on t
 
 ## Releases
 
-Loadout uses [semantic versioning](https://semver.org). Pull requests do not add CHANGELOG entries. At release, the release notes in [CHANGELOG.md](../CHANGELOG.md) are written from the pull requests merged since the last tag, together with the entries already under "Unreleased", and move to a version heading, which also bumps the version in both `.claude-plugin` manifests and tags `vX.Y.Z`.
+Loadout uses [semantic versioning](https://semver.org). Pull requests do not add CHANGELOG entries. At release, the release notes in [CHANGELOG.md](../CHANGELOG.md) are written from the pull requests merged since the last tag, together with the entries already under "Unreleased", and move to a version heading. Tag the release `vX.Y.Z`. Leave `version` out of both `.claude-plugin` manifests so marketplace installs track commits.
 
 ## Conduct
 

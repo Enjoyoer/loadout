@@ -15,7 +15,8 @@ class MarketplaceTest(unittest.TestCase):
         plugin = json.loads((REPO / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(entry["source"], "./")
         self.assertEqual(entry["name"], plugin["name"])
-        self.assertEqual(entry["version"], plugin["version"])
+        self.assertNotIn("version", entry)
+        self.assertNotIn("version", plugin)
         manifest = json.loads((REPO / "MANIFEST.json").read_text())
         published = {e["path"].split("/")[1] + "/" + e["skill"] for e in manifest["files"]}
         listed = [path.removeprefix("./skills/") for path in plugin["skills"]]

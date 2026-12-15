@@ -77,9 +77,6 @@ export async function validatePackage(root = defaultRoot) {
       }
     }
   }
-  const pointer = 'references/shared-pm-rules.md';
-  assert.deepEqual(documentLinks(documents[pointer]).map(link => link.target), ['../' + core + '#reporting'], pointer);
-  delete documents[pointer];
   await access(resolve(root, 'agents/openai.yaml'));
   const instructions = validateInstructions(documents, delivery);
   const coreWords = wordCount(documents[core]);

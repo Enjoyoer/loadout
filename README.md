@@ -59,7 +59,13 @@ Use [personal-skills](skills/orchestration/personal-skills/SKILL.md) instead of 
 
 Install [Paseo](https://paseo.sh) (desktop app and daemon), at least one agent harness (Codex, Claude Code, or Pi), Git, GitHub CLI (`gh`), Python 3, and Node. Authenticate your harness and GitHub CLI yourself. Confirm you can run one agent in Paseo before adding more machines. The bundled OPC worker workflow expects Pi by default; having another harness alone does not configure that workflow.
 
-Work from the root of your Loadout checkout. Remote file sync needs working SSH aliases and Node on each target host. Start with one machine if that is easier.
+Clone the repository for fleet sync:
+
+```bash
+git clone https://github.com/Enjoyoer/loadout && cd loadout
+```
+
+Remote file sync needs working SSH aliases and Node on each target host. Start with one machine if that is easier.
 
 ### 2. Make a private fleet, then sync
 

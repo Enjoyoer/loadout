@@ -9,7 +9,6 @@
     {
       "name": "loadout-skills",
       "source": "./",
-      "version": "0.2.0",
       "description": "Agent skills for engineering, orchestration, research, writing and browser work.",
       "category": "engineering",
       "keywords": [
