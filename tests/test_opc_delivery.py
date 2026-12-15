@@ -542,7 +542,7 @@ class OpcDeliveryTest(unittest.TestCase):
         built = self.launch(self.task, "plan-lane", "recorded['plan-lane'].route", self.watcher_catalog(), task_class="plan")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.2-sol", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "high"})
-        self.assertEqual(built["request"]["labels"].get("opc.service-tier"), "standard")
+        self.assertIsNone(built["request"]["labels"].get("opc.service-tier"))
         self.assertIn("Repair the lane", built["brief"])
 
     def test_fresh_sol_plan_default_is_refused(self):
