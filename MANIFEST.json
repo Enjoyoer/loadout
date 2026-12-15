@@ -160,8 +160,8 @@
       "path": "skills/orchestration/hill-climb/SKILL.md",
       "category": "orchestration",
       "skill": "hill-climb",
-      "bytes": 7239,
-      "sha256": "8c7562bf36e1d6a902dad376eab05f9ca7ea9c5a42ae801975cc83eb449649a7"
+      "bytes": 7232,
+      "sha256": "b337957f2dfde882025df2a86c03e4d970c95d20dd82e6569402f80fb5683c8e"
     },
     {
       "path": "skills/orchestration/hill-climb/agents/openai.yaml",
