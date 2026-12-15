@@ -42,3 +42,12 @@ describe("repairRequest", () => {
     expect(await repairRequest("No UI here.", noFiles)).toBeNull();
   });
 });
+
+describe("repairRequest across messages", () => {
+  const cutOff = 'Summary.\n\n```ui\nCard("Summary", [\n  Text("first line"),\n  Callout("cut of';
+  const full = 'Summary.\n\n```ui\nCard("Summary", [\n  Text("first line"),\n  Callout("complete", tone: "info")\n])\n```';
+
+  it("does not let a cut-off fence swallow the next message", async () => {
+    expect(await repairRequest([cutOff, full], noFiles)).toBeNull();
+  });
+});

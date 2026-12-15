@@ -75,7 +75,8 @@ function contains(root: string, target: string): boolean {
 
 export function agentStorageDir(agentId: string): string {
   const safeId = agentId.replace(/[^A-Za-z0-9._-]/g, "_");
-  return path.join("/tmp/opencode/genui-storage", safeId);
+  // resolve: on Windows a bare "/tmp/..." has no drive and binds to each process's own current drive.
+  return path.resolve("/tmp/opencode/genui-storage", safeId);
 }
 
 const cwdCache = new Map<string, { at: number; cwd: string | null }>();

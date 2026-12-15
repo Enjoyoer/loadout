@@ -22,6 +22,8 @@ export interface UiRuntime {
   loadAudio: ((src: string) => Promise<ImageUrl>) | null;
   playAudio: ((dataUrl: string) => Promise<void>) | null;
   answer: string | null;
+  /** Closes this block without sending anything. */
+  dismiss(): void;
   /** The reply being built across this chat's UIs; the next send carries it. */
   queue: readonly QueuedReply[];
   /** Adds, replaces or (null) removes this block's queue entry `id`. */

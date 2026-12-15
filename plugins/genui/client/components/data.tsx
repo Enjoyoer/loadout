@@ -31,6 +31,7 @@ import {
 import { ErrorLine, RenderNode } from "../node-renderer";
 import { InTableContext, propsKey, toneColor, usePersistedState, useUiRuntime } from "../runtime";
 import { hasOwnNumber } from "../../shared/logic/reply";
+import { COL_MIN, columnWeights, columnWidths } from "../../shared/logic/table-widths";
 import { useItemFeedback } from "./feedback";
 
 export function Table({ props }: { props: Props }) {
@@ -41,12 +42,22 @@ export function Table({ props }: { props: Props }) {
   });
   const rows = list(props.rows);
   const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, { comments: props.comments === true, editable: false });
+  const weights = columnWeights(columns, rows);
+  // Give the table the visible width so cells wrap inside it; scroll only when the minimum widths don't fit.
+  const [boxWidth, setBoxWidth] = useState(0);
+  const [scrollX, setScrollX] = useState(0);
+  const tableWidth = boxWidth ? Math.max(boxWidth, columns.length * COL_MIN) : 0;
+  const widths = tableWidth ? columnWidths(weights, tableWidth - 2) : null;
+  const overflow = tableWidth > boxWidth + 1;
+  const cellStyle = (i: number) => (widths ? { width: widths[i], paddingHorizontal: 10, paddingVertical: 8 } : { flexGrow: weights[i], flexShrink: 1, flexBasis: 0, minWidth: COL_MIN, paddingHorizontal: 10, paddingVertical: 8 });
 
   return (
     <InTableContext.Provider value={true}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+      <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={overflow || !compact} onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)} onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
         <View
           style={{
+            width: tableWidth || undefined,
             borderRadius: 8,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: theme.colors.border,
@@ -65,9 +76,9 @@ export function Table({ props }: { props: Props }) {
             {columns.map((col, idx) => (
               <View
                 key={`${col}:${idx}`}
-                style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                style={cellStyle(idx)}
               >
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+                <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
                   {col}
                 </Text>
               </View>
@@ -96,10 +107,22 @@ export function Table({ props }: { props: Props }) {
                   return (
                     <View
                       key={cIdx}
-                      style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                      style={cellStyle(cIdx)}
                     >
                       {isNode(cell) ? (
                         <RenderNode node={cell} />
+                      ) : Array.isArray(cell) ? (
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+                          {cell.map((part, partIdx) =>
+                            isNode(part) ? (
+                              <RenderNode key={partIdx} node={part} />
+                            ) : (
+                              <Text key={partIdx} selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                                {text(part)}
+                              </Text>
+                            ),
+                          )}
+                        </View>
                       ) : (
                         <Text selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
                           {text(cell)}
@@ -115,6 +138,15 @@ export function Table({ props }: { props: Props }) {
           })}
         </View>
       </ScrollView>
+      {/* Right-edge fade while more columns are hidden to the right. */}
+      {overflow && scrollX < tableWidth - boxWidth - 4 ? (
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: 24, flexDirection: "row" }}>
+          {[0.15, 0.35, 0.55, 0.75, 0.9].map((a) => (
+            <View key={a} style={{ flex: 1, backgroundColor: theme.colors.surface0, opacity: a }} />
+          ))}
+        </View>
+      ) : null}
+      </View>
     </InTableContext.Provider>
   );
 }

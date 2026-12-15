@@ -77,9 +77,9 @@ REMOTE_FIX = ("Write with replaceFile() and delete with removeFile() from remote
 # source blobs; the pin itself is checked even when the normal ratchet would accept a change.
 GENUI_IO_ACK = {
     "plugins/genui/server/data-source.ts": (
-        "a37ea04bd2962b488f0ae81f5a6c6a4dd9c2555816a6c3ee628ef6073dd2a652",
+        "e978e1f56b91ef4e5da3b6eb7a5caa7f2a095683084bd1ae6a19771c06b33219",
         {(2, "open", "node:fs/promises")},
-        {"catch-returns-default": {(98, 100), (304, 306)}, "existsSync": {(303, 303), (355, 355)}},
+        {"catch-returns-default": {(99, 101), (305, 307)}, "existsSync": {(304, 304), (356, 356)}},
     ),
     "plugins/genui/server/web/commons.ts": (
         "45efefd054b45b522efc0c9a2363cc33ac1cb377d6f6e046a2766d6db65da281",

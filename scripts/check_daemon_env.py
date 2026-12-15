@@ -35,7 +35,7 @@ MESSAGE = ("resolves the Paseo home or daemon address itself. Import paseoHome()
 
 # GenUI 0.3.3 looks up gallery files here; this is not a daemon connection or write.
 GENUI_GALLERY_HOME = (
-    "plugins/genui/server/data-source.ts", 330,
+    "plugins/genui/server/data-source.ts", 331,
     '  const paseoHome = process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");',
 )
 

@@ -45,6 +45,53 @@ export function parseChangesTarget(value: unknown): Parsed<ChangesTarget> {
   };
 }
 
+/** Which pull request PullRequest shows. */
+export type PullRequestTarget =
+  /** The pull request of the checkout's current branch. */
+  | { readonly kind: "branch" }
+  /** A numbered pull request; `repo` is `owner/repo` (gh's default host) or `host/owner/repo`, null for the checkout's repository. */
+  | { readonly kind: "number"; readonly number: number; readonly repo: string | null };
+
+/** Longest target the pull request RPC accepts. */
+export const MAX_PULL_REQUEST_TARGET = 500;
+
+const PR_NUMBER = /^#?(\d{1,9})$/;
+const PR_REPO_NUMBER = /^([\w.-]+\/[\w.-]+)#(\d{1,9})$/;
+const PR_URL = /^https:\/\/([\w.-]+)\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,9})(?:[/?#].*)?$/i;
+
+/** `target` as written: omitted, a number (`12`, `"#12"`), `"owner/repo#12"`, or a pull request URL. */
+export function parsePullRequestTarget(value: unknown): Parsed<PullRequestTarget> {
+  if (value === undefined || value === null) return { ok: true, value: { kind: "branch" } };
+  // Measured as written, before trimming: that is the text the RPC receives.
+  if (typeof value === "string" && value.length > MAX_PULL_REQUEST_TARGET) {
+    return { ok: false, error: `PullRequest target must be at most ${MAX_PULL_REQUEST_TARGET} characters` };
+  }
+  const written = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : null;
+  if (written === "") return { ok: true, value: { kind: "branch" } };
+  if (written !== null) {
+    const bare = PR_NUMBER.exec(written);
+    if (bare) return pullRequestNumber(Number(bare[1]), null, value);
+    const scoped = PR_REPO_NUMBER.exec(written);
+    if (scoped) return pullRequestNumber(Number(scoped[2]), scoped[1]!, value);
+    const url = PR_URL.exec(written);
+    // The host stays in the name, github.com too: without it gh reads GH_HOST when the daemon sets one.
+    if (url) return pullRequestNumber(Number(url[3]), `${url[1]!.toLowerCase()}/${url[2]}`, value);
+  }
+  return pullRequestTargetError(value);
+}
+
+function pullRequestNumber(number: number, repo: string | null, value: unknown): Parsed<PullRequestTarget> {
+  if (number < 1) return pullRequestTargetError(value);
+  return { ok: true, value: { kind: "number", number, repo } };
+}
+
+function pullRequestTargetError(value: unknown): Parsed<PullRequestTarget> {
+  return {
+    ok: false,
+    error: `PullRequest target must be omitted, a number, "owner/repo#12" or a pull request URL, not ${JSON.stringify(value)}`,
+  };
+}
+
 /**
  * `paths` as written: null (no filter) or the repository-relative paths and
  * directory prefixes to keep, without `./` or a trailing slash.
@@ -93,7 +140,7 @@ export function parseThreadIds(value: unknown): Parsed<readonly string[] | null>
 export type ProjectRequest =
   | { readonly kind: "changes"; readonly target: ChangesTarget; readonly paths: readonly string[] | null }
   | { readonly kind: "commits" }
-  | { readonly kind: "pullRequest" }
+  | { readonly kind: "pullRequest"; readonly target: PullRequestTarget }
   | { readonly kind: "threads"; readonly ids: readonly string[] | null }
   | { readonly kind: "environments" };
 

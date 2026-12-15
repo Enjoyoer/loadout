@@ -10,6 +10,7 @@ import {
   parseChangesTarget,
   parseCommitLimit,
   parsePathFilter,
+  parsePullRequestTarget,
   parseThreadIds,
   scopeLabel,
   threadStatusLabel,
@@ -34,7 +35,9 @@ export function Changes({ props }: { props: Props }) {
   const { theme, agentId, blockKey } = useUiRuntime();
   const projectRpc = useProjectRpc();
   const rawTarget = optionalText(props.target);
-  const parsedPaths = parsePathFilter(props.paths);
+  const pathsKey = JSON.stringify(props.paths ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const parsedPaths = useMemo(() => parsePathFilter(props.paths), [pathsKey]);
   const [state, setState] = useState<ChangesResult | null>(null);
   const [expandedFile, setExpandedFile] = useState<string | null>(null);
   // Keyed by the request so a new target or path filter starts collapsed again.
@@ -246,21 +249,26 @@ export function Commits({ props }: { props: Props }) {
   );
 }
 
-export function PullRequest() {
+export function PullRequest({ props }: { props: Props }) {
   const { theme, agentId } = useUiRuntime();
   const projectRpc = useProjectRpc();
+  const rawTarget = optionalText(props.target);
+  const parsedTarget = parsePullRequestTarget(rawTarget);
   const [state, setState] = useState<PullRequestResult | null>(null);
 
   useEffect(() => {
+    if (!parsePullRequestTarget(rawTarget).ok) return;
     let live = true;
-    void projectRpc.pullRequest({ agentId: agentId ?? "gallery" }).then((res) => {
+    setState(null);
+    void projectRpc.pullRequest({ agentId: agentId ?? "gallery", target: rawTarget }).then((res) => {
       if (live) setState(res);
     });
     return () => {
       live = false;
     };
-  }, [agentId, projectRpc]);
+  }, [agentId, projectRpc, rawTarget]);
 
+  if (!parsedTarget.ok) return <ErrorLine message={parsedTarget.error} />;
   if (state === null) {
     return (
       <View style={{ padding: 10, borderRadius: 8, backgroundColor: theme.colors.surface2 }}>
@@ -311,7 +319,9 @@ export function PullRequest() {
 export function Threads({ props }: { props: Props }) {
   const { theme, agentId } = useUiRuntime();
   const projectRpc = useProjectRpc();
-  const parsedIds = parseThreadIds(props.ids);
+  const idsKey = JSON.stringify(props.ids ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const parsedIds = useMemo(() => parseThreadIds(props.ids), [idsKey]);
   const [state, setState] = useState<ThreadsResult | null>(null);
 
   useEffect(() => {

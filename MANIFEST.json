@@ -1277,8 +1277,8 @@
     {
       "path": "plugins/genui/OVERVIEW.md",
       "plugin": "genui",
-      "bytes": 5216,
-      "sha256": "90d6f458c44a4bd9200dd6efa36ec2496743c8a40a4dc37024515be76303701b"
+      "bytes": 5297,
+      "sha256": "af7c250657655fcae1ef5bcb75f01362afa6a35661d758da4fbe3f0732dc806d"
     },
     {
       "path": "plugins/genui/README.md",
@@ -1289,8 +1289,8 @@
     {
       "path": "plugins/genui/VENDORING.md",
       "plugin": "genui",
-      "bytes": 1592,
-      "sha256": "cbe213838255ebcfbadc04c0591a9ca52aee0e6f4c51289965d2fccf12db82e9"
+      "bytes": 1462,
+      "sha256": "eaf30d77ea416117557817528c1407db20723248bd88ba8ce32d5c120526f134"
     },
     {
       "path": "plugins/genui/assets/fonts/Excalifont-OFL.txt",
@@ -1343,26 +1343,26 @@
     {
       "path": "plugins/genui/client/components/content.tsx",
       "plugin": "genui",
-      "bytes": 19278,
-      "sha256": "1354ed46d40cdc6f79cfc8d59522b330e9ccd0be29bdad637c88158eab185935"
+      "bytes": 19513,
+      "sha256": "ec7f62b5332ae1310bad285ffbb02b82b8fe276df14ea4d1aa844716233d3b92"
     },
     {
       "path": "plugins/genui/client/components/data.tsx",
       "plugin": "genui",
-      "bytes": 34182,
-      "sha256": "10e7d799f7c93ad8e9f6d5db47716c9b24845afe6ba481c48cba97b3623d5bf5"
+      "bytes": 36209,
+      "sha256": "3ae146bbb222b2807ad9c3bd58d907c2dad1e7b233814c614cac4be40bfc9742"
     },
     {
       "path": "plugins/genui/client/components/dev.tsx",
       "plugin": "genui",
-      "bytes": 36513,
-      "sha256": "563d8a2cd3609204fa9adc11e3c516b32d05face80eac1493f89162339c0cbc7"
+      "bytes": 37700,
+      "sha256": "d48cf6b8c14bddf9774cc5b5de21bc791113ba5e70cf7717081c4a5b3a98b3c0"
     },
     {
       "path": "plugins/genui/client/components/diagram.tsx",
       "plugin": "genui",
-      "bytes": 15979,
-      "sha256": "e47cbcaf311e992bfa5150b0930c0457faa27d6da010a9e64e5b4f0642bb9efa"
+      "bytes": 16172,
+      "sha256": "3f9d2a12cae2840af897c61f76cb04ee8cc29f9ad07054aa6935dd359b5d18d1"
     },
     {
       "path": "plugins/genui/client/components/feedback.tsx",
@@ -1373,14 +1373,14 @@
     {
       "path": "plugins/genui/client/components/image-lightbox.tsx",
       "plugin": "genui",
-      "bytes": 9198,
-      "sha256": "f25fccfb41f79c5c43808f83a262cf32a32ef0c2ce81aa6f135ee05704a6a9f1"
+      "bytes": 9613,
+      "sha256": "97f9c34df2239d3f70154e027acf8610d40c62d29429e1a1b0e633937cab8f92"
     },
     {
       "path": "plugins/genui/client/components/inputs.tsx",
       "plugin": "genui",
-      "bytes": 34938,
-      "sha256": "13d938a32cdcf9d841b6605721f5c940a6fb23fb2b4393ab2da60f69c2db6e96"
+      "bytes": 36034,
+      "sha256": "f3e4cb77ca7e7d275edca782d26ada777f1394f68933ac3b6dabe589b31ab588"
     },
     {
       "path": "plugins/genui/client/components/layout.tsx",
@@ -1397,8 +1397,8 @@
     {
       "path": "plugins/genui/client/components/project.tsx",
       "plugin": "genui",
-      "bytes": 23036,
-      "sha256": "4506f2e49e66a16e459ea5b00fa9151e989bc622c6b7f1ea6e903eafb9c9c287"
+      "bytes": 23651,
+      "sha256": "4b64dfa3da36e2413d610e9ff6e2a4569f094318e3f1f083f590b6109c8b7c7e"
     },
     {
       "path": "plugins/genui/client/components/widgets.tsx",
@@ -1409,20 +1409,20 @@
     {
       "path": "plugins/genui/client/gallery.tsx",
       "plugin": "genui",
-      "bytes": 14492,
-      "sha256": "10cf9ceb05f137fc30fd1223a7a38ca24e677fed951e9fcb2104bed7085a7324"
+      "bytes": 14686,
+      "sha256": "1c1aa0fdd2e9137b909c555a64f7a8b0b1c476b079e4d7c2b020ee0c084c0b9e"
     },
     {
       "path": "plugins/genui/client/live-ui.tsx",
       "plugin": "genui",
-      "bytes": 15957,
-      "sha256": "b553bda7114a14320e547d222c164a03f6cb8533a6cbbf8884ce0a1118eddcb1"
+      "bytes": 16320,
+      "sha256": "7599ed79e098c173a75b6796ac84520951402eacdbd031d8d536b24c34d28708"
     },
     {
       "path": "plugins/genui/client/loaders.ts",
       "plugin": "genui",
-      "bytes": 11791,
-      "sha256": "11dd1b533b55d6061bf435d48ecadb9a38daa55439b4e391b2469d4516b1fc5b"
+      "bytes": 11814,
+      "sha256": "f8adeeb52397c092a37b9dc6a54d25ed299a1b9d7af1f3f24c67121385777435"
     },
     {
       "path": "plugins/genui/client/markdown.tsx",
@@ -1439,8 +1439,8 @@
     {
       "path": "plugins/genui/client/queue-pill.tsx",
       "plugin": "genui",
-      "bytes": 4427,
-      "sha256": "662f200aace78e86a14d3a076e972215d5df3795e06dbffe8cc3f1f975afddc3"
+      "bytes": 4460,
+      "sha256": "4be8cdb7d716df6abf8f79ce3900ae945ebf8760fdf37369a08074d0f46355d7"
     },
     {
       "path": "plugins/genui/client/render.tsx",
@@ -1457,14 +1457,14 @@
     {
       "path": "plugins/genui/client/runtime.ts",
       "plugin": "genui",
-      "bytes": 3647,
-      "sha256": "53f20f5c70bcfce2203d8d912210fd6a2fa775b43113ebc272703e80d225ea60"
+      "bytes": 3719,
+      "sha256": "6e93780b011831c52ef0150139074384fd3d7af4f8f08e5beb72d44eb077d16c"
     },
     {
       "path": "plugins/genui/client/settings.tsx",
       "plugin": "genui",
-      "bytes": 2889,
-      "sha256": "e2dd8d22471d4ae30059908ec45d0fc82c66f18bbd884e28eba88e8227e3e1df"
+      "bytes": 3817,
+      "sha256": "fc03ebd92d42e89d448a094667c193b8229ae3e8ef6a1407df3bb240a3b72ec4"
     },
     {
       "path": "plugins/genui/client/web.ts",
@@ -2193,6 +2193,12 @@
       "sha256": "f007eca8be26fac0bbefbaf0b3b384fba5292a95a8506b64d09d7834bd64ad8d"
     },
     {
+      "path": "plugins/genui/gallery/PullRequest-url.ui",
+      "plugin": "genui",
+      "bytes": 55,
+      "sha256": "05d146765cca8112e47b32beb689c236726d4fe9813d64a05f9477542a52cb3b"
+    },
+    {
       "path": "plugins/genui/gallery/PullRequest.ui",
       "plugin": "genui",
       "bytes": 14,
@@ -2615,8 +2621,8 @@
     {
       "path": "plugins/genui/gallery/data/coverage-summary.json",
       "plugin": "genui",
-      "bytes": 7396,
-      "sha256": "5df0574074e138dd8ac777d3d4eaf68ec75a91562303d46971eb69d9a7b75761"
+      "bytes": 10556,
+      "sha256": "3a2a35c1f089776defe743b512f42be152e9087c7d7bd3798867344867825575"
     },
     {
       "path": "plugins/genui/gallery/data/coverage.out",
@@ -3119,8 +3125,8 @@
     {
       "path": "plugins/genui/index.server.ts",
       "plugin": "genui",
-      "bytes": 9063,
-      "sha256": "114e473e0a0b913fd881a6106fa1bc6c8935339377b6f319c6a642c02bf6c2de"
+      "bytes": 9324,
+      "sha256": "7a6a830ae735878018db312b2edd6569616c2dc9b4b16b2d74e22f1a05562b6f"
     },
     {
       "path": "plugins/genui/package-lock.json",
@@ -3143,26 +3149,26 @@
     {
       "path": "plugins/genui/server/data-source.ts",
       "plugin": "genui",
-      "bytes": 16640,
-      "sha256": "a37ea04bd2962b488f0ae81f5a6c6a4dd9c2555816a6c3ee628ef6073dd2a652"
+      "bytes": 16746,
+      "sha256": "e978e1f56b91ef4e5da3b6eb7a5caa7f2a095683084bd1ae6a19771c06b33219"
     },
     {
       "path": "plugins/genui/server/project.test.ts",
       "plugin": "genui",
-      "bytes": 2909,
-      "sha256": "6e60bbf5726181ec1d50ad163a4a8647aaa695df5d7106d03b5b8b8ad745b2f3"
+      "bytes": 7542,
+      "sha256": "0f5efb65e03496f9a6ac4b39ca2a61ae02dd4d73e7dc3713c8fc4a8904fa5dcf"
     },
     {
       "path": "plugins/genui/server/project.ts",
       "plugin": "genui",
-      "bytes": 33950,
-      "sha256": "926214e0de96a8cd3eed2f6746e1dbc951a8a17eb26d3ffb86b0c338541b80c0"
+      "bytes": 35208,
+      "sha256": "98ae38ad3f817eb18061567591c527d7783b485943f084dbe229761d1f318b39"
     },
     {
       "path": "plugins/genui/server/render-tool.ts",
       "plugin": "genui",
-      "bytes": 2723,
-      "sha256": "7d92b37917d35dec5d567247af2a7e18fffc65b32750dc884dddee23f4b46f3e"
+      "bytes": 2866,
+      "sha256": "84418dfc352e838bb912cfd0a177e5a7626e9d26c4a7b1097a8e7318fac1765c"
     },
     {
       "path": "plugins/genui/server/web/address.ts",
@@ -3213,6 +3219,18 @@
       "sha256": "c4bf3543d799d6150013609a5d403e8d815ceb55af21fdc65caba852c85a6965"
     },
     {
+      "path": "plugins/genui/shared/button-state.test.ts",
+      "plugin": "genui",
+      "bytes": 1187,
+      "sha256": "10d9423f46a0795b6bc728ff597595ea1d6f6b865ec358212964cc3113b51aa0"
+    },
+    {
+      "path": "plugins/genui/shared/chart-series.test.ts",
+      "plugin": "genui",
+      "bytes": 1135,
+      "sha256": "3e33a3da75d075f4524e0acb07f6a4eb3d3117650a57306b658ccec0de6cb454"
+    },
+    {
       "path": "plugins/genui/shared/core/acceptance.ts",
       "plugin": "genui",
       "bytes": 34880,
@@ -3233,8 +3251,8 @@
     {
       "path": "plugins/genui/shared/core/catalog.ts",
       "plugin": "genui",
-      "bytes": 25977,
-      "sha256": "a11deebfc454f02e6cd46c22035a65df6e2cd7441ea6f2824fb79d19fbabcf39"
+      "bytes": 26112,
+      "sha256": "f535ddecb5b522c5394367f20d79b8025bb54aa4a3a3edb7f2e484136f7a9a20"
     },
     {
       "path": "plugins/genui/shared/core/compare.ts",
@@ -3287,8 +3305,8 @@
     {
       "path": "plugins/genui/shared/core/evaluate.ts",
       "plugin": "genui",
-      "bytes": 42998,
-      "sha256": "6a3b34a3be66b10d53304bd7ed81285c1872e4f730dd841cedf0c4173bccf5d8"
+      "bytes": 43265,
+      "sha256": "8fab7e06dad6f2e4cdeadfefa9eec15241e74c895af3180a1a32dbeaec53aa73"
     },
     {
       "path": "plugins/genui/shared/core/fields.ts",
@@ -3335,8 +3353,8 @@
     {
       "path": "plugins/genui/shared/core/markdown.ts",
       "plugin": "genui",
-      "bytes": 118695,
-      "sha256": "af2d60d5cd188d2893d92f85e332478ba16ee182849c153e49001919c8cf3a55"
+      "bytes": 119057,
+      "sha256": "e1985375035481028680a2d4596107567245a50521f1bafb0db95e6bef8c41b6"
     },
     {
       "path": "plugins/genui/shared/core/parser.ts",
@@ -3359,8 +3377,8 @@
     {
       "path": "plugins/genui/shared/core/project.ts",
       "plugin": "genui",
-      "bytes": 18286,
-      "sha256": "17d931b35a6bde25f44deb928870c6782a340dc91d9e02ed8738da250028bb67"
+      "bytes": 20754,
+      "sha256": "0866fb7b0cc32b751fb12ba83aef59154f84a59dd134dd3407cd23e67072454d"
     },
     {
       "path": "plugins/genui/shared/core/provenance.ts",
@@ -3419,8 +3437,8 @@
     {
       "path": "plugins/genui/shared/core/validate.ts",
       "plugin": "genui",
-      "bytes": 32013,
-      "sha256": "d96eb42dda4d562ecc8ccd7531a4bd6c75add3d31ed0d9ebf1311f310062837e"
+      "bytes": 32041,
+      "sha256": "decf274f4b950d11c970a28857a5c0cc0b590a985d933fe1b0304f6ed20dbc4e"
     },
     {
       "path": "plugins/genui/shared/core/waterfall.ts",
@@ -3437,8 +3455,8 @@
     {
       "path": "plugins/genui/shared/diagram/layout.ts",
       "plugin": "genui",
-      "bytes": 15313,
-      "sha256": "de6788fa2b3da83ec05f649375c2ac19a81fe98175cf3932d54c0c2cc6aabc0b"
+      "bytes": 18462,
+      "sha256": "5ebb5820eb36683c03a82af0f660bf6b8f6bb0ed1ede145b0fa5490c7960e425"
     },
     {
       "path": "plugins/genui/shared/diagram/markdown.test.ts",
@@ -3467,8 +3485,14 @@
     {
       "path": "plugins/genui/shared/fallback.ts",
       "plugin": "genui",
-      "bytes": 7234,
-      "sha256": "6af08a1c71de9df83e582ccac102b74b265c48fbe28dcf7e7915ff7685068d54"
+      "bytes": 7415,
+      "sha256": "ec540138992003f1607d6078c0e8d73278501847a86fefe15fa8624aced82a3f"
+    },
+    {
+      "path": "plugins/genui/shared/findings-status.test.ts",
+      "plugin": "genui",
+      "bytes": 1932,
+      "sha256": "53d0aa5d66856756e2db31dce49bbb97e090d47b56da5244874da1bc906d6fa9"
     },
     {
       "path": "plugins/genui/shared/genui.test.ts",
@@ -3485,14 +3509,32 @@
     {
       "path": "plugins/genui/shared/instructions.ts",
       "plugin": "genui",
-      "bytes": 12169,
-      "sha256": "d78ab2ef062cfa7b058a02d1691c2f1ead16ba158a4defaf10f11471fe5b8534"
+      "bytes": 12210,
+      "sha256": "f4a4288ce248787941a9c390a258b209c136cc506edb364ad18aca9997079083"
     },
     {
       "path": "plugins/genui/shared/js-idioms.test.ts",
       "plugin": "genui",
       "bytes": 5883,
       "sha256": "14d675fa9118fa6da24dfab905aeff2734fb46bd11de63f85f4068f6ab702957"
+    },
+    {
+      "path": "plugins/genui/shared/logic/answer.test.ts",
+      "plugin": "genui",
+      "bytes": 829,
+      "sha256": "24928777600d8ff67c60218479da89dad0242727e597b5abe7c0813e2a511ce0"
+    },
+    {
+      "path": "plugins/genui/shared/logic/answer.ts",
+      "plugin": "genui",
+      "bytes": 555,
+      "sha256": "c85deeac17195d9cb6e37b58611972930ef7fe83b1be8015d47b91a906d614c3"
+    },
+    {
+      "path": "plugins/genui/shared/logic/button-state.ts",
+      "plugin": "genui",
+      "bytes": 944,
+      "sha256": "6cd53427cbf17faecfda3a5d838560658b4457d2cb4cbfca61556591eb45caf0"
     },
     {
       "path": "plugins/genui/shared/logic/calendarMath.ts",
@@ -3615,6 +3657,18 @@
       "sha256": "1c5a944d8b3a673760ab1e75d1dffdadc1b98f6aff9c325dacfa24eb962c2b66"
     },
     {
+      "path": "plugins/genui/shared/logic/table-widths.test.ts",
+      "plugin": "genui",
+      "bytes": 1735,
+      "sha256": "01da55705ca90559461eb8bc43fb3912160d0442363ed185a1b64dd9ff5728cf"
+    },
+    {
+      "path": "plugins/genui/shared/logic/table-widths.ts",
+      "plugin": "genui",
+      "bytes": 2679,
+      "sha256": "30b7e38809147a73981829b56c65dc03d03ab08d640dd517febcb6db0ff60dc9"
+    },
+    {
       "path": "plugins/genui/shared/logic/values.ts",
       "plugin": "genui",
       "bytes": 4378,
@@ -3627,16 +3681,22 @@
       "sha256": "39ab29c686aa3ef1fc7d041b9f31cd03aae798b82977f0dafdafe22081402e48"
     },
     {
+      "path": "plugins/genui/shared/pull-request-target.test.ts",
+      "plugin": "genui",
+      "bytes": 2962,
+      "sha256": "b59a6986d4497aad1aa7ff4cc22e5387693e04216ad747ab3c4bba83dee59518"
+    },
+    {
       "path": "plugins/genui/shared/repair.test.ts",
       "plugin": "genui",
-      "bytes": 1869,
-      "sha256": "5087a45f882e065e99bcae8f3b224bb4f92cf03ac9ca043e261c43b519677754"
+      "bytes": 2299,
+      "sha256": "dcc7b10b1293eddc5d4ef1a735e2e540bd4648262367be4a3c1740353b46d7da"
     },
     {
       "path": "plugins/genui/shared/rpc.ts",
       "plugin": "genui",
-      "bytes": 7083,
-      "sha256": "432c2258b2bf00c2a3ac7f618e1769b5e9834d3d657c4861a563016d8108ab1b"
+      "bytes": 7169,
+      "sha256": "e4ae0c24097a10c309ccd652c3fa192b5d67d0e10c627527493e74a49e162527"
     },
     {
       "path": "plugins/genui/shared/segment.ts",
@@ -3647,8 +3707,8 @@
     {
       "path": "plugins/genui/shared/settings.ts",
       "plugin": "genui",
-      "bytes": 510,
-      "sha256": "87b6b82469ff6b3543e1e62924086f5b88e8d90ccae85e45ef09e7d129ad5d30"
+      "bytes": 597,
+      "sha256": "5ba5a38088d5557703754f5fdf97486c77cd7a204d9e906f34b9f220b62fc63b"
     },
     {
       "path": "plugins/genui/tsconfig.json",

@@ -70,6 +70,7 @@ import {
   checkCounts,
   MERGEABILITY_LABEL,
   parseChangesTarget,
+  parsePullRequestTarget,
   parseCommitLimit,
   parsePathFilter,
   parseThreadIds,
@@ -483,7 +484,11 @@ function block(node: UiNode): string {
       const named: [string, readonly Value[]][] = Array.isArray(series)
         ? [["Value", series]]
         : isPlainObject(series)
-          ? Object.entries(series).map(([name, values]) => [name, list(values)])
+          ? Object.entries(series).map(([name, entry]) => [
+              name,
+              // A named series is a list of numbers or {values, tone} (the Chart series check accepts both).
+              list(isPlainObject(entry) ? (entry as Readonly<Record<string, Value>>).values : entry),
+            ])
           : [];
       const labels = list(props.labels);
       if (props.type === "pie") {
@@ -1116,8 +1121,10 @@ function projectRequest(node: UiNode): Parsed<ProjectRequest> | null {
     }
     case "Commits":
       return { ok: true, value: { kind: "commits" } };
-    case "PullRequest":
-      return { ok: true, value: { kind: "pullRequest" } };
+    case "PullRequest": {
+      const target = parsePullRequestTarget(props.target);
+      return target.ok ? { ok: true, value: { kind: "pullRequest", target: target.value } } : target;
+    }
     case "Threads": {
       const ids = parseThreadIds(props.ids);
       return ids.ok ? { ok: true, value: { kind: "threads", ids: ids.value } } : ids;

@@ -145,9 +145,14 @@ export async function checkSpec(
 
 export const REPAIR_MARKER = "[genui]";
 
-/** The follow-up that asks the agent to rewrite the ```ui blocks of `reply` that fail, or null when they all render. */
-export async function repairRequest(reply: string, load: Loader): Promise<string | null> {
-  const fences = findFences(reply.split("\n")).filter((fence) => fence.language === "ui" && fence.closed);
+/**
+ * The follow-up that asks the agent to rewrite the ```ui blocks of `reply` that fail, or null when they all render.
+ * Pass the turn's messages as an array so a fence left open in one cannot swallow the next.
+ */
+export async function repairRequest(reply: string | string[], load: Loader): Promise<string | null> {
+  const fences = (Array.isArray(reply) ? reply : [reply]).flatMap((message) =>
+    findFences(message.split("\n")).filter((fence) => fence.language === "ui" && fence.closed),
+  );
   const failures: string[] = [];
   for (const [index, fence] of fences.entries()) {
     const { problems } = await specProblems(fence.body, load);
