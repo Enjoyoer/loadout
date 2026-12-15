@@ -29,9 +29,9 @@ fi
 # profile it cannot seed, and prints a `--profile=<dir>` argument to add when the launch does not
 # name its profile itself. PW_CODEGEN_NO_INSPECTOR keeps a paused headed session from opening the
 # Playwright Inspector, which would start Chrome on a temporary profile.
-case "$(uname -s 2>/dev/null)" in
-  MINGW*|MSYS*|CYGWIN*)
-    export PATH="/usr/bin:$PATH"  # a non-login Git bash puts System32 (WSL bash.exe) first
+case "${OSTYPE:-}" in
+  msys*|cygwin*)
+    export PATH="/usr/bin:$PATH"  # a non-login Git bash may lack /usr/bin or put System32 (WSL bash.exe) first
     export PW_CODEGEN_NO_INSPECTOR=1
     for arg in "$@"; do
       if [[ "$arg" == *open* || "$arg" == *attach* || "$arg" == *show* ]]; then
