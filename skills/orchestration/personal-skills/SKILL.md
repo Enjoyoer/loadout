@@ -98,7 +98,7 @@ The skills step (`scripts/skills_sync.py`) installs skills and global instructio
 **Retirement.** Full runs consider skills no longer published or in the overlay, except those in the host’s `exclude_skills`. A run narrowed with `--skills` retires nothing. `--dry-run` lists what would be retired and kept.
 
 - On a full run, removals include obsolete skill files and directories left empty. A narrowed run and an excluded package retire no file. Each host prints the full list per client skill directory, so `--dry-run` shows every file a full run would remove.
-- Maintainer-only files are published, so CI runs them, but never installed: `MAINTAINER_ONLY` in `scripts/skills_sync.py` lists the OPN `evals.json`, `scripts/validate-opn.py` and `scripts/test_validate_opn.py`, and the OPC `scripts/validate-opc.mjs`. Copies an earlier sync installed retire as above.
+- Maintainer-only files are published, so CI runs them, but never installed: `MAINTAINER_ONLY` in `scripts/skills_sync.py` lists `orchestrate/scripts/validate-opn.py`, `orchestrate/scripts/test_validate_opn.py` and `orchestrate/scripts/validate-opc.mjs`. Copies an earlier sync installed retire as above.
 
 - On a host with a configured Loadout Pi, a run that retires a skill also prints one line listing each Pi agent whose `<runtime-root>/agents/<agent id>/settings.overlay.json` names it in `skillsExclude`. It only reports: the Pi launcher skips an unknown `skillsExclude` name with a warning, and the sync never writes under `agents/`.
 
