@@ -486,11 +486,7 @@ if (caller && !probe) {
   if (model) {
     const ids = !args.includes('--session') && spec.catalogModelIds || Object.entries(JSON.parse(shared['models.json']).providers)
       .flatMap(([name, provider]) => (provider.models ?? []).map(row => name + '/' + row.id));
-    if (!ids.includes(model)) {
-      const prefix = id => { let i = 0; while (i < id.length && id[i] === model[i]) i++; return i; };
-      const closest = ids.sort((a, b) => prefix(b) - prefix(a)).slice(0, 3);
-      throw Error('Pi catalog does not serve exact model id ' + model + '; closest ids: ' + closest.join(', '));
-    }
+    if (!ids.includes(model)) throw Error('Pi catalog does not serve exact model id ' + model);
   }
   const files = { ...shared };
   for (const [file, apply] of [['models.json', overlayModels], ['settings.json', overlaySettings]]) {

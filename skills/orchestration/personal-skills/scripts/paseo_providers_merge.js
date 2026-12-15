@@ -297,7 +297,7 @@ try {
     try {
       for (const [name, content] of Object.entries(p.pi_files)) fs.writeFileSync(path.join(temp, name), content, {mode:0o600});
       const spec = path.join(temp, 'spec.json');
-      const catalogModelIds = p.pi.provider.models.filter(row => row.isSelectable !== false).map(row => row.id);
+      const catalogModelIds = (p.pi.provider.models ?? []).filter(row => row.isSelectable !== false).map(row => row.id);
       fs.writeFileSync(spec, JSON.stringify({...p.pi.runtime, catalogModelIds}), {mode:0o600});
       const args=[path.join(temp,'configure.py'),'--spec',spec,'--root',runtimeRoot];
       if(p.dry_run) args.push('--dry-run');

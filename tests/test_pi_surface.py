@@ -1179,19 +1179,16 @@ for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','cha
   if(model.startsWith('chatgpt-web/')){
    assert.throws(()=>after.resolveAgentRoute('worker',{explicitRoute:route}),/cannot be used/);continue;
   }
-  const piRoute={...route,model:'route/'+model};
-  const supports=catalog.find(row=>row.id===piRoute.model&&row.thinkingOptions.some(x=>x.id===effort));
-  const before=after.resolveAgentRoute('worker',{explicitRoute:supports?piRoute:route});
+  const before=after.resolveAgentRoute('worker',{explicitRoute:route});
+  const supports=catalog.find(row=>row.id==='route/'+model&&row.thinkingOptions.some(x=>x.id===effort));
   const native={explicitRoute:route,nativeAuthorization:'owner-explicit'};
-  const nativeCatalog=[{id:model,thinkingOptions:[{id:effort}]}];
-  // A missing Pi ID or unsupported effort stops the Pi launch. Native requests use native IDs.
-  if(!supports)assert.throws(()=>after.resolveAgentSurface('worker',{explicitRoute:piRoute},catalog),
-   catalog.some(row=>row.id===piRoute.model)?/explicit owner authorization/:/catalog does not serve exact model id/);
-  const mapped=supports?after.resolveAgentSurface('worker',{explicitRoute:piRoute},catalog):after.resolveAgentSurface('worker',native,nativeCatalog,'codex');
+  // Workers run on Pi only: an unserved route stops unless the owner authorized a native Worker.
+  if(!supports)assert.throws(()=>after.resolveAgentSurface('worker',{explicitRoute:route},catalog),/explicit owner authorization/);
+  const mapped=after.resolveAgentSurface('worker',supports?{explicitRoute:route}:native,catalog);
   assert.equal(mapped.model,before.model);assert.equal(mapped.effort,before.effort);assert.equal(mapped.fastMode,before.fastMode);
   assert.equal(mapped.provider,supports?'pi/'+supports.id:'codex/'+model);
   assert.throws(()=>after.resolveAgentSurface('worker',{explicitRoute:route},catalog,'codex'),/explicit owner authorization/);
-  assert.equal(after.resolveAgentSurface('worker',native,nativeCatalog,'codex').provider,'codex/'+model);count++;
+  assert.equal(after.resolveAgentSurface('worker',native,catalog,'codex').provider,'codex/'+model);count++;
  }
 assert.equal(count,61);
 assert.throws(()=>after.resolveCatalogLabel([{id:'a',label:'Sol'},{id:'b',label:'Sol'}],'Sol'),/exactly one/);
@@ -1279,7 +1276,7 @@ for(const [alias,kind] of Object.entries(r.WORKER_CLASS_ALIASES)){
  const recorded={...route,kind:alias};
  r.validateLaneClass(recorded,kind,catalog);
  const task={routes:{lane:{route:recorded}}};
- assert.equal(r.resolveWorkerSurface({route:recorded,task,lane:'lane',taskClass:alias,catalog:kind==='screen'?nativeCaps.models:catalog}).provider,(kind==='screen'?'codex/':'pi/')+route.model);
+ assert.equal(r.resolveWorkerSurface({route:recorded,task,lane:'lane',taskClass:alias,catalog}).provider,(kind==='screen'?'codex/':'pi/')+route.model);
  assert.ok(r.buildDelegatedBrief({role:'worker',route:recorded,task,lane:'lane',taskClass:alias,catalog,brief:'x'}).endsWith('x'));
 }
 // Worker defaults are frozen.
@@ -1304,15 +1301,14 @@ const browser=await live('browser',{pi:catalog});
 assert.deepEqual(plain(browser),{role:'worker',source:'task-default',kind:'screen',model:'gpt-6.1-terra',effort:'high',fastMode:false,reason:'screen default Terra high, Fast off, native Codex authorized by owner 2026-12-06'});
 const browserReq=build({route:browser,capabilities:nativeCaps});
 assert.equal(browserReq.request.provider,'codex/gpt-6.1-terra');assert.deepEqual(browserReq.request.settings,{thinkingOptionId:'high',features:{fast_mode:false},modeId:'full-access'});
-assert.equal(r.resolveAgentSurface('worker',{taskKind:'browser'},nativeCaps.models).effort,'high');
+assert.equal(r.resolveAgentSurface('worker',{taskKind:'browser'},catalog).effort,'high');
 // An owner-named route wins; its Fast is the Pi Fast toggle label, never native fast_mode.
-const owner={role:'worker',source:'owner-explicit',model:'fleet/gpt-6.2-sol',effort:'high',fastMode:true};
+const owner={role:'worker',source:'owner-explicit',model:'gpt-6.2-sol',effort:'high',fastMode:true};
 assert.throws(()=>r.selectWorkerRoute({ownerRoute:owner,taskKind:'code',catalog}),/code lane refuses/);
 assert.throws(()=>r.resolveAgentSurface('worker',{explicitRoute:owner,taskKind:'code'},catalog),/code lane refuses/);
 const ownerSurface=r.resolveAgentSurface('worker',{explicitRoute:owner,taskKind:'watcher'},catalog);
 assert.equal(ownerSurface.provider,'pi/fleet/gpt-6.2-sol');assert.equal(ownerSurface.effort,'high');
-// An exact Sol High Fast-on route needs the resolver's live authorization for this task and lane.
-const ownerReq=build({route:(await rt.resolveWorkerRoute({ownerRoute:owner,taskClass:'watcher',catalog,task:boundTask,lane:'lane'})).route});
+const ownerReq=build({route:owner});
 assert.equal(ownerReq.request.provider,'pi/fleet/gpt-6.2-sol');assert.deepEqual(ownerReq.request.settings,{thinkingOptionId:'high'});
 assert.equal(ownerReq.request.labels['opc.service-tier'],'fast');assert.equal(ownerReq.request.labels['opc.route-source'],'owner-explicit');
 // Decision 411a: review-security defaults to Opus xhigh, Fast off; an owner-named GPT route is allowed and, resolved
@@ -1338,21 +1334,20 @@ assert.throws(()=>build({route:{...code,kind:'docs'},taskClass:'code'}),/task-de
 assert.throws(()=>build({route:{...code,model:'fleet/gpt-6-luna',effort:'high'}}),/code class runs Opus/);
 // Native Workers fail without the owner's authorization and are allowed with it.
 const unserved={role:'worker',source:'owner-explicit',model:'gpt-6.2-nova',effort:'high',fastMode:true};
-assert.throws(()=>build({route:unserved}),/pi catalog does not serve exact model id gpt-6.2-nova; closest ids:/);
-const nativeOwner={...owner,model:'gpt-6.2-sol'};
+assert.throws(()=>build({route:unserved}),/Pi catalog does not serve gpt-6.2-nova at high thinking; Workers run on Pi only/);
 assert.throws(()=>build({route:owner,surface:'codex',capabilities:nativeCaps}),/explicit owner authorization/);
 const ownerClaude={role:'worker',source:'owner-explicit',model:'claude-opus-5-5[1m]',effort:'high',fastMode:false};
 const claudeCaps={...nativeCaps,models:[{id:'claude-opus-5-5[1m]',label:'Opus',thinkingOptions:levels(['high'])}]};
-for(const [provider,route,caps] of [['codex/gpt-6.2-sol',nativeOwner,nativeCaps],['claude/claude-opus-5-5[1m]',ownerClaude,claudeCaps]]){
+for(const [provider,route,caps] of [['codex/gpt-6.2-sol',owner,nativeCaps],['claude/claude-opus-5-5[1m]',ownerClaude,claudeCaps]]){
  assert.throws(()=>build({provider,route,capabilities:caps}),/explicit owner authorization/);
  for(const value of [true,'yes',{answer:'yes'}])assert.throws(()=>r.resolveWorkerSurface({provider,nativeAuthorization:value}),/explicit owner authorization/);
  const allowed=build({provider,route,capabilities:caps,nativeAuthorization:'owner-explicit'});
  assert.equal(allowed.request.provider,provider);assert.equal(allowed.modeId,'full-access');
 }
-const nativeReq=build({route:nativeOwner,surface:'codex',capabilities:nativeCaps,nativeAuthorization:'owner-explicit'});
+const nativeReq=build({route:owner,surface:'codex',capabilities:nativeCaps,nativeAuthorization:'owner-explicit'});
 assert.equal(nativeReq.request.provider,'codex/gpt-6.2-sol');
 assert.deepEqual(nativeReq.request.settings,{thinkingOptionId:'high',features:{fast_mode:true},modeId:'full-access'});
-assert.throws(()=>build({route:unserved,capabilities:nativeCaps,nativeAuthorization:'owner-explicit'}),/codex catalog does not serve exact model id gpt-6.2-nova; closest ids:/);
+assert.equal(build({route:unserved,capabilities:nativeCaps,nativeAuthorization:'owner-explicit'}).request.provider,'codex/gpt-6.2-nova');
 // Explicit Pi providers and fixed roles are not gated.
 assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,'pi/fleet/gpt-6.2-sol');
 assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).provider,'codex/gpt-6-luna');

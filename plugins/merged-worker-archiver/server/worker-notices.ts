@@ -1,10 +1,9 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginHookEvents, PluginServerContext } from "@getpaseo/plugin/server";
 import type { ArchiverConfig } from "./config.ts";
 import { openDaemonClient } from "./daemon.ts";
-import { finishedWorkerExclusion } from "./finished.ts";
 import { openPeerSession } from "./peer-session.ts";
 import { paseoHome } from "./vendor/daemon-target.ts";
 
@@ -20,11 +19,27 @@ async function subscribed(child: string, parent: string) {
   }
 }
 
+// One exclusive marker per worker survives plugin reloads and concurrent retry failures.
+const errors = join(paseoHome(), "plugin-state", "merged-worker-archiver", "worker-errors");
+const marker = (id: string) => join(errors, encodeURIComponent(id) + ".json");
+async function firstFailure(id: string) {
+  await mkdir(errors, { recursive: true });
+  try {
+    await writeFile(marker(id), JSON.stringify({ id }), { flag: "wx", mode: 0o600 });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  }
+}
+
 async function reported(client: DaemonClient, parent: string, child: string, since: number) {
+  const fromChild = (sender: string, text: string) => sender === child || (sender === "fleet-send" &&
+    text.startsWith("[relayed by fleet-send from ") && text.split("\n", 1)[0]!.includes("(" + child.slice(0, 8) + ") on "));
   // A steer to a busy parent may still be queued. Check before history so a dispatch between reads counts.
   if (client.getLastServerInfoMessage()?.features?.agentMessageQueue) {
     const { items } = await client.listAgentQueue(parent);
-    if (items.some(({ sender, enqueuedAt }) => sender.kind === "agent_message" && sender.agentId === child &&
+    if (items.some(({ sender, enqueuedAt, text }) => sender.kind === "agent_message" && fromChild(sender.agentId, text) &&
       Date.parse(enqueuedAt) >= since)) return true;
   }
   const options = { projection: "canonical", limit: 200 } as const;
@@ -33,14 +48,14 @@ async function reported(client: DaemonClient, parent: string, child: string, sin
     if (page.error || page.staleCursor || page.gap) throw Error(page.error ?? "incomplete parent history");
     if (page.entries.some(({ item, timestamp }) => Date.parse(timestamp) >= since && item.type === "tool_call" &&
       item.name === "agent_message" && item.status === "completed" && item.callId.startsWith("paseo-agent-message:") &&
-      item.agentMessage?.event === "message" && item.agentMessage.sender.id === child)) return true;
+      item.agentMessage?.event === "message" && fromChild(item.agentMessage.sender.id, item.agentMessage.text))) return true;
     if (!page.hasOlder || !page.startCursor || page.entries.some(entry => Date.parse(entry.timestamp) < since)) return false;
     page = await client.fetchAgentTimeline(parent, { ...options, direction: "before", cursor: page.startCursor });
   }
 }
 
 type End = PluginHookEvents["agent.turn.after"];
-async function notify(event: End, since: number, config: ArchiverConfig) {
+async function notify(event: End, since: number, config: ArchiverConfig, defer?: () => void) {
   const { id, parentAgentId: parent } = event.agent;
   if (!parent || parent === id) return;
   const local = await openDaemonClient();
@@ -51,14 +66,19 @@ async function notify(event: End, since: number, config: ArchiverConfig) {
     if (!pm) return false;
     if (pm.id !== target || pm.archivedAt || pm.labels?.role !== "pm") return true;
     if (!failed && await reported(client, target, id, since)) return true;
-    const text = `Worker ${id} ${failed ? "errored" : "finished without a report to you"}.`;
-    await client.sendAgentMessage(target, text, { activeTurnBehavior: "steer", sourceAgentId: id,
+    if (defer) { defer(); return true; }
+    if (failed && !await firstFailure(id)) return true;
+    const title = (event.agent.title || "Worker").replace(/\s+/g, " ");
+    const text = `${title} (${id}) ${failed ? "errored" : "finished without a report to you"}.`;
+    await client.sendAgentMessage(target, text, { activeTurnBehavior: "steer", sourceAgentId: "merged-worker-archiver",
       messageId: `worker-notice:${id}:${event.turnId ?? since}` });
     return true;
   }
   try {
     const child = (await local.client.fetchAgent({ agentId: id, timeout }))?.agent;
-    if (!child || child.archivedAt || finishedWorkerExclusion(child) || child.labels?.["paseo.parent-agent-id"] !== parent ||
+    const role = child?.labels?.role?.toLowerCase();
+    if (!child || child.archivedAt || child.background || role === "pm" || role?.startsWith("pm-") || role === "relay" ||
+        ["program", "project"].includes(child.labels?.tier?.toLowerCase() ?? "") || child.labels?.["paseo.parent-agent-id"] !== parent ||
         child.labels["paseo.parent-server-id"]) return; // Remote agent-scoped launches use Paseo's own subscription.
     if (!failed && (child.status !== "idle" || child.pendingPermissions?.length || child.backgroundWork?.count)) return;
     if (await deliver(local.client, parent)) return;
@@ -72,22 +92,36 @@ async function notify(event: End, since: number, config: ArchiverConfig) {
 }
 
 export function registerWorkerNotices(server: PluginServerContext, load: () => Promise<ArchiverConfig | null>) {
-  const turns = new Map<string, { since: number; native: Promise<boolean> }>();
-  const key = (event: PluginHookEvents["agent.turn.before"]) => event.agent.id + ":" + event.turnId;
-  const start = server.addHook("agent.turn.before", async event => {
-    const { id, parentAgentId } = event.agent;
-    if (parentAgentId) turns.set(key(event), { since: Date.now(), native: subscribed(id, parentAgentId) });
+  const turns = new Map<string, { turnId: string | null; since: number; native: Promise<boolean>; timer?: NodeJS.Timeout }>();
+  const start = server.addHook("agent.turn.before", async ({ agent: { id, parentAgentId }, turnId }) => {
+    clearTimeout(turns.get(id)?.timer);
+    if (parentAgentId) turns.set(id, { turnId, since: Date.now(), native: subscribed(id, parentAgentId) });
+    else turns.delete(id);
   });
   const end = server.addHook("agent.turn.after", async event => {
-    const turn = turns.get(key(event));
-    turns.delete(key(event));
     const { id, parentAgentId } = event.agent;
-    if (!parentAgentId || event.outcome.kind === "canceled") return;
-    // Providers may fail before emitting turn_started. Only use an identifiable failure in that case.
-    if (!turn && (!event.turnId || event.outcome.kind !== "failed")) return;
-    if (await (turn?.native ?? subscribed(id, parentAgentId))) return;
-    const config = await load();
-    if (config?.armed) await notify(event, turn?.since ?? Date.now(), config);
+    const turn = turns.get(id);
+    if (!parentAgentId || (turn && turn.turnId !== event.turnId)) return;
+    const completed = event.outcome.kind === "completed";
+    try {
+      if (completed) await rm(marker(id), { force: true });
+      if (event.outcome.kind === "canceled" || (!turn && (!event.turnId || completed))) return;
+      if (await (turn?.native ?? subscribed(id, parentAgentId))) return;
+      const config = await load();
+      if (!config?.armed) return;
+      if (!completed || !turn) return await notify(event, turn?.since ?? Date.now(), config);
+      await notify(event, turn.since, config, () => {
+        if (turns.get(id) !== turn || turn.timer) return;
+        turn.timer = setTimeout(() => {
+          turns.delete(id);
+          void load().then(current => current?.armed ? notify(event, turn.since, current) : undefined)
+            .catch(error => console.warn("[merged-worker-archiver] worker notice failed", error));
+        }, 180_000);
+        turn.timer.unref();
+      });
+    } finally {
+      if (!turn?.timer && turns.get(id) === turn) turns.delete(id);
+    }
   });
-  return () => { start(); end(); turns.clear(); };
+  return () => { start(); end(); for (const turn of turns.values()) clearTimeout(turn.timer); turns.clear(); };
 }

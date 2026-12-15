@@ -189,17 +189,9 @@ const namesRow = (row, model) => row.id === model || row.id?.slice(row.id.indexO
 export function requireCatalogId(provider, model, rows) {
   const ids = (rows ?? []).filter(row => row?.isSelectable !== false && typeof row?.id === 'string').map(row => row.id);
   if (ids.includes(model)) return;
-  function distance(id) {
-    let prev = Array.from({ length: id.length + 1 }, (_, i) => i);
-    for (const ch of model) {
-      const next = [prev[0] + 1];
-      for (let i = 0; i < id.length; i++) next.push(Math.min(next[i] + 1, prev[i + 1] + 1, prev[i] + Number(id[i] !== ch)));
-      prev = next;
-    }
-    return prev.at(-1);
-  }
-  const closest = ids.map(id => ({ id, d: distance(id) })).sort((a, b) => a.d - b.d).slice(0, 3);
-  throw Error(`${provider} catalog does not serve exact model id ${model}; closest ids: ${closest.map(row => row.id).join(', ') || 'none'}`);
+  const basename = id => id.split('/').at(-1).replace(/\[.*\]$/, '');
+  const matches = ids.filter(id => basename(id) === basename(model));
+  throw Error(`${provider} catalog does not serve exact model id ${model}; closest ids: ${matches.join(', ') || 'none'}`);
 }
 
 // Keep the broad web guard for historical and opaque routes as well as the retired models.
@@ -1194,8 +1186,7 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
   }
   if (nativeBrowserRoute(route, taskClass) && surface !== 'claude') {
     const id = nativeModelId(route.model);
-    requireCatalogId('codex', id, catalog);
-    const served = catalog.filter(row => row.id === id &&
+    const served = catalog.filter(row => nativeModelId(row.id) === id &&
       row.thinkingOptions?.some(option => option.id === route.effort));
     if (served.length !== 1) throw Error(`native Codex catalog must serve exactly one ${id} at ${route.effort} thinking`);
     return { ...route, model: id, provider: `codex/${id}` };
@@ -1204,8 +1195,7 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
     requireNativeAuthorization(original.provider, nativeAuthorization, 'native surface requested');
     return original;
   }
-  if (!nativeAuthorization || surface === 'claude') requireCatalogId(surface, route.model, catalog);
-  const candidates = catalog.filter(row => row.id === route.model && row.isSelectable !== false);
+  const candidates = catalog.filter(row => namesRow(row, route.model));
   const supported = candidates.filter(row => route.effort == null ||
     row.thinkingOptions?.some(option => option.id === route.effort));
   if (surface === 'claude') {
@@ -1266,6 +1256,10 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
       !(cursor && provider === `${CURSOR_OVERFLOW_RUNTIME.provider}/${CURSOR_OVERFLOW_RUNTIME.model}`) &&
       !(burn && provider === route.provider + '/' + route.model)) {
     requireNativeAuthorization(String(provider), nativeAuthorization, `explicit provider ${provider}`);
+  }
+  if (role === 'worker' && provider && (catalog || remote)) {
+    const [targetProvider, ...id] = provider.split('/');
+    requireCatalogId(targetProvider, id.join('/'), remote?.piCapabilities?.models ?? workerRows(catalog));
   }
   // A fixed role passed with its route is validated and mapped like a bound Worker; with no route it passes through.
   const fixedWithRoute = role !== 'worker' && route != null;
@@ -1371,10 +1365,6 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   if (role === 'worker' && mapped.provider.startsWith('codex/') && isClaudeModel(mapped.model)) {
     throw Error(`${mapped.model} is a Claude model and never runs as a native Codex Worker; an authorized native Claude ` +
       'Code Worker takes the claude surface');
-  }
-  if (role === 'worker') {
-    const [targetProvider, ...id] = mapped.provider.split('/');
-    requireCatalogId(targetProvider, id.join('/'), rows);
   }
   // A Worker launches with launchFastMode (decision 452), never a recorded default's earlier Fast on.
   const fastMode = role === 'worker' ? launchFastMode(route, rows, recordedRouteEntry(task, lane, route)) : mapped.fastMode;
