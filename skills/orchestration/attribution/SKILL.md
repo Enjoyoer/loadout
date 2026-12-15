@@ -27,5 +27,4 @@ Render a Waterfall in GenUI from the HAR or spans (name, start offset, duration,
 1. **Total:** answer the decision first. Give units, scope, evidence, coverage and exclusions. Label missing data **unmeasured**, never zero. Call partial totals subtotals.
 2. **Breakdown:** group by owner and component. Reconcile to the total with an unattributed remainder where known. Flag non-additive rows.
 3. **Top contributors:** rank comparable amounts, cite evidence and name the denominator for shares. Distinguish proxies from direct measurements.
-4. **Cuts:** separate one-time recovery from durable reductions. For each give expected saving, basis, period and risk. Mark unsupported savings unknown; don't sum overlapping cuts.
-5. **Next:** suggest `$hill-climb` on the top contributor when a measurable score fits.
+4. **Cuts:** separate one-time recovery from durable reductions. For each give expected saving, basis, period and risk. Mark unsupported savings unknown; don't sum overlapping cuts. Where a measurable score fits, offer `$hill-climb` on the top contributor.
