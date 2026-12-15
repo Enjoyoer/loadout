@@ -27,6 +27,8 @@ Resolve fresh and replayed workers via [resolver](scripts/route.mjs) and [routin
 
 ## PM tiers
 
+Before placing a PM, check [PM placement](references/routing.md#pms "branch:routing").
+
 Display only: `MPM: <Area>` → `PPM: <Project>` (no PM suffix) → `Worker: <plain task>` for everyone else, including scheduled new agents. Never resolve by title. Keep routing, labels and IDs unchanged: PMs have `role=pm`; workers have no tier. Only the user decides PPM creation or reassignment. Unqualified PM means your parent. Under the STATUS.html title put `Reports to: <main PM>` or the user for main PMs and directly used Codex threads. Keep decisions in “Waiting on you”. Child PMs send parents only necessary decisions, milestones and outcomes; keep launch, review and repair details in STATUS.html.
 
 Only main PMs ask the user, except those direct threads. Others ask their main PM. Forward misplaced asks immediately with the user's words; tell the user in one line.
