@@ -1289,8 +1289,8 @@
     {
       "path": "plugins/genui/VENDORING.md",
       "plugin": "genui",
-      "bytes": 1513,
-      "sha256": "15d15973fa20b13e909651bda3aa44c7d54116afb0333252ec20632b1a3f98cc"
+      "bytes": 1462,
+      "sha256": "eaf30d77ea416117557817528c1407db20723248bd88ba8ce32d5c120526f134"
     },
     {
       "path": "plugins/genui/assets/fonts/Excalifont-OFL.txt",
