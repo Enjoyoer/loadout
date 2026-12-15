@@ -482,8 +482,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 34002,
-      "sha256": "e1d6e75199b27d8abcadeb699519858a5336f5d3940e54b6b36f84645d42c2ff"
+      "bytes": 34224,
+      "sha256": "572e5809242a441153d6180ed7c47d870996921bd99283893d7edbd92fc47d0f"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
