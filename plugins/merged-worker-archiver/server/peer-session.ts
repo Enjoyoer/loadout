@@ -128,7 +128,7 @@ async function forwardTunnel(target: { host: string; sshPort?: number; daemonPor
 }
 
 /** Opens one session to a peer daemon. Fails closed with the ssh or daemon error. */
-export const openPeerSession: PeerConnector = async (host, timeoutMs, lifetimeMs) => {
+export const openPeerSession = async (...[host, timeoutMs, lifetimeMs]: Parameters<PeerConnector>) => {
   const target = parseHostTarget(host);
   if (target.kind !== "ssh") throw new Error(`not an ssh:// host: ${host}`);
   const tunnel: Tunnel = process.platform === "win32" ? await forwardTunnel(target.ssh, timeoutMs, lifetimeMs) : await createSshTunnel(target.ssh);
@@ -180,5 +180,5 @@ export const openPeerSession: PeerConnector = async (host, timeoutMs, lifetimeMs
       tunnel.close();
     },
   };
-  return session;
+  return { ...session, client };
 };

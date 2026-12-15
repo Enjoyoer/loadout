@@ -190,6 +190,7 @@ def main():
     pi = proposal['provider']
     if proposal['catalog_model_id'] not in {row['id'] for row in pi.get('models', [])}:
         raise ValueError('proposal must use the catalog model ID verbatim')
+    spec['catalogModelIds'] = [row['id'] for row in pi['models'] if row.get('isSelectable') is not False]
     after = merged(before, root, pi, providers_root(proposal['root']))
     plan = configure(spec, root, dry_run=True)
     if args.action == 'plan':

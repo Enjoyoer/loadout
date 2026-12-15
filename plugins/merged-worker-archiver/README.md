@@ -643,15 +643,22 @@ then `127.0.0.1:6767` only for an unset home or `~/.paseo`. A non-default home w
 listen metadata, or an invalid explicit host, refuses to connect, and that sweep logs
 `sweep-aborted`.
 
-`paseo-plugin.json` pins `"paseo": ">=0.15.0 <0.16.0"` and `package.json` pins
-`@getpaseo/client`, `@getpaseo/plugin`, and `@getpaseo/protocol` to exactly `0.15.3`, as
-`orphan-project-sweeper` does. The plugin depends on Paseo's archive semantics (directory
-removed, branch kept), `<git-dir>/paseo/worktree.json`, and snapshot field names. Re-check
-before admitting 0.16.
+`package.json` pins `@getpaseo/client`, `@getpaseo/plugin`, and `@getpaseo/protocol` to
+`0.21.4` for sender and queue provenance. See `paseo-plugin.json` for supported hosts. The plugin depends on Paseo's archive semantics (directory
+removed, branch kept), `<git-dir>/paseo/worktree.json`, and snapshot field names. Re-check before admitting new versions.
 
 Paseo compiles the plugin from source with esbuild and bundles `@getpaseo/client` (with
 `@getpaseo/protocol`), about 8.4 MB, so `npm install` must have run here before install or
 reload. Loading takes about 10 s.
+
+## Worker finish notices
+
+When armed, the turn hooks tell the exact parent (a live `role=pm` agent here or on
+`peerHosts`) once per failed worker turn, or on idle completion without a report.
+Use the full `paseo.parent-agent-id` for cross-host CLI runs. Finished-worker exclusions
+apply. Canceled turns, pending work, native finish subscriptions and remote MCP parents
+are not silent finishes. The plugin checks queued messages and the parent's history
+for the worker as sender since turn start. No polling or worker prompt.
 
 ## Develop and verify
 

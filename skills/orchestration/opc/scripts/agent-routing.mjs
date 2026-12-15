@@ -185,6 +185,23 @@ const claudeClassOnGptModel = (rule, route) => !GPT_WEB_LABELS.includes(rule.lab
 // A catalog row serves a model named by its full id or by its id without the provider prefix.
 const namesRow = (row, model) => row.id === model || row.id?.slice(row.id.indexOf('/') + 1) === model;
 
+// Suggestions are diagnostics only. Never replace the caller's model with a near match.
+export function requireCatalogId(provider, model, rows) {
+  const ids = (rows ?? []).filter(row => row?.isSelectable !== false && typeof row?.id === 'string').map(row => row.id);
+  if (ids.includes(model)) return;
+  function distance(id) {
+    let prev = Array.from({ length: id.length + 1 }, (_, i) => i);
+    for (const ch of model) {
+      const next = [prev[0] + 1];
+      for (let i = 0; i < id.length; i++) next.push(Math.min(next[i] + 1, prev[i + 1] + 1, prev[i] + Number(id[i] !== ch)));
+      prev = next;
+    }
+    return prev.at(-1);
+  }
+  const closest = ids.map(id => ({ id, d: distance(id) })).sort((a, b) => a.d - b.d).slice(0, 3);
+  throw Error(`${provider} catalog does not serve exact model id ${model}; closest ids: ${closest.map(row => row.id).join(', ') || 'none'}`);
+}
+
 // Keep the broad web guard for historical and opaque routes as well as the retired models.
 export function requireWorkerModel(model, catalog = null) {
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
@@ -1177,7 +1194,8 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
   }
   if (nativeBrowserRoute(route, taskClass) && surface !== 'claude') {
     const id = nativeModelId(route.model);
-    const served = catalog.filter(row => nativeModelId(row.id) === id &&
+    requireCatalogId('codex', id, catalog);
+    const served = catalog.filter(row => row.id === id &&
       row.thinkingOptions?.some(option => option.id === route.effort));
     if (served.length !== 1) throw Error(`native Codex catalog must serve exactly one ${id} at ${route.effort} thinking`);
     return { ...route, model: id, provider: `codex/${id}` };
@@ -1186,8 +1204,8 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
     requireNativeAuthorization(original.provider, nativeAuthorization, 'native surface requested');
     return original;
   }
-  const candidates = catalog.filter(row => row.id === route.model ||
-    row.id?.slice(row.id.indexOf('/') + 1) === route.model);
+  if (!nativeAuthorization || surface === 'claude') requireCatalogId(surface, route.model, catalog);
+  const candidates = catalog.filter(row => row.id === route.model && row.isSelectable !== false);
   const supported = candidates.filter(row => route.effort == null ||
     row.thinkingOptions?.some(option => option.id === route.effort));
   if (surface === 'claude') {
@@ -1353,6 +1371,10 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   if (role === 'worker' && mapped.provider.startsWith('codex/') && isClaudeModel(mapped.model)) {
     throw Error(`${mapped.model} is a Claude model and never runs as a native Codex Worker; an authorized native Claude ` +
       'Code Worker takes the claude surface');
+  }
+  if (role === 'worker') {
+    const [targetProvider, ...id] = mapped.provider.split('/');
+    requireCatalogId(targetProvider, id.join('/'), rows);
   }
   // A Worker launches with launchFastMode (decision 452), never a recorded default's earlier Fast on.
   const fastMode = role === 'worker' ? launchFastMode(route, rows, recordedRouteEntry(task, lane, route)) : mapped.fastMode;

@@ -478,6 +478,20 @@ if (caller && !probe) {
   // Keep sessions stable across resumes, without shared settings or MCP identity.
   const shared = Object.fromEntries(['models.json', 'settings.json']
     .map(file => [file, readFileSync(join(root, 'agent', file))]));
+  // Use the picker IDs installed with this runtime, not a recursive Paseo RPC probe.
+  // Resumes can still use retained runtime-only models, as can standalone configurations.
+  const modelIndex = args.lastIndexOf('--model');
+  const model = modelIndex < 0 ? null : args[modelIndex + 1];
+  if (!model && !args.includes('--session')) throw Error('Paseo must resolve a concrete catalog model');
+  if (model) {
+    const ids = !args.includes('--session') && spec.catalogModelIds || Object.entries(JSON.parse(shared['models.json']).providers)
+      .flatMap(([name, provider]) => (provider.models ?? []).map(row => name + '/' + row.id));
+    if (!ids.includes(model)) {
+      const prefix = id => { let i = 0; while (i < id.length && id[i] === model[i]) i++; return i; };
+      const closest = ids.sort((a, b) => prefix(b) - prefix(a)).slice(0, 3);
+      throw Error('Pi catalog does not serve exact model id ' + model + '; closest ids: ' + closest.join(', '));
+    }
+  }
   const files = { ...shared };
   for (const [file, apply] of [['models.json', overlayModels], ['settings.json', overlaySettings]]) {
     const path = join(home, file.replace(/json$/, 'overlay.json'));
@@ -541,9 +555,6 @@ if (caller && !probe) {
   const note = hidden.length ? `\n\nMCP servers reachable only inside codemode (not in your tool list; find them with api()): ${hidden.join(', ')}.\n` : '';
   const base = existsSync(join(root, 'agent/AGENTS.md')) ? readFileSync(join(root, 'agent/AGENTS.md'), 'utf8') : '';
   if (base || note) writeFresh(join(home, 'AGENTS.md'), base + note);
-  const modelIndex = args.lastIndexOf('--model');
-  // Paseo 0.11 resumes with --session and applies the model over RPC.
-  if (!(modelIndex >= 0 && args[modelIndex + 1]) && !args.includes('--session')) throw Error('Paseo must resolve a concrete catalog model');
   if (isolated) {
     // No MCP config at all, and a stale one from an earlier launch goes before Pi starts. Without the Paseo MCP URL
     // the routing extension reads no agent labels, so Fast labels are ignored.
