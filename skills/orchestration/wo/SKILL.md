@@ -1,6 +1,6 @@
 ---
 name: wo
-description: "Ask questions and read answers in the user's preferred format. For any needed user decision or step, or \"/wo\" or \"what's open\" to list everything awaiting him. Load before Open, Holds, answers, user visuals or any Todoist access, including by workers."
+description: "Ask questions and read answers in the user's preferred format (`open-item`, `open-page`). For any needed user decision or step, \"/wo\" or \"what's open\". Load before Open, Holds, answers, user visuals or any Todoist access, including by workers."
 ---
 
 # wo: what's open

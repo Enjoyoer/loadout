@@ -388,3 +388,7 @@ Each sync writer that backs a file up beside itself keeps only that file's newes
 - skills step, managed-settings `claudeMd` (`skills_sync_remote.js`): `<file>.bak-<YYYYMMDDTHHMMSSZ>` (UTC), removed through `sudo -n` when the write needed it.
 
 A dry run prunes nothing. A failed prune never fails the write: the host reports a `backup prune failed, kept: ...` line and the files stay. `pi/deploy.py` apply's own daemon config backups (`.before-pi-*`) are rollback state and are not pruned; its rollback restores from the state record, not from `.bak-*` files.
+
+## CLI discoverability
+
+Every command in `bin/<platform>/` must be named in backticks in a skill description or `global/AGENTS.md`, and every backticked command in a description must be a fleet command or on PATH. `cli-lint.json` lists `operatorOnly` commands agents do not use and the `privateBudget` for private description tokens. Check with `python3 scripts/cli_lint.py` (add `--help-check` on a synced host); CI runs it on `example/`.
