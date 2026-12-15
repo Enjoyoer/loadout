@@ -185,6 +185,16 @@ brew_ok() {
 }
 brew_back() { brew uninstall --ignore-dependencies "$F"; brew link "$F"; }
 
+# Cursor CLI (vm): its installer puts each version in ~/.local/share/cursor-agent/versions and links cursor-agent and
+# agent to it; the previous version stays there as the backup.
+CA=$HOME/.local/bin/cursor-agent; CAV=$HOME/.local/share/cursor-agent/versions
+cursor_cur() { [[ -L $CA ]] && basename "$(dirname "$(readlink "$CA")")"; }
+cursor_new() { curl -fsS -m 30 https://cursor.com/install | sed -n 's|^FINAL_DIR=.*/versions/\([^"]*\)"$|\1|p'; }
+cursor_stage() { curl -fsS -m 30 -o "$S/cursor-install" https://cursor.com/install && grep -q "versions/$2\"" "$S/cursor-install"; }
+cursor_apply() { bash "$S/cursor-install"; }
+cursor_ok() { [[ $(cursor_cur) == "$1" ]]; "$CA" --version >/dev/null; }
+cursor_back() { relink "$CAV/$1/cursor-agent" "$CA"; relink "$CAV/$1/cursor-agent" "$HOME/.local/bin/agent"; }
+
 # Node (latest LTS): the bin/node and npm of the prefix the node on PATH runs from are swapped in place. Running
 # services keep the old binary until their next restart, so health also loads each native package of the Paseo install
 # (as its own loader picks the build) and starts Pi through the launcher.
@@ -420,7 +430,7 @@ if [[ $MODE == run ]]; then
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 update claude; update codex; update pi; update agy
-update mcporter; update uv
+update mcporter; update uv; update cursor
 if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_modules ]]; then
   BWPKG=$BWROOT/@bitwarden/cli; update bw
 fi
