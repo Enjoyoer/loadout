@@ -776,8 +776,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 15743,
-      "sha256": "0b81f37bd34c8e2993e268ff7246ca47cef60513aa3d8d5902f3ea7e2f9b5fa9"
+      "bytes": 16393,
+      "sha256": "58e8beafb13b348bc1e225adbc24af3e64b1bc7d6a147393d129f1951ad20cd4"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
@@ -1126,6 +1126,10 @@
     {
       "id": "pi-fast-toggle",
       "paseo": ">=0.15.0 <0.16.0 || >=0.18.0 <0.20.0 || =0.20.1 || =0.20.2 || =0.20.3 || >=0.21.0"
+    },
+    {
+      "id": "pm-bootstrap",
+      "paseo": ">=0.21.3"
     },
     {
       "id": "usage-limit-auto-resume",
@@ -4166,6 +4170,36 @@
       "plugin": "pi-fast-toggle",
       "bytes": 482,
       "sha256": "0fba3130cc24097aae01df58238fedfaaddb0e9a1c621cec1584c725f4610f93"
+    },
+    {
+      "path": "plugins/pm-bootstrap/README.md",
+      "plugin": "pm-bootstrap",
+      "bytes": 676,
+      "sha256": "37ad2478c57303b6974aa9e31a3dfbd4d73b5b6504832d5df091c4634ce72ca4"
+    },
+    {
+      "path": "plugins/pm-bootstrap/index.server.ts",
+      "plugin": "pm-bootstrap",
+      "bytes": 735,
+      "sha256": "ba93d907db7ee3224bbe66af150a4c900fb5aa3b821f8f99279479536cee2e8f"
+    },
+    {
+      "path": "plugins/pm-bootstrap/package-lock.json",
+      "plugin": "pm-bootstrap",
+      "bytes": 8950,
+      "sha256": "5daf81c640bf394ffadd3c62b2e22c4d8d5ecfaf77170e41bee9d86d538a250c"
+    },
+    {
+      "path": "plugins/pm-bootstrap/package.json",
+      "plugin": "pm-bootstrap",
+      "bytes": 278,
+      "sha256": "1e10b6bab4f5615b097fc06a086cd9a55ac37bcf43d7ef524d903dbd83c9d739"
+    },
+    {
+      "path": "plugins/pm-bootstrap/paseo-plugin.json",
+      "plugin": "pm-bootstrap",
+      "bytes": 198,
+      "sha256": "da41c06816d11f4aa123c2443083db3153749efbe05cb25b72db6521a7369c1b"
     },
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
