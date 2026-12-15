@@ -1,8 +1,8 @@
 // Test helper for decision 443a's local placement rule: registers a lane's managed worktree with the fake local daemon
 // (the fake @getpaseo/cli package's SDK serves FAKE_LOCAL_WORKSPACES) and reads it back through the real
 // readLocalManagedWorkspace, as a PM does after create_workspace.
-import { managedWorkerNames } from '../skills/orchestration/opc/scripts/paseo-worker.mjs';
-import { readLocalManagedWorkspace } from '../skills/orchestration/opc/scripts/remote-target.mjs';
+import { managedWorkerNames } from '../skills/orchestration/orchestrate/scripts/paseo-worker.mjs';
+import { readLocalManagedWorkspace } from '../skills/orchestration/orchestrate/scripts/remote-target.mjs';
 
 export function registerLocalWorkspace({ taskId, lane, workspaceId = `wks-${lane}`, cwd = `/tmp/wt-${lane}`, branchName = null }) {
   const names = managedWorkerNames({ taskId, lane });

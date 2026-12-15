@@ -20,7 +20,7 @@ You need Python 3, Node 24 or newer, and Git.
 ```bash
 python3 -m unittest discover -s tests          # repo tests, offline (fake ssh, paseo, npm)
 python3 scripts/test_shard.py --shard 0 --of 4  # one of CI's 4 duration-balanced shards; --record refreshes tests/test_durations.json
-node skills/orchestration/opc/scripts/validate-opc.mjs skills/orchestration/opc
+node skills/orchestration/orchestrate/scripts/validate-opc.mjs skills/orchestration/orchestrate
 (cd plugins/<id> && npm ci && npm run check)   # or npm run typecheck where there is no check
 python3 examples/fleet_demo.py                 # end-to-end fleet sync against simulated hosts
 python3 scripts/check_vendored.py && python3 scripts/check_io.py   # repo rule checks
@@ -57,7 +57,7 @@ Rules that a check enforces, run locally exactly as CI runs them. A line that mu
 | --- | --- |
 | Plugin code gets the Paseo home and daemon address only from `paseoHome()` and `resolveDaemonTarget()` in `plugins/_shared/daemon-target.ts`, so state and calls follow the daemon the plugin runs in. | `python3 scripts/check_daemon_env.py` |
 
-A new skill also needs a row in the [README Skills table](../README.md#skills) and, if it is portable, a place in a `.claude-plugin/marketplace.json` plugin.
+A new skill also needs a row in the [README Skills table](../README.md#skills) and a place in `.claude-plugin/plugin.json`.
 
 ## Rules CI enforces
 
@@ -70,7 +70,7 @@ Each rule has a check that fails on the mistake it names. An exception goes on t
 
 ## Releases
 
-Loadout uses [semantic versioning](https://semver.org). Pull requests do not add CHANGELOG entries. At release, the release notes in [CHANGELOG.md](../CHANGELOG.md) are written from the pull requests merged since the last tag, together with the entries already under "Unreleased", and move to a version heading, which also bumps the marketplace plugin versions and tags `vX.Y.Z`.
+Loadout uses [semantic versioning](https://semver.org). Pull requests do not add CHANGELOG entries. At release, the release notes in [CHANGELOG.md](../CHANGELOG.md) are written from the pull requests merged since the last tag, together with the entries already under "Unreleased", and move to a version heading. Tag the release `vX.Y.Z`. Leave `version` out of both `.claude-plugin` manifests so marketplace installs track commits.
 
 ## Conduct
 

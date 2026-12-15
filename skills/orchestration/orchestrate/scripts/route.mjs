@@ -18,7 +18,7 @@ import {
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, localDaemonId, MAIN_PM_POLICY,
   CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, RETIRED_REPLACEMENT, ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
   OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
-  recordedLaneEntry, recordedRowId, REPLACEMENT_RUNTIME, requireCodeScope, requireWorkerModel, validateRecordedWorkerRoute,
+  recordedLaneEntry, recordedRowId, REPLACEMENT_RUNTIME, requireCodeScope, requireCatalogId, requireWorkerModel, validateRecordedWorkerRoute,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
   staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   agyPool, matchesModelId, liveResolutionMeta, deriveRowId, servesExactEffort,
@@ -1033,6 +1033,10 @@ async function main(argv) {
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
     project: flags.project ?? null });
+  if (ownerRoute && kind !== 'main-pm') {
+    const [provider, ...id] = resolved.provider.split('/');
+    requireCatalogId(provider, id.join('/'), catalog ?? await readCatalog(null, provider));
+  }
   if (flags.task) {
     if (resolved.proofRequired || SPECIAL_SOURCES.includes(resolved.route?.source) || liveResolutionMeta(resolved.route) == null) {
       throw Error(`live policy selected ${resolved.provider}, which requires exact bound target/workspace admission via resolveWorkerRoute before recording`);

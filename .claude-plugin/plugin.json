@@ -1,0 +1,44 @@
+{
+  "name": "loadout-skills",
+  "description": "Agent skills for engineering, orchestration, research, writing and browser work.",
+  "author": {
+    "name": "Enjoyoer",
+    "url": "https://github.com/Enjoyoer"
+  },
+  "repository": "https://github.com/Enjoyoer/loadout",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "engineering",
+    "orchestration",
+    "productivity"
+  ],
+  "skills": [
+    "./skills/engineering/codebase-design",
+    "./skills/engineering/improve-codebase-architecture",
+    "./skills/engineering/uv-python",
+    "./skills/operations-integrations/bw-login",
+    "./skills/operations-integrations/recover-mouse-input",
+    "./skills/operations-integrations/wizard",
+    "./skills/orchestration/attribution",
+    "./skills/orchestration/handoff",
+    "./skills/orchestration/hill-climb",
+    "./skills/orchestration/orchestrate",
+    "./skills/orchestration/personal-skills",
+    "./skills/orchestration/reassign-pm",
+    "./skills/orchestration/repo-lessons",
+    "./skills/orchestration/trial",
+    "./skills/orchestration/unstuck",
+    "./skills/orchestration/wo",
+    "./skills/planning-writing/call-coach",
+    "./skills/planning-writing/sample",
+    "./skills/research-docs/find-docs",
+    "./skills/research-docs/liteparse",
+    "./skills/research-docs/tco-search",
+    "./skills/web-browser/browse-reddit",
+    "./skills/web-browser/browse-x",
+    "./skills/web-browser/browser",
+    "./skills/web-browser/frontend-design",
+    "./skills/web-browser/playwright"
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: hill-climb
-description: "Agree on a score; improve it iteratively with builders and separate judges. For \"hill-climb\", measurable improvement or speedups, or questions about where time goes."
+description: "Agree on a score; improve it iteratively with builders and separate judges. For \"hill-climb\", measurable improvement or speedups."
 ---
 
 # Hill climb
@@ -56,7 +56,7 @@ Keep the passing version (commit or PR) before trying any higher bar. Raise the 
 - Keep raw logs, judge outputs and CSVs in `~/.cache/fleet-scratch/<project>/<task>/`.
 
 ## Time metric
-When the score is time (a loop, pipeline, build, agent run or UI flow), map the stages, cut the biggest, and prove each cut with before and after numbers.
+For a time score, start with the latency map in `$attribution`. Prove each cut with before and after measurements.
 
 ### Fix the scenario
 - Write down one scenario: input, workload size, host, revision, flags. Mark it warm or cold; never mix the two.

@@ -4,104 +4,18 @@
     "name": "Enjoyoer",
     "url": "https://github.com/Enjoyoer"
   },
-  "description": "Loadout: curated agent skills for coding, orchestration, research, writing, and browser work.",
+  "description": "Agent skills for engineering, orchestration, research, writing and browser work.",
   "plugins": [
     {
-      "name": "loadout-engineering",
+      "name": "loadout-skills",
       "source": "./",
-      "description": "Design deep modules, review architecture, and manage Python with uv.",
-      "version": "0.1.0",
-      "license": "MIT",
+      "description": "Agent skills for engineering, orchestration, research, writing and browser work.",
       "category": "engineering",
-      "repository": "https://github.com/Enjoyoer/loadout",
-      "strict": false,
-      "skills": [
-        "./skills/engineering/codebase-design",
-        "./skills/engineering/improve-codebase-architecture",
-        "./skills/engineering/uv-python"
-      ]
-    },
-    {
-      "name": "loadout-orchestration",
-      "source": "./",
-      "description": "Multi-agent coding and workstream orchestration, handoffs, and project memory.",
-      "version": "0.1.0",
-      "license": "MIT",
-      "category": "productivity",
-      "repository": "https://github.com/Enjoyoer/loadout",
-      "strict": false,
-      "skills": [
-        "./skills/orchestration/orchestrate",
-        "./skills/orchestration/opc",
-        "./skills/orchestration/opn",
-        "./skills/orchestration/handoff",
-        "./skills/orchestration/repo-lessons",
-        "./skills/orchestration/reassign-pm",
-        "./skills/orchestration/wo",
-        "./skills/orchestration/unstuck",
-        "./skills/orchestration/trial",
-        "./skills/orchestration/hill-climb"
-      ]
-    },
-    {
-      "name": "loadout-writing",
-      "source": "./",
-      "description": "Draft messages in a style learned from your own samples, and coach the owner live during a call.",
-      "version": "0.1.0",
-      "license": "MIT",
-      "category": "productivity",
-      "repository": "https://github.com/Enjoyoer/loadout",
-      "strict": false,
-      "skills": [
-        "./skills/planning-writing/call-coach",
-        "./skills/planning-writing/sample"
-      ]
-    },
-    {
-      "name": "loadout-research",
-      "source": "./",
-      "description": "Current library docs through Context7, PDF parsing with LiteParse, and total-cost shopping research.",
-      "version": "0.1.0",
-      "license": "MIT",
-      "category": "productivity",
-      "repository": "https://github.com/Enjoyoer/loadout",
-      "strict": false,
-      "skills": [
-        "./skills/research-docs/find-docs",
-        "./skills/research-docs/liteparse",
-        "./skills/research-docs/tco-search"
-      ]
-    },
-    {
-      "name": "loadout-web",
-      "source": "./",
-      "description": "Frontend design, browser automation with Playwright, and public X and Reddit reading.",
-      "version": "0.1.0",
-      "license": "MIT",
-      "category": "development",
-      "repository": "https://github.com/Enjoyoer/loadout",
-      "strict": false,
-      "skills": [
-        "./skills/web-browser/browser",
-        "./skills/web-browser/frontend-design",
-        "./skills/web-browser/playwright",
-        "./skills/web-browser/browse-x",
-        "./skills/web-browser/browse-reddit"
-      ]
-    },
-    {
-      "name": "loadout-ops",
-      "source": "./",
-      "description": "Bitwarden website sign-in, Paseo project sticker icons, Windows mouse-input recovery, and interactive bash wizards for manual steps.",
-      "version": "0.1.0",
-      "license": "MIT",
-      "category": "productivity",
-      "repository": "https://github.com/Enjoyoer/loadout",
-      "strict": false,
-      "skills": [
-        "./skills/operations-integrations/bw-login",
-        "./skills/operations-integrations/recover-mouse-input",
-        "./skills/operations-integrations/wizard"
+      "keywords": [
+        "skills",
+        "engineering",
+        "orchestration",
+        "productivity"
       ]
     }
   ]

@@ -11,6 +11,20 @@ permissions:
   contents: read
 
 jobs:
+  clean-install:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+      # Keep both CLIs and skills@latest unpinned to catch failures users would see today.
+      - run: npm install -g @anthropic-ai/claude-code @openai/codex
+      - run: python3 scripts/check_install.py
+
   # The repo tests run in 4 duration-balanced shards per OS (scripts/test_shard.py); "Repo tests (<os>)" below
   # keeps the required check name and passes only when all 4 shards of its OS passed.
   repo-shard:
@@ -36,15 +50,15 @@ jobs:
       - name: Verify the publication manifest
         if: matrix.shard == 0
         run: python3 scripts/verify_manifest.py
-      - name: Validate orchestrate code delivery, redirects and OPC contracts
+      - name: Validate orchestrate code delivery and OPC contracts
         if: matrix.shard == 0
-        run: node skills/orchestration/opc/scripts/validate-opc.mjs skills/orchestration/opc
-      - name: Validate orchestrate non-code delivery and OPN compatibility
+        run: node skills/orchestration/orchestrate/scripts/validate-opc.mjs skills/orchestration/orchestrate
+      - name: Validate orchestrate non-code delivery
         if: matrix.shard == 0
-        run: python3 skills/orchestration/opn/scripts/validate-opn.py
+        run: python3 skills/orchestration/orchestrate/scripts/validate-opn.py
       - name: Test non-code delivery validation
         if: matrix.shard == 0
-        run: python3 -m unittest discover -s skills/orchestration/opn/scripts -p "test_*.py"
+        run: python3 -m unittest discover -s skills/orchestration/orchestrate/scripts -p "test_*.py"
       - name: Repo tests
         run: python3 scripts/test_shard.py --shard ${{ matrix.shard }} --of 4
 

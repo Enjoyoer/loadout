@@ -73,7 +73,7 @@ def fake_paseo_cli(root, server_id="srv-test-local", extra_sh="", client_js=None
     if sys.platform != "win32":
         (bin_dir / "paseo").symlink_to(real)
     return bin_dir
-SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/opc/scripts"
+SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/orchestrate/scripts"
 
 
 def write_server_id(home, server_id):

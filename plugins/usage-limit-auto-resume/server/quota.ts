@@ -1,5 +1,5 @@
 // Quota awareness. Reads Paceline's `pq --json` (schemaVersion 1), the same source and argv OPC's route pace uses
-// (skills/orchestration/opc/references/routing.md, Pace and Settings), and reduces one provider pool to a timing
+// (skills/orchestration/orchestrate/references/routing.md, Pace and Settings), and reduces one provider pool to a timing
 // decision. Anything uncertain reads as "unknown", which keeps the plugin's quota-blind behaviour exactly.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";

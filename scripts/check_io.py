@@ -44,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PLUGINS = ROOT / "plugins"
 REMOTE = ROOT / "skills" / "orchestration" / "personal-skills" / "scripts"
-OPC = ROOT / "skills" / "orchestration" / "opc" / "scripts"
+OPC = ROOT / "skills" / "orchestration" / "orchestrate" / "scripts"
 
 # Functions plugin code may import from node:fs or node:fs/promises. Anything else is a write.
 READ_SIDE = {

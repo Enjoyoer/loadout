@@ -5,7 +5,7 @@ description: "Ask questions and read answers in the user's preferred format. For
 
 # wo: what's open
 
-Before use, read installed `references/local.md` for prefixes, ownership, archive and mirror assignments and visual eligibility. Follow [orchestrate](../orchestrate/SKILL.md) routing, reporting and decision rights, including its fleet assignments. This grants no PM powers. Never guess a missing assignment or write without confirmed ownership.
+Before use, read `references/local.md` if installed for prefixes, ownership, archive and mirror assignments and visual eligibility. Follow [orchestrate](../orchestrate/SKILL.md) routing, reporting and decision rights, including its fleet assignments. This grants no PM powers. Never guess a missing assignment or write without confirmed ownership.
 
 ## Asking the user
 
