@@ -489,15 +489,15 @@
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 16654,
-      "sha256": "e76e9e32bbd9c722ae9918082aeccbe0a6d692182e39f04e3a77dc2d109bb843"
+      "bytes": 16828,
+      "sha256": "9c0a62e87179ec969db85dc3056cf8f4d1013532b7ae4f13099a5cf6f22d12e3"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config_merge.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 27657,
-      "sha256": "fdb1b7074f03b8a46b850b4985bad1ba116e9271e07cb8e8381dc56b6820ae9d"
+      "bytes": 29041,
+      "sha256": "3bd054f797be16a11df308be885cad560082bc5299002e212be25cd42b278fff"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/fleet.py",
