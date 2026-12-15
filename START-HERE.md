@@ -4,11 +4,11 @@ You talk to one PM (project manager) agent per project. The PM sends workers, re
 
 ## Three tiers
 
-1. **Core:** [Paseo](https://paseo.sh), one harness (Codex, Claude Code or Pi) and the skills [`orchestrate`](skills/orchestration/orchestrate/SKILL.md), [`wo`](skills/orchestration/wo/SKILL.md) and [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md). The PM sends workers and keeps `STATUS.html` and `LESSONS.md` in each project root.
+1. **Core:** [Paseo](https://paseo.sh), one harness (Codex, Claude Code or Pi) and the skills [`orchestrate`](skills/orchestration/orchestrate/SKILL.md), [`wo`](skills/orchestration/wo/SKILL.md) and [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md), plus their support folders `opc` and `opn`. The PM sends workers (Pi by default) and keeps `STATUS.html` and `LESSONS.md` in each project root.
 2. **Pick and choose:** any other skill in [`skills/`](skills/), such as [`handoff`](skills/orchestration/handoff/SKILL.md).
 3. **Power users:** [Paseo plugins](README.md#paseo-plugins) and [fleet sync](skills/orchestration/personal-skills/fleet/README.md), which keeps several machines identical.
 
-A private fleet folder adds or overrides your own skills, `references/local.md` files and global `AGENTS.md` without forking this repo. A skill lives in public or private, never both.
+With fleet sync, a private fleet folder adds your own skills and sets your global `AGENTS.md`; each skill's untracked `references/local.md` holds your settings. Neither needs a fork. A skill lives in public or private, never both.
 
 ## How the owner works
 
