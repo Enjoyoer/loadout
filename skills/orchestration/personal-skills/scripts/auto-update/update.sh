@@ -353,6 +353,25 @@ genui_pr() {
   gh pr create --head "auto/genui-$v" --title "Vendor GenUI $v" --body "Automatic re-vendor of npm paseo-plugin-genui@$v (upstream $c). check_io.py pins the GenUI files it acknowledges; a changed pin fails CI and needs the usual re-audit." > "$w.url"
 }
 
+# Idle agents still on a replaced CLI: reload each one whose provider's CLI changed after the agent last started
+# (daemon start, agent creation, or this script's last reload of it). Busy ones wait for the next run.
+reload_idle() {
+  [[ $MODE == run ]] && ! window || return 0
+  local p f t id; local pid=${PASEO_HOME:-$HOME/.paseo}/paseo.pid
+  for p in "claude $CL" "codex $CX" "pi $PIR/pi-app" "antigravity $AG"; do
+    f=${p#* }; p=${p%% *}; [[ -n $f && -e $f ]] || continue
+    t=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")
+    for id in $(paseo ls -g --json 2>>"$LOG" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+      const [p,t,pid,rf]=process.argv.slice(1),fs=require("fs"),last={},d=Date.parse(JSON.parse(fs.readFileSync(pid)).startedAt)||0;
+      try{for(const l of fs.readFileSync(rf,"utf8").split("\n")){const [i,x]=l.split(" ");if(i)last[i]=x*1000}}catch{}
+      for(const a of JSON.parse(s))if(a.provider.split("/")[0]===p&&a.status==="idle"&&!a.waitingOn&&
+        Math.max(d,Date.parse(a.createdAt),last[a.id]||0)<t*1000)console.log(a.id)})' "$p" "$t" "$pid" "$ST/reloaded"); do
+      if paseo agent reload "$id" >/dev/null 2>>"$LOG"; then echo "$id $(date +%s)" >> "$ST/reloaded"; log "reloaded idle $p agent $id"
+      else once "reload $id $t" "reload of idle $p agent $id onto the updated CLI failed: $(tail -1 "$LOG" | cut -c1-160)"; fi
+    done
+  done
+}
+
 if [[ $MODE == run ]]; then
   SW=${LOADOUT_FLEET:-${XDG_CONFIG_HOME:-$HOME/.config}/loadout/fleet}/auto-update/switch.json
   if [[ -e $ST/STOP ]] || { [[ -e $SW ]] && ! grep -q '"apply": *"allowed"' "$SW"; }; then log "stopped by $ST/STOP or $SW"; exit 0; fi
@@ -364,5 +383,6 @@ update claude; update codex; update pi; update agy
 for F in ${UPDATE_BREW:-ripgrep fd}; do update brew "brew.$F"; done
 update node; genui
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
+reload_idle
 [[ $MODE == run ]] && flush
 exit 0

@@ -2,8 +2,12 @@
 
 One script per host, started by the host's scheduler, brings every stack tool to its latest stable release. For each
 tool it compares the installed version with the latest, keeps the replaced version as the one backup, upgrades, checks
-health, and on a failed check rolls back once. It sends the owning PM one line per change, rollback or blocked
-version, and nothing when every tool is current. A version that failed is not tried again; the next release is.
+health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
+version, and nothing on success. A version that failed is not tried again; the next release is.
+
+Every run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
+Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
+Busy agents wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
 - `update.sh plan|run [tool ...]` for macOS and Linux.
 - `update.ps1 plan|run [tool ...]` for Windows, run elevated.
