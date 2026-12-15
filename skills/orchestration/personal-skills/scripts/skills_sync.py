@@ -55,10 +55,9 @@ OVERLAY_LOCK_SECONDS = 15
 NON_PORTABLE = re.compile(r"[\\:\x00-\x1f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.I)
 # Published for CI and maintainers, never installed on a host; a host's earlier copies retire like any dropped file.
 MAINTAINER_ONLY = frozenset({
-    "skills/orchestration/opn/evals.json",
-    "skills/orchestration/opn/scripts/validate-opn.py",
-    "skills/orchestration/opn/scripts/test_validate_opn.py",
-    "skills/orchestration/opc/scripts/validate-opc.mjs",
+    "skills/orchestration/orchestrate/scripts/validate-opn.py",
+    "skills/orchestration/orchestrate/scripts/test_validate_opn.py",
+    "skills/orchestration/orchestrate/scripts/validate-opc.mjs",
 })
 
 

@@ -1,6 +1,6 @@
 # Worker routing CLI
 
-Run from the OPC skill directory. Choose a class in [lane operation](lane-operation.md "branch:routing"). The policy lives in `scripts/route-table.mjs`.
+Run from the `orchestrate` skill directory. Choose a class in [lane operation](lane-operation.md "branch:routing"). The policy lives in `scripts/route-table.mjs`.
 
 ## Resolve
 
@@ -11,7 +11,7 @@ Run from the OPC skill directory. Choose a class in [lane operation](lane-operat
 - For an owner-named route use the owner flags. Supply catalog JSON with `--catalog FILE` or let the CLI query the catalog.
 - With task and lane, the CLI records the decision or replays the existing lane. Resume with no route flags or matching flags. Replay does not authorize a rebuild. The record stores route, reason, recorded_at and rowId. Older records derive their row from the route and reason. Use the effective fast field, not historical reason text.
 - JSON goes to stdout, summary to stderr. Compare rowId, tableHash and inputsHash; host identifies transport. For REC, recordedRowId identifies the original row. proofRequired indicates a preview still needs target proof.
-- Print the table, fixed roles and retired rows with `node scripts/route.mjs --rows`. Evaluate normalized inputs without host reads with `node scripts/route.mjs --inputs ../../../tests/route_vectors.json`. Compare tableHash and resultsHash. No result of --inputs can record or launch.
+- Print the table, fixed roles and retired rows with `node scripts/route.mjs --rows`. Evaluate normalized inputs without host reads with `node scripts/route.mjs --inputs <vectors.json>` (from the checkout’s `tests/route_vectors.json`). Compare tableHash and resultsHash. No result of --inputs can record or launch.
 - Add `--bench` to print, after the route line, the selected row's bench role results: the top 3 rows and the `(cheapest within 1 SE)` row of each role's table (with JSON output, a `bench` key). `scripts/route-bench.mjs` links each row id to its bench role and evidence table, a path under the root that `~/.config/opc/bench.json` `{"root": "<dir>"}` names.
 
 On the publisher, `node scripts/route.mjs --burn claude|codex|antigravity|off [--until ISO]` writes `~/.config/opc/burn.json`. The change takes effect after publication for new resolutions, not running sessions.

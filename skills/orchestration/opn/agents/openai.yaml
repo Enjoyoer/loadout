@@ -1,6 +1,0 @@
-interface:
-  display_name: "OPN (compatibility)"
-  short_description: "Redirect to orchestrate for noncode delivery"
-  default_prompt: "Use $orchestrate for noncode delivery."
-policy:
-  allow_implicit_invocation: false

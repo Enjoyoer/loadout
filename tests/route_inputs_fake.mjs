@@ -4,9 +4,9 @@
 import { chmodSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readOwnerJson } from '../skills/orchestration/opc/scripts/agent-routing.mjs';
-import { readRemoteTargets } from '../skills/orchestration/opc/scripts/remote-target.mjs';
-import { evaluateAgyQuotaProjection, parseRouteInputs, ROUTE_INPUTS_SCHEMA, routeInputsPath } from '../skills/orchestration/opc/scripts/route-inputs.mjs';
+import { readOwnerJson } from '../skills/orchestration/orchestrate/scripts/agent-routing.mjs';
+import { readRemoteTargets } from '../skills/orchestration/orchestrate/scripts/remote-target.mjs';
+import { evaluateAgyQuotaProjection, parseRouteInputs, ROUTE_INPUTS_SCHEMA, routeInputsPath } from '../skills/orchestration/orchestrate/scripts/route-inputs.mjs';
 
 const iso = ms => new Date(ms).toISOString();
 const DEVIN_KEYS = ['as_of', 'expires_at', 'ready', 'retry_at'];

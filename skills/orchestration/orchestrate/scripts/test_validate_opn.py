@@ -27,7 +27,7 @@ class OpnStructureTests(unittest.TestCase):
             VALIDATOR.DELIVERY: (ROOT / VALIDATOR.DELIVERY).read_text(encoding="utf-8"),
             "references/host-adapters.md": (ROOT / "references" / "host-adapters.md").read_text(encoding="utf-8"),
         }
-        evals = (ROOT / "evals.json").read_text(encoding="utf-8")
+        evals = VALIDATOR.SCENARIOS.read_text(encoding="utf-8")
         count = VALIDATOR.validate_documents(documents, evals, errors)
         self.assertEqual(errors, [])
         self.assertGreater(count, 0)

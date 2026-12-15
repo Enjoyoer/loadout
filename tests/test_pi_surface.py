@@ -1195,7 +1195,7 @@ assert.throws(()=>after.resolveCatalogLabel([{id:'a',label:'Sol'},{id:'b',label:
 const next=catalog.map(row=>row.label==='Terra'?{...row,id:'route/new-catalog-id'}:row);
 assert.equal(after.resolveAgentSurface('scout',{},next).model,'route/new-catalog-id');
 """
-        done=subprocess.run(['node','--input-type=module','-e',script,(ROOT/'skills/orchestration/opc/scripts/agent-routing.mjs').as_uri()],capture_output=True,text=True)
+        done=subprocess.run(['node','--input-type=module','-e',script,(ROOT/'skills/orchestration/orchestrate/scripts/agent-routing.mjs').as_uri()],capture_output=True,text=True)
         self.assertEqual(done.returncode,0,done.stderr)
 
     TERRA_ROW={'id':'gpt-6.1-terra','label':'Terra','description':'Efficient model for visual understanding and computer use.',
@@ -1203,7 +1203,7 @@ assert.equal(after.resolveAgentSurface('scout',{},next).model,'route/new-catalog
                                   for level in ('low','medium','high','xhigh','max')]}
 
     def run_routing(self,script):
-        done=subprocess.run(['node','--input-type=module','-e',script,(ROOT/'skills/orchestration/opc/scripts/agent-routing.mjs').as_uri()],capture_output=True,text=True)
+        done=subprocess.run(['node','--input-type=module','-e',script,(ROOT/'skills/orchestration/orchestrate/scripts/agent-routing.mjs').as_uri()],capture_output=True,text=True)
         self.assertEqual(done.returncode,0,done.stderr)
 
     def test_scout_resolves_to_terra_high_fast_off(self):
@@ -1351,7 +1351,7 @@ assert.equal(build({route:unserved,capabilities:nativeCaps,nativeAuthorization:'
 assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,'pi/fleet/gpt-6.2-sol');
 assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).provider,'codex/gpt-6-luna');
 """
-        opc=ROOT/'skills/orchestration/opc/scripts'
+        scripts=ROOT/'skills/orchestration/orchestrate/scripts'
         with tempfile.TemporaryDirectory() as home:
             repo=Path(home)/'candidate'
             repo.mkdir()
@@ -1361,8 +1361,8 @@ assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).
             (repo/'auth').write_text('deny anonymous\n');git('add','auth');git('commit','-qm','candidate')
             repository={'working_directory':str(repo),'base_sha':base,'assigned_head_sha':base}
             env={**os.environ,'HOME':home,'USERPROFILE':home,'REVIEW_REPOSITORY':json.dumps(repository),'REVIEW_HEAD':git('rev-parse','HEAD'),**fake_paseo_cli(home)}
-            done=subprocess.run(['node','--input-type=module','-e',script,(opc/'agent-routing.mjs').as_uri(),(opc/'paseo-worker.mjs').as_uri(),
-                                 (opc/'route.mjs').as_uri(),(ROOT/'tests'/'local_workspace_fake.mjs').as_uri()],
+            done=subprocess.run(['node','--input-type=module','-e',script,(scripts/'agent-routing.mjs').as_uri(),(scripts/'paseo-worker.mjs').as_uri(),
+                                 (scripts/'route.mjs').as_uri(),(ROOT/'tests'/'local_workspace_fake.mjs').as_uri()],
                                 capture_output=True,text=True,env=env)
         self.assertEqual(done.returncode,0,done.stderr)
 

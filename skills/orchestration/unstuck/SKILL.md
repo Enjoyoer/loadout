@@ -5,7 +5,7 @@ description: "Fresh PM review to unblock projects after many hours or worker lan
 
 # Unstuck
 
-Resolve a fresh PM with [`route.mjs --class pm --named unstuck`](../opc/references/routing.md#pms). Where the advisor tool is on, that PM calls it once before it settles its main findings. That PM reviews a stalled project and returns a plan the user can approve in one reply. The usual cause is a design or process loop, such as fail-closed code plus a review loop that rewards finding new refusals, so the core cycle never runs.
+Resolve a fresh PM with [`route.mjs --class pm --named unstuck`](../orchestrate/references/routing.md#pms). Where the advisor tool is on, that PM calls it once before it settles its main findings. That PM reviews a stalled project and returns a plan the user can approve in one reply. The usual cause is a design or process loop, such as fail-closed code plus a review loop that rewards finding new refusals, so the core cycle never runs.
 
 ## 1. Review only
 
@@ -60,5 +60,5 @@ Reply with a short report: the numbers table, the timeline, the one-line cause, 
 - First PR: delete down to the proven core. Next PR: thin glue to the adopted tool.
 - Add no new guard layers until the core cycle has run end to end once, live.
 - Keep review loops short: merge on green and send findings to follow-up lanes instead of another round.
-- Every review follows OPC's [review rules](../opc/references/web-reviewer.md#review-rules): a round cap and one reviewer at a time.
+- Every review follows OPC's [review rules](../orchestrate/references/web-reviewer.md#review-rules): a round cap and one reviewer at a time.
 - Then take over with `$reassign-pm`, or keep reviewing if the user says so.
