@@ -1042,8 +1042,8 @@
       "path": "skills/web-browser/playwright/scripts/playwright_cli.sh",
       "category": "web-browser",
       "skill": "playwright",
-      "bytes": 2077,
-      "sha256": "464938a2b1fbca2e0be516ab2699a0c63e3371a13b0a6b267b2e35973636a42a"
+      "bytes": 2169,
+      "sha256": "64fab573014d0d43c39d61d543d89655993e24b2121e02904a619e511482b70b"
     },
     {
       "path": "skills/web-browser/playwright/scripts/seed_local_state.ps1",
