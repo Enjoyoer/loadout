@@ -248,13 +248,6 @@
       "sha256": "c8088a53c317ecec0bcf882ab78d573f62845e90fa96db2b041d59b4d93d972e"
     },
     {
-      "path": "skills/orchestration/orchestrate/references/shared-pm-rules.md",
-      "category": "orchestration",
-      "skill": "orchestrate",
-      "bytes": 182,
-      "sha256": "a8908a35b8c7adbe04e46b27c9df5d233375d7b7bd8e94720726a230254301c4"
-    },
-    {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
       "category": "orchestration",
       "skill": "orchestrate",
@@ -356,8 +349,8 @@
       "path": "skills/orchestration/orchestrate/scripts/validate-opc.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 6584,
-      "sha256": "036874ebf8d2dd8c6e61aae255dca9b422ee5601301de39fcf0a118b1191fb4c"
+      "bytes": 6384,
+      "sha256": "5c8bd0e56b221a75097e1fd7f8d05e7e6f735fbce1e789be9511e8134404abf0"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/validate-opn.py",
@@ -727,8 +720,8 @@
       "path": "skills/orchestration/personal-skills/scripts/skills_sync_remote.js",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 34801,
-      "sha256": "164cbb062e25ce78f8fd70b74fe4d78724bb710dcc1875f54f3f6f3f6cefd10c"
+      "bytes": 34440,
+      "sha256": "51b0115b46ecf719980db7f6199945a9560d5545ea9ddac720bc41b22a268d51"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/sync.py",
@@ -818,8 +811,8 @@
       "path": "skills/planning-writing/call-coach/SKILL.md",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 29648,
-      "sha256": "4d45b1515f0db03ba27a2a143916f9def213336512737c6b10750570c3764831"
+      "bytes": 29772,
+      "sha256": "c15219f330937c8338fa07c1e4fcd69b1f2ceb7ed258929cfd8807cd23f78e7b"
     },
     {
       "path": "skills/planning-writing/call-coach/agents/openai.yaml",
@@ -958,8 +951,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 7905,
-      "sha256": "d0f0257418ee41f2d67065c1ab3e16077360734f8d5e575e26a720011806ae12"
+      "bytes": 7943,
+      "sha256": "30cdd99d2bdacedfc51ad605a8be75d5d77402010f20497eac75d4892a464e5f"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
@@ -4176,7 +4169,7 @@
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
       "bytes": 114092,
-      "sha256": "cb42e87d33e3c6498cd01889aa317eb96e8b2cfbb953e3ab19fd046248110bcb"
+      "sha256": "137ea6e05161b99160c4819c35a6b3e5818bde7b3031b619d3f71fec2e6fb12a"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
