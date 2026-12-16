@@ -3703,14 +3703,14 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 59447,
-      "sha256": "a2c6ae308126c2a68b5f604a5465aeb39657709cfbdd04d7bd30204937af5fcd"
+      "bytes": 59137,
+      "sha256": "87a0ee8d87fce48b46a09e559b77a6af92fb2e0efd323f008e9acb89fbd37870"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7590,
-      "sha256": "b5c869177dd33894e71b8f9c99379ab14ca6f1a21d0458f66fe06e58a3e39ab2"
+      "bytes": 7398,
+      "sha256": "f445e654d07c98aeda7563652940142a2daa1fc9e75dc7d9ccd817cbbfab2c31"
     },
     {
       "path": "plugins/merged-worker-archiver/package-lock.json",
@@ -3733,8 +3733,8 @@
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 6581,
-      "sha256": "9ae4b1e14631839ffb2167c7133112386d1ec45da852d144f56c0e865aebc308"
+      "bytes": 6371,
+      "sha256": "2c77dcf0ad4ef9610df67e35561b76f22cfc699f5ed850eac585f89d1f29fbe2"
     },
     {
       "path": "plugins/merged-worker-archiver/server/cleanup.ts",
@@ -3763,8 +3763,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/finished.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 5278,
-      "sha256": "3f5ed0bfcb98425e4155627d3f96f1a64d09d24920d6f4bd552ebb4a97277f43"
+      "bytes": 3298,
+      "sha256": "c1e877309620da1bd0b9a7d91157352f877cfc4a00502e349e35261acacd9118"
     },
     {
       "path": "plugins/merged-worker-archiver/server/hidden-dirty.ts",
@@ -3847,8 +3847,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/sweeper.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 86942,
-      "sha256": "d30ad05af498b8a923a9d630bb4d8f8fee54fa67869a548e623a18caab7e021d"
+      "bytes": 85984,
+      "sha256": "084530149d9863b21bc17ea5169d7d2d76e9d5c580a17d48da6d4e46be666f45"
     },
     {
       "path": "plugins/merged-worker-archiver/server/types.ts",
