@@ -293,8 +293,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 101960,
-      "sha256": "2994c4b529b9bbb8df7be716a38f071e38f15009dd6483f2b3e1137fe516b821"
+      "bytes": 102148,
+      "sha256": "7045cd68a718c4dc147afa2e8e1a49f084efd46ac64762bb0c7deff758bd270c"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -895,8 +895,8 @@
       "path": "skills/research-docs/tco-search/SKILL.md",
       "category": "research-docs",
       "skill": "tco-search",
-      "bytes": 4074,
-      "sha256": "62c11a38ac85079f0027b5b57e4e8a49f75f0934ef3f9609495e33740a8c05e4"
+      "bytes": 4112,
+      "sha256": "3bda017c78062a90721b5f265358d972e2eb7368df97ee118a99a6130719a867"
     },
     {
       "path": "skills/research-docs/tco-search/agents/openai.yaml",
@@ -958,8 +958,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 7856,
-      "sha256": "f66737acdaa43fc48e3c70b036d1b5e494943747b83ed82cccf0ea20ab5d82e4"
+      "bytes": 8101,
+      "sha256": "4f3097e59ebe3331da7dbecc2a445e59f85c6aa7a1857207be3601e128067d2d"
     },
     {
       "path": "skills/web-browser/frontend-design/LICENSE.txt",
