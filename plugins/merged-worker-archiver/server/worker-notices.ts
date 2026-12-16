@@ -38,8 +38,14 @@ function updateFailure(id: string, parent: string | null) {
 }
 
 async function reported(client: DaemonClient, parent: string, child: string, since: number) {
-  const fromChild = (sender: string, text: string) => sender === child || (sender === "fleet-send" &&
-    text.startsWith("[relayed by fleet-send from ") && text.split("\n", 1)[0]!.includes("(" + child.slice(0, 8) + ") on "));
+  // fleet-send names the sender's short id; the PC bridge (fleet msg) names a Paseo agent's full id.
+  const fromChild = (sender: string, text: string) => {
+    if (sender === child) return true;
+    if (sender !== "fleet-send") return false;
+    const head = text.split("\n", 1)[0]!;
+    return (head.startsWith("[relayed by fleet-send from ") && head.includes("(" + child.slice(0, 8) + ") on ")) ||
+      (head.startsWith("[fleet bridge message relayed from the PC ") && head.includes("(Paseo agent " + child + ", "));
+  };
   // A steer to a busy parent may still be queued. Check before history so a dispatch between reads counts.
   if (client.getLastServerInfoMessage()?.features?.agentMessageQueue) {
     const { items } = await client.listAgentQueue(parent);
