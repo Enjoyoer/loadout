@@ -652,12 +652,12 @@ function resolveCanonicalFleetHost(values, fleet) {
   if (!fleet || !fleet.hosts.length) return null;
   const osName = currentFleetOs();
   const candidates = osName ? fleet.hosts.filter((h) => h.os === osName) : fleet.hosts;
-  const rawHost = (os.hostname() || "").trim().toLowerCase();
-  const shortHost = rawHost.split(".")[0];
-  const matched = candidates.filter((h) => {
-    const n = h.name.toLowerCase();
-    return n === rawHost || (shortHost && n === shortHost);
-  });
+  // The OS name can drift (a macOS Bonjour conflict renamed one host); the Tailscale name is the fleet's.
+  const tailnet = spawnSync("tailscale", ["status", "--self", "--json"], { encoding: "utf8", timeout: 10000 });
+  let dns = "";
+  try { dns = JSON.parse(tailnet.stdout || "{}").Self?.DNSName || ""; } catch {}
+  const names = new Set([os.hostname(), dns].map((n) => (n || "").trim().toLowerCase().split(".")[0]).filter(Boolean));
+  const matched = candidates.filter((h) => names.has(h.name.toLowerCase()));
   if (matched.length === 1) return matched[0].name;
   if (fleet.hosts.length === 1 && (!osName || fleet.hosts[0].os === osName)) return fleet.hosts[0].name;
   return null;
