@@ -19,7 +19,7 @@ Full sweeps run two more paths, each with its own switch:
   archives them instead for PMs or projects that opt in (`staleArchiveAll` opts in all).
 
 - **Finished workers** (`finishedWorkerArchive`, on by default): archives each worker agent that is
-  closed for 60 minutes or idle for 24 hours, the agent only, and tells its PM once a day.
+  closed for 60 minutes or idle for 24 hours, the agent only, once its PM has been told.
 
 No workspace is archived while one of its live agents has an active or paused heartbeat or
 is owed a usage-limit-auto-resume resume (see Skip rules, `heartbeat` and `auto-resume`).
@@ -462,14 +462,19 @@ At most `maxArchivesPerSweep` archives per sweep (counted apart from the other p
 
 **The PM's notice.** The PM is the first PM up the agent's parent labels (the agent that started
 it), on this daemon, else on the `peerHosts` daemons as in the stale sweep, never a project PM
-found by name; with none, the archive is logged with `owner: null` and nobody is told. Each PM gets
-one line a day from each daemon, `[merged-worker-archiver] archived N finished workers: <id8, ...>`,
-sent with `activeTurnBehavior: "steer"`, also to a running PM (an exception to the send rule in
-Messages to the PM): it waits only while the PM is in error, has a pending permission, or cannot be read. Ids wait in
-`<PASEO_HOME>/plugin-state/merged-worker-archiver/finished-notices.json` (owner-only), recorded as
-told before the send; a waiting PM is retried at the next full sweep, a PM gone or archived (or
-waiting for a week) drops them (`finished-notice-dropped`). A file that cannot be read stops this pass
-(`finished-skipped`) until fixed or removed.
+found by name. A PM is told before its workers are archived: each sweep it gets one line for all of
+them, `[merged-worker-archiver] archiving N finished workers: <id8, ...>`, sent with
+`activeTurnBehavior: "steer"`, also to a running PM (an exception to the send rule in Messages to
+the PM), and they are archived only once that line was sent (`finished-notified`). A PM in error,
+with a pending permission or that cannot be read, or a send refused before delivery, leaves its
+workers unarchived for the next full sweep (`finished-notice-deferred`, then `finished-deferred`).
+A send whose delivery is unknown is not repeated and the workers are archived
+(`finished-notice-failed`). With no PM, or a PM gone or archived (`finished-notice-dropped`), they
+are archived untold and the archive logs `owner: null` or the PM. Nothing is stored.
+Older versions left finished-notices.json; this version ignores it. An archive that fails its
+re-check after the PM was told backs off and the PM is told again before the next attempt.
+`maxArchivesPerSweep` counts archive attempts, so a PM that is waiting does not hold up other PMs'
+workers.
 
 `dry-run` logs `would-archive` lines (`kind: "finished-worker"`) and archives, sends and writes
 nothing; `npm run dry-run -- --finished` previews it. `sweep-done` adds `finished` with counts

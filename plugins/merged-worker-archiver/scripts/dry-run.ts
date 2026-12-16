@@ -102,8 +102,6 @@ async function run(): Promise<void> {
     notifyStore,
     flagStore,
     resumeState: new ResumeStateFile(),
-    // Finished workers: previewed only (forceDryRun), so the notice state is never read or written.
-    noticeStore: { read: async () => new Map(), write: async () => { throw new Error("dry-run never writes state"); } },
     deliveries: new ReceiptReader(),
     // Peers (peerHosts) are only looked up: their sessions refuse to send.
     peerConnector: async (host, timeoutMs, lifetimeMs) => {

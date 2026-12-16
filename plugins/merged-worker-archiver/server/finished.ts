@@ -1,11 +1,6 @@
-import { mkdir, readFile } from "node:fs/promises";
-import path from "node:path";
 import { isPmAgent } from "./evaluate.ts";
-import { agentLabelPairs, agentLastActivity, FLAG_INTERVAL_MS, hasNoArchive } from "./stale.ts";
+import { agentLabelPairs, agentLastActivity, hasNoArchive } from "./stale.ts";
 import type { AgentView } from "./types.ts";
-import { writeJsonAtomically } from "./vendor/atomic-json.ts";
-import { paseoHome } from "./vendor/daemon-target.ts";
-import { isAbsent } from "./vendor/fs-probe.ts";
 
 // Finished-worker archive (setting finishedWorkerArchive, full sweeps only). A worker agent that is done is archived on
 // its own, with the normal agent archive (no workspace, worktree or file is touched), when all of these hold:
@@ -17,7 +12,8 @@ import { isAbsent } from "./vendor/fs-probe.ts";
 //   unarchived agent names it as parent (on this daemon or a peerHosts daemon), no active or paused heartbeat targets
 //   it, and usage-limit-auto-resume owes it no resume (the stale sweep's agent gates).
 //
-// Each archive is logged; the PM up its parent labels is told once a day per daemon: "archived N finished workers: ids".
+// Each archive is logged. The PM up its parent labels is told first, one line per sweep for all of its workers
+// ("archiving N finished workers: ids"); its workers are archived only once that line was sent.
 
 /** A closed agent is finished once it has had no activity this long. */
 export const CLOSED_AFTER_MS = 60 * 60_000;
@@ -50,71 +46,7 @@ export function finishedFor(agent: AgentView, deliveries: ReadonlyMap<string, nu
   return { idleMs: now - last, reason: `finished(${agent.status} >= ${agent.status === "closed" ? "60m" : "24h"})` };
 }
 
-/** One PM's archived workers not yet told, on this daemon (host absent) or a peer. */
-export interface NoticeEntry {
-  owner: string;
-  host?: string;
-  /** Archived agent ids, oldest first. */
-  ids: string[];
-  /** When the first of them was archived. */
-  since: string;
-  /** When this daemon last messaged this PM about archived workers, if ever. */
-  lastSentAt?: string;
-}
-
-export interface NoticeStateStore {
-  read(): Promise<Map<string, NoticeEntry>>;
-  write(entries: ReadonlyMap<string, NoticeEntry>): Promise<void>;
-}
-
-/** Pending ids older than this are dropped unsent (a PM that stays busy or gone for a week). */
-export const NOTICE_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
-
-/** One PM is told at most once per this interval (23 h, as the stale sweep's daily message). */
-export const NOTICE_INTERVAL_MS = FLAG_INTERVAL_MS;
-
-/**
- * <PASEO_HOME>/plugin-state/merged-worker-archiver/finished-notices.json, keyed by pmKey. Only a missing file reads as
- * empty; an unreadable or malformed one throws, and then nothing is archived that sweep (nothing could be told).
- */
-export class NoticeStore implements NoticeStateStore {
-  readonly filePath: string;
-
-  constructor(filePath = path.join(paseoHome(), "plugin-state", "merged-worker-archiver", "finished-notices.json")) {
-    this.filePath = filePath;
-  }
-
-  async read(): Promise<Map<string, NoticeEntry>> {
-    let raw: string;
-    try {
-      raw = await readFile(this.filePath, "utf8");
-    } catch (error) {
-      if (isAbsent(error)) return new Map();
-      throw new Error(`cannot read ${this.filePath}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    const state = JSON.parse(raw) as { version?: unknown; owners?: unknown } | null;
-    if (!state || state.version !== 1 || !state.owners || typeof state.owners !== "object" || Array.isArray(state.owners)) {
-      throw new Error(`invalid ${this.filePath}`);
-    }
-    const entries = new Map<string, NoticeEntry>();
-    for (const [key, value] of Object.entries(state.owners as Record<string, unknown>)) {
-      const entry = value as Partial<NoticeEntry> | null;
-      const valid = entry && typeof entry.owner === "string" && Array.isArray(entry.ids) && entry.ids.every((id) => typeof id === "string")
-        && typeof entry.since === "string" && (entry.host === undefined || typeof entry.host === "string")
-        && (entry.lastSentAt === undefined || typeof entry.lastSentAt === "string");
-      if (!valid) throw new Error(`invalid entry ${key} in ${this.filePath}`);
-      entries.set(key, entry as NoticeEntry);
-    }
-    return entries;
-  }
-
-  async write(entries: ReadonlyMap<string, NoticeEntry>): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true });
-    await writeJsonAtomically(this.filePath, { version: 1, owners: Object.fromEntries(entries) }, { mode: 0o600 });
-  }
-}
-
 export function formatNotice(ids: readonly string[]): string {
   const count = ids.length === 1 ? "1 finished worker" : `${ids.length} finished workers`;
-  return `[merged-worker-archiver] archived ${count}: ${ids.map((id) => id.slice(0, 8)).join(", ")}`;
+  return `[merged-worker-archiver] archiving ${count}: ${ids.map((id) => id.slice(0, 8)).join(", ")}`;
 }

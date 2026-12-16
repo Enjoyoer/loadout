@@ -3703,26 +3703,26 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 58766,
-      "sha256": "37da96e48c61e836e47b244eb98275b2bc4b7219ec8a86b3f47981bbd5666a9a"
+      "bytes": 59137,
+      "sha256": "87a0ee8d87fce48b46a09e559b77a6af92fb2e0efd323f008e9acb89fbd37870"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7593,
-      "sha256": "f9e3f75cd42825d36c15b4bb4040f99ea0ff564cf28763173459b1f9548b0f41"
+      "bytes": 7398,
+      "sha256": "f445e654d07c98aeda7563652940142a2daa1fc9e75dc7d9ccd817cbbfab2c31"
     },
     {
       "path": "plugins/merged-worker-archiver/package-lock.json",
       "plugin": "merged-worker-archiver",
       "bytes": 23701,
-      "sha256": "cc549ab210e3827b7447e7b1407dc677b9e6f1e5fbf1f00acba63b9b4ebe4162"
+      "sha256": "3c19ea52cdec7b179f3097a4f4ca6953a968beadcd4e879cde11e812dfe7025b"
     },
     {
       "path": "plugins/merged-worker-archiver/package.json",
       "plugin": "merged-worker-archiver",
       "bytes": 1193,
-      "sha256": "b87eff44b845fafd9e66437332d6409da695ebe763582ba3ccc5d5bd019d72e8"
+      "sha256": "b17e793c981c77d955c75545985b00bfd6654f6a9c36b1c59b93a34e05d9b458"
     },
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
@@ -3733,8 +3733,8 @@
     {
       "path": "plugins/merged-worker-archiver/scripts/dry-run.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 6593,
-      "sha256": "cd5f149ab72f2be70da1cacbefeb51fa37e57a57ffbbe6cbbee5d08c83f24241"
+      "bytes": 6371,
+      "sha256": "2c77dcf0ad4ef9610df67e35561b76f22cfc699f5ed850eac585f89d1f29fbe2"
     },
     {
       "path": "plugins/merged-worker-archiver/server/cleanup.ts",
@@ -3763,8 +3763,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/finished.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 6333,
-      "sha256": "d70bf8367ac66250847fa3880ccbea6e539a7a793951ca5e9d98a886fbe514a3"
+      "bytes": 3298,
+      "sha256": "c1e877309620da1bd0b9a7d91157352f877cfc4a00502e349e35261acacd9118"
     },
     {
       "path": "plugins/merged-worker-archiver/server/hidden-dirty.ts",
@@ -3847,8 +3847,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/sweeper.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 87496,
-      "sha256": "d64449fdc25746c3047d3938e9e9becbecdc6a427a7652b12e30c5ab775788fd"
+      "bytes": 85984,
+      "sha256": "084530149d9863b21bc17ea5169d7d2d76e9d5c580a17d48da6d4e46be666f45"
     },
     {
       "path": "plugins/merged-worker-archiver/server/types.ts",
