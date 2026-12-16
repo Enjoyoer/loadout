@@ -72,6 +72,8 @@ export interface ArchiverApi {
   sendAgentMessage?(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: "steer" }): Promise<unknown>;
   /** The child messaged its parent at or after `since` (worker-notices.ts reported()); throws when unreadable. Finished pass. */
   reported?(parent: string, child: string, since: number): Promise<boolean>;
+  /** The newest prompt to `agent` at or after `since`, agent messages included (worker-notices.ts lastPrompt()); throws when unreadable. */
+  lastPrompt?(agent: string, since: number): Promise<number>;
 }
 
 export interface ApiLease {
@@ -1413,14 +1415,16 @@ export class Sweeper {
         }
         // A worker with a PM is archived only after it reported to that PM since its last prompt.
         if (route.owner) {
-          const since = Date.parse(agent.lastUserMessageAt ?? "") || Date.parse(agent.createdAt ?? "") || 0;
           let unreported: string | null;
           try {
+            // Agent messages (paseo send) do not set lastUserMessageAt.
+            const since = await (api.lastPrompt ?? (() => Promise.reject(new Error("prompt check unavailable"))))(agent.id,
+              Date.parse(agent.lastUserMessageAt ?? "") || Date.parse(agent.createdAt ?? "") || 0);
             const sent = route.host ? await peerDirectory().reported(route.host, route.owner, agent.id, since)
               : await (api.reported ?? (() => Promise.reject(new Error("report check unavailable"))))(route.owner, agent.id, since);
             unreported = sent ? null : "no report to its PM since its last prompt";
           } catch (error) {
-            unreported = `PM history unreadable: ${errorText(error)}`;
+            unreported = `PM or worker history unreadable: ${errorText(error)}`;
           }
           if (unreported) {
             log(line("finished-deferred", agent, { ...facts, why: `${unreported}; next full sweep` }));

@@ -2,7 +2,7 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { ArchiverApi } from "./sweeper.ts";
 import type { AgentView, TerminalView } from "./types.ts";
 import { resolveDaemonTarget } from "./vendor/daemon-target.ts";
-import { reported } from "./worker-notices.ts";
+import { lastPrompt, reported } from "./worker-notices.ts";
 
 export { resolveDaemonTarget, type DaemonTarget } from "./vendor/daemon-target.ts";
 
@@ -66,6 +66,7 @@ export async function openDaemonClient(env: NodeJS.ProcessEnv = process.env): Pr
     },
     sendAgentMessage: (agentId, text, options) => client.sendAgentMessage(agentId, text, options),
     reported: (parent, child, since) => reported(client, parent, child, since),
+    lastPrompt: (agent, since) => lastPrompt(client, agent, since),
   };
   return { client, api, close: () => client.close() };
 }
