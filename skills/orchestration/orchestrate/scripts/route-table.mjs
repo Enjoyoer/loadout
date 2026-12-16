@@ -135,6 +135,9 @@ const ROWS = [
     source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
   // C63b: exact Pi Astra 6.3 Medium, Fast off, when no higher-priority code row applies.
+  // Forecast quota preference (Config 2026-12-15): Codex short and Claude lasting sends fresh ordinary code to the exact served Opus medium.
+  { order: 99, id: 'CODE-QUOTA-OPUS', when: { class: ['code'], scope: ['ordinary'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] },
+    source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
@@ -180,8 +183,10 @@ const ROWS = [
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
     refuses: BROWSER_STOPPED },
   { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
+  { order: 437, id: 'SMOKE-QUOTA', when: { class: ['smoke'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
   { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }), refuses: CODEX_STOPPED },
   { order: 445, id: 'WATCHER-STOP', when: { class: ['watcher'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
+  { order: 447, id: 'WATCHER-QUOTA', when: { class: ['watcher'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
   { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Terra', 'medium', { model: PI_TERRA }), refuses: CODEX_STOPPED },
   // Sonnet is a stop-only alternate, never a pace or forecast preference.
   { order: 458, id: 'CC-SONNET-STOP', when: { class: ['call-coach'], sonnet: ['served'], weekly: ['codex', 'codex-other-unknown'] },
@@ -246,7 +251,6 @@ const RETIRED = [
   // Former CC-SONNET records have the exact CC-SONNET-STOP profile.
   { id: 'CC-SONNET', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   // C61 (and Tri 2026-12-14 for the former xhigh code stop): preserve recorded routes by exact id, never as fresh defaults.
-  { id: 'CODE-QUOTA-OPUS', source: 'task-default', output: OPUS_MEDIUM },
   { id: 'CODE-STOP-XH', source: 'task-default', output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
   { id: 'REV-QUOTA-SOL', source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },

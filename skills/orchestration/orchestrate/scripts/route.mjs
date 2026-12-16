@@ -530,6 +530,8 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
+// Classes a Claude row can serve under a 'codex short, claude lasts' forecast (fresh, unnamed, no owner route).
+const QUOTA_ROWS = { research: 'RESEARCH-QUOTA', code: 'CODE-QUOTA-OPUS', smoke: 'SMOKE-QUOTA', watcher: 'WATCHER-QUOTA' };
 const STOP_ALT_ROWS = { code: 'CODE-STOP-OPUS', pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS };
 // The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
 const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
@@ -565,9 +567,10 @@ function decide({ kind, scope, ownerRoute, catalog, task, context, state = undef
       inputs[kind === 'call-coach' ? 'sonnet' : 'codexAlt'] = exactClaudeRow(piRows(catalog, kind), rowOutput(STOP_ALT_ROWS[kind])) ? 'served' : 'no';
     }
   }
-  if (burn === 'off' && inputs.weekly === 'default' && (quotaEligible || !ownerRoute && !named && kind === 'research')) {
+  const quotaRow = kind === 'code' && inputs.scope !== 'ordinary' ? null : QUOTA_ROWS[kind];
+  if (burn === 'off' && inputs.weekly === 'default' && (quotaEligible || !ownerRoute && !named && quotaRow)) {
     const preferred = publishedQuotaPreference(now);
-    const alt = kind === 'pm' ? servedPi(catalog, rowOutput('PM-QUOTA-OPUS')) : exactClaudeRow(piRows(catalog, kind), rowOutput('RESEARCH-QUOTA'));
+    const alt = kind === 'pm' ? servedPi(catalog, rowOutput('PM-QUOTA-OPUS')) : exactClaudeRow(piRows(catalog, kind), rowOutput(quotaRow));
     if (preferred === 'claude' && alt) Object.assign(inputs, { quotaPreference: preferred, codexAlt: 'served' });
     else if (quotaEligible && preferred === 'codex') inputs.quotaPreference = preferred;
   }
