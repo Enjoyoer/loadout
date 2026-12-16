@@ -19,10 +19,11 @@ Full sweeps run two more paths, each with its own switch:
   archives them instead for PMs or projects that opt in (`staleArchiveAll` opts in all).
 
 - **Finished workers** (`finishedWorkerArchive`, on by default): archives each worker agent that is
-  closed for 60 minutes or idle for 24 hours, the agent only, once its PM has been told.
+  closed for 60 minutes or idle for 24 hours, the agent only, once it reported to its PM and its PM has been told.
 
-No workspace is archived while one of its live agents has an active or paused heartbeat or
-is owed a usage-limit-auto-resume resume (see Skip rules, `heartbeat` and `auto-resume`).
+No workspace is archived while one of its live agents has an active or paused heartbeat, is a
+watcher target or is owed a usage-limit-auto-resume resume (see Skip rules, `heartbeat`,
+`watch-target` and `auto-resume`).
 
 ## What counts as merged
 
@@ -114,6 +115,7 @@ Every decision is `skip` unless its applicable gates pass. Reasons appear verbat
 | `workspace-running` / `workspace-needs_input` / `workspace-failed` | Workspace status. |
 | `script-running(name)` | A workspace script or service is running. |
 | `heartbeat(<ids>) on agent <id>; else archivable: ...` | A live agent in the workspace is the target of an active or paused schedule (a heartbeat, `target.agentId`). Archiving would archive the agent, and Paseo would complete its schedules. Delete or move it (`paseo schedule delete <id>`) and the next sweep archives. `heartbeats-unknown(...)`: the schedule list could not be read, which blocks every archive of a workspace with a live agent. |
+| `watch-target on agent <id>; else archivable: ...` | A live agent's full id appears in a file `watchTargetFiles` matches (a watcher's unit or config), so a watcher still prompts it. Generic: any file, any format; every full agent UUID in it counts. A pattern matching nothing is fine; `watch-targets-unknown(...)`: a matched file (or its folder) could not be read, which blocks every agent archive that pass, as `heartbeats-unknown` does. Applies to every agent archive path (workspaces, stale sweep, finished workers). |
 | `auto-resume(<records>) on agent <id>; else archivable: ...` | usage-limit-auto-resume still owes a live agent a resume: a record for it in `<PASEO_HOME>/plugin-state/usage-limit-auto-resume/state.json` that is not settled (`detected`, `parked`, `resuming`, `verifying`, `uncertain`; only `done`, `exhausted`, `opted-out` and `superseded` are settled). Archiving would supersede it, and a weekly quota hold can wait days. `auto-resume-unknown(...)`, for example `auto-resume-unknown(installed, state file missing)`: the file cannot be read or parsed, or is missing while that plugin is installed (per the daemon's plugin list, which must be readable); this blocks every archive of a workspace with a live agent. A missing file without the plugin means no records. |
 | `grace-period(idle, remaining)` | Latest activity (workspace activity/status time, agent updated, last user message, attention time) is younger than `graceMinutes` (default 0). |
 | `ambiguous(...)` | No activity timestamp, path not statable, empty reflog, PR merged without merge commit, PR head commit not local, a submodule path that is not UTF-8, a git top level (`rev-parse --show-toplevel`, only its line end removed) whose realpath is not the workspace directory's. |
@@ -424,6 +426,9 @@ these hold, on a fresh read and again right before the archive:
    `keep=1` label; no `noarchive` label; not a background
    agent. Set `keep=1` (`paseo agent update <id> --label keep=1`) to hold one.
 2. **Done.** Status `closed` with no activity for 60 minutes, or `idle` with none for 24 hours.
+   A daemon restart or shutdown closes every session, so a closed agent whose last activity predates
+   this daemon (the plugin's load; a reload only delays) gets the 24 hour window, as if idle. `npm run
+   dry-run` starts its own clock, so it previews every closed agent that way.
    Activity is the stale sweep's agent activity: the newest of `createdAt`, `updatedAt`,
    `lastUserMessageAt`, `attentionTimestamp` and its newest delivered message (receipts, see
    Activity). Paseo has no status-change time for an agent; `updatedAt` moves with every turn,
@@ -444,7 +449,13 @@ these hold, on a fresh read and again right before the archive:
    A child on a daemon not listed in `peerHosts`, or a background child on a peer (peers list agents
    without background ones), is not seen. So do an active or paused heartbeat or schedule targeting it and a resume
    usage-limit-auto-resume still owes it, with the same unreadable-state rules as in Skip rules
-   (`heartbeats-unknown(...)`, `auto-resume-unknown(...)`).
+   (`heartbeats-unknown(...)`, `auto-resume-unknown(...)`), and an id in a `watchTargetFiles` file
+   (`watch-target`, `watch-targets-unknown(...)`).
+4. **Reported.** A worker with a PM (see The PM's notice) must have messaged that PM at or after its
+   last prompt (`lastUserMessageAt`, else `createdAt`): a direct agent message, a fleet-send relay
+   naming its short id, or a PC bridge relay naming `Paseo agent <full id>`, queued or in the PM's
+   history (the worker-notice check). Unreported, or the PM's history unreadable, logs
+   `finished-deferred` and waits. No PM, or none found: unchanged.
 
 **What it archives.** The agent only, with the normal agent archive (`archive_agent_request`, as
 `paseo archive <id>`). On Paseo 0.18.1 and 0.19.2 that marks the agent's record archived, closes its
@@ -612,6 +623,7 @@ every sweep, so edits take effect without a reload.
 | `staleArchiveAll` | `false` | `true` opts every stale item in to that archive, unrouted ones included. |
 | `staleExclude` | `[]` | Agent ids, workspace ids, or labels as `key` or `key=value` the stale sweep never touches (at most 200, non-empty). |
 | `finishedWorkerArchive` | `"on"` | Finished workers: `on` archives them (no `armed` needed), `dry-run` only logs, `off` skips the pass. |
+| `watchTargetFiles` | `[]` | Files naming watcher targets (`~` expanded, `*` and `?` in the file name only, at most 50); every full agent id in them is never archived (Skip rules, `watch-target`). |
 
 ## Logs
 

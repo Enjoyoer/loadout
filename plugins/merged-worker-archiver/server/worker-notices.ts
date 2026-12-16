@@ -37,7 +37,8 @@ function updateFailure(id: string, parent: string | null) {
   return change;
 }
 
-async function reported(client: DaemonClient, parent: string, child: string, since: number) {
+/** The child messaged its parent at or after `since` (queued or in the parent's history); throws when that history is unreadable. */
+export async function reported(client: DaemonClient, parent: string, child: string, since: number) {
   // fleet-send names the sender's short id; the PC bridge (fleet msg) names a Paseo agent's full id.
   const fromChild = (sender: string, text: string) => {
     if (sender === child) return true;
