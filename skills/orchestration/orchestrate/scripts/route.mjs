@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
-  reviewFamily, canonicalWorkerClass, CURSOR_OVERFLOW_REASON, CURSOR_OVERFLOW_RUNTIME, CURSOR_OVERFLOW_SOURCE,
+  reviewFamily, canonicalWorkerClass, CURSOR_OVERFLOW_SOURCE, overflowByModel, overflowByProvider,
   rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, localDaemonId, MAIN_PM_POLICY,
@@ -25,7 +25,7 @@ import {
 } from './agent-routing.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
 import {
-  isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
+  isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteOverflowStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
   remoteServesOpus, verifiedRemote,
 } from './remote-target.mjs';
 import {
@@ -215,11 +215,14 @@ function ladderEvidence({ isRemote, remote, proof, unavailable, target, catalog,
     const servesNH = remoteServesModel(remote, nhModel), servesOH = remoteServesModel(remote, ohModel);
     const cursorStep = cursorEligible ? remoteCursorStep(remote) : { status: 'unavailable' };
     const cursor = cursorStep.status === 'available' ? 'available' : cursorStep.status === 'unavailable' ? 'no' : 'unknown';
+    const grokStep = cursorEligible ? remoteOverflowStep(remote, rowOutput('CP-F-GRK').provider) : { status: 'unavailable' };
+    const grok = grokStep.status === 'available' ? 'available' : 'no';
     modes.cursor = cursorStep.mode;
+    modes.grok = grokStep.mode;
     const step = (serves, found) => providerDown || !serves ? 'blocked' : found ? 'ready' : 'unproven';
     const nh = step(servesNH, proofNH), oh = step(servesOH, proofOH);
     const agy = providerDown ? 'exhausted' : servesNH || servesOH ? 'open' : 'subset';
-    return { inputs: { evidence: 'valid', nh, oh, agy, cursor, sol }, modes, next: { cursor: solProvider } };
+    return { inputs: { evidence: 'valid', nh, oh, agy, cursor, grok, sol }, modes, next: { cursor: solProvider, grok: solProvider } };
   }
   const unavailNH = unavails.byModel.has(nhModel) && (!proofNH || unavails.byModel.get(nhModel) > proofNH.verifiedAt);
   const unavailOH = unavails.byModel.has(ohModel) && (!proofOH || unavails.byModel.get(ohModel) > proofOH.verifiedAt);
@@ -237,7 +240,7 @@ const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
-  if (route.source === CURSOR_OVERFLOW_SOURCE) return `${CURSOR_OVERFLOW_RUNTIME.provider}/${route.model}`;
+  if (route.source === CURSOR_OVERFLOW_SOURCE) return `${overflowByModel(route.model)?.runtime.provider}/${route.model}`;
   if (route.source === 'burn') return route.provider + '/' + route.model;
   if (['screen', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
   return `pi/${route.model}`;
@@ -424,10 +427,11 @@ const OPNB_ARRAY_NOTE = '; opn-browser needs the catalog {codex, pi} (native Cod
 function offPaceRoute(selection, ev, kind) {
   const { rowId, row, inputs } = selection, family = rowId.split('-').slice(0, -1).join('-');
   const parity = family === 'CP-P', bound = inputs.bound !== 'none';
-  const step = row.source === CURSOR_OVERFLOW_SOURCE ? 'cursor' : 'sol', runtime = row.output;
+  const overflow = row.source === CURSOR_OVERFLOW_SOURCE ? overflowByProvider(row.output.provider) : null;
+  const step = overflow ? overflow.step : 'sol', runtime = row.output;
   let reason;
   if (rowId === 'DEVIN') reason = devinFirstReason(kind);
-  else if (row.source === CURSOR_OVERFLOW_SOURCE) reason = CURSOR_OVERFLOW_REASON;
+  else if (overflow) reason = overflow.reason;
 
   else reason = parity ? PARITY_BACKUP_REASON : paceBackupReason(kind);
   const receipt = !bound ? null : rowId === 'DEVIN' ? { task: ev.task.id, lane: ev.lane, placement: ev.branchName }

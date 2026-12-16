@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, delimiter } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  isArmedServer, isCursorHostServer, isMappedServer, remoteCursorUnattendedMode, verifiedRemote,
+  isArmedServer, isCursorHostServer, isMappedServer, remoteOverflowStep, verifiedRemote,
 } from './remote-target.mjs';
 import { publishedRouting, withRouteInputs } from './route-inputs.mjs';
 import { INPUTS, isRowId, RETIRED_ROWS, rowById, rowOutput, selectRow, ROUTE_ROWS, LABEL_POOLS } from './route-table.mjs';
@@ -448,6 +448,17 @@ export const CURSOR_USAGE_SOURCE = 'cursor';
 export const CURSOR_USAGE_WINDOW = 'third_party_usage';
 // The existing bounded native Cursor path runs only on the configured Cursor host entry (remote-target.mjs), a linux host.
 export const CURSOR_HOST_PLATFORM = 'linux';
+// The overflows the Cursor host serves, in ladder order, under one eligibility gate and usage policy (Tri 2026-12-16):
+// Cursor, then the second Grok Build account. usage names the stock `paseo usage` report and window each one reads.
+export const GROK_OVERFLOW_REASON = 'code overflow while Claude is off pace, both agy models cannot launch and Cursor is not available: Grok 4.7, Fast off';
+export const CURSOR_HOST_OVERFLOWS = Object.freeze([
+  { suffix: 'CUR', step: 'cursor', runtime: CURSOR_OVERFLOW_RUNTIME, reason: CURSOR_OVERFLOW_REASON,
+    usage: { source: CURSOR_USAGE_SOURCE, window: CURSOR_USAGE_WINDOW } },
+  { suffix: 'GRK', step: 'grok', runtime: rowOutput('CP-F-GRK'), reason: GROK_OVERFLOW_REASON,
+    usage: { source: 'grok-xsub', window: 'weekly' } },
+].map(entry => Object.freeze({ ...entry, usage: Object.freeze(entry.usage) })));
+export const overflowByProvider = provider => CURSOR_HOST_OVERFLOWS.find(entry => entry.runtime.provider === provider) ?? null;
+export const overflowByModel = model => CURSOR_HOST_OVERFLOWS.find(entry => entry.runtime.model === model) ?? null;
 const CURSOR_EXCLUSIONS_MAX = 64;
 // owner/repo of a recorded task remote (https, ssh, or scp form), lowercased; null when it cannot be established.
 export function taskProjectSlug(remote) {
@@ -753,9 +764,8 @@ export const isReplacementMode = mode => mode === REPLACEMENT_RUNTIME.mode;
 const unapprovedBackup = route => !LEGACY_OFF_PACE_CLASSES.includes(route.kind) ||
   route.model !== PACE_BACKUP_RUNTIME.model || route.effort !== PACE_BACKUP_RUNTIME.effort ||
   route.fastMode !== PACE_BACKUP_RUNTIME.fastMode || !approvedBackupReasons(route.kind).includes(route.reason);
-const unapprovedCursor = route => route.kind !== 'code' || route.model !== CURSOR_OVERFLOW_RUNTIME.model ||
-  route.effort !== null || route.fastMode !== false || route.reason !== CURSOR_OVERFLOW_REASON ||
-  route.receipt?.provider !== CURSOR_OVERFLOW_RUNTIME.provider;
+const unapprovedCursor = (route, overflow = overflowByProvider(route.receipt?.provider)) => !overflow || route.kind !== 'code' ||
+  route.model !== overflow.runtime.model || route.effort !== null || route.fastMode !== false || route.reason !== overflow.reason;
 const unapprovedOffPace = route => route.source === 'replacement' ||
   (route.source === CURSOR_OVERFLOW_SOURCE ? unapprovedCursor(route) : unapprovedBackup(route));
 export const OFF_PACE_SOURCES = Object.freeze(['replacement', 'pace-backup', CURSOR_OVERFLOW_SOURCE]);
@@ -1006,7 +1016,7 @@ export function deriveRowId(route, reason = route?.reason) {
   switch (route?.source) {
     case 'owner-explicit': return 'OWNER';
     case DEVIN_FIRST_SOURCE: return 'DEVIN';
-    case CURSOR_OVERFLOW_SOURCE: return 'CP-F-CUR';
+    case CURSOR_OVERFLOW_SOURCE: return `CP-F-${(overflowByProvider(route.receipt?.provider) ?? overflowByModel(model))?.suffix ?? 'CUR'}`;
     case 'replacement': {
       const step = model === OPUS_REPLACEMENT_RUNTIME.model || model === agyPool(OPUS_REPLACEMENT_RUNTIME.model) ? 'OH' : 'NH';
       if (kind === 'code' && reason === stopReplacementReason(model)) return `CODE-STOP-${step}`;
@@ -1252,7 +1262,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   const standingBrowser = role === 'worker' && nativeBrowserRoute(route, taskClass) && route != null;
   if (provider && !String(provider).startsWith('pi/') && role === 'worker' &&
       !(standingBrowser && String(provider).startsWith('codex/')) &&
-      !(cursor && provider === `${CURSOR_OVERFLOW_RUNTIME.provider}/${CURSOR_OVERFLOW_RUNTIME.model}`) &&
+      !(cursor && CURSOR_HOST_OVERFLOWS.some(entry => provider === `${entry.runtime.provider}/${entry.runtime.model}`)) &&
       !(burn && provider === route.provider + '/' + route.model)) {
     requireNativeAuthorization(String(provider), nativeAuthorization, `explicit provider ${provider}`);
   }
@@ -1304,13 +1314,15 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     if (cursorRemoteWorkspaceProblem(task, remote.workspace)) {
       throw Error('the Cursor host worktree is not the task\'s project, or its origin or path is excluded or unreadable (decision 398a); the Cursor lane stops');
     }
-    if (remoteCursorUnattendedMode(remote) !== receipt.mode) {
-      throw Error(`the configured Cursor host does not serve exactly cursor/${selected.model} with its recorded unattended mode and a passing quota preflight; the Cursor lane stops`);
+    const { runtime, step } = overflowByProvider(receipt.provider);
+    if (remoteOverflowStep(remote, receipt.provider).mode !== receipt.mode) {
+      throw Error(`the configured Cursor host does not serve exactly ${receipt.provider}/${selected.model} with its recorded unattended mode and a passing quota preflight; the Cursor lane stops`);
     }
-    const mapped = `${CURSOR_OVERFLOW_RUNTIME.provider}/${selected.model}`;
+    const mapped = `${runtime.provider}/${selected.model}`;
     if (provider && provider !== mapped) throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
     if (Object.keys(agentSettings).length) throw Error('a Cursor overflow launch takes no caller settings');
-    return { provider: mapped, agentSettings: {}, modeId: receipt.mode, capabilities: remote.cursorCapabilities };
+    return { provider: mapped, agentSettings: runtime.features ? { features: { ...runtime.features } } : {}, modeId: receipt.mode,
+      capabilities: remote[`${step}Capabilities`] };
   }
   // The off-pace backup runs only on Pi, on its exact catalog row at its thinking; never native or unserved.
   // Bound backup lanes (plan, ui-design, ui-check, or remote code) bind target and workspace to either the admitted

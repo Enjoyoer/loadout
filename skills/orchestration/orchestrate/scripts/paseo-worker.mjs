@@ -141,7 +141,9 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   const agentProvider = mappedRoute.provider;
   const effectiveCapabilities = mappedRoute.capabilities ?? capabilities;
   const launchFast = workerLaunchFast(route, effectiveCapabilities?.models, { task, lane });
-  const requestedSettings = withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
+  // A Cursor-host overflow's settings are its table row's own (Grok: ACP auto_accept), never a caller's.
+  const requestedSettings = cursorOverflow ? structuredClone(mappedRoute.agentSettings)
+    : withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
   const pi = agentProvider.split('/')[0] === 'pi';
   const modeId = cursorOverflow ? mappedRoute.modeId : pi ? selectPiMode(effectiveCapabilities) : selectUnattendedMode(effectiveCapabilities);
   const prompt = managedPrompt(initialPrompt, { workspaceId: workspace.workspaceId, worktreePath: workspace.cwd, branchName: names.branchName });

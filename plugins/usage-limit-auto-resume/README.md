@@ -214,6 +214,10 @@ Since 0.9.6 (owner 2026-12-08: agents on a weekly-stopped Codex model sat in `st
 - Residual risk (accepted, PM 2026-12-08): the recipient follows the failing agent's own labels, and a shell-capable worker can set its `paseo.*`, `project` and `role` labels, so it can point its own alert at another agent. That reaches no further than a `paseo send` the worker could make itself; the per-agent and per-recipient caps keep it from burning the global cap.
 - Logs: `failure-alert-sent`, `failure-alert-skipped`, `failure-alert-capped`, `failure-alert-send-failed` (the claim is dropped, so the next failure retries), `failure-alert-recovered`.
 
+## Grok usage source
+
+Since 0.9.10 (Tri 2026-12-16). The plugin also registers the usage source `grok-xsub` for a Grok Build account that the stock `grok` source cannot read because it has its own `GROK_HOME`. Set `grokUsage` to `{"command": "<grok binary>", "grokHome": "<GROK_HOME>", "cursorConfigDir": "<CURSOR_CONFIG_DIR>"}`, all absolute paths, in host settings only. With no setting (the default `null`), no account is listed. Each fetch runs `<command> usage --json` with those two variables set and reports `usedPercent` as the `weekly` window. A status other than `ok`, a `period` other than `weekly`, a `payAsYouGo.usedCents` that is missing or above 0, a timeout (15 s), a failed run or unparseable output each report `unavailable`. OPC routing reads this window for its Grok overflow (`*-GRK` rows).
+
 ## Pattern evidence
 
 - Claude: `API Error: Server is temporarily limiting requests (not your usage limit) · This request would exceed your account's rate limit. Please try again later.` (synthetic message with `apiErrorStatus: 429`), and `API Error: Request rejected (429)` with `rate_limit_error`.

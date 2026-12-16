@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  CURSOR_OVERFLOW_RUNTIME, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, CURSOR_USAGE_SOURCE, CURSOR_USAGE_WINDOW,
+  CURSOR_HOST_OVERFLOWS, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, overflowByProvider,
   CURSOR_HOST_PLATFORM, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
   PASEO_CLI_MIN, readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
 } from './agent-routing.mjs';
@@ -92,16 +92,16 @@ const answered = (payload, what) => {
 // Only this code and the report's last-success time (`at`, re-checked for age wherever the reading is used) leave here;
 // no figure, reset, or account label does.
 const UNKNOWN_USAGE = Object.freeze({ state: 'unknown', at: null });
-async function cursorUsageState(client) {
+async function cursorUsageState(client, { source, window: windowId }) {
   if (client.getLastServerInfoMessage?.()?.features?.usageSources !== true || typeof client.listUsageReports !== 'function') return UNKNOWN_USAGE;
   let reports;
   try { reports = (await client.listUsageReports())?.reports; } catch { return UNKNOWN_USAGE; } // probe-ok: fails closed, an unreadable usage report admits no Cursor lane; expires 2027-05-22
   if (!Array.isArray(reports)) return UNKNOWN_USAGE;
-  const rows = reports.filter(entry => entry?.sourceId === CURSOR_USAGE_SOURCE);
+  const rows = reports.filter(entry => entry?.sourceId === source);
   if (rows.length !== 1 || rows[0].report?.status !== 'available' || !Array.isArray(rows[0].report.windows)) return UNKNOWN_USAGE;
   const at = Date.parse(rows[0].successfulAt ?? '');
   if (!cursorUsageFresh(at)) return UNKNOWN_USAGE;
-  const windows = rows[0].report.windows.filter(window => window?.id === CURSOR_USAGE_WINDOW);
+  const windows = rows[0].report.windows.filter(window => window?.id === windowId);
   if (windows.length !== 1 || typeof windows[0].usedPct !== 'number' || !Number.isFinite(windows[0].usedPct) || windows[0].usedPct < 0) {
     return UNKNOWN_USAGE;
   }
@@ -180,25 +180,35 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       if (!Array.isArray(piModels) || !Array.isArray(piModes)) return null;
       return { provider: 'pi', enabled: true, status: 'available', models: structuredClone(piModels), modes: structuredClone(piModes) };
     };
-    const cursorRows = entries.filter(row => row?.provider === CURSOR_OVERFLOW_RUNTIME.provider);
-    // Positive Cursor unavailability is only a provider row that is absent or disabled; any other not-ready state is unknown.
-    const cursorStatus = cursorRows.length === 0 ? 'missing' : cursorRows.length > 1 ? 'unknown'
-      : cursorRows[0].enabled !== true ? 'disabled' : cursorRows[0].status === 'ready' ? 'ready' : 'unknown';
-    const readCursor = async () => {
-      if (cursorStatus !== 'ready') return null;
-      const cModels = answered(await client.listProviderModels(CURSOR_OVERFLOW_RUNTIME.provider, options), 'the Cursor model list').models;
-      const cModes = answered(await client.listProviderModes(CURSOR_OVERFLOW_RUNTIME.provider, options), 'the Cursor mode list').modes;
-      if (!Array.isArray(cModels) || !Array.isArray(cModes)) return null;
-      return { provider: CURSOR_OVERFLOW_RUNTIME.provider, enabled: true, status: 'available',
-        models: structuredClone(cModels), modes: structuredClone(cModes) };
+    // Each Cursor-host overflow provider (CURSOR_HOST_OVERFLOWS) as `<step>Status`, `<step>Capabilities`, `<step>Usage(At)`.
+    // Positive unavailability is only a provider row that is absent or disabled; any other not-ready state is unknown.
+    const readOverflows = async () => {
+      const fields = {};
+      for (const { step, runtime: { provider: id }, usage } of CURSOR_HOST_OVERFLOWS) {
+        const own = entries.filter(row => row?.provider === id);
+        let status = own.length === 0 ? 'missing' : own.length > 1 ? 'unknown'
+          : own[0].enabled !== true ? 'disabled' : own[0].status === 'ready' ? 'ready' : 'unknown';
+        let caps = null;
+        if (status === 'ready') {
+          const models = answered(await client.listProviderModels(id, options), `the ${id} model list`).models;
+          const modes = answered(await client.listProviderModes(id, options), `the ${id} mode list`).modes;
+          if (Array.isArray(models) && Array.isArray(modes)) {
+            caps = { provider: id, enabled: true, status: 'available', models: structuredClone(models), modes: structuredClone(modes) };
+          } else status = 'unknown';
+        }
+        const read = caps ? await cursorUsageState(client, usage) : UNKNOWN_USAGE;
+        Object.assign(fields, { [`${step}Status`]: status, [`${step}Capabilities`]: caps, [`${step}Usage`]: read.state, [`${step}UsageAt`]: read.at });
+      }
+      return fields;
     };
     if (bound && cursorLaunch) {
-      const cursorCapabilities = await readCursor();
-      if (!cursorCapabilities) throw Error('the remote daemon does not report cursor enabled and ready; the Cursor lane stops');
+      const overflows = await readOverflows();
+      if (!CURSOR_HOST_OVERFLOWS.some(({ step }) => overflows[`${step}Capabilities`])) {
+        throw Error('the remote daemon reports no Cursor-host overflow provider enabled and ready; the Cursor lane stops');
+      }
       const attestation = deepFreeze({
         serverId, platform: entry.platform, version, readAt: Date.now(), workspace: bound,
-        agyStatus: 'cursor-launch', capabilities: null, piCapabilities: null, cursorCapabilities, cursorStatus: 'ready',
-        ...usageFields(await cursorUsageState(client)),
+        agyStatus: 'cursor-launch', capabilities: null, piCapabilities: null, ...overflows,
       });
       return attest(attestation, registry);
     }
@@ -207,8 +217,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       if (!piCapabilities) throw Error('the remote daemon does not report pi enabled and ready; the remote backup lane stops');
       const attestation = deepFreeze({
         serverId, platform: entry.platform, version, readAt: Date.now(),
-        workspace: bound, agyStatus: 'backup-launch', capabilities: null, piCapabilities, cursorCapabilities: null,
-        cursorStatus: null, ...usageFields(UNKNOWN_USAGE),
+        workspace: bound, agyStatus: 'backup-launch', capabilities: null, piCapabilities, ...noOverflows(),
       });
       return attest(attestation, registry);
     }
@@ -226,19 +235,16 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
       throw Error(`the remote daemon does not report ${provider} enabled and ready; no remote Neon target`);
     }
     const piCapabilities = !bound ? await readPi() : null;
-    const onCursorHost = !bound && isCursorHost;
-    const cursorCapabilities = onCursorHost ? await readCursor() : null;
     const attestation = deepFreeze({
       serverId, platform: entry.platform, version, readAt: Date.now(),
-      workspace: bound, agyStatus, capabilities, piCapabilities, cursorCapabilities,
-      cursorStatus: onCursorHost ? (cursorStatus === 'ready' && !cursorCapabilities ? 'unknown' : cursorStatus) : null,
-      ...usageFields(cursorCapabilities ? await cursorUsageState(client) : UNKNOWN_USAGE),
+      workspace: bound, agyStatus, capabilities, piCapabilities, ...(!bound && isCursorHost ? await readOverflows() : noOverflows()),
     });
     return attest(attestation, registry);
   } finally { await client.close?.(); }
 }
 
-const usageFields = usage => ({ cursorUsage: usage.state, cursorUsageAt: usage.at });
+const noOverflows = () => Object.fromEntries(CURSOR_HOST_OVERFLOWS.flatMap(({ step }) => [[`${step}Status`, null],
+  [`${step}Capabilities`, null], [`${step}Usage`, UNKNOWN_USAGE.state], [`${step}UsageAt`, UNKNOWN_USAGE.at]]));
 
 const paseoHome = () => resolve(homedir(), (process.env.PASEO_HOME ?? '~/.paseo').replace(/^~(?=$|[\\/])/, homedir()));
 export async function readLocalManagedWorkspace({ workspaceId, worktreeSlug, branchName } = {}) {
@@ -285,25 +291,28 @@ export function remoteAgyProviderUnavailable(value) {
 // unavailable when the Cursor host positively shows Cursor missing, disabled, unserved, or spent; else unknown (an
 // unreadable preflight or ambiguous mode never unlocks Sol). The preflight's age is re-checked now: a reading past the max
 // age is unknown, whether it said ok or spent.
-export function remoteCursorStep(value) {
-  if (!value || !isCursorHostServer(value.serverId) || value.platform !== CURSOR_HOST_PLATFORM) return { status: 'unknown' };
-  if (['missing', 'disabled'].includes(value.cursorStatus)) return { status: 'unavailable' };
-  const cur = value.cursorCapabilities;
+// Any Cursor-host overflow (provider id) reads the same way; a row naming its mode (Grok) takes exactly that served mode
+// instead of the one advertised unattended mode.
+export function remoteOverflowStep(value, provider = 'cursor') {
+  const overflow = overflowByProvider(provider);
+  if (!overflow || !value || !isCursorHostServer(value.serverId) || value.platform !== CURSOR_HOST_PLATFORM) return { status: 'unknown' };
+  const { step, runtime } = overflow;
+  if (['missing', 'disabled'].includes(value[`${step}Status`])) return { status: 'unavailable' };
+  const cur = value[`${step}Capabilities`];
   if (!cur) return { status: 'unknown' };
   if (cur.enabled !== true || cur.status !== 'available' || !Array.isArray(cur.models) || !Array.isArray(cur.modes)) {
     return { status: 'unknown' };
   }
-  const rows = cur.models.filter(row => row?.id === CURSOR_OVERFLOW_RUNTIME.model);
-  const unattended = cur.modes.filter(mode => mode?.isUnattended === true && typeof mode.id === 'string' && mode.id);
-  const usage = cursorUsageFresh(value.cursorUsageAt) ? value.cursorUsage : 'unknown';
+  const rows = cur.models.filter(row => row?.id === runtime.model);
+  const unattended = cur.modes.filter(mode => typeof mode?.id === 'string' && mode.id &&
+    (runtime.mode ? mode.id === runtime.mode : mode.isUnattended === true));
+  const usage = cursorUsageFresh(value[`${step}UsageAt`]) ? value[`${step}Usage`] : 'unknown';
   if (rows.length !== 1 || usage === 'spent') return { status: 'unavailable' };
   if (unattended.length !== 1 || usage !== 'ok') return { status: 'unknown' };
   return { status: 'available', mode: unattended[0].id };
 }
-export const remoteCursorUnattendedMode = value => {
-  const step = remoteCursorStep(value);
-  return step.status === 'available' ? step.mode : null;
-};
+export const remoteCursorStep = value => remoteOverflowStep(value, 'cursor');
+export const remoteCursorUnattendedMode = value => remoteCursorStep(value).mode ?? null;
 
 export function remoteServesBackup(value) {
   const pi = value?.piCapabilities;
