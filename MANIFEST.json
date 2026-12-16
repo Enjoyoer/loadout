@@ -335,15 +335,15 @@
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 32272,
-      "sha256": "fa28aa81ac9174f1a868a06da064d761602ed9f58aaf8d91231cfeb66b09c5f2"
+      "bytes": 33001,
+      "sha256": "15de780c26450939e95d340a99cc24dee92d9b31f61d5b32b38767fd1749815e"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 76708,
-      "sha256": "186e52c4d4776f8a142eadd848b36a664198b4861d88a300995ded076d22d749"
+      "bytes": 77019,
+      "sha256": "d5d8124f74887effc29570267642cd81426af3eed85dc8a12a98f0706efa3177"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/task-state.mjs",
