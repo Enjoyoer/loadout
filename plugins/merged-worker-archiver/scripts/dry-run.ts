@@ -102,8 +102,6 @@ async function run(): Promise<void> {
     notifyStore,
     flagStore,
     resumeState: new ResumeStateFile(),
-    // Finished workers: previewed only (forceDryRun), so no notice is sent and the old notice file is left alone.
-    oldNotices: { take: async () => { throw new Error("dry-run never takes old notices"); } },
     deliveries: new ReceiptReader(),
     // Peers (peerHosts) are only looked up: their sessions refuse to send.
     peerConnector: async (host, timeoutMs, lifetimeMs) => {

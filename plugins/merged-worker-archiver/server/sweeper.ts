@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { evaluateCleanup, formatAge, formatNotification, headCommit, isCleanupEntry, LAST_TURN_ALLOWANCE_MS, lastActivity, ownerKeys, pmBusyReason, resolveOwner, type NotifiedEntry, type OwnerKeys, type OwnerResolution } from "./cleanup.ts";
 import type { ArchiverConfig } from "./config.ts";
 import { evaluateWorkspace, isDisposableDirectory, isPmAgent, type EvaluateDeps } from "./evaluate.ts";
-import { finishedFor, finishedWorkerExclusion, formatNotice, IDLE_AFTER_MS, type OldNoticeSource } from "./finished.ts";
+import { finishedFor, finishedWorkerExclusion, formatNotice, IDLE_AFTER_MS } from "./finished.ts";
 import type { NotifyStateStore } from "./notify-store.ts";
 import { PeerDirectory, type PeerConnector, type PeerSendOutcome } from "./peers.ts";
 import type { DeliveryReader } from "./receipts.ts";
@@ -88,8 +88,6 @@ export interface SweeperDeps extends EvaluateDeps {
   flagStore?: FlagStateStore;
   /** usage-limit-auto-resume's resume records. Without one, no workspace with a live agent and no stale agent is archived. */
   resumeState?: ResumeStateReader;
-  /** Notices an older version still owed PMs, sent once (setting finishedWorkerArchive). Without one, that pass does not run. */
-  oldNotices?: OldNoticeSource;
 }
 
 export interface SweepOptions {
@@ -1269,7 +1267,7 @@ export class Sweeper {
    * The finished-worker pass (see finished.ts), on a fresh read: archive each finished worker that passes every gate,
    * re-checked right before, at most maxArchivesPerSweep per sweep. The PM up its parent labels is told first, one line
    * for all of its workers, and they are archived only once it was told. `dryRun` logs would-archive and archives,
-   * sends and deletes nothing.
+   * sends nothing.
    */
   private async finishedPass(api: ArchiverApi, config: ArchiverConfig, dryRun: boolean): Promise<Record<string, number>> {
     const log = this.deps.log;
@@ -1282,8 +1280,6 @@ export class Sweeper {
       log(`[merged-worker-archiver] finished-skipped reason=${JSON.stringify(reason)} (finished workers wait for the next full sweep)`);
       return { skipped: 1 };
     };
-    const oldNotices = this.deps.oldNotices;
-    if (!oldNotices) return counts;
     let state: Snapshot;
     try {
       // No archived history: only live agents, workspaces (for the log) and the gates are needed.
@@ -1393,7 +1389,7 @@ export class Sweeper {
         host
           ? { host, busy: async (agentId) => pmBusyReason(await peerDirectory().state(host, agentId)), send: (agentId, text, messageId) => peerDirectory().send(host, agentId, text, messageId) }
           : local;
-      const tell = async (owner: string, host: string | null, ids: string[], archived: boolean): Promise<"sent" | "wait" | "untold"> => {
+      const tell = async (owner: string, host: string | null, ids: string[]): Promise<"sent" | "wait" | "untold"> => {
         const channel = channelFor(host);
         const noticeLine = (action: string, extra: Record<string, unknown>) =>
           `[merged-worker-archiver] ${JSON.stringify({ action, owner, ...(host ? { host } : {}), ids, ...extra })}`;
@@ -1411,14 +1407,14 @@ export class Sweeper {
           return "untold";
         }
         if (busy) {
-          log(noticeLine(archived ? "finished-notice-dropped" : "finished-notice-deferred", { why: `PM ${busy}; ${archived ? "old notice, not retried" : "next full sweep"}` }));
+          log(noticeLine("finished-notice-deferred", { why: `PM ${busy}; next full sweep` }));
           bump("noticeDeferred");
           return "wait";
         }
         const messageId = `merged-worker-archiver-finished-${createHash("sha256").update(`${owner}\n${now}\n${ids.join("\n")}`).digest("hex").slice(0, 32)}`;
-        const outcome = await channel.send(owner, formatNotice(ids, archived), messageId);
+        const outcome = await channel.send(owner, formatNotice(ids), messageId);
         if (outcome.status === "retry") {
-          log(noticeLine(archived ? "finished-notice-dropped" : "finished-notice-deferred", { messageId, why: `refused before delivery, ${archived ? "old notice, not retried" : "retried next full sweep"}: ${outcome.why}` }));
+          log(noticeLine("finished-notice-deferred", { messageId, why: `refused before delivery, retried next full sweep: ${outcome.why}` }));
           bump("noticeDeferred");
           return "wait";
         }
@@ -1432,15 +1428,6 @@ export class Sweeper {
         return "untold";
       };
 
-      // Ids an older version archived and still owed a PM: its file is deleted first, so each is told at most once.
-      let owed: Awaited<ReturnType<OldNoticeSource["take"]>> = [];
-      try {
-        owed = await oldNotices.take();
-      } catch (error) {
-        log(`[merged-worker-archiver] finished-old-notices-unreadable reason=${JSON.stringify(errorText(error))}`);
-      }
-      for (const entry of owed) await tell(entry.owner, entry.host ?? null, entry.ids, true);
-
       for (const { owner, host, items: all } of byPm.values()) {
         // Only ids that will be tried go in the line; the cap counts archive attempts, so a waiting PM takes no slot.
         const items = all.slice(0, Math.max(0, slots));
@@ -1450,7 +1437,7 @@ export class Sweeper {
         }
         if (items.length === 0) continue;
         // Told (or delivery unknown, not resent), or nobody to tell: archive. A PM that cannot take the line now: next sweep.
-        if (owner && (await tell(owner, host, items.map(({ agent }) => agent.id), false)) === "wait") {
+        if (owner && (await tell(owner, host, items.map(({ agent }) => agent.id))) === "wait") {
           for (const { agent, facts } of items) {
             log(line("finished-deferred", agent, { ...facts, why: "PM not told yet; next full sweep" }));
             bump("deferred");

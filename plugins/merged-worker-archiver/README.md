@@ -470,13 +470,11 @@ with a pending permission or that cannot be read, or a send refused before deliv
 workers unarchived for the next full sweep (`finished-notice-deferred`, then `finished-deferred`).
 A send whose delivery is unknown is not repeated and the workers are archived
 (`finished-notice-failed`). With no PM, or a PM gone or archived (`finished-notice-dropped`), they
-are archived untold and the archive logs `owner: null` or the PM. Nothing is stored. A
-`finished-notices.json` left in `<PASEO_HOME>/plugin-state/merged-worker-archiver/` by older
-versions (ids archived but not yet told) is deleted on the first full sweep and its ids sent once,
-as `archived N finished workers: ...`; a PM that cannot take it then is not retried
-(`finished-notice-dropped`). An archive that fails its re-check after the PM was told backs off and
-the PM is told again before the next attempt. `maxArchivesPerSweep` counts archive attempts, so a PM
-that is waiting does not hold up other PMs' workers.
+are archived untold and the archive logs `owner: null` or the PM. Nothing is stored.
+Older versions left finished-notices.json; this version ignores it. An archive that fails its
+re-check after the PM was told backs off and the PM is told again before the next attempt.
+`maxArchivesPerSweep` counts archive attempts, so a PM that is waiting does not hold up other PMs'
+workers.
 
 `dry-run` logs `would-archive` lines (`kind: "finished-worker"`) and archives, sends and writes
 nothing; `npm run dry-run -- --finished` previews it. `sweep-done` adds `finished` with counts
@@ -636,8 +634,7 @@ lines `finished-archived`, `finished-skip`, `finished-deferred`, `finished-backo
 `finished-archive-failed`), `id`, `name`, `where`, `status`,
 `idle`, `owner` and, when known, `blocked`; it logs `stale-skipped` when it cannot run. Finished-worker
 notices log `finished-notified`, `finished-notice-deferred`, `finished-notice-failed` and
-`finished-notice-dropped` with `owner` and `ids` (an unreadable old notice file logs
-`finished-old-notices-unreadable`), and the pass logs `finished-skipped` when it cannot run. Each
+`finished-notice-dropped` with `owner` and `ids`, and the pass logs `finished-skipped` when it cannot run. Each
 evaluation ends with `sweep-done`; failures log `sweep-aborted`; invalid settings log
 `config-invalid`. Non-worktree workspaces are only counted unless `logNonCandidates` is on.
 

@@ -1,10 +1,6 @@
-import { readFile, rm } from "node:fs/promises";
-import path from "node:path";
 import { isPmAgent } from "./evaluate.ts";
 import { agentLabelPairs, agentLastActivity, hasNoArchive } from "./stale.ts";
 import type { AgentView } from "./types.ts";
-import { paseoHome } from "./vendor/daemon-target.ts";
-import { isAbsent } from "./vendor/fs-probe.ts";
 
 // Finished-worker archive (setting finishedWorkerArchive, full sweeps only). A worker agent that is done is archived on
 // its own, with the normal agent archive (no workspace, worktree or file is touched), when all of these hold:
@@ -50,55 +46,7 @@ export function finishedFor(agent: AgentView, deliveries: ReadonlyMap<string, nu
   return { idleMs: now - last, reason: `finished(${agent.status} >= ${agent.status === "closed" ? "60m" : "24h"})` };
 }
 
-/** Ids an older version archived and still owed a PM, from its finished-notices.json. */
-export interface OldNotice {
-  owner: string;
-  host?: string;
-  ids: string[];
-}
-
-export interface OldNoticeSource {
-  /** The old file's owed notices, after deleting the file (so each is sent at most once); [] when there is none. */
-  take(): Promise<OldNotice[]>;
-}
-
-/**
- * <PASEO_HOME>/plugin-state/merged-worker-archiver/finished-notices.json, left by versions that told a PM a day after
- * the archive. Read once and deleted; a malformed file is deleted with nothing owed.
- */
-export class OldNoticeFile implements OldNoticeSource {
-  readonly filePath: string;
-
-  constructor(filePath = path.join(paseoHome(), "plugin-state", "merged-worker-archiver", "finished-notices.json")) {
-    this.filePath = filePath;
-  }
-
-  async take(): Promise<OldNotice[]> {
-    let raw: string;
-    try {
-      raw = await readFile(this.filePath, "utf8");
-    } catch (error) {
-      if (isAbsent(error)) return [];
-      throw error;
-    }
-    await rm(this.filePath, { force: true });
-    let owners: unknown;
-    try {
-      owners = (JSON.parse(raw) as { owners?: unknown } | null)?.owners;
-    } catch {
-      return [];
-    }
-    if (!owners || typeof owners !== "object") return [];
-    return Object.values(owners as Record<string, Partial<OldNotice> | null>).flatMap((entry) =>
-      entry && typeof entry.owner === "string" && Array.isArray(entry.ids) && entry.ids.length > 0 && entry.ids.every((id) => typeof id === "string")
-        ? [{ owner: entry.owner, ...(typeof entry.host === "string" ? { host: entry.host } : {}), ids: entry.ids }]
-        : [],
-    );
-  }
-}
-
-/** The PM's line; `archived` for ids an older version already archived (OldNoticeFile). */
-export function formatNotice(ids: readonly string[], archived = false): string {
+export function formatNotice(ids: readonly string[]): string {
   const count = ids.length === 1 ? "1 finished worker" : `${ids.length} finished workers`;
-  return `[merged-worker-archiver] ${archived ? "archived" : "archiving"} ${count}: ${ids.map((id) => id.slice(0, 8)).join(", ")}`;
+  return `[merged-worker-archiver] archiving ${count}: ${ids.map((id) => id.slice(0, 8)).join(", ")}`;
 }
