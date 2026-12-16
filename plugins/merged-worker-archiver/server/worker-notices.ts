@@ -37,6 +37,27 @@ function updateFailure(id: string, parent: string | null) {
   return change;
 }
 
+/** Agent messages to `agent` at or after `since`, queued first (a dispatch between reads still counts); throws when its history is unreadable. */
+async function agentMessages(client: DaemonClient, agent: string, since: number) {
+  const found: Array<{ at: number; sender: string; text: string }> = [];
+  // A steer to a busy agent may still be queued.
+  if (client.getLastServerInfoMessage()?.features?.agentMessageQueue) {
+    for (const { sender, enqueuedAt, text } of (await client.listAgentQueue(agent)).items)
+      if (sender.kind === "agent_message" && Date.parse(enqueuedAt) >= since) found.push({ at: Date.parse(enqueuedAt), sender: sender.agentId, text });
+  }
+  const options = { projection: "canonical", limit: 200 } as const;
+  let page = await client.fetchAgentTimeline(agent, options);
+  for (;;) {
+    if (page.error || page.staleCursor || page.gap) throw Error(page.error ?? "incomplete history");
+    for (const { item, timestamp } of page.entries)
+      if (Date.parse(timestamp) >= since && item.type === "tool_call" && item.name === "agent_message" && item.status === "completed" &&
+        item.callId.startsWith("paseo-agent-message:") && item.agentMessage?.event === "message")
+        found.push({ at: Date.parse(timestamp), sender: item.agentMessage.sender.id, text: item.agentMessage.text });
+    if (!page.hasOlder || !page.startCursor || page.entries.some(entry => Date.parse(entry.timestamp) < since)) return found;
+    page = await client.fetchAgentTimeline(agent, { ...options, direction: "before", cursor: page.startCursor });
+  }
+}
+
 /** The child messaged its parent at or after `since` (queued or in the parent's history); throws when that history is unreadable. */
 export async function reported(client: DaemonClient, parent: string, child: string, since: number) {
   // fleet-send names the sender's short id; the PC bridge (fleet msg) names a Paseo agent's full id.
@@ -47,22 +68,12 @@ export async function reported(client: DaemonClient, parent: string, child: stri
     return (head.startsWith("[relayed by fleet-send from ") && head.includes("(" + child.slice(0, 8) + ") on ")) ||
       (head.startsWith("[fleet bridge message relayed from the PC ") && head.includes("(Paseo agent " + child + ", "));
   };
-  // A steer to a busy parent may still be queued. Check before history so a dispatch between reads counts.
-  if (client.getLastServerInfoMessage()?.features?.agentMessageQueue) {
-    const { items } = await client.listAgentQueue(parent);
-    if (items.some(({ sender, enqueuedAt, text }) => sender.kind === "agent_message" && fromChild(sender.agentId, text) &&
-      Date.parse(enqueuedAt) >= since)) return true;
-  }
-  const options = { projection: "canonical", limit: 200 } as const;
-  let page = await client.fetchAgentTimeline(parent, options);
-  for (;;) {
-    if (page.error || page.staleCursor || page.gap) throw Error(page.error ?? "incomplete parent history");
-    if (page.entries.some(({ item, timestamp }) => Date.parse(timestamp) >= since && item.type === "tool_call" &&
-      item.name === "agent_message" && item.status === "completed" && item.callId.startsWith("paseo-agent-message:") &&
-      item.agentMessage?.event === "message" && fromChild(item.agentMessage.sender.id, item.agentMessage.text))) return true;
-    if (!page.hasOlder || !page.startCursor || page.entries.some(entry => Date.parse(entry.timestamp) < since)) return false;
-    page = await client.fetchAgentTimeline(parent, { ...options, direction: "before", cursor: page.startCursor });
-  }
+  return (await agentMessages(client, parent, since)).some(({ sender, text }) => fromChild(sender, text));
+}
+
+/** The newest prompt to `agent`: `since` (its last user message) or a later agent message; throws when its history is unreadable. */
+export async function lastPrompt(client: DaemonClient, agent: string, since: number) {
+  return Math.max(since, ...(await agentMessages(client, agent, since)).map(({ at }) => at));
 }
 
 type End = PluginHookEvents["agent.turn.after"];
