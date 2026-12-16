@@ -15,10 +15,11 @@ import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, ty
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
 import { readWeeklyStop, routeProfile, type WeeklyStop } from "./server/weekly-stop.ts";
 import { AlertStore, createAlerter, errorCause, type AlertPlan } from "./server/alert.ts";
+import { registerGrokUsage } from "./server/grok-usage.ts";
 
 const log = (line: string) => console.log(`[usage-limit-auto-resume] ${line}`);
 // Logged once at startup so a deploy can confirm what is running. Keep equal to package.json "version".
-const VERSION = "0.9.9";
+const VERSION = "0.9.10";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Thrown before anything reaches the socket, so the message was never delivered.
 const isTransportNotConnected = (error: unknown) => /^Transport not connected\b/.test(errorMessage(error));
@@ -55,6 +56,7 @@ const ALERT_SOON_MS = 15 * 60_000;
 
 export default function contribute(server: PluginServerContext, openClient: () => Promise<OpenedClient> = openDaemonClient, quota = new QuotaReader(), returns = new ReturnStore(), stored: (agentId: string) => Promise<Profile[]> = readStoredProfiles, daemon: () => string = currentDaemon, kill: (agentId: string) => Promise<void> = killAgent, storedUserAt: (agentId: string) => Promise<string | null> = readStoredUserMessageAt, _retiredPaceReader?: unknown, weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = (pool) => readWeeklyStop(pool)) {
   const settings = server.registerSettings(defineSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: ConfigSchema }));
+  registerGrokUsage(server, async () => { const state = await settings.read(); return state.status === "ready" ? state.values.grokUsage : null; });
   const store = new ResumeStore();
   // Each agent's running turn, noted at its start and removed at its end (noteRunning, settleRunning).
   const turns = new TurnLedger();

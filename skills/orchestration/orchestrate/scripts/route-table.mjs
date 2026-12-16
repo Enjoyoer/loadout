@@ -32,6 +32,7 @@ export const INPUTS = Object.freeze({
   oh: ['blocked', 'unproven', 'ready'],
   agy: ['open', 'exhausted', 'subset'],
   cursor: ['no', 'unknown', 'available'],
+  grok: ['no', 'available'], // unknown, spent or unserved is no: it never blocks the Sol step
   weekly: ['default', 'claude', 'codex', 'both', 'claude-other-unknown', 'codex-other-unknown'],
   rev: ['unknown', 'other', 'anthropic', 'pinned-sol', 'pinned-opus'],
   esc: ['no', 'yes'],
@@ -49,6 +50,10 @@ const worker = (label, effort, { ceiling = null, fastMode = false, model = undef
 const NEON_HIGH = Object.freeze({ provider: 'antigravity', model: 'gemini-4-neon', effort: 'high', fastMode: false, mode: 'auto' });
 const AGY_OPUS_HIGH = Object.freeze({ provider: 'antigravity', model: 'claude-opus-5-5', effort: 'high', fastMode: false, mode: 'auto' });
 const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', effort: null, fastMode: false, context: '300k' });
+// Tri 2026-12-16 via Config: the second Grok Build account, only its plan-included model; mode is its Agent mode, made
+// unattended by the ACP auto_accept feature (the provider advertises no unattended mode).
+const GROK_XSUB = Object.freeze({ provider: 'grok-xsub', model: 'grok-4.7', effort: null, fastMode: false, mode: 'default',
+  features: Object.freeze({ auto_accept: true }) });
 const TERRA_HIGH = worker('Terra', 'high', { model: PI_TERRA });
 const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/gpt-6.3-astra' });
 const SOL_MEDIUM = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'medium', fastMode: false });
@@ -66,6 +71,10 @@ const PREVIEW = { bound: ['none'] };
 const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
   { order: base + 2, id: `${prefix}-EVID`, when: { ...when, evidence: ['invalid'] }, refuse: `${family}-closed` },
   ...(!cursor ? [{ order: base + 4, id: 'FBL-DOWN', when: { ...when, agy: ['open'] }, refuse: 'fable-down' }] : []),
+  // Grok overflow: only when Cursor itself is not available (an eligible Cursor stays first).
+  ...(cursor ? [{ order: base + 6, id: `${prefix}-GRK`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['no', 'unknown'], grok: ['available'] },
+    source: 'cursor-overflow', output: GROK_XSUB, proof: 'grok', inPlace: false, preview: PREVIEW,
+    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }] }] : []),
   ...(cursor ? [{ order: base + 8, id: `${prefix}-CUR`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['available', 'unknown'] },
     source: 'cursor-overflow', output: CURSOR_NEON, proof: 'cursor', inPlace: false, preview: PREVIEW,
     refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` },

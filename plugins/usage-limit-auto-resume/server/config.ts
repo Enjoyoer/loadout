@@ -59,6 +59,13 @@ const ConfigObjectSchema = z.object({
   paceRemoteCommand: z.array(z.string().min(1).max(512).refine((arg) => !/[\0\r\n]/.test(arg), "control character not allowed")).min(1).max(16).nullable().default(null),
   paceRemoteTimeoutSeconds: z.number().int().min(1).max(30).default(10),
   paceRemoteMaxAgeSeconds: z.number().int().min(10).max(600).default(120),
+  // The `grok-xsub` usage source (grok-usage.ts): a Grok CLI binary and that account's GROK_HOME and CURSOR_CONFIG_DIR,
+  // absolute paths set only in host settings. Null (the default) registers no account.
+  grokUsage: z.object({
+    command: z.string().min(1).max(512).refine((path) => path.startsWith("/"), "absolute path required"),
+    grokHome: z.string().min(1).max(512).refine((path) => path.startsWith("/"), "absolute path required"),
+    cursorConfigDir: z.string().min(1).max(512).refine((path) => path.startsWith("/"), "absolute path required"),
+  }).strict().nullable().default(null),
 });
 
 export const ConfigSchema = ConfigObjectSchema.strict();

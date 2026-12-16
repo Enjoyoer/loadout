@@ -744,6 +744,31 @@
   }
  },
  {
+  "name": "forced Grok when Cursor is spent",
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","cursor":"no","grok":"available","sol":"served"},
+  "expect": {"rowId":"CP-F-GRK","refusal":null,"preview":false}
+ },
+ {
+  "name": "forced Grok when Cursor is unknown",
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","cursor":"unknown","grok":"available"},
+  "expect": {"rowId":"CP-F-GRK","refusal":null,"preview":false}
+ },
+ {
+  "name": "forced Cursor stays first over Grok",
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","cursor":"available","grok":"available"},
+  "expect": {"rowId":"CP-F-CUR","refusal":null,"preview":false}
+ },
+ {
+  "name": "forced Grok on a subset",
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"subset","cursor":"no","grok":"available"},
+  "expect": {"rowId":"CP-F-GRK","refusal":"forced-subset","preview":false}
+ },
+ {
+  "name": "parity agy turn Grok",
+  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","turn":"agy","bound":"remote","agy":"exhausted","cursor":"no","grok":"available"},
+  "expect": {"rowId":"CP-P-GRK","refusal":null,"preview":false}
+ },
+ {
   "name": "forced Sol backup",
   "inputs": {
    "class": "code",
