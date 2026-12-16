@@ -82,6 +82,12 @@ export const ConfigSchema = z
      * archived on its own, and its PM told once a day. `on` acts without `armed`; `dry-run` only logs; `off` skips it.
      */
     finishedWorkerArchive: z.enum(["off", "dry-run", "on"]).default("on"),
+    /**
+     * Files naming watcher targets (`~` expanded; `*` and `?` in the file name only). Every full agent id in a matched
+     * file is never archived by any path, like a heartbeat target; a matched file that cannot be read blocks every
+     * agent archive that pass.
+     */
+    watchTargetFiles: z.array(z.string().trim().min(1)).max(50).default([]),
   })
   .strict();
 

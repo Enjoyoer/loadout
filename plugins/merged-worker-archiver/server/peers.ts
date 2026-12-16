@@ -26,6 +26,8 @@ export interface PeerSession {
   getAgent(agentId: string, timeoutMs: number): Promise<AgentView | null>;
   /** Prompt an agent with "steer"; the daemon keeps one receipt per (agent, messageId) and delivers it once. */
   send(agentId: string, text: string, messageId: string, timeoutMs: number): Promise<void>;
+  /** The child messaged its parent at or after `since` (worker-notices.ts reported()); throws when unreadable. */
+  reported?(parent: string, child: string, since: number): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -254,6 +256,17 @@ export class PeerDirectory {
     const agent = await this.call(host, "state", (session, ms) => session.getAgent(agentId, ms));
     if (isFailure(agent)) throw new Error(agent.failure);
     return agent && agent.id === agentId ? agent : null;
+  }
+
+  /** Whether `child` reported to `parent` on a peer at or after `since`; throws when that cannot be read. */
+  async reported(host: string, parent: string, child: string, since: number): Promise<boolean> {
+    // An unreadable history concerns this PM only: it throws without marking the peer down.
+    const session = await this.session(host, "reported");
+    if (isFailure(session)) throw new Error(session.failure);
+    const ms = this.allowance();
+    if (ms <= 0) throw new Error(this.budgetSpent);
+    if (!session.reported) throw new Error("report check unavailable");
+    return await withTimeout(session.reported(parent, child, since), ms, "reported");
   }
 
   /**

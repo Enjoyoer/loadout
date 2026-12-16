@@ -4,6 +4,7 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createSshTunnel, parseHostTarget } from "@getpaseo/client/node";
 import type { PeerConnector, PeerSession } from "./peers.ts";
 import type { AgentView } from "./types.ts";
+import { reported } from "./worker-notices.ts";
 
 // A peer daemon is reached as the paseo CLI reaches an `ssh://<alias>` host: its daemon port (6767) on the remote
 // side's loopback, over the `ssh` on this daemon's PATH with BatchMode, then the plugin's own pinned DaemonClient.
@@ -175,6 +176,7 @@ export const openPeerSession = async (...[host, timeoutMs, lifetimeMs]: Paramete
     async send(agentId, text, messageId) {
       await client.sendAgentMessage(agentId, text, { messageId, activeTurnBehavior: "steer" });
     },
+    reported: (parent, child, since) => reported(client, parent, child, since),
     async close() {
       await client.close().catch(() => undefined);
       tunnel.close();

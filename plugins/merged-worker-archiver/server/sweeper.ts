@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { evaluateCleanup, formatAge, formatNotification, headCommit, isCleanupEntry, LAST_TURN_ALLOWANCE_MS, lastActivity, ownerKeys, pmBusyReason, resolveOwner, type NotifiedEntry, type OwnerKeys, type OwnerResolution } from "./cleanup.ts";
 import type { ArchiverConfig } from "./config.ts";
 import { evaluateWorkspace, isDisposableDirectory, isPmAgent, type EvaluateDeps } from "./evaluate.ts";
@@ -67,6 +70,8 @@ export interface ArchiverApi {
    * "steer" adds the text to a turn that started meanwhile where the provider can steer.
    */
   sendAgentMessage?(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: "steer" }): Promise<unknown>;
+  /** The child messaged its parent at or after `since` (worker-notices.ts reported()); throws when unreadable. Finished pass. */
+  reported?(parent: string, child: string, since: number): Promise<boolean>;
 }
 
 export interface ApiLease {
@@ -204,7 +209,7 @@ function group<T>(map: Map<string, T[]>, key: string, value: T): void {
  * listing) and the terminals, which only workspace cleanup reads: if either fails or is incomplete,
  * only cleanup is left out (`cleanup` null), never the worker sweep.
  */
-async function snapshot(api: ArchiverApi, withCleanup: DeliverySource | null, resumeState: ResumeStateReader | undefined): Promise<Snapshot> {
+async function snapshot(api: ArchiverApi, withCleanup: DeliverySource | null, resumeState: ResumeStateReader | undefined, watchFiles: readonly string[]): Promise<Snapshot> {
   const page = (cursor?: string) => ({ page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) } });
   const workspaces = await listAll((cursor) => api.workspaces.list({ filter: { includeBackground: true }, ...page(cursor) }), "workspaces");
   const agentEntries = await listAll((cursor) => api.agents.list({ filter: { includeBackground: true }, ...page(cursor) }), "agents");
@@ -226,7 +231,7 @@ async function snapshot(api: ArchiverApi, withCleanup: DeliverySource | null, re
     }
   }
   // Never throws: a schedule list or resume state that cannot be read blocks every archive of an agent instead.
-  const gates = await readAgentGates(api, resumeState);
+  const gates = await readAgentGates(api, resumeState, watchFiles);
   return { workspaces, agentsByWorkspace, liveAgents, projectRoots: roots, cleanup, cleanupError, gates };
 }
 
@@ -451,14 +456,48 @@ async function readResumeHolds(api: ArchiverApi, reader: ResumeStateReader | und
   }
 }
 
+/** Agent ids named in the watchTargetFiles files, or null with the error when a matched file cannot be read. */
+interface WatchTargets {
+  ids: Set<string> | null;
+  error: string | null;
+}
+
+const AGENT_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** Every full agent id in the files the patterns match (`~` expanded, `*` and `?` in the file name only). */
+async function readWatchTargets(patterns: readonly string[]): Promise<WatchTargets> {
+  const ids = new Set<string>();
+  try {
+    for (const pattern of patterns) {
+      const path = pattern.replace(/^~(?=$|\/)/, homedir());
+      const directory = dirname(path);
+      const name = new RegExp(`^${basename(path).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+      let entries: string[];
+      try {
+        entries = await readdir(directory);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw error;
+      }
+      for (const entry of entries.filter((file) => name.test(file)).sort()) {
+        for (const id of (await readFile(join(directory, entry), "utf8")).match(AGENT_ID) ?? []) ids.add(id.toLowerCase());
+      }
+    }
+    return { ids, error: null };
+  } catch (error) {
+    return { ids: null, error: errorText(error) };
+  }
+}
+
 /** What an agent archive is checked against besides the agent itself. */
 interface AgentGates {
   heartbeats: Heartbeats;
   resume: ResumeHolds;
+  watch: WatchTargets;
 }
 
-async function readAgentGates(api: ArchiverApi, reader: ResumeStateReader | undefined): Promise<AgentGates> {
-  return { heartbeats: await readHeartbeats(api), resume: await readResumeHolds(api, reader) };
+async function readAgentGates(api: ArchiverApi, reader: ResumeStateReader | undefined, watchFiles: readonly string[]): Promise<AgentGates> {
+  return { heartbeats: await readHeartbeats(api), resume: await readResumeHolds(api, reader), watch: await readWatchTargets(watchFiles) };
 }
 
 /**
@@ -496,13 +535,15 @@ const ARCHIVABLE_AGENT_STATUSES = new Set(["idle", "closed"]);
 
 /**
  * Why archiving this agent would end something it is still owed, or null: an active or paused heartbeat (a schedule
- * whose target is the agent), or a resume usage-limit-auto-resume has not settled. Unreadable state blocks too.
+ * whose target is the agent), its id in a watchTargetFiles file (a watcher's target), or a resume usage-limit-auto-resume has not settled. Unreadable state blocks too.
  */
 function agentGateBlock(agent: AgentView, gates: AgentGates): string | null {
   const { byAgent: heartbeats, error: heartbeatError } = gates.heartbeats;
   if (!heartbeats) return `heartbeats-unknown(${heartbeatError ?? "no schedule list"})`;
   const own = heartbeats.get(agent.id);
   if (own && own.length > 0) return `heartbeat(${own.join(",")})`;
+  if (!gates.watch.ids) return `watch-targets-unknown(${gates.watch.error ?? "unreadable"})`;
+  if (gates.watch.ids.has(agent.id.toLowerCase())) return "watch-target";
   if (!gates.resume.byAgent) return `auto-resume-unknown(${gates.resume.error ?? "no resume state"})`;
   const owed = gates.resume.byAgent.get(agent.id);
   if (owed && owed.length > 0) return `auto-resume(${owed.join(",")})`;
@@ -538,8 +579,12 @@ export class Sweeper {
   private readonly waitingSince = new Map<string, number>();
   private sweepCount = 0;
 
+  /** This daemon's start, as far as the plugin knows: its load (a reload only makes it later). See finishedFor. */
+  private readonly startedAt: number;
+
   constructor(deps: SweeperDeps) {
     this.deps = deps;
+    this.startedAt = deps.now();
   }
 
   private noteArchiveFailure(key: string, backoffs: Map<string, Backoff> = this.backoffs): Backoff {
@@ -608,7 +653,7 @@ export class Sweeper {
         reader: this.deps.deliveries,
         sinceMs: this.deps.now() - config.staleWorkspaceMinutes * 60_000 - LAST_TURN_ALLOWANCE_MS,
       };
-      const state = await snapshot(lease.api, fullSweep ? deliverySource : null, this.deps.resumeState);
+      const state = await snapshot(lease.api, fullSweep ? deliverySource : null, this.deps.resumeState, config.watchTargetFiles);
       // Cleanup data that cannot be read leaves out workspace cleanup only; the worker sweep goes on.
       const cleanupRuns = fullSweep && state.cleanup !== null;
       if (fullSweep && !cleanupRuns) {
@@ -689,7 +734,7 @@ export class Sweeper {
           continue;
         }
         // Re-read live state and re-run every gate immediately before acting.
-        const fresh = await snapshot(lease.api, decision.cleanup ? deliverySource : null, this.deps.resumeState);
+        const fresh = await snapshot(lease.api, decision.cleanup ? deliverySource : null, this.deps.resumeState, config.watchTargetFiles);
         const freshWorkspace = fresh.workspaces.find((candidate) => candidate.id === workspace.id);
         if (!freshWorkspace) {
           log(formatDecision({ ...decision, reason: "recheck: workspace gone" }, "skip"));
@@ -824,7 +869,7 @@ export class Sweeper {
     let current = state;
     let confirmed = candidates;
     if (!wouldOnly) {
-      current = await snapshot(api, deliverySource, this.deps.resumeState);
+      current = await snapshot(api, deliverySource, this.deps.resumeState, config.watchTargetFiles);
       if (!current.cleanup) {
         for (const candidate of candidates) {
           log(formatDecision(candidate, "notify-deferred", { why: `cleanup data unavailable, next full sweep: ${current.cleanupError}` }));
@@ -1021,7 +1066,7 @@ export class Sweeper {
     };
     let state: Snapshot;
     try {
-      state = await snapshot(api, deliverySource, this.deps.resumeState);
+      state = await snapshot(api, deliverySource, this.deps.resumeState, config.watchTargetFiles);
     } catch (error) {
       return skipped(`listing failed: ${errorText(error)}`);
     }
@@ -1283,7 +1328,7 @@ export class Sweeper {
     let state: Snapshot;
     try {
       // No archived history: only live agents, workspaces (for the log) and the gates are needed.
-      state = await snapshot(api, null, this.deps.resumeState);
+      state = await snapshot(api, null, this.deps.resumeState, config.watchTargetFiles);
     } catch (error) {
       return skipped(`listing failed: ${errorText(error)}`);
     }
@@ -1314,7 +1359,7 @@ export class Sweeper {
         bump(excluded);
         continue;
       }
-      const finished = finishedFor(agent, deliveries, now);
+      const finished = finishedFor(agent, deliveries, now, this.startedAt);
       if (!finished) continue;
       bump("finished");
       const block = agentArchiveBlock(agent, state.gates, childCount(state.liveAgents, agent), false);
@@ -1365,6 +1410,23 @@ export class Sweeper {
           log(line("finished-backoff", agent, { ...facts, why: `back-off sweep ${backoff.sweeps - backoff.skipsLeft}/${backoff.sweeps} after ${backoff.failures} failed archive attempt(s)` }));
           bump("backoff");
           continue;
+        }
+        // A worker with a PM is archived only after it reported to that PM since its last prompt.
+        if (route.owner) {
+          const since = Date.parse(agent.lastUserMessageAt ?? "") || Date.parse(agent.createdAt ?? "") || 0;
+          let unreported: string | null;
+          try {
+            const sent = route.host ? await peerDirectory().reported(route.host, route.owner, agent.id, since)
+              : await (api.reported ?? (() => Promise.reject(new Error("report check unavailable"))))(route.owner, agent.id, since);
+            unreported = sent ? null : "no report to its PM since its last prompt";
+          } catch (error) {
+            unreported = `PM history unreadable: ${errorText(error)}`;
+          }
+          if (unreported) {
+            log(line("finished-deferred", agent, { ...facts, why: `${unreported}; next full sweep` }));
+            bump("unreported");
+            continue;
+          }
         }
         if (dryRun) {
           if (slots <= 0) {
@@ -1446,7 +1508,7 @@ export class Sweeper {
         }
         slots -= items.length;
         for (const { agent, facts } of items) {
-          const failure = await this.archiveFinished(api, agent.id, deliveries, () => this.peerChildrenBlock(agent.id, peerHosts, peerDirectory, true));
+          const failure = await this.archiveFinished(api, agent.id, deliveries, () => this.peerChildrenBlock(agent.id, peerHosts, peerDirectory, true), config.watchTargetFiles);
           if (failure !== null) {
             const { sweeps } = this.noteArchiveFailure(agent.id, this.finishedBackoffs);
             log(line("finished-archive-failed", agent, { ...facts, why: `${failure}; back-off ${sweeps} sweep(s)` }));
@@ -1487,6 +1549,7 @@ export class Sweeper {
     agentId: string,
     deliveries: ReadonlyMap<string, number> | null,
     peerBlock: () => Promise<string | null>,
+    watchFiles: readonly string[],
   ): Promise<string | null> {
     if (typeof api.agents.archive !== "function") return "agent archive unavailable";
     let live: AgentView[];
@@ -1495,7 +1558,7 @@ export class Sweeper {
       const page = (cursor?: string) => ({ page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) } });
       const entries = await listAll((cursor) => api.agents.list({ filter: { includeBackground: true }, ...page(cursor) }), "agents");
       live = entries.map(({ agent }) => agent).filter((agent) => !agent.archivedAt);
-      gates = await readAgentGates(api, this.deps.resumeState);
+      gates = await readAgentGates(api, this.deps.resumeState, watchFiles);
     } catch (error) {
       return `recheck: listing failed: ${errorText(error)}`;
     }
@@ -1503,7 +1566,7 @@ export class Sweeper {
     if (!agent) return "recheck: agent gone or archived";
     const excluded = finishedWorkerExclusion(agent);
     if (excluded) return `recheck: ${excluded}`;
-    if (!finishedFor(agent, deliveries, this.deps.now())) return "recheck: active again";
+    if (!finishedFor(agent, deliveries, this.deps.now(), this.startedAt)) return "recheck: active again";
     const children = live.filter((other) => other.id !== agent.id && isChildOf(other, agent.id)).length;
     const block = agentArchiveBlock(agent, gates, children, false) ?? (await peerBlock());
     if (block) return `recheck: ${block}`;
@@ -1654,7 +1717,7 @@ export class Sweeper {
   private async archiveStale(api: ArchiverApi, item: StaleItem, config: ArchiverConfig, deliverySource: DeliverySource): Promise<string | null> {
     let fresh: Snapshot;
     try {
-      fresh = await snapshot(api, deliverySource, this.deps.resumeState);
+      fresh = await snapshot(api, deliverySource, this.deps.resumeState, config.watchTargetFiles);
     } catch (error) {
       return `recheck: listing failed: ${errorText(error)}`;
     }

@@ -7,7 +7,10 @@ import type { AgentView } from "./types.ts";
 //
 // - it is not a PM or long-lived agent: no role=pm, role=mpm, role=pm-* or role=relay label (without a role label,
 //   use the PM title fallback), no keep=1 or noarchive label, and it is not a background agent;
-// - it is `closed` with no activity for CLOSED_AFTER_MS, or `idle` with none for IDLE_AFTER_MS;
+// - it is `closed` with no activity for CLOSED_AFTER_MS, or `idle` with none for IDLE_AFTER_MS; a daemon restart or
+//   shutdown closes every session, so an agent whose last activity predates this daemon (the plugin load) gets the idle
+//   window even when closed;
+// - it sent its PM a report since its last prompt (worker-notices.ts reported()), when it has a PM;
 // - no pending permission or attention other than `finished`, no daemon background work (a pull request watch), no
 //   unarchived agent names it as parent (on this daemon or a peerHosts daemon), no active or paused heartbeat targets
 //   it, and usage-limit-auto-resume owes it no resume (the stale sweep's agent gates).
@@ -37,13 +40,16 @@ export function finishedWorkerExclusion(agent: AgentView): string | null {
 /**
  * The finished test: `closed` or `idle` with no activity for that status's window, or null. Activity is the newest of
  * `createdAt`, `updatedAt`, `lastUserMessageAt`, `attentionTimestamp` and the newest delivered message (agentLastActivity).
+ * Paseo records no close time for an agent, so the last activity stands in for it: closed with that before `startedAt`
+ * (this daemon's start) may be a session the restart closed, and counts as idle.
  */
-export function finishedFor(agent: AgentView, deliveries: ReadonlyMap<string, number> | null, now: number): { idleMs: number; reason: string } | null {
-  const window = agent.status === "closed" ? CLOSED_AFTER_MS : agent.status === "idle" ? IDLE_AFTER_MS : null;
-  if (window === null) return null;
+export function finishedFor(agent: AgentView, deliveries: ReadonlyMap<string, number> | null, now: number, startedAt: number): { idleMs: number; reason: string } | null {
+  if (agent.status !== "closed" && agent.status !== "idle") return null;
   const last = agentLastActivity(agent, deliveries);
-  if (last === null || now - last < window) return null;
-  return { idleMs: now - last, reason: `finished(${agent.status} >= ${agent.status === "closed" ? "60m" : "24h"})` };
+  if (last === null) return null;
+  const closed = agent.status === "closed" && last >= startedAt;
+  if (now - last < (closed ? CLOSED_AFTER_MS : IDLE_AFTER_MS)) return null;
+  return { idleMs: now - last, reason: `finished(${agent.status} >= ${closed ? "60m" : "24h"})` };
 }
 
 export function formatNotice(ids: readonly string[]): string {
