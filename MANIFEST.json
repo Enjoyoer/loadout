@@ -846,8 +846,8 @@
       "path": "skills/planning-writing/call-coach/scripts/call-coach.mjs",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 102164,
-      "sha256": "657b8c217e6a8e328952ee9344e9e70b41607f7d31da4b12bf7e852cc03caaa3"
+      "bytes": 102425,
+      "sha256": "3a674d7daaba685515a5c319a238ab40b4d92c3a214df91269f8f3d70707b418"
     },
     {
       "path": "skills/research-docs/find-docs/LICENSE.txt",
