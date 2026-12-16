@@ -15,7 +15,7 @@ Find the best fit over the user's keep period, not just the lowest sticker price
 
 ## Search
 
-- Search the relevant Amazon storefront with the browser tools available to the running agent, using ordinary public browsing. No login, CAPTCHA solving, or access-control workarounds. If browser tools are unavailable or Amazon is blocked, say so; do not invent listings.
+- Search the relevant Amazon storefront with the browser tools available to the running agent, using ordinary public browsing. No login or access-control workarounds; solve a CAPTCHA yourself as `$bw-login` section 5 says. If browser tools are unavailable or Amazon is blocked, say so; do not invent listings.
 - Discover and read any installed skills that search other marketplaces, then follow them for additional sources. Do not require a particular marketplace skill or assume it is installed.
 - Use one search query per source per refined interview, with no retry or query-variation loops. Opening returned product pages to verify details is fine. A narrower second pass starts only after the user refines the brief.
 - Treat a challenge, block, error, or unavailable tool as **no data from that source**, never zero results. Report the limitation and continue with accessible sources. Say zero results only after a successful search actually returns none.
