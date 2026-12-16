@@ -9,7 +9,7 @@ import { registerHiddenDirty } from "./server/hidden-dirty.ts";
 import { NotifyStore } from "./server/notify-store.ts";
 import { openPeerSession } from "./server/peer-session.ts";
 import { ReceiptReader } from "./server/receipts.ts";
-import { NoticeStore } from "./server/finished.ts";
+import { OldNoticeFile } from "./server/finished.ts";
 import { EventScheduler, realTimers } from "./server/scheduler.ts";
 import { FlagStore, ResumeStateFile } from "./server/stale.ts";
 import { Sweeper, type ApiLease } from "./server/sweeper.ts";
@@ -56,8 +56,8 @@ export default function contribute(server: PluginServerContext) {
     flagStore: new FlagStore(),
     // usage-limit-auto-resume's resume records, read only: an agent owed a resume is never archived, by either path.
     resumeState: new ResumeStateFile(),
-    // Finished workers (finishedWorkerArchive): PMs owed a daily notice of the workers archived for them.
-    noticeStore: new NoticeStore(),
+    // Finished workers (finishedWorkerArchive): notices an older version still owed PMs, sent once.
+    oldNotices: new OldNoticeFile(),
   });
 
   const loadConfig = async (): Promise<ArchiverConfig | null> => {
