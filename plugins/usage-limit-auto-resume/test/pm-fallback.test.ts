@@ -1530,7 +1530,8 @@ it("a weekly stop between the model and tier writes preserves the partial legacy
   assert.deepEqual(profileOf(agent), partial);
   const pending = await f.returns.get("main");
   assert.equal(pending?.obligationId, debt.obligationId);
-  assert.deepEqual(pending?.restoreReadback, partial);
+  assert.deepEqual(pending?.original, OPUS_HIGH);
+  assert.ok(pending?.restoreDueAt, "the tier write still needs to land");
   assert.equal(f.calls.apply.length, 1);
   assert.equal(f.calls.labels.length, 0);
   assert.ok(logs.some(l => l.includes("pm-restore-deferred agentId=main") && l.includes("reason=target-weekly-stop")));
@@ -1715,15 +1716,17 @@ it("M6: relabelling in either direction keeps the verified fallback and its retu
 
 it("M8: a relabel during pq defers the write until the new class is resolved", () => scenario(async (f, logs) => {
   f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
+  f.setRoute(agent => routeArgs(agent)[1] === "main-pm" ? ASTRA_MEDIUM : SOL_MEDIUM);
   f.hooks({ onPq: async () => {
     if (await f.returns.get("pm")) f.agents.get("pm")!.labels = { ...f.agents.get("pm")!.labels, project: "work" };
   } });
   await f.endTurn("pm", { kind: "failed", error: { message: USAGE } }, "pm-turn-1");
-  assert.deepEqual(f.calls.apply, []);
+  assert.ok(!f.calls.apply.some(call => call.modelId === SOL), "the old class never lands");
   assert.ok(logs.some((l) => /pm-swap-deferred agentId=pm \S+ reason=role-changed/.test(l)));
   f.hooks({});
   await f.tick();
   assert.equal(f.agents.get("pm")!.model, ASTRA);
+  assert.deepEqual(f.calls.apply.map(call => call.modelId), [ASTRA]);
 }));
 
 it("M9: both pools out holds main and child PMs", () => scenario(async (f, logs) => {
