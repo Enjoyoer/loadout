@@ -278,6 +278,23 @@ export const rowById = id => byId.get(id) ?? null;
 export const isRowId = id => typeof id === 'string' && byId.has(id);
 export const rowOutput = id => byId.get(id)?.output ?? null;
 
+const browserClasses = ['screen', 'sites', 'opn-browser', 'browser', 'computer-use', 'cuse'];
+export function requireBrowserModel(kind, model, label) {
+  if (!browserClasses.includes(kind)) return;
+  // Label-only table rows name a pool; a resolved route must pass by actual model ID.
+  if (model == null ? ['claude', 'codex'].includes(LABEL_POOLS[label]) : /^(?:fleet\/)?(?:claude|gpt)-[\w.\[\]-]+$/.test(model)) return;
+  throw Error(`browser-provider: ${kind} refuses ${model ?? label}`);
+}
+for (const kind of browserClasses) {
+  const burns = Object.values(BURN[kind] ?? {});
+  for (const row of [...ROUTE_ROWS, ...RETIRED_ROWS]) {
+    const wildcard = row.when && !row.when.class && Object.values(row.when).every(values => values.length);
+    if (!(wildcard || row.when?.class?.includes(kind) || row.class === kind || burns.includes(row.id))) continue;
+    if (row.output) requireBrowserModel(kind, row.output.model, row.output.label);
+    for (const step of row.fallbackChain ?? []) requireBrowserModel(kind, step.model, step.label);
+  }
+}
+
 // Canonical JSON: object keys sorted, so the hash is a function of the data alone.
 const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
   : value && typeof value === 'object'

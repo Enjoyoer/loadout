@@ -33,7 +33,7 @@ import {
   lastRouteInputsRead, publishedQuotaPreference, publishedBurn, utcTime, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
-import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
+import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, requireBrowserModel, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
@@ -266,6 +266,7 @@ function routingClass(taskClass, project) {
 // Every decision carries its table row (rowId), the table hash and the normalized inputs' hash, never the inputs.
 function decisionEnvelope({ route, reason, provider, host = 'local', nextFallback = null, proofRequired = false,
   fallbackChain = null, taskClass = null, launchable = true, fast = route.fastMode, selection }) {
+  requireBrowserModel(canonicalWorkerClass(taskClass ?? route.kind), route.model);
   const stamp = selectionStamp(selection);
   if (route?.role === 'worker' && launchable) stampLiveResolution(route, { rowId: stamp.rowId, launchFast: fast, taskClass });
   return Object.freeze({
@@ -732,7 +733,10 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   if (task.ui === true) throw Error('retired route class: ui-design; use a code task');
   requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
-  if (recorded) return { entry: recorded, admission: null };
+  if (recorded) {
+    requireBrowserModel(taskClass ?? recorded.class ?? route.kind, route.model);
+    return { entry: recorded, admission: null };
+  }
   const specialSource = SPECIAL_SOURCES.includes(route?.source);
   // The ordinary code default takes no admission and consumes no decision 359 turn (decision 443a).
   const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
@@ -761,6 +765,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   // owner-named route with no live stamp the row its shape derives to; never a caller's value.
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
+    ...(laneClass && !route.kind ? { class: canonicalWorkerClass(laneClass) } : {}),
     ...(head ? {head_sha: head} : {}), ...(round?.agentId ? {fallback_of: round.of, unavailable: round.unavailable} : {}),
     ...(reviewSecurity.has(route) ? { security: reviewSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
@@ -827,6 +832,7 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
       'without route flags, or resolve a new lane');
   }
   const provider = providerForRoute(recorded.route, recorded.route.kind);
+  requireBrowserModel(canonicalWorkerClass(flags.class ?? recorded.class ?? recorded.route.kind), recorded.route.model);
   // The record replays unchanged; fast is the Fast it launches with (launchFastMode, decision 452), read against an
   // explicitly supplied --catalog (never fetched here). A reason recorded with another Fast is labelled historical.
   const fast = launchFastMode(recorded.route, catalog, recorded);

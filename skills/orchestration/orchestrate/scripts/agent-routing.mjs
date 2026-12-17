@@ -7,7 +7,7 @@ import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteOverflowStep, verifiedRemote,
 } from './remote-target.mjs';
 import { publishedRouting, withRouteInputs } from './route-inputs.mjs';
-import { INPUTS, isRowId, RETIRED_ROWS, rowById, rowOutput, selectRow, ROUTE_ROWS, LABEL_POOLS } from './route-table.mjs';
+import { INPUTS, isRowId, requireBrowserModel, RETIRED_ROWS, rowById, rowOutput, selectRow, ROUTE_ROWS, LABEL_POOLS } from './route-table.mjs';
 export { LABEL_POOLS };
 
 const effortOrder = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
@@ -265,6 +265,7 @@ const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({
   review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
 function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
+  requireBrowserModel(taskClass, route.model);
   if ((route.source === 'task-default' || route.source === 'burn') && canonicalWorkerClass(route.kind) !== taskClass) return `it is a ${route.kind} route`;
   if (route.source === 'burn') return null;
   if (offPaceRoute(route)) {
