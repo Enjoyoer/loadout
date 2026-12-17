@@ -174,8 +174,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 5358,
-      "sha256": "29583ec19ca2cddef85b69c78cc8b1d33968d5e1b39b8a962eee5fc2f1260e2e"
+      "bytes": 4960,
+      "sha256": "6d432c4014d3a9fa96f7f9fca2c844cb7d4d0af20ea4211b0e6eabd256c8140b"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -202,15 +202,15 @@
       "path": "skills/orchestration/orchestrate/main-pm.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2197,
-      "sha256": "79e8203fad6dd7e3cb376eb1b145398eeb8d5f0c2b7b972dc3d94163dc4a3fe6"
+      "bytes": 2595,
+      "sha256": "69e4051df3c938afa6e382041cc83091267d9fdaed97f50f4f8ce98a65d7eb06"
     },
     {
       "path": "skills/orchestration/orchestrate/project-pm.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 741,
-      "sha256": "d65d8712610c22c3157b44e54be8b180047eed63f23a1cf6577454d238503c68"
+      "bytes": 1148,
+      "sha256": "e6253f3c6375a7c8d4e17d9c23fba084b3c2f436bb175219033233e40a94f66e"
     },
     {
       "path": "skills/orchestration/orchestrate/references/codex-sites.md",
