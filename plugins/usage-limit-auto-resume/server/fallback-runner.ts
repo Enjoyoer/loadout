@@ -5,7 +5,7 @@ import type { Config } from "./config.ts";
 import type { AgentSettingsPort } from "./daemon.ts";
 import { chainDecision, CPA_STREAK, cpaSwapEvidence, cpaUnavailable, turnModel, enrollmentKey, fallbackIneligible, fallbackSinceMs, isMainPm, pqProbeOpensAt, PQ_PROBE_INTERVAL_MS, isSubscriptionClaude, isSwapEvidence, onOriginal, profileChanged, sameModel, sameProfile, recordSwapEvidence, scopedCapacity, scopedWindow, stageOf, turnSwapEvidence, writeBlocked, type SwapEvidence, hasCapacity, PACE_FLAP_MS, paceIneligible, matchesProfile, newObligation, profileOf, restoreDue, SERVICE_TIER_LABEL, storedMatches, swapDecision, type CpaStreak, type Profile, type ReturnObligation, type ReturnStore } from "./fallback.ts";
 import { agentPool, poolOut, type PoolQuota, type QuotaPool } from "./quota.ts";
-import { isActive, messageId, rebindRecord, transientDelaySeconds, type AgentSnapshot, type ResumeRecord } from "./model.ts";
+import { isActive, weeklyRefused, messageId, rebindRecord, transientDelaySeconds, type AgentSnapshot, type ResumeRecord } from "./model.ts";
 import type { ResumeStore } from "./store.ts";
 import { enrolledReturn, publishedReturnPass } from "./vendor/route-inputs.mjs";
 import { routeArgs, weeklyStopPool, type WeeklyStop } from "./weekly-stop.ts";
@@ -28,6 +28,8 @@ export type FallbackDeps = {
   route: (agent: AgentSnapshot) => Promise<Profile | string>;
   /** A resume send is in flight for the agent: its settings are not changed under it. */
   sending: (agentId: string) => boolean;
+  weeklyPending: (agentId: string) => boolean;
+  reopenPark: (api: FallbackApi, agent: AgentSnapshot) => Promise<void>;
   log: (line: string) => void;
   failed: (action: string, error: unknown) => void;
 };
@@ -127,7 +129,14 @@ export function createFallbackRunner(deps: FallbackDeps) {
     if (!fresh) return;
     if (active) {
       // A weekly-stop move resends the failed turn at once, whatever its backoff.
-      const rebound = await records.update(active.recordId, (value) => isActive(value) ? { ...rebindRecord(value, fresh), ...(obligation.weekly && goal === "swap" ? { notBefore: nowIso() } : {}) } : value);
+      const rebound = await records.update(active.recordId, (value) => {
+        const next = rebindRecord(value, fresh);
+        if (next === value || !obligation.weekly || goal !== "swap") return next;
+        // Only the router's pre-dispatch refusal proves the original input did no work.
+        if (weeklyRefused(value) && value.expectedUserText?.trim()) next.retryPrompt = value.expectedUserText;
+        next.notBefore = nowIso();
+        return next;
+      });
       if (rebound && rebound.model !== active.model) log(`pm-record-rebound agentId=${agent.id} recordId=${active.recordId} model=${rebound.model}`);
       if (!await canSettle()) return;
     }
@@ -862,7 +871,20 @@ export function createFallbackRunner(deps: FallbackDeps) {
       // An enrollment that cannot be checked now (catalog or daemon unavailable) stays unconsumed for the next sweep and
       // never holds up the returns below.
       await ingest(config).catch((error) => deps.failed("pm-enroll-failed", error));
-      for (const obligation of (await returns.read()).obligations) await locked(obligation.agentId, () => reconcileLocked(obligation.agentId, config));
+      for (const obligation of (await returns.read()).obligations) {
+        const { agentId } = obligation;
+        if (deps.weeklyPending(agentId)) continue;
+        // A proven idle park may be loaded for a due weekly return. Do this outside the
+        // settings lock so a concurrent explicit close still reaches the read watcher.
+        if (obligation.weekly && config.armed && mature(obligation) && !busy.has(agentId) && !deps.sending(agentId)) {
+          const api = await deps.acquire();
+          const agent = await fetchAgent(api, agentId);
+          if (agent?.status === "closed" && writeBlocked(obligation, agent, config) === "closed" && matchesProfile(agent, obligation.fallback) && await stopOf(obligation.original) === "clear") {
+            await deps.reopenPark(api, agent);
+          }
+        }
+        await locked(agentId, () => reconcileLocked(agentId, config));
+      }
       // A run of CPA 503s that reached the count but has not moved its PM yet (a busy agent, a restart).
       // A run whose agent has left the profile it was counted on, even for a round trip, is dropped.
       for (const [agentId, streak] of Object.entries((await returns.read()).cpaStreaks ?? {})) {
@@ -874,7 +896,9 @@ export function createFallbackRunner(deps: FallbackDeps) {
       if (!config.pmFallback) return;
       for (const record of await records.read()) {
         const evidence = recordSwapEvidence(record);
-        if (!isSwapEvidence(evidence) || !record.quotaHold || record.provider !== "pi") continue;
+        if (record.provider !== "pi" || deps.weeklyPending(record.agentId)) continue;
+        const weekly = weeklyRefused(record) && (record.state === "detected" || record.state === "parked");
+        if (!weekly && (!isSwapEvidence(evidence) || !record.quotaHold)) continue;
         const obligation = await returns.get(record.agentId);
         if (obligation) {
           // A held refusal on the first stage of a chain moves the PM on to the last.
@@ -883,7 +907,13 @@ export function createFallbackRunner(deps: FallbackDeps) {
           }
           continue;
         }
-        await locked(record.agentId, () => swapLocked(record.agentId, config, "usage-record-held", evidence, record.failedAssistantText ?? ""));
+        await locked(record.agentId, async () => {
+          if (weekly) {
+            const live = await fetchAgent(await deps.acquire(), record.agentId);
+            if (!live || live.persistence?.sessionId !== record.persistenceSessionId || live.model !== record.model || !atBoundary(live)) return;
+          }
+          await swapLocked(record.agentId, config, "usage-record-held", evidence, record.failedAssistantText ?? "");
+        });
       }
     },
   };

@@ -324,6 +324,16 @@ const QUOTA_ERROR_PATTERN = new RegExp([
 // A structured error code that is itself the status or the provider's quota code.
 const QUOTA_CODE_PATTERN = /^\s*(?:429|402|rate[_ -]?limit(?:ed|_error|_exceeded)?|insufficient_credits?)\s*$/i;
 
+/** The pool a fleet router's weekly hard stop refusal names ("Weekly hard stop (owner 503): the codex pool is ..."). */
+export const weeklyStopPool = (error: string) => error.match(/\bWeekly hard stop\b[^\n]*?\bthe (claude|codex) pool\b/)?.[1] as QuotaPool | undefined;
+
+// A verified rebind clears refusedPool. Old transient records may lack it entirely.
+export function weeklyRefused(record: ResumeRecord): boolean {
+  if (record.provider !== "pi" || !record.failedOutcome || record.refusedPool === null) return false;
+  const pool = weeklyStopPool(record.failedAssistantText ?? "");
+  return !!pool && pool === agentPool(record.provider, record.model);
+}
+
 export function isQuotaError(message: string, code?: string): boolean {
   if (BLOCKED_PATTERNS.some((pattern) => pattern.test(`${code ?? ""} ${message}`))) return false;
   return QUOTA_CODE_PATTERN.test(code ?? "") || QUOTA_ERROR_PATTERN.test(message);
@@ -397,7 +407,7 @@ export function transientDelaySeconds(config: ResumeConfig, attempts: number): n
 export function failureSignature(message: string, code?: string): string | null {
   const text = `${code ?? ""} ${message}`;
   if (BLOCKED_PATTERNS.some((pattern) => pattern.test(text))) return null;
-  if (!FAILURE_PATTERNS.some((pattern) => pattern.test(text))) return null;
+  if (!FAILURE_PATTERNS.some((pattern) => pattern.test(text)) || weeklyStopPool(message)) return null;
   return createHash("sha256").update(text.trim().toLowerCase()).digest("hex").slice(0, 24);
 }
 
@@ -699,7 +709,7 @@ export function afterTransientFailure(record: ResumeRecord, assistant: string, u
   const same = signature === record.failureSignature;
   const recognized = !!record.failedOutcome && !!failure && !failure.textOnly && isQuotaError(failure.message, failure.code);
   const carried = !!record.failedOutcome && !!failure && !failure.code && same ? record.refusedPool ?? null : null;
-  const refusedPool = recognized ? refusingPool(record.provider, record.model, failure!.message) : carried;
+  const refusedPool = weeklyStopPool(failure?.message ?? "") ?? (recognized ? refusingPool(record.provider, record.model, failure!.message) : carried);
   const updatedAt = new Date(now).toISOString();
   const attempts = record.attempts.slice(-MAX_KEPT_ATTEMPTS);
   const dropped = record.attempts.length - attempts.length;

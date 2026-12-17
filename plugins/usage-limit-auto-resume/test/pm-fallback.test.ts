@@ -91,6 +91,7 @@ function fixture(home: string) {
   ] });
   let serverId = "srv_fixture";
   const api = {
+    config: { get: async () => ({ config: { idleRuntimeCleanup: true } }) },
     hosts: { list: async () => ({ self: { serverId }, hosts: [] }) },
     getConnectionState: () => ({ status: "connected" }), close: async () => undefined,
     providers: { listModels: async () => ({ models: [OPUS, SOL, FABLE, ASTRA].map((id) => ({ id, defaultThinkingOptionId: id === OPUS || id === ASTRA ? "medium" : "high", thinkingOptions: (id === ASTRA ? ["medium"] : ["low", "medium", "high"]).map((t) => ({ id: t })) })) }) },
@@ -104,7 +105,11 @@ function fixture(home: string) {
         await afterFetch?.(agent);
         return agent ? { agent } : null;
       },
-      timeline: { refetch: async () => ({ entries: (timelines.get(id) ?? []).map((item) => ({ item })), hasNewer: false, hasOlder: false }) },
+      timeline: { refetch: async () => {
+        const agent = agents.get(id);
+        if (agent?.status === "closed" && agent.updatedAt) agent.status = "idle";
+        return { entries: (timelines.get(id) ?? []).map((item) => ({ item })), hasNewer: false, hasOlder: false };
+      } },
       cancel: async () => { calls.cancels++; },
       send: async (prompt: string, options: { messageId: string }) => {
         const agent = agents.get(id)!;
@@ -1912,6 +1917,62 @@ const failWeekly = async (f: ReturnType<typeof fixture>, id: string, labels: Rec
   await f.endTurn(id, { kind: "failed", error: { message: WEEKLY } }, turn);
 };
 const PARENT = { "paseo.parent-agent-id": "pm-parent", "paseo.parent-server-id": "srv_fixture" };
+
+for (const pool of ["claude", "codex"] as const) {
+  it(`weekly hard stop: ${pool} resends the same input once after verification, then restores a parked agent`, () => scenario(async (f, logs) => {
+    f.setConfig({ transientBackoffSeconds: [0] });
+    f.pq.claude = { five: "ok", week: "ok" };
+    f.add("pm-parent", "pm");
+    f.add("w", "worker", { model: pool === "claude" ? OPUS : SOL, labels: { role: "worker", ...PARENT, "opc.service-tier": "fast" } });
+    const agent = f.agents.get("w")!;
+    const original = profileOf(agent);
+    const target = { ...SOL_MEDIUM, model: pool === "claude" ? SOL : OPUS };
+    f.setRoute(() => target);
+    f.setWeeklyStop(async (p) => p === pool ? "blocked" : "clear");
+    const outcome = { kind: "failed" as const, error: { message: `429: Weekly hard stop (owner 503): the ${pool} pool is stopped` } };
+    let verified = false;
+    f.hooks({
+      onApply: () => { mock.timers.tick(30_000); },
+      beforeSend: () => { verified = logs.some(l => l.includes("pm-swap-verified agentId=w")); },
+    });
+    await Promise.all([f.endTurn("w", outcome, "t"), f.endTurn("w", outcome, "t")]);
+    await f.emit({ agent: { id: "w" }, outcome, turnId: "t" });
+    await f.tick();
+    assert.equal(verified, true);
+    assert.deepEqual(f.calls.sends, [`w:${target.model}:fixture work`]);
+    const record = await f.records.activeForAgent("w");
+    assert.equal(f.sent.get("resume-1")?.messageId, `${record?.recordId}:attempt:1`);
+    await f.endTurn("w", { kind: "completed" }, "resume-1", "done");
+    f.hooks({});
+    Object.assign(agent, { status: "closed", updatedAt: new Date().toISOString() });
+    mock.timers.setTime(Date.now() + 61 * 60_000);
+    f.setWeeklyStop(async () => "clear");
+    await f.tick();
+    assert.deepEqual(profileOf(agent), original);
+    assert.equal(await f.returns.get("w"), null);
+    await f.emit({ agent: { id: "w" }, outcome, turnId: "t" });
+    assert.equal(f.calls.sends.length, 1);
+    assert.equal(f.calls.apply.length, 2);
+  }));
+}
+
+for (const reason of ["unavailable", "failed"]) {
+  it(`weekly hard stop: ${reason} swap notifies without retrying the refused profile`, () => scenario(async (f) => {
+    f.add("pm-parent", "pm");
+    f.add("w", "worker", { labels: { role: "worker", ...PARENT } });
+    if (reason === "failed") f.failApplies(10);
+    else f.setRoute(() => "route-unavailable");
+    await f.endTurn("w", { kind: "failed", error: { message: "429: Weekly hard stop: the claude pool is stopped" } }, "t");
+    await f.tick();
+    assert.deepEqual(f.calls.sends.map(s => s.split(":")[0]), ["pm-parent"]);
+    assert.equal((await f.records.activeForAgent("w"))?.attempts.length, 0);
+    await f.stop();
+    f.setRoute(() => SOL_MEDIUM);
+    f.failApplies(0);
+    await f.start();
+    assert.deepEqual(f.calls.sends.slice(1), [`w:${SOL}:fixture work`]);
+  }));
+}
 
 it("A1: a weekly-stop failure sends exactly one alert, to the agent's parent", () => scenario(async (f, logs) => {
   f.add("pm-parent", "pm", { labels: { role: "pm", project: "fixture" } });

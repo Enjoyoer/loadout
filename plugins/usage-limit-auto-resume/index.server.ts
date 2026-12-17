@@ -11,7 +11,7 @@ import { readStoredProfiles, readStoredUserMessageAt } from "./server/stored-age
 import { daemonRun, sameDaemonRun } from "./server/daemon-run.ts";
 import { createFallbackRunner } from "./server/fallback-runner.ts";
 import { agentPool, QuotaReader, type PoolQuota, type QuotaPool } from "./server/quota.ts";
-import { afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
+import { weeklyRefused, weeklyStopPool, afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
 import { readWeeklyStop, routeProfile, type WeeklyStop } from "./server/weekly-stop.ts";
@@ -65,7 +65,9 @@ export default function contribute(server: PluginServerContext, openClient: () =
   const lastSuccess = new Map<string, number>();
   let timer: NodeJS.Timeout | null = null;
   let startupInspectionTimer: NodeJS.Timeout | null = null;
-  let running = false;
+  let running: Promise<void> | null = null;
+  // Claimed synchronously at turn end, before the record becomes visible to timer sweeps.
+  const weeklyTurns = new Map<string, string | null>();
   // Set by cleanup. From then on nothing schedules or starts a sweep: not the startup chain, an interval tick, or a
   // hook handler that is still finishing.
   let stopped = false;
@@ -238,6 +240,14 @@ export default function contribute(server: PluginServerContext, openClient: () =
     weeklyStop,
     route,
     sending: (agentId) => inFlight.has(agentId),
+    weeklyPending: (agentId) => weeklyTurns.has(agentId),
+    reopenPark: async (api, agent) => {
+      const { id } = agent;
+      const close = { agentId: id, at: new Date().toISOString(), daemon: daemon() };
+      if (!(await parkOf(close, false))?.idleSince || await store.closeOf(id) || closes.has(id) || stopped) return;
+      await ends.read(id, "weekly-restore", agentPort(api, id), agent,
+        () => api.agents.ref(id).timeline.refetch({ direction: "before", limit: 1 }));
+    },
     log,
     failed,
   });
@@ -648,7 +658,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     }
     // A PM whose fallback swap or due restore is not verified yet gets no send: never another turn on the profile
     // it is leaving. The record waits and follows the agent once the profile is in place.
-    if (fallback.isBusy(record.agentId) || await fallback.blocksSend(record.agentId)) {
+    if (weeklyTurns.has(record.agentId) || weeklyRefused(record) || fallback.isBusy(record.agentId) || await fallback.blocksSend(record.agentId)) {
       logOnce(record, "pm-profile-change-pending", `send-deferred agentId=${record.agentId} recordId=${record.recordId} reason=pm-profile-change-pending`);
       return;
     }
@@ -802,7 +812,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     // no swap or restore can start. One that started during the awaits above, or that left its change unverified, defers
     // the send and leaves the record as it is; the change's own settlement rebinds the record, and the claim below
     // takes only a record still on the model the checks saw.
-    if (fallback.isBusy(record.agentId)) {
+    if (weeklyTurns.has(record.agentId) || fallback.isBusy(record.agentId)) {
       logOnce(record, "pm-profile-change-pending", `send-deferred agentId=${record.agentId} recordId=${record.recordId} reason=pm-profile-change-pending`);
       return;
     }
@@ -965,7 +975,8 @@ export default function contribute(server: PluginServerContext, openClient: () =
 
   async function sweep() {
     if (running || stopped || orphaned()) return;
-    running = true;
+    let finish!: () => void;
+    running = new Promise<void>((resolve) => { finish = resolve; });
     try {
       const currentConfig = await config();
       if (!currentConfig) return;
@@ -984,7 +995,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       const wasActive = new Set(snapshot.filter(isActive).map((record) => record.recordId));
       for (const record of snapshot) {
         if (!isActive(record)) closedReads.delete(record.recordId);
-        if (!isActive(record) || fallback.isBusy(record.agentId)) continue;
+        if (!isActive(record) || weeklyTurns.has(record.agentId) || fallback.isBusy(record.agentId)) continue;
         if (record.state === "detected") {
           await store.update(record.recordId, (value) => value.state === "detected" ? { ...value, state: "parked", updatedAt: new Date().toISOString() } : value);
         }
@@ -1021,7 +1032,8 @@ export default function contribute(server: PluginServerContext, openClient: () =
     } catch (error) {
       failed("sweep-failed", error);
     } finally {
-      running = false;
+      running = null;
+      finish();
     }
   }
 
@@ -1103,6 +1115,11 @@ export default function contribute(server: PluginServerContext, openClient: () =
   }
 
   const removeTurnEnded = server.on("agent.turn_ended", (event, context) => {
+    const weekly = event.outcome.kind === "failed" && weeklyStopPool(event.outcome.error.message);
+    const id = event.agent.id;
+    if (weekly && (weeklyTurns.get(id) === event.turnId || event.turnId && lastEnded.get(id) === event.turnId)) return;
+    if (weekly) weeklyTurns.set(id, event.turnId);
+    let duplicate = false, weeklyMoved = false;
     // When the end arrived (markInterrupted).
     const endedAt = new Date().toISOString();
     // Whether the daemon still answers, asked at most once for this end: only a turn that did not complete can have been
@@ -1175,6 +1192,10 @@ export default function contribute(server: PluginServerContext, openClient: () =
       // A PM's CPA 503 is counted before its record is handled, so that record's first send sees the run.
       if (event.turnId) await fallback.noteTurn(event.agent.id, event.outcome, endedAt, event.turnId).catch((error) => failed("pm-fallback-note-failed", error));
       let active = await store.activeForAgent(event.agent.id);
+      if (weekly && event.turnId && active && active.resumeTurnId !== event.turnId && await store.hasTurn({ ...active, sourceTurnId: event.turnId })) {
+        duplicate = true;
+        return;
+      }
       if (active && event.turnId && event.turnId !== active.sourceTurnId && event.turnId !== active.resumeTurnId) {
         const agent = await fetchAgent(context.paseo, event.agent.id);
         if (agent) {
@@ -1269,7 +1290,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
             const next = await scheduled(inherit(named(usage, await eventUser)), currentConfig);
             if (await store.handoff(active.recordId, owns, null, next)) {
               log(`retry-to-usage agentId=${event.agent.id} recordId=${next.recordId} notBefore=${next.notBefore}`);
-              await sweep();
+              if (!weekly) await sweep();
             }
             return;
           }
@@ -1313,7 +1334,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
             (value) => ({ ...value, state: "superseded", terminalReason: "resumed-turn-failed", updatedAt: new Date().toISOString() }), next);
           if (!handed) return;
           log(`resume-failed-rescheduled agentId=${event.agent.id} recordId=${next.recordId} kind=${next.kind ?? "usage"} notBefore=${next.notBefore}`);
-          await sweep();
+          if (!weekly) await sweep();
         } else {
           if (await markInterrupted(active, event.turnId, endedAt, "resumed-turn-canceled", probe)) return;
           await store.update(active.recordId, (value) => !owns(value) ? value : ({ ...value, state: "uncertain", terminalReason: `resumed-turn-${event.outcome.kind}`, updatedAt: new Date().toISOString() }));
@@ -1324,7 +1345,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
         // A missing/late start or end observation must not let the old record block a new failed turn indefinitely.
         // The live timeline, not this possibly truncated event snapshot, decides whether another send is safe.
         const rearmed = await reverifyTransient(active, currentConfig);
-        if (rearmed) await sweep();
+        if (rearmed && !weekly) await sweep();
         return;
       }
       if (active?.state === "verifying" || active?.state === "resuming") {
@@ -1370,6 +1391,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       // A turn the plugin started is its record's to settle, never a new failure, however often its end is delivered.
       const sentBy = lastInput(items);
       if (await store.hasTurn(record) || await store.isOwnSend(record.agentId, sentBy?.messageId ?? sentBy?.clientMessageId)) {
+        duplicate = true;
         log(`duplicate-turn agentId=${record.agentId} sourceTurnId=${record.sourceTurnId}`);
         return;
       }
@@ -1379,15 +1401,16 @@ export default function contribute(server: PluginServerContext, openClient: () =
         return;
       }
       await store.upsert(record);
+      if (weekly) await store.markHandled(record);
       log(`detected kind=${record.kind ?? "usage"} agentId=${record.agentId} recordId=${record.recordId} sourceTurnId=${record.sourceTurnId}${input?.source ? ` input=${input.source}` : ""} notBefore=${record.notBefore}`);
-      await sweep();
+      if (!weekly) await sweep();
     })().catch((error) => failed("turn-handler-failed", error));
     // The turn's start note, once the handler is done, so its own agent reads come first: a stop cuts the handler short.
     if (event.turnId) settleRunning(event.agent.id, event.turnId, event.outcome.kind === "completed" ? null : handled.then(probe));
     // After the resume decision for this turn is stored: a PM fallback swap or a due restore, then a sweep so a
     // waiting record resumes on the profile now in place.
     const fallbackDone = handled.then(async () => {
-      if (stopped) return;
+      if (stopped || weekly && duplicate) return;
       const currentConfig = await config();
       if (!currentConfig) return;
       // The runner decides from the outcome itself (turnSwapEvidence): only a failed turn refused for quota can swap.
@@ -1395,8 +1418,21 @@ export default function contribute(server: PluginServerContext, openClient: () =
       // Claude subscription model it proves Claude usable for a waiting PM return.
       const reply = event.outcome.kind === "completed" ? turnText((await timeline) ?? []).assistant : null;
       const normalReply = !!reply && !/^\s*(?:API Error:|\[System Error\])/.test(reply) && !isTransientAssistantText(reply) && !isUsageLimitAssistantText(reply);
-      if (await fallback.afterTurnEnded(event.agent.id, event.outcome, currentConfig, normalReply, endedAt, event.turnId ?? null)) await sweep();
+      // A timer already inside the runner can own its profile lock. Let it finish first.
+      if (weekly) await running;
+      const changed = await fallback.afterTurnEnded(id, event.outcome, currentConfig, normalReply, endedAt, event.turnId ?? null);
+      if (weekly) {
+        const debt = await returns.get(id);
+        weeklyMoved = !!debt?.weekly && debt.phase === "fallback" && agentPool("pi", debt.original.model) === weekly &&
+          (await store.activeForAgent(id))?.model === debt.fallback.model;
+        if (!weeklyMoved || weeklyTurns.get(id) !== event.turnId) return;
+        weeklyTurns.delete(id);
+        await running;
+      }
+      if (changed) await sweep();
       return normalReply;
+    }).finally(() => {
+      if (weekly && weeklyTurns.get(id) === event.turnId) weeklyTurns.delete(id);
     }).catch((error) => { failed("pm-fallback-turn-failed", error); return false; });
     track(fallbackDone);
     // Last, once the resume and fallback decisions for this turn are stored: the failure alert or the recovery line.
@@ -1406,7 +1442,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       if (!currentConfig) return;
       if (event.outcome.kind === "completed" && normalReply) await alerter.recovered(event.agent.id, currentConfig);
       // Off: no plan is worked out, so no weekly-stop read (on Windows a PowerShell readback) runs for it.
-      if (event.outcome.kind === "failed" && currentConfig.failureAlerts) {
+      if (event.outcome.kind === "failed" && currentConfig.failureAlerts && !(weekly && (duplicate || weeklyMoved))) {
         const error = event.outcome.error;
         await alerter.failed(event.agent.id, error.message, await alertPlan(event.agent.id, error.message, currentConfig), currentConfig);
       }
@@ -1438,6 +1474,10 @@ export default function contribute(server: PluginServerContext, openClient: () =
     }
     if (active.state === "resuming" || active.state === "verifying") return { kind: "soon" };
     const pool = agentPool(active.provider, active.model);
+    const refused = weeklyStopPool(message);
+    if (refused && active.provider === "pi") {
+      return { kind: "gave-up", reason: "weekly stop swap not verified", cause: `weekly-stop:${refused}` };
+    }
     const stop = pool ? await weeklyStop(pool) : "clear";
     if (pool && (stop === "blocked" || (stop === "unknown" && active.kind !== "transient"))) {
       return { kind: "hold", until: `${active.notBefore} (weekly stop ${pool} ${stop === "blocked" ? "published" : "unproven"})`, cause: `weekly-stop:${pool}` };
