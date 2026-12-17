@@ -982,8 +982,8 @@ export function compactFailure(event) {
 // request carries (service tier, client request id), and Pi's timeout settings; its retries are capped at
 // COMPACTION.maxRetries, because Pi's default compaction follows any failure as a second full attempt. Pi saves the
 // returned summary as its own. compact() is used only from a tested Pi version with its known 12-parameter shape. On
-// any failure, an empty summary included, it returns nothing, so Pi's default compaction runs exactly as before; a
-// failure that was not an abort leaves a compact_failed row with fallback 'pi-default' (errorKind 'unavailable' when
+// failure the guarded transports cancel rather than retrying with Pi's default. On other transports a non-abort
+// failure leaves a compact_failed row with fallback 'pi-default' (errorKind 'unavailable' when
 // compact() could not be loaded or has another shape). The thinking cap, the length bound and maxFiles are pi.runtime
 // keys (runtime.json "compaction": {"thinking", "lengthBound", "maxFiles"}), which configure.py validates.
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -1292,6 +1292,158 @@ export function withFileLists(compaction, lists) {
   return { ...compaction, summary: compaction.summary + note,
     details: { ...compaction.details, readFiles: lists.readFiles, modifiedFiles: lists.modifiedFiles, filesOrder: FILES_ORDER } };
 }
+// The catalog's concrete fleet models expose the final payload and a bounded completion.
+const guarded = model => model?.provider === 'fleet' && model.contextWindow != null &&
+  ['openai-responses', 'anthropic-messages'].includes(model.api);
+const bytes = value => Buffer.byteLength(JSON.stringify(value));
+const WINDOW_MARGIN = 4096;
+const checkpointError = () => Error('Context checkpoint required. Inspect compact_failed, then retry /compact while idle. History retained.');
+
+// Pi's usage can describe the old window, a different model, or the prefix before a context edit.
+// Use it as a floor, never as the only measurement. Images have a token cost, not their base64 length.
+function requestSize(value, divisor = 1) {
+  let images = 0;
+  const json = JSON.stringify(value, (key, item) => {
+    if ((item?.type === 'image' && (item.data || item.source)) || (item?.type === 'input_image' && item.image_url)) {
+      images++; return '[image]';
+    }
+    return item;
+  });
+  return Math.ceil(Buffer.byteLength(json) / divisor) + images * 4096;
+}
+function windowBudget(pi, ctx) {
+  const model = ctx.model, usage = ctx.getContextUsage();
+  const window = Math.min(model.contextWindow, usage?.contextWindow || Infinity);
+  const settings = pi.getSettings().compaction;
+  const reserve = settings?.modelOverrides?.[model.provider + '/' + model.id]?.reserveTokens ?? settings?.reserveTokens ?? 16384;
+  const room = window - WINDOW_MARGIN - Math.max(reserve, Math.min(model.maxTokens, Math.floor(window / 4)));
+  if (!(room > 0)) throw checkpointError();
+  const active = new Set(pi.getActiveTools());
+  const fixed = requestSize([ctx.getSystemPrompt(), pi.getAllTools().filter(tool => active.has(tool.name))]);
+  const { entries, messages } = ctx.sessionManager.buildSessionProjection();
+  // Use Pi's 3.5 heuristic only as an independent cross-check of a metered prefix.
+  // Charge unmetered additions in full, including tool calls, results and reasoning.
+  const measured = usage?.tokens == null ? -1 : messages.findLastIndex(m => m.role === 'assistant' &&
+    m.usage?.totalTokens > 0 && !['error', 'aborted'].includes(m.stopReason));
+  const prefix = messages.slice(0, measured + 1);
+  const tail = messages.slice(measured + 1);
+  const metered = Math.max(messages[measured]?.usage.totalTokens ?? 0, requestSize(prefix, 3.5));
+  const tokens = Math.max(usage?.tokens ?? 0, metered + (tail.length ? requestSize(tail) : 0),
+    fixed + requestSize(messages.filter(m => m.role !== 'system'), 3.5));
+  return { window, room, fixed, entries, tokens, measured };
+}
+
+// Serialize the projected conversation, not the JSONL tree or Pi's truncated tool preview. Never
+// promote opaque reasoning signatures, attachment data or private tool details into a text prompt.
+function checkpointText(messages) {
+  return messages.map(message => {
+    const { role, content, summary, output, command, toolName } = message;
+    return JSON.stringify({ role, summary, command, output, toolName, content: !Array.isArray(content) ? content :
+      content.map(block => {
+        if (block.type === 'image') return { type: 'attachment', mimeType: block.mimeType, retained: 'original history' };
+        if (block.type === 'thinking') return { type: 'thinking', thinking: block.thinking };
+        if (block.type === 'text') return { type: 'text', text: block.text };
+        if (block.type === 'toolCall') return { type: 'toolCall', name: block.name, arguments: block.arguments };
+        return { type: block.type };
+      }) });
+  }).join('\n');
+}
+
+// Count escaped UTF-8 bytes, not characters / 3.5. A single row may span any number of requests.
+function* checkpointChunks(text, limit) {
+  if (limit < 4096) throw checkpointError();
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(text.length, start + limit);
+    while (bytes(text.slice(start, end)) > limit) end = start + Math.floor((end - start) * 0.8);
+    if (/[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    yield text.slice(start, end);
+    start = end;
+  }
+}
+
+// Pi's normal extension payload hook does not run for summaries. Check the final serializer
+// here too, including the provider's reasoning allowance and any output clamp.
+function summaryStream(registry, defaults, window) {
+  return async (model, context, options) => {
+    const { maxTokens } = model;
+    if (bytes(context) + maxTokens + WINDOW_MARGIN > window) throw checkpointError();
+    const response = await registry.streamSimple(model, context, { ...defaults, ...options, maxTokens,
+      onPayload(payload) {
+        const cap = payload.max_output_tokens ?? payload.max_tokens;
+        if (cap !== maxTokens || bytes(payload) + cap + WINDOW_MARGIN > window) throw checkpointError();
+      } });
+    return { result: async () => {
+      const result = await response.result();
+      if (result.stopReason === 'length' || result.usage?.output >= maxTokens)
+        throw Error('generation hit the token cap and the summary is incomplete');
+      if (result.stopReason !== 'stop' || result.errorMessage || !result.content.some(b => b.type === 'text' && b.text.trim()))
+        throw checkpointError();
+      return result;
+    } };
+  };
+}
+
+// Keep a contiguous suffix at a user boundary. Never make a tool result the first message,
+// and keep unanswered requests verbatim across an in-progress tool turn. Null is Pi's self-retaining cut.
+async function checkpoint(pi, ctx, event, budget, summaryHeaders) {
+  const { entries, room, fixed, window, tokens } = budget;
+  const { signal, branchEntries } = event, model = ctx.model, registry = ctx.modelRegistry;
+  const tailLimit = Math.min(Math.floor(room / 3), room - fixed - 8192);
+  const ongoing = [];
+  let cut = entries.length, size = 0, answered = false, toolTurn = false;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const messages = entries[i].messages;
+    if (messages.some(m => m.role === 'assistant' && m.stopReason === 'stop')) answered = true;
+    if (messages.some(m => m.role === 'toolResult')) toolTurn = true;
+    size += requestSize(messages.filter(m => m.role !== 'system'));
+    for (const message of messages) {
+      if (message.role !== 'user') continue;
+      if (size <= tailLimit) cut = i;
+      else if (!answered) {
+        if (!toolTurn || (Array.isArray(message.content) && message.content.some(b => b.type !== 'text'))) throw checkpointError();
+        ongoing.unshift(message.content);
+      }
+    }
+  }
+  const prefix = entries.slice(0, cut).flatMap(entry => entry.messages).filter(m => m.role !== 'system');
+  if (!prefix.length || fixed >= room) throw checkpointError();
+  const own = compactionSettings();
+  const lists = mergeFileLists({ messagesToSummarize: prefix, fileOps: { read: new Set(), edited: new Set(), written: new Set() } },
+    branchEntries, own.maxFiles);
+  const files = fileBlock([...lists.readFiles].sort(), [...lists.modifiedFiles].sort());
+  const active = ongoing.length ? '\n\nRequests in progress (verbatim JSON):\n' + JSON.stringify(ongoing) : '';
+  if (bytes(active + files) + fixed + tailLimit + WINDOW_MARGIN > room) throw checkpointError();
+  const mod = await COMPACTION.load();
+  if (!COMPACTION.versions.includes(mod.VERSION)) throw unavailable();
+  const auth = await registry.getApiKeyAndHeaders(model);
+  if (!auth?.ok) throw checkpointError();
+  const maxTokens = Math.min(model.maxTokens, 16384, Math.floor(window / 5));
+  const target = { ...model, maxTokens, ...(auth.baseUrl ? { baseUrl: auth.baseUrl } : {}) };
+  const thinking = compactionThinking(ctx.thinkingLevel, own.thinking, model);
+  const focus = compactionInstructions(event.customInstructions, 'Update one cumulative checkpoint from consecutive transcript fragments. '
+    + 'Keep decisions, pending requests, exact identifiers and completed tool effects. Do not replay tools. Stay under 2000 words.');
+  const summaryLimit = Math.min(32768, Math.floor(window / 5));
+  const limit = window - WINDOW_MARGIN - maxTokens - summaryLimit - bytes(focus) - 8192;
+  let summary = '', usage, chunks = 0;
+  const stream = summaryStream(registry, { ...requestDefaults(pi.getSettings()), maxRetries: 0 }, window);
+  for (const fragment of checkpointChunks(checkpointText(prefix), limit)) {
+    signal?.throwIfAborted();
+    const part = await mod.generateSummaryWithUsage([{ role: 'user', content: fragment, timestamp: Date.now() }],
+      target, undefined, auth.apiKey, { ...auth.headers, ...summaryHeaders(model) }, signal, focus, summary, thinking,
+      stream, auth.env, { maxRetries: 0 });
+    if (!part.text?.trim() || bytes(part.text) > summaryLimit) throw checkpointError();
+    summary = part.text;
+    usage = part.usage;
+    chunks++;
+  }
+  signal?.throwIfAborted();
+  const compaction = withFileLists({ summary: summary + active + files, firstKeptEntryId: entries[cut]?.sourceEntry.id ?? null,
+    tokensBefore: tokens, details: { chunks }, usage }, lists);
+  if (!chunks || bytes(compaction.summary) + fixed + tailLimit + WINDOW_MARGIN > room ||
+      ctx.model.id !== model.id || ctx.model.contextWindow !== model.contextWindow ||
+      ctx.sessionManager.getLeafId() !== branchEntries.at(-1)?.id) throw checkpointError();
+  return { compaction, thinking };
+}
 const unavailable = () => Object.assign(Error('compact() unavailable'), { kind: 'unavailable' });
 async function fleetCompaction(pi, event, ctx, record, summaryHeaders, lists) {
   const { preparation, signal } = event ?? {};
@@ -1304,7 +1456,7 @@ async function fleetCompaction(pi, event, ctx, record, summaryHeaders, lists) {
     try { sessionId = ctx.sessionManager?.getSessionId() ?? null; } catch {}
     const kind = errorKind ? { errorKind, httpStatus: null } : compactFailure({ errorMessage: String(error?.message ?? error) });
     record({ event: 'compact_failed', reason: event?.reason ?? null, aborted: false, ...kind, sessionId, model: model.id ?? null,
-      thinking, fallback: 'pi-default' });
+      thinking, fallback: guarded(model) ? 'none' : 'pi-default' });
     return undefined;
   };
   try {
@@ -1321,7 +1473,8 @@ async function fleetCompaction(pi, event, ctx, record, summaryHeaders, lists) {
     let settings = {};
     try { settings = pi.getSettings?.() ?? {}; } catch {}
     const defaults = requestDefaults(settings);
-    const stream = (m, context, options) => registry.streamSimple(m, context, { ...defaults, ...options });
+    const stream = guarded(model) ? summaryStream(registry, defaults, model.contextWindow) :
+      (m, context, options) => registry.streamSimple(m, context, { ...defaults, ...options });
     const headers = { ...(auth.headers ?? {}), ...summaryHeaders(model) };
     const compaction = await compact(preparation, requestModel, auth.apiKey, headers,
       compactionInstructions(event.customInstructions, own.lengthBound), signal, thinking, stream, auth.env, retryPolicy(settings),
@@ -1885,7 +2038,6 @@ export default function(pi) {
   const limit = accountLimit(pi, record, retry);
   // The last request's advisor state, and the runtime.json key at the advisor's rejection (null: not rejected).
   let sent = null, rejectedAt = null;
-  pi.on('input', event => { limit.input(event?.text); });
   pi.on('context_with_system', imageContextHandler(pi, record));
   pi.on('message_end', (event, ctx) => limit.messageEnd(event, ctx));
   // Advisor results in the response now streaming (Pi drops those blocks). A call the model starts after a client
@@ -1917,7 +2069,6 @@ export default function(pi) {
     return next !== message ? { message: next } : undefined;
   });
   pi.on('agent_settled', () => { limit.settled(); });
-  pi.on('turn_end', (_event, ctx) => { privacy.turnEnd(ctx); });
   pi.on('tool_call', writeBackGuard(record));
   pi.on('tool_result', redactHandler(record));
   pi.on('tool_execution_update', redactUpdateHandler());
@@ -1932,18 +2083,73 @@ export default function(pi) {
     if (model?.api === 'openai-responses' && model.provider !== 'opencode') headers['X-Client-Request-Id'] = randomUUID();
     return headers;
   };
+  // ctx.compact aborts a running turn. Only wait for it at idle boundaries; Pi awaits
+  // model_select after assigning the model and before acknowledging set_model. Same-id
+  // restarts do not emit that event. A failed attempt stays latched until manual recovery.
+  let blocked = false, pending, incoming = 0;
+  const refuse = (ctx, error) => {
+    blocked = true;
+    const reason = /^(Nothing to compact|Already compacted)/.test(error?.message) ? 'no-prefix' : 'checkpoint-required';
+    record({ event: 'compact_failed', reason, fallback: 'none', ...compactFailure({ errorMessage: error?.message }) });
+    try { ctx.ui.notify(reason === 'no-prefix' ? 'No compactable prefix. Stop and inspect the retained session before resuming.'
+      : checkpointError().message, 'error'); } catch {}
+  };
+  async function preflight(ctx, extra = 0) {
+    try {
+      if (pending) await pending;
+      if (!guarded(ctx.model) || blocked || !ctx.isIdle()) return;
+      const budget = windowBudget(pi, ctx);
+      if (budget.tokens + extra <= budget.room) return;
+      incoming = extra;
+      pending = new Promise((onComplete, onError) => ctx.compact({ onComplete, onError }));
+      try { await pending; } finally { pending = undefined; incoming = 0; }
+    } catch (error) { refuse(ctx, error); }
+  }
+  pi.on('model_select', (_event, ctx) => preflight(ctx));
+  pi.on('input', (event, ctx) => {
+    limit.input(event?.text);
+    if (guarded(ctx?.model)) return preflight(ctx, requestSize([event.text, event.images]));
+  });
+  pi.on('turn_end', async (event, ctx) => {
+    privacy.turnEnd(ctx);
+    if (!event.toolResults?.length || !guarded(ctx.model) || blocked) return;
+    try {
+      const budget = windowBudget(pi, ctx);
+      if (budget.tokens <= budget.room) return;
+      if (event.entries.length) throw checkpointError();
+      const { compaction } = await checkpoint(pi, ctx, { signal: ctx.signal, branchEntries: ctx.sessionManager.getBranch() }, budget, summaryHeaders);
+      return { entries: [{ type: 'compaction', ...compaction }] };
+    } catch (error) { refuse(ctx, error); }
+  });
   pi.on('session_before_compact', async (event, ctx) => {
-    // Every provider, so a fallback to Pi's default, or a later model switch, keeps the fleet summary's file lists,
-    // bounded the same way.
-    const lists = mergeFileLists(event?.preparation, event?.branchEntries, compactionSettings().maxFiles);
-    await credential.compactionStart(event, ctx);
-    if (!credential.routes(ctx)) return undefined;
-    const done = await fleetCompaction(pi, event, ctx, record, summaryHeaders, lists);
-    if (!done) return undefined;
-    used.set(event?.reason, done.thinking);
-    return { compaction: done.compaction };
+    try {
+      if (blocked && event.reason !== 'manual') return { cancel: true };
+      await credential.compactionStart(event, ctx);
+      if (guarded(ctx.model)) {
+        const budget = windowBudget(pi, ctx);
+        const prep = event.preparation;
+        if (blocked || pending || budget.tokens > budget.room ||
+            bytes([prep.previousSummary, prep.messagesToSummarize, prep.turnPrefixMessages, event.customInstructions]) +
+              8192 + ctx.model.maxTokens + WINDOW_MARGIN > budget.window) {
+          const done = await checkpoint(pi, ctx, event, { ...budget, fixed: budget.fixed + incoming }, summaryHeaders);
+          used.set(event.reason, done.thinking);
+          return { compaction: done.compaction };
+        }
+      }
+      const lists = mergeFileLists(event?.preparation, event?.branchEntries, compactionSettings().maxFiles);
+      if (!guarded(ctx.model) && !credential.routes(ctx)) return undefined;
+      const done = await fleetCompaction(pi, event, ctx, record, summaryHeaders, lists);
+      if (!done && guarded(ctx.model)) throw checkpointError();
+      if (!done) return undefined;
+      used.set(event?.reason, done.thinking);
+      return { compaction: done.compaction };
+    } catch (error) {
+      refuse(ctx, error);
+      return { cancel: true };
+    }
   });
   pi.on('session_compact', (event, ctx) => {
+    blocked = false;
     credential.compactionEnd(event);
     // A saved summary: its size and its output tokens (reasoning included), never its text.
     const thinking = event?.fromExtension ? used.get(event?.reason) ?? null : null;
@@ -1967,12 +2173,14 @@ export default function(pi) {
   pi.on('session_before_tree', (event, ctx) => credential.summaryStart(event, ctx));
   pi.on('session_tree', () => credential.summaryEnd());
   pi.on('session_shutdown', () => { credential.shutdown(); limit.shutdown(); });
-  pi.on('session_start',(_event,ctx)=>{
+  pi.on('session_start',async (_event,ctx)=>{
+    blocked = false;
     privacy.start(ctx);
     const check = enforceCodemode(pi);
     const evidence = { event: 'codemode-check', ...check, sessionId: ctx.sessionManager.getSessionId(), extensionSha256: EXTENSION_SHA256 };
     record(evidence);
     pi.appendEntry('loadout-codemode-check', evidence);
+    await preflight(ctx);
     // Only 429s from a configured anthropic-messages base URL, read at each 429 so a registered provider counts.
     observeRateLimitHeaders(limit.hint, globalThis, url => (ctx.modelRegistry?.getAll?.() ?? [])
       .some(model => model?.api === 'anthropic-messages' && typeof model.baseUrl === 'string' && model.baseUrl
@@ -1982,6 +2190,7 @@ export default function(pi) {
   pi.on('before_agent_start',async(_event,ctx)=>{
     enforceCodemode(pi);turnId=randomUUID();
     persistent = undefined;
+    if (blocked && guarded(ctx.model)) return;
     if (ctx.thinkingLevel === 'persistent') {
       try { persistent = persistentTurn(); } catch { /* refuse in the request hook below */ }
     }
@@ -1991,7 +2200,7 @@ export default function(pi) {
     catch(error){limit.labels(null);intent={tier:null,source:'opc labels',lookupFailed:true,error:`agent label lookup failed: ${String(error?.message??error).slice(0,80)}`};}
     try{tiers=ctx?.model?await catalogTiers(ctx):null;}catch{tiers=null;}
   });
-  pi.on('before_provider_request',(event,ctx)=>{
+  function routeRequest(event, ctx) {
     enforceCodemode(pi);
     // Pi swallows handler exceptions and would send the original payload, which then inherits
     // the fleet default: a silent mapping. Every refusal or failure below returns a model id the
@@ -2024,6 +2233,22 @@ export default function(pi) {
       record({event:'request',requestId:id,turnId,tierStatus:'routing-error'});
       return blockedPayload(event.payload,'fleet routing failed before the request');
     }
+  }
+  // Pi swallows extension exceptions. Abort and replace the whole body with a local
+  // serialization failure, never a proxy refusal carrying the original transcript.
+  pi.on('before_provider_request', (event, ctx) => {
+    try {
+      if (!guarded(ctx.model)) return routeRequest(event, ctx);
+      if (blocked || pending) throw checkpointError();
+      const { window, tokens, room, measured } = windowBudget(pi, ctx);
+      if (tokens > room) throw checkpointError();
+      const payload = routeRequest(event, ctx);
+      const cap = payload.max_output_tokens ?? payload.max_tokens ?? ctx.model.maxTokens;
+      const input = Math.max(tokens, requestSize(payload, measured < 0 ? 1 : 3.5));
+      if (cap > 0 && input + cap + WINDOW_MARGIN <= window) return payload;
+    } catch {}
+    try { refuse(ctx, checkpointError()); ctx.abort(); } catch {}
+    return { toJSON() { throw checkpointError(); } };
   });
   pi.on('before_provider_headers',(event,ctx)=>{
     const tier=tierDecision(intent,ctx?.model,tiers);
