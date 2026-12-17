@@ -37,6 +37,28 @@ function updateFailure(id: string, parent: string | null) {
   return change;
 }
 
+const notices = new NotifyStore(join(paseoHome(), "plugin-state", "merged-worker-archiver", "worker-notices.json"));
+
+// Serialize the turn hook with sweeps so a first sighting cannot overwrite a delivered notice.
+export function unreportedSince(id: string, parent: string, now: number, sweep?: { last: number; dryRun: boolean }) {
+  const change = pending.then(async () => {
+    const entries = await notices.read();
+    const prior = entries.get(id);
+    if (sweep && prior?.agentId === parent) {
+      const at = Date.parse(prior.at);
+      if (!Number.isFinite(at)) throw Error("invalid worker notice time");
+      if (at >= sweep.last) return at;
+    }
+    if (!sweep?.dryRun) {
+      entries.set(id, { agentId: parent, at: new Date(now).toISOString(), status: sweep ? "unconfirmed" : "sent" });
+      await notices.write(entries);
+    }
+    return now;
+  });
+  pending = change.then(() => {}, () => {});
+  return change;
+}
+
 /** Agent messages to `agent` at or after `since`, queued first (a dispatch between reads still counts); throws when its history is unreadable. */
 async function agentMessages(client: DaemonClient, agent: string, since: number) {
   const found: Array<{ at: number; sender: string; text: string }> = [];
@@ -94,6 +116,7 @@ async function notify(event: End, since: number, config: ArchiverConfig, defer?:
     const text = `${title} (${id}) ${failed ? "errored" : "finished without a report to you"}.`;
     await client.sendAgentMessage(target, text, { activeTurnBehavior: "steer", sourceAgentId: "merged-worker-archiver",
       messageId: `worker-notice:${id}:${event.turnId ?? since}` });
+    if (!failed) await unreportedSince(id, target, Date.now());
     return true;
   }
   try {

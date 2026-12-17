@@ -3703,8 +3703,8 @@
     {
       "path": "plugins/merged-worker-archiver/README.md",
       "plugin": "merged-worker-archiver",
-      "bytes": 60810,
-      "sha256": "468135a5a245d586834ba7d34be40e7952bd46138a795015ce9ed827e3e25299"
+      "bytes": 61043,
+      "sha256": "d2e6403e8bf8ed07a82a8688516d592211a28ddb6901d02e381b647bb9b7cbe8"
     },
     {
       "path": "plugins/merged-worker-archiver/index.server.ts",
@@ -3716,13 +3716,13 @@
       "path": "plugins/merged-worker-archiver/package-lock.json",
       "plugin": "merged-worker-archiver",
       "bytes": 23701,
-      "sha256": "3c19ea52cdec7b179f3097a4f4ca6953a968beadcd4e879cde11e812dfe7025b"
+      "sha256": "cf718991866b97f9c248e57295c9f4bbfcc60e189a1dd9ba62289c625f06d7e8"
     },
     {
       "path": "plugins/merged-worker-archiver/package.json",
       "plugin": "merged-worker-archiver",
       "bytes": 1193,
-      "sha256": "b17e793c981c77d955c75545985b00bfd6654f6a9c36b1c59b93a34e05d9b458"
+      "sha256": "dc8152cad2d78a698961934b03b2923f66edf307610475c77a0305498bbdea0e"
     },
     {
       "path": "plugins/merged-worker-archiver/paseo-plugin.json",
@@ -3763,8 +3763,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/finished.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 3816,
-      "sha256": "88e9fdeda4fef37c1e4e4da4c85ee6ec6a76a69de59f7d145a0323017eba76b3"
+      "bytes": 3945,
+      "sha256": "e65359e2194859ae8d2ea37f24c3cb551ceaddee054215f16bf747a2bbe4f9af"
     },
     {
       "path": "plugins/merged-worker-archiver/server/hidden-dirty.ts",
@@ -3847,8 +3847,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/sweeper.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 89801,
-      "sha256": "5199b2a00f90c28052e3bf9eabcea8ff02bb36a18c2c722c0d5309afbd82ddd3"
+      "bytes": 90258,
+      "sha256": "2e88271949aa3e21fd0170b08429c98f23babc8b5fcda53150bd676357f92bc8"
     },
     {
       "path": "plugins/merged-worker-archiver/server/types.ts",
@@ -3877,8 +3877,8 @@
     {
       "path": "plugins/merged-worker-archiver/server/worker-notices.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 8658,
-      "sha256": "774055c360b72f967bf6b95dad465138879c74b01ca179e321487e703ea95d24"
+      "bytes": 9652,
+      "sha256": "d6ee66dd68a9256d820e81fccbef931ed777f43d6fa7caae6519f8a748ef8310"
     },
     {
       "path": "plugins/merged-worker-archiver/test/config.test.ts",
