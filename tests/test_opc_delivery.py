@@ -2285,6 +2285,10 @@ class OpcDeliveryTest(unittest.TestCase):
               const cliDefault = cli([...args, '--catalog', pmCatalogPath]);
               assert.equal(cliDefault.status, 0, cliDefault.stderr);
               for (const d of [await resolveWorkerRoute(options), JSON.parse(cliDefault.stdout)]) {{
+                if (project === 'config') {{
+                  assert.deepEqual(pick(d), ['PM-CONFIG', 'fleet/claude-opus-5-5', 'medium', false]);
+                  continue;
+                }}
                 assert.deepEqual(pick(d), pick(mainPm));
                 assert.equal(d.nextFallback, mainPm.nextFallback);
                 assert.deepEqual(d.fallbackChain, mainPm.fallbackChain);

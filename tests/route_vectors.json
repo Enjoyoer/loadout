@@ -94,6 +94,11 @@
   }
  },
  {
+  "name": "Config main PM prefers Opus", "inputs":{"class":"main-pm","named":"config"},"expect":{"rowId":"PM-CONFIG","refusal":null,"preview":true}
+ },
+ {"name":"Config Claude stop uses served Astra","inputs":{"class":"main-pm","named":"config","weekly":"claude","astra":"served"},"expect":{"rowId":"PM-CONFIG-ASTRA","refusal":null,"preview":true}},
+ {"name":"Config both stopped","inputs":{"class":"main-pm","named":"config","weekly":"both","astra":"served"},"expect":{"rowId":"PM-CONFIG-STOP","refusal":"config-pm-stopped","preview":false}},
+ {
   "name": "main-pm forced pace prefers native Neon medium",
   "inputs": {
    "class": "main-pm",

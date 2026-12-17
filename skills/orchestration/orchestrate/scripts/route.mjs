@@ -399,6 +399,7 @@ const REFUSALS = Object.freeze({
   'forced-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'forced off-pace code route failed closed: invalid evidence or Sol backup unavailable',
   'parity-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'parity agy turn failed closed: invalid evidence or Sol backup unavailable; turn not consumed',
   'fable-closed': () => 'fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable',
+  'config-pm-stopped': () => 'Config main-pm: Claude weekly stop; Astra unavailable or Codex weekly stop; refusing',
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
@@ -491,7 +492,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     const model = servedPi(catalog, row.output)?.id;
     if (!model && selection.inputs.named !== 'project') throw Error(rowId + ': unavailable or ambiguous ' + row.output.model + ' ' + effort);
     const reason = kind + ' ' + rowId + ': ' + model + ' ' + effort + ', Fast off';
-    const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: row.source, model, effort, fastMode, reason });
+    const route = Object.freeze({ role: ['pm', 'main-pm'].includes(kind) ? kind : 'worker', source: row.source, model, effort, fastMode, reason });
     return { route, reason, provider: 'pi/' + model };
   }
   if (rowId === 'OPNB-STOP') {
@@ -571,7 +572,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, context, state = undef
     if (preferred === 'claude' && alt) Object.assign(inputs, { quotaPreference: preferred, codexAlt: 'served' });
     else if (quotaEligible && preferred === 'codex') inputs.quotaPreference = preferred;
   }
-  if (quotaEligible && !codexStopped(inputs.weekly) && servedPi(catalog, rowOutput('PM-ASTRA'))) inputs.astra = 'served';
+  if ((quotaEligible || named === 'config') && !codexStopped(inputs.weekly) && servedPi(catalog, rowOutput('PM-ASTRA'))) inputs.astra = 'served';
   return { selection: selectRow(inputs), ev };
 }
 
@@ -665,7 +666,8 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   const freshDefault = !ownerRoute && !named && !boundTask && !replacement && !head && !round;
   const quotaEligible = freshDefault && kind === 'pm' && !projectPmRow(kind, project);
   const decisionArgs = { kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
-    context: replacement ?? undefined, named, escalation, round, quotaEligible, projectOverride: !!projectPmRow(kind, project) };
+    context: replacement ?? undefined, named: kind === 'main-pm' && project === 'config' && !ownerRoute ? 'config' : named,
+    escalation, round, quotaEligible, projectOverride: !!projectPmRow(kind, project) };
   const { selection, ev } = decide({ ...decisionArgs, localSrv, now });
   if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
     throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
@@ -1017,8 +1019,8 @@ async function main(argv) {
   const nativePm = kind === 'main-pm' && (!ownerRoute || ownerRoute.model.startsWith('antigravity/')) ||
     !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
   const fable = MAIN_PM_POLICY.fallbackChain[0];
-  const namedFable = kind === 'main-pm' && [fable.model, fable.provider].includes(ownerRoute?.model);
-  const catalog = nativePm || namedFable ? await readPmCatalog(flags.catalog, namedFable) : ownerRoute && !flags.catalog ? null
+  const piMain = kind === 'main-pm' && (!ownerRoute && flags.project === 'config' || [fable.model, fable.provider].includes(ownerRoute?.model));
+  const catalog = nativePm || piMain ? await readPmCatalog(flags.catalog, piMain) : ownerRoute && !flags.catalog ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
     : flags.class === 'opn-browser' ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,

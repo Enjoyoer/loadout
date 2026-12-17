@@ -24,6 +24,8 @@ export const ROUTE_BENCH = Object.freeze({
   'AGY-OPUS': NATIVE_AGY,
   'OWNER-PM': NO_ROUTE,
   OWNER: NO_ROUTE,
+  'PM-CONFIG': PM,
+  'PM-CONFIG-ASTRA': PM,
   'PM-MAIN': NATIVE_AGY,
   'PM-UNSTUCK': PM,
   'PM-UNSTUCK-SOL': PM,

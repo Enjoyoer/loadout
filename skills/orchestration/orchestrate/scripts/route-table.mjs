@@ -13,7 +13,7 @@ export const INPUTS = Object.freeze({
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
-  named: ['none', 'unstuck', 'opn-code', 'persistent', 'project'], // project: a PM override's own fallback, never a CLI --named start
+  named: ['none', 'unstuck', 'opn-code', 'persistent', 'project', 'config'], // project and config are internal PM selectors, never CLI --named starts
   devin: ['no', 'ready'],
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   burn: ['off', 'claude', 'codex', 'antigravity'],
@@ -95,6 +95,9 @@ const ROWS = [
   // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
+  { order: 47, id: 'PM-CONFIG-ASTRA', when: { class: ['main-pm'], named: ['config'], weekly: ['claude', 'claude-other-unknown'], astra: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
+  { order: 48, id: 'PM-CONFIG-STOP', when: { class: ['main-pm'], named: ['config'], weekly: ['claude', 'claude-other-unknown', 'both'] }, refuse: 'config-pm-stopped' },
+  { order: 49, id: 'PM-CONFIG', when: { class: ['main-pm'], named: ['config'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false }, resolverOnly: true,
     // C54: resolver policy only. Provider changes never move an existing PM.
     fallbackChain: [
