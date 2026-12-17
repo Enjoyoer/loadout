@@ -496,8 +496,8 @@
       "path": "skills/orchestration/personal-skills/scripts/client_config.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 16828,
-      "sha256": "9c0a62e87179ec969db85dc3056cf8f4d1013532b7ae4f13099a5cf6f22d12e3"
+      "bytes": 17064,
+      "sha256": "13375990aad854e66f62adb614e00718a938b53d4f43ce11b5564bbb1ab94261"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/client_config_merge.js",
@@ -636,8 +636,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/catalog.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 10769,
-      "sha256": "5d8ec5a96d0f20edbfff5ae26c5098b6d3e4b19bc8196185ad074b9deaed07e6"
+      "bytes": 11055,
+      "sha256": "242b729abf51165560befa0628a68b1f66cf32e9d1d6f1cdab1e37667aa158fe"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",
