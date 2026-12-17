@@ -258,8 +258,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 8371,
-      "sha256": "1226f8c6d201020aecacc6879be6a7700af6bdcdd6526723e7ab4f9eb6f1ca54"
+      "bytes": 8616,
+      "sha256": "d34799e84f3829051e2574fcf551a0a0e4287b47a09f93df80446517b9d71cc8"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -293,8 +293,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 94086,
-      "sha256": "55239e65bb8c3b10760ea532249bcd4bc060b17ec989cacb14c10a401ab8bfda"
+      "bytes": 94160,
+      "sha256": "7aa03e66488ad74217d0009076c1a37d6b8f99c13cdbc6f13ab667844a920b39"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -321,8 +321,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2635,
-      "sha256": "336a0dd82025f4725bb824172f54652735e37518ebfa0e6f7a36403819dc9862"
+      "bytes": 2679,
+      "sha256": "75e160995e629847e10502e4adf4c84d49e5cba8c26b9f611d1c628e989e0c60"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-inputs.mjs",
@@ -335,8 +335,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-ladders.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2619,
-      "sha256": "0654f2f19bd79097c6b74a280a29f918e9a46962c0e0825ddfdd59b191a73a2e"
+      "bytes": 2831,
+      "sha256": "de4aa527f53558b0f7b7e32b91472f89f42c8a735420c1458e65da6aba730bd3"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-meters.mjs",
@@ -349,8 +349,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 27036,
-      "sha256": "f1572f8717d99b1e00c05761dec388bec5b99253362408e8b93d8401463ddeba"
+      "bytes": 27162,
+      "sha256": "aff1884a43e4e0ae23445d40f53cd9e4a35204c0ef96d7d51542afd757af8270"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
