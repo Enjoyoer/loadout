@@ -1,100 +1,19 @@
 {
-  "code": {
-    "aa-frontiercode-2-0": 3,
-    "gdpx-software-engineering": 2,
-    "bughunt": 1,
-    "aa-terminalbench-v4-1": 1
-  },
-  "review": {
-    "aa-frontiercode-2-0": 3,
-    "bughunt": 3,
-    "bsbench-v2": 1
-  },
-  "review-security": {
-    "gdpx-cybersecurity": 3,
-    "bughunt": 1,
-    "siliconval-security": 1
-  },
-  "plan": {
-    "aa-frontiercode-2-0": 2,
-    "corpo-index-orchestrator": 1,
-    "bsbench-v2": 1
-  },
-  "main-pm": {
-    "arena-agent-success": 2,
-    "arena-agent-steerability": 2,
-    "corpo-index-orchestrator": 2,
-    "aa-automationbench-aa": 1,
-    "bsbench-v2": 1,
-    "arena-text-instruction-following": 1,
-    "frontiermemory-v1.2": 1
-  },
-  "pm": {
-    "arena-agent-success": 2,
-    "arena-agent-steerability": 2,
-    "corpo-index-orchestrator": 2,
-    "aa-automationbench-aa": 1,
-    "bsbench-v2": 1,
-    "arena-text-instruction-following": 1,
-    "frontiermemory-v1.2": 1
-  },
-  "research": {
-    "aa-hle-diamond": 2,
-    "aa-omniscience-v1-1": 2,
-    "gdpx": 1,
-    "bsbench-v2": 1
-  },
-  "sites": {
-    "vals-vibe-code-v1-1-1": 3,
-    "aa-frontiercode-2-0": 1,
-    "frontier-design": 1
-  },
-  "ui-design": {
-    "frontier-design": 2,
-    "designarena-hii": 1,
-    "aa-gdp-pdf": 2,
-    "vals-vibe-code-v1-1-1": 1
-  },
-  "screen": {
-    "aa-automationbench-aa": 3,
-    "aa-briefcase": 1,
-    "arena-agent": 1,
-    "aa-gdp-pdf": 1
-  },
-  "opn-browser": {
-    "aa-automationbench-aa": 3,
-    "aa-briefcase": 1,
-    "arena-agent": 1,
-    "aa-gdp-pdf": 1
-  },
-  "ui-check": {
-    "aa-mka": 2,
-    "aa-gdp-pdf": 2,
-    "arena-vision": 1,
-    "frontier-design": 1
-  },
-  "watcher": {
-    "arena-agent-bash-reliability": 2,
-    "arena-text-instruction-following": 1
-  },
-  "smoke": {
-    "arena-agent-bash-reliability": 1,
-    "aa-terminalbench-v4-1": 1
-  },
-  "call-coach": {
-    "aa-ttft": 2,
-    "arena-text-multi-turn": 1,
-    "aa-output-speed": 1
-  },
-  "advisor": {
-    "aa-hle-diamond": 3,
-    "bsbench-v2": 2,
-    "gdpx": 1,
-    "arena-text-hard-prompts": 1
-  },
-  "scout": {
-    "swe-atlas-qna-v1-1": 2,
-    "aa-terminalbench-v4-1": 1,
-    "bsbench-v2": 1
-  }
+  "code": "aa-frontiercode-2-0",
+  "review": "bughunt",
+  "review-security": "gdpx-cybersecurity",
+  "plan": "corpo-index-orchestrator",
+  "main-pm": "corpo-index-orchestrator",
+  "pm": "aa-automationbench-aa",
+  "research": "aa-omniscience-v1-1",
+  "sites": "vals-vibe-code-v1-1-1",
+  "ui-design": "frontier-design",
+  "screen": "aa-automationbench-aa",
+  "opn-browser": "aa-automationbench-aa",
+  "ui-check": "aa-gdp-pdf",
+  "watcher": "arena-agent-bash-reliability",
+  "smoke": "arena-agent-bash-reliability",
+  "call-coach": "arena-text-multi-turn",
+  "advisor": "aa-hle-diamond",
+  "scout": "swe-atlas-qna-v1-1"
 }
