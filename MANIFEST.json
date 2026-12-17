@@ -4216,8 +4216,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/model.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 64274,
-      "sha256": "98324455361bb70f6e65b8056c7691072a19f2b4620afa052bec6168cc266ec3"
+      "bytes": 64560,
+      "sha256": "1120ab8e4265c39a2f6403cc7da06ca9460e125784efebdb1be79601eba6f9d8"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/pace-read.ts",
@@ -4318,8 +4318,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 132057,
-      "sha256": "897e64bc55dfb34175e669eb2468215e9d2a57c51f40cdd092d9cef1769fdee1"
+      "bytes": 132194,
+      "sha256": "74144a750291f640fdb81f25ed6b58146f5f873419ccf46c1b39d5409056737a"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",
