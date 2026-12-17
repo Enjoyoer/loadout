@@ -18,6 +18,15 @@ LEVEL_LABELS = {'off':'Off','minimal':'Minimal','low':'Low','medium':'Medium','h
 PI_COMMAND = ('node', '${LOADOUT_PI_ROOT}/launch.mjs')
 
 
+# OpenAI bills a whole request above 272k input at long-context rates (owner 2026-12-16), so no OpenAI model's
+# window exceeds it; a smaller shipped window stays.
+OPENAI_CONTEXT_CAP = 272000
+
+
+def openai_context_window(slug):
+    return min(codex_context_windows().get(slug, OPENAI_CONTEXT_CAP), OPENAI_CONTEXT_CAP)
+
+
 def codex_context_windows():
     """Each OpenAI model's shipped context window from Codex's own model catalog (it refreshes from OpenAI)."""
     path = os.path.join(os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'), 'models_cache.json')
@@ -38,7 +47,6 @@ def derive(providers, pi):
     rows=[]; models=[]; labels=set()
     default_source=pi.get('defaultSourceProvider','codex')
     default=None
-    shipped=codex_context_windows()
     for provider in sources:
         for source in providers.get(provider, {}).get('models', []):
             label=source['label']
@@ -56,7 +64,7 @@ def derive(providers, pi):
             row['thinkingOptions']=options
             row.pop('defaultThinkingOptionId',None)
             model={'id':model_id,'name':label,'api':api,'reasoning':bool(options),
-                   'input':['text','image'],'contextWindow':1000000 if provider=='claude' else shipped.get(model_id,272000),
+                   'input':['text','image'],'contextWindow':1000000 if provider=='claude' else openai_context_window(model_id),
                    'maxTokens':32768,'cost':{'input':0,'output':0,'cacheRead':0,'cacheWrite':0},
                    'thinkingLevelMap':{level:level if any(x['id']==level for x in options) else None
                        for level in ['off','minimal','low','medium','high','xhigh','max']}}

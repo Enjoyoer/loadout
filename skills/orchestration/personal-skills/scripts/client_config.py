@@ -135,6 +135,10 @@ def settings_for(catalog: dict, fleet_doc: dict, host: str) -> dict:
         if "token_env" in k:
             claude["token_env"] = k["token_env"]
         claude["removeEnv"] += [key for key in k.get("removeEnv", []) if key not in claude["removeEnv"]]
+    if "model" in codex["top"]:
+        sys.path.insert(0, str(Path(__file__).parent / "pi"))
+        from catalog import openai_context_window
+        codex["top"]["model_context_window"] = openai_context_window(codex["top"]["model"])
     both = sorted(set(codex["removeTop"]) & set(codex["top"]))
     both += sorted(set(claude["removeEnv"]) & (set(claude["env"]) | {claude["token_env"]}))
     if both:
