@@ -258,8 +258,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 6840,
-      "sha256": "38d9b1929acf468e76d89611db2d3f3fc44c2b79afdfd6f345a167c2f3a43dbf"
+      "bytes": 8028,
+      "sha256": "c3e413384a181ccd8a1d03fc5d5059850f597bbd00c5e44472790ee339fc5c48"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -293,8 +293,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 93575,
-      "sha256": "0fa50ab4894ac5acb5d972c5e4134675934c66d05ae26b5e03368b268490f450"
+      "bytes": 94094,
+      "sha256": "9d1097617f50a426d2dc935d1ce10834270a74258594384428c6d3f3cfa02015"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -307,8 +307,8 @@
       "path": "skills/orchestration/orchestrate/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 16570,
-      "sha256": "1db391f2541e0929d355d3c19b119ca07bddd7e8254e233c2168bae63e0d49df"
+      "bytes": 17200,
+      "sha256": "e88c44f6f46a88b71fd11312e07bd988ba9b330d5b2be57f77a01b4b3e94c674"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/remote-target.mjs",
@@ -321,8 +321,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 3249,
-      "sha256": "ac213cba06855d7c60d4b22b9e7b6c728ebed6c26abe29137da4b5bb8d8e8ce5"
+      "bytes": 2635,
+      "sha256": "336a0dd82025f4725bb824172f54652735e37518ebfa0e6f7a36403819dc9862"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-inputs.mjs",
@@ -332,18 +332,32 @@
       "sha256": "75f2d7b83e9850bd115bc55b77384a7edbb03df07925cf0c7da8bcabba613f69"
     },
     {
+      "path": "skills/orchestration/orchestrate/scripts/route-ladders.mjs",
+      "category": "orchestration",
+      "skill": "orchestrate",
+      "bytes": 2619,
+      "sha256": "0654f2f19bd79097c6b74a280a29f918e9a46962c0e0825ddfdd59b191a73a2e"
+    },
+    {
+      "path": "skills/orchestration/orchestrate/scripts/route-meters.mjs",
+      "category": "orchestration",
+      "skill": "orchestrate",
+      "bytes": 3606,
+      "sha256": "06dadc119086ff13bef94c88dc41b98dae952a5bdfeb4f639334efe97918fdc8"
+    },
+    {
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 32205,
-      "sha256": "eb94c380a7cda41833623ac10045fa53796af68205498a16e234b5ea5d760da2"
+      "bytes": 26938,
+      "sha256": "145c7297f43166a4e7d6193b2b369d97af3ad13bba67f4dec31154ea870e7b63"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 76113,
-      "sha256": "f1f063520ee5ef5bdc8e6c49e466d0f1a8b591266402b7e492b1b7408ee70f29"
+      "bytes": 76999,
+      "sha256": "601161ccbff3fcac7af5a5dce608871fc8dfffd83cee6bdeb3948e660c121a6f"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/task-state.mjs",
@@ -4123,8 +4137,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 53250,
-      "sha256": "6e8962f2373ab00de19163d23a27a979014acecc5ba0fde17692e635f8bec855"
+      "bytes": 53472,
+      "sha256": "f269279cec1a89c1f4bdc9813b70bb959fa65755158830880f06933fb8d84f67"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
@@ -4136,13 +4150,13 @@
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 23599,
-      "sha256": "b71fef03e8f3d4dad0d03dd8473d7c46b7833d1468a2de14dfb46586a014e160"
+      "sha256": "87ad2f4a6a45cea58d8ce70d907143ab2fd45a35bffb9338c9e217fded7bfdff"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 1102,
-      "sha256": "6d66f8e5bf1e8bb5d07c833d356bd6dbca78dfc6c5124850955cce16f425d7f3"
+      "sha256": "323c05dfa9472c71aa21d79773e812fecd5b097911bba872bc908639848c5708"
     },
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
@@ -4261,8 +4275,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 3951,
-      "sha256": "2a827eb28808c121b4ca8bf7b8425ec5ccfc346fe8083b397a918e8ddb02d42e"
+      "bytes": 4187,
+      "sha256": "6ae7889da2f813b038800a2b727e1e6b5bd538bff34e1488bdb13df52a4c7181"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
