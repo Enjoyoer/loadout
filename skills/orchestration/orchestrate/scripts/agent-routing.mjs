@@ -7,6 +7,7 @@ import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteOverflowStep, verifiedRemote,
 } from './remote-target.mjs';
 import { publishedRouting, withRouteInputs } from './route-inputs.mjs';
+import { LADDERS } from './route-ladders.mjs';
 import { INPUTS, isRowId, requireBrowserModel, RETIRED_ROWS, rowById, rowOutput, selectRow, ROUTE_ROWS, LABEL_POOLS } from './route-table.mjs';
 export { LABEL_POOLS };
 
@@ -28,15 +29,11 @@ const retiredOutputs = key => Object.freeze(Object.fromEntries([...new Set(RETIR
   .map(name => [name, Object.freeze(RETIRED_ROWS.filter(row => row[key] === name).map(row => row.output))])));
 
 // Class defaults and stop alternatives come from the same rows used for resolution.
-const workerRowsByClass = ROUTE_ROWS.filter(r => r.source === 'task-default' && r.when.class.length === 1);
+const workerRowsByClass = ROUTE_ROWS.filter(r => r.source === 'task-default' && !r.when.burn && r.when.class.length === 1);
 export const WORKER_DEFAULT_ROUTES = Object.freeze(Object.fromEntries(workerRowsByClass.map(r => [r.when.class[0], r.output])));
-const codexStopRow = r => r.when.weekly?.includes('codex') && !r.when.scope;
-export const CODEX_STOP_ROW_IDS = Object.freeze(Object.fromEntries(workerRowsByClass
-  .filter(r => codexStopRow(r) && r.provider !== 'codex').map(r => [r.when.class[0], r.id])));
-// Tri 2026-12-14: a native Codex stop row (SITES-STOP) keeps its class on native Codex at its own level while Codex is
-// weekly-stopped. It is not a Claude stop row: it maps and validates like its class's native default, at its own level.
-const NATIVE_STOP_ROUTES = Object.freeze(Object.fromEntries(workerRowsByClass
-  .filter(r => codexStopRow(r) && r.provider === 'codex').map(r => [r.when.class[0], r.output])));
+// Read-only identities of pre-ladder receipts.
+const CODEX_STOP_ROW_IDS = Object.freeze({ research: 'RESEARCH-STOP', screen: 'SCREEN-STOP', 'call-coach': 'CC-SONNET-STOP' });
+const NATIVE_STOP_ROUTES = Object.freeze({ sites: rowOutput('SITES-STOP') });
 const nativeStopRule = route => {
   const kind = canonicalWorkerClass(route?.kind), rule = Object.hasOwn(NATIVE_STOP_ROUTES, kind ?? '') ? NATIVE_STOP_ROUTES[kind] : null;
   return rule && route.source === 'task-default' && route.effort === rule.effort && route.fastMode === rule.fastMode &&
@@ -52,7 +49,7 @@ const codexStopRule = route => {
   return [CODEX_STOP_ROUTES[kind], ...(FORMER_CODEX_STOP_ROUTES[kind] ?? [])].find(rule => route.effort === rule.effort &&
     route.fastMode === rule.fastMode && exactClaudeModel(route.model, rule)) ?? null;
 };
-const codexStopReason = (kind, rule) => `${kind} ${rule.label} ${rule.effort}, Fast off (codex weekly stop)`;
+
 // An exact Claude model id for a rule: a fleet claude- id that is not GPT or web, exactly the rule's model when it names
 // one, else one naming its label.
 const exactClaudeModel = (model, rule) => /^fleet\/claude-[^/\s]+$/.test(model ?? '') && !GPT_WEB_MODEL.test(model) &&
@@ -98,7 +95,7 @@ export const PRESERVED_CODE_REASON = 'code default Opus high, Fast off (preserve
 // Decision 359's subscription Opus turn keeps the shared Opus high code row whatever the code scope (row CP-P-OPUS).
 export const PARITY_OPUS_REASON = 'code default Opus high, Fast off (Opus turn of the per-launcher alternation, decision 359)';
 export const RSEC_ESCALATION_REASON = 'review-security escalation Opus xhigh, Fast off (after a recorded Sol-first review, decision 332)';
-export const reviewFamily = model => /^fleet\/claude-/.test(model) ? 'claude' : /^fleet\/gpt-/.test(model) ? 'codex' : null;
+export const reviewFamily = model => /^(?:fleet\/)?claude-/.test(model) ? 'claude' : /^(?:fleet\/)?gpt-/.test(model) ? 'codex' : null;
 const fallbackReviewReason = (kind, rule) => `${kind} recorded fallback family ${rule.label} ${rule.effort}, Fast off`;
 const weeklyReviewReason = (kind, rule) => `${kind} default ${rule.label} ${rule.effort}, Fast off (${rule.label === 'Sol' ? 'claude' : 'codex'} weekly stop)`;
 const QUOTA_REVIEW_REASON = 'review default Sol high, Fast off (published quota preference)';
@@ -124,7 +121,7 @@ export function rejectRetiredClass(taskClass, route) {
 const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 // Match ordinary task defaults without relaxing the preserved or owner-named code minimum.
 export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
-  canonicalWorkerClass(route.kind) === 'code' && (matchesModelId(route.model, ORDINARY_CODE_MODEL) || formerOrdinaryCodeRule(route.model) != null ||
+  canonicalWorkerClass(route.kind) === 'code' && (!!ladderRule(route) || matchesModelId(route.model, ORDINARY_CODE_MODEL) || formerOrdinaryCodeRule(route.model) != null ||
     matchesModelId(route.model, ORDINARY_OPUS_ROUTE.model) && route.fastMode === false && (route.effort === STOP_XH.effort ? [STOP_XH_REASON, burnReason('claude')]
       : route.effort === ORDINARY_OPUS_ROUTE.effort ? [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON, QUOTA_OPUS_REASON, burnReason('claude')] : []).includes(route.reason));
 // A review task default on exactly its class's Sol row model (decision 448) is checked against that row.
@@ -133,13 +130,32 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
   matchesModelId(route.model, SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model) &&
   (route.reason === burnReason('codex') || (route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
     [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)])));
-const defaultRule = route => ordinaryCodeRoute(route) ? (matchesModelId(route.model, ORDINARY_CODE_MODEL) ? ORDINARY_CODE_ROUTE
+export function ladderRule(route) {
+  if (route?.rungId == null) return null;
+  const [, id, number] = /^([A-Z-]+)-([1-9])$/.exec(route.rungId) ?? [];
+  const step = LADDERS[id]?.[number - 1];
+  const base = rowById(id);
+  if (!step || !base?.when.class.includes(route.kind) || base.source !== route.source ||
+      route.model !== step.model || route.effort !== step.effort || route.fastMode !== step.fastMode) {
+    throw Error('ladder rung does not match the recorded route');
+  }
+  return step;
+}
+const defaultRule = route => ladderRule(route) ?? legacyRule(route);
+const legacyRule = route => ordinaryCodeRoute(route) ? (matchesModelId(route.model, ORDINARY_CODE_MODEL) ? ORDINARY_CODE_ROUTE
   : formerOrdinaryCodeRule(route.model) ?? (route.effort === STOP_XH.effort ? STOP_XH : ORDINARY_OPUS_ROUTE))
   : codexStopRoute(route) ? codexStopRule(route) : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
     : nativeStopRule(route) ?? workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
 // model and whose label is the row's, for any other rule the one row with its label.
 function ruleRow(rows, rule, exact = false) {
+  if (rule.pool) {
+    const row = rows?.find(row => row.id === rule.model);
+    if (!servesExactEffort(rows, rule.provider, rule.model, rule.effort) || rule.provider === 'pi' && row.label !== rule.label) {
+      throw Error('catalog does not serve exact ladder rung ' + rule.model + ' ' + rule.effort);
+    }
+    return row;
+  }
   if (exact || Object.values(CODEX_STOP_ROUTES).includes(rule) || Object.values(FORMER_CODEX_STOP_ROUTES).flat().includes(rule)) {
     const row = exactClaudeRow(rows, rule);
     if (!row) throw Error(`catalog must serve exactly one Claude ${rule.label} row at ${rule.effort} thinking`);
@@ -267,7 +283,7 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
   requireBrowserModel(taskClass, route.model);
   if ((route.source === 'task-default' || route.source === 'burn') && canonicalWorkerClass(route.kind) !== taskClass) return `it is a ${route.kind} route`;
-  if (route.source === 'burn') return null;
+  if (route.source === 'burn' || ladderRule(route)) return null;
   if (offPaceRoute(route)) {
     if (route.kind !== taskClass) return `it is a ${route.kind} route`;
     if (unapprovedOffPace(route)) return `recorded ${route.source} is not its approved runtime`;
@@ -313,7 +329,7 @@ function defaultIdentityProblem(route, rows) {
 export function validateLaneClass(route, taskClass, catalog = null, { recorded = false } = {}) {
   taskClass = canonicalWorkerClass(taskClass);
   if (!knownClass(taskClass)) throw workerRouteUnresolved();
-  const rows = workerRows(catalog);
+  const rows = Array.isArray(catalog) ? catalog : catalog?.[ladderRule(route)?.provider ?? 'pi'];
   const problem = laneProblem(route, taskClass, rows, recorded) ?? (route.source === 'task-default' ? defaultIdentityProblem(route, rows) : null);
   if (problem) throw Error(`${taskClass} lane refuses this Worker route: ${problem}`);
 }
@@ -335,7 +351,8 @@ export const routeReason = route => route.reason ?? (legacySolReviewShape(route)
 export const NATIVE_CLASS_AUTHORIZATION = Object.freeze({ screen: 'owner 2026-12-06', sites: 'owner 2026-11-17' });
 const browserClass = kind => Object.hasOwn(NATIVE_CLASS_AUTHORIZATION, canonicalWorkerClass(kind) ?? '');
 // A browser-class route that runs native Codex: every one except a browser class's Pi Sonnet Codex-stop row.
-const nativeBrowserRoute = (route, taskClass) => browserClass(routeClass(route, taskClass)) && !codexStopRoute(route);
+const nativeBrowserRoute = (route, taskClass) => browserClass(routeClass(route, taskClass)) &&
+  (route?.rungId ? ladderRule(route).provider === 'codex' : !codexStopRoute(route));
 const workerRows = catalog => Array.isArray(catalog) ? catalog : catalog?.pi;
 const nativeModelId = id => id.slice(id.indexOf('/') + 1);
 const classModelId = (kind, id) => browserClass(kind) ? nativeModelId(id) : id;
@@ -354,7 +371,7 @@ export function resolveCatalogLabel(catalog, label) {
   return matches[0];
 }
 
-// Native Antigravity profiles are PM-only. Replacement receipts are historical records, not launch authority.
+// Retired replacement receipts are not authority to launch native ladder rungs.
 export const RETIRED_REPLACEMENT = 'Antigravity Worker replacement retired; preserve this record and resolve a new lane';
 export const OFF_PACE_CLASSES = Object.freeze(['code']);
 export const LEGACY_OFF_PACE_CLASSES = Object.freeze(['code', 'plan']);
@@ -371,7 +388,7 @@ export function servesExactEffort(rows, provider, model, effort) {
   if (!Array.isArray(rows)) return false;
   const matches = rows.filter(row => row?.id === model);
   const row = matches[0];
-  return matches.length === 1 && (row.provider == null || row.provider === provider) &&
+  return matches.length === 1 && row.isSelectable !== false && (row.provider == null || row.provider === provider) &&
     Array.isArray(row.thinkingOptions) && row.thinkingOptions.filter(option => option?.id === effort).length === 1;
 }
 
@@ -478,14 +495,7 @@ export const liveResolutionMeta = route => liveResolutions.get(route);
 // Resolver-only policies outside the worker table: main-pm (read-only policy ladder) and opn-browser (the in-place mode
 // of the screen class, keeping the screen class unchanged and never admitting a code GPT route).
 // C54: PM policy only. No provider migration or live authorization.
-const pmRow = rowById('PM-MAIN');
-export const MAIN_PM_POLICY = Object.freeze({
-  defaultRoute: Object.freeze({
-    role: 'main-pm', source: pmRow.source, model: pmRow.output.model, effort: pmRow.output.effort, fastMode: pmRow.output.fastMode,
-    reason: 'main-pm preference: native Neon medium, Fast off (resolver-only policy)',
-  }),
-  fallbackChain: pmRow.fallbackChain,
-});
+
 // Owner decision 412a: a fresh PM-started screen worker in place runs the OPNB row in the PM's own workspace, so it shares
 // the Paseo browser; its model settings match the screen class (owner 2026-12-06; Terra high, owner 2026-12-08). No caller override changes the model, thinking, Fast, or workspace.
 export const OPN_BROWSER_EXCEPTION = Object.freeze({
@@ -755,7 +765,8 @@ export function validateRecordedWorkerRoute(route) {
   if (offPaceRoute(route) || devinFirstRoute(route)) return validateRecordedOffPace(route);
   const burn = route?.source === 'burn', taskDefault = route?.source === 'task-default' || burn;
   const retired = taskDefault && Object.hasOwn(route, RETIRED_DEFAULT_KEY) ? [RETIRED_DEFAULT_KEY] : [];
-  const keys = ['role', 'source', 'model', 'effort', 'fastMode', ...(taskDefault ? ['kind', 'reason', ...retired] : []), ...(burn ? ['provider'] : [])];
+  const rung = ladderRule(route);
+  const keys = ['role', 'source', 'model', 'effort', 'fastMode', ...(rung ? ['rungId'] : []), ...(taskDefault ? ['kind', 'reason', ...retired] : []), ...(burn ? ['provider'] : [])];
   if (!route || typeof route !== 'object' || Array.isArray(route) || route.role !== 'worker' ||
       Object.keys(route).length !== keys.length || keys.some(key => !Object.hasOwn(route, key)) ||
       (route.source !== 'owner-explicit' && !taskDefault) || !isValidModelId(route.model) ||
@@ -765,7 +776,7 @@ export function validateRecordedWorkerRoute(route) {
     throw Error('recorded owner or task-default route required for worker');
   }
   return Object.freeze({ model: route.model, effort: route.effort, fastMode: route.fastMode, source: route.source,
-    ...(taskDefault ? { kind: route.kind, reason: route.reason } : {}), ...(burn ? { provider: route.provider } : {}) });
+    ...(rung ? { rungId: route.rungId } : {}), ...(taskDefault ? { kind: route.kind, reason: route.reason } : {}), ...(burn ? { provider: route.provider } : {}) });
 }
 
 // A route being recorded or launched must also match today's class table: class, Fast, and level, with no retired key.
@@ -783,6 +794,7 @@ function validateWorkerRoute(route) {
     return valid;
   }
   const rule = defaultRule(route);
+  if (route.effort === 'max') throw Error('max effort is not permitted');
   if (route.source === 'task-default' && (!rule || route.fastMode !== rule.fastMode ||
       Object.hasOwn(route, RETIRED_DEFAULT_KEY) || route.effort !== rule.effort)) {
     throw Error('recorded owner or task-default route required for worker; a recorded lane rebuilds only with its ' +
@@ -802,6 +814,7 @@ function validateWorkerRoute(route) {
 function validateRebuild(route, taskClass, rows) {
   taskClass = canonicalWorkerClass(taskClass);
   const valid = validateRecordedWorkerRoute(route);
+  if (route.effort === 'max') throw Error('max effort is not permitted');
   const rule = route?.source === 'task-default' && canonicalWorkerClass(route.kind) === taskClass ? defaultRule(route)
     : WORKER_DEFAULT_ROUTES[taskClass];
   const ceiling = rule && (rule.ceiling ?? rule.effort);
@@ -855,7 +868,7 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
   if (task != null && (typeof task !== 'object' || Array.isArray(task))) throw Error('destination task must be a task record');
   if (taskClass != null && !knownClass(taskClass)) throw workerRouteUnresolved();
   if (task != null && taskClass == null) throw Error('a Worker bound to a task record needs its lane class (taskClass)');
-  const rows = workerRows(catalog);
+  const rows = Array.isArray(catalog) ? catalog : catalog?.[ladderRule(route)?.provider ?? 'pi'];
   if (offPaceRoute(route)) {
     if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
     const { kind } = validateRecordedWorkerRoute(route);
@@ -899,7 +912,7 @@ export const workerRouteUnresolved = () => Error('Worker route unresolved; ask t
 
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. Without a live row, static inputs do not claim Opus is served.
-export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, weeklySwitch = false, pinnedReview = false, burn = 'off' } = {}) {
+export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog, scope = null, rowId = null, pinnedReview = false, burn = 'off' } = {}) {
   rejectRetiredClass(taskKind, ownerRoute);
   taskKind = canonicalWorkerClass(taskKind);
   requireCodeScope(scope, taskKind);
@@ -918,18 +931,15 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   const id = rowId ?? selectRow(staticInputs(taskKind, scope)).rowId;
   const selected = rowById(id);
   if (!selected?.when?.class?.includes(taskKind) || selected.source !== 'task-default') throw workerRouteUnresolved();
-  const rule = selected.output, row = ruleRow(rows, rule, ['CODE-STOP-OPUS', 'RESEARCH-QUOTA'].includes(id)), effort = rule.effort;
+  const rule = selected.output, row = ruleRow(rows, rule, id.startsWith('BURN-')), effort = rule.effort;
   requireWorkerModel(row.id, rows);
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
-  const stopRow = CODEX_STOP_ROW_IDS[taskKind] === id, nativeStop = NATIVE_STOP_ROUTES[taskKind] === rule;
-  return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: stopRow || id === 'RESEARCH-QUOTA' ? row.id : classModelId(taskKind, row.id),
-    effort, fastMode: rule.fastMode, reason: burn !== 'off' ? burnReason(burn) : stopRow ? codexStopReason(taskKind, rule)
-      : nativeStop ? codexStopReason(taskKind, rule) + ', native Codex authorized by Tri 2026-12-14' : id === 'CODE-STOP-OPUS' ? ORDINARY_OPUS_STOP_REASON
-      : id === 'RESEARCH-QUOTA' ? `${taskKind} ${rule.label} ${rule.effort}, Fast off (published quota preference)` : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
+  return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: id.startsWith('BURN-') ? row.id : classModelId(taskKind, row.id),
+    effort, fastMode: rule.fastMode, reason: burn !== 'off' ? burnReason(burn) : id === 'CODE-ORD' ? ORDINARY_CODE_REASON : id === 'CP' ? PRESERVED_CODE_REASON
       : id === 'CP-P-OPUS' ? PARITY_OPUS_REASON : id === 'RSEC-ESC' ? RSEC_ESCALATION_REASON
-        : pinnedReview ? fallbackReviewReason(taskKind, rule) : weeklySwitch ? weeklyReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
+        : pinnedReview ? fallbackReviewReason(taskKind, rule) : id === 'REV-SOL' || id === 'RSEC-SOL' ? solReviewReason(taskKind, rule)
           : classReason(taskKind, rule) +
           (browserClass(taskKind) ? `, native Codex authorized by ${NATIVE_CLASS_AUTHORIZATION[canonicalWorkerClass(taskKind)]}` : '') });
 }
@@ -976,12 +986,12 @@ export const recordedRowId = entry => entry?.rowId ?? deriveRowId(entry?.route, 
 // its task; a row the table still has must have the record's source.
 export function validateRecordedRowId(route, rowId) {
   const row = isRowId(rowId) ? rowById(rowId) : null;
-  if (typeof rowId !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,4}$/.test(rowId) ||
+  if ((ladderRule(route) && route.rungId.slice(0, -2) !== rowId) || typeof rowId !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,4}$/.test(rowId) ||
       (row && (!row.retired || row.source != null) && row.source !== route?.source) ||
       (rowId.startsWith('CODE-STOP-') || rowId === 'CODE-QUOTA-OPUS' || route?.reason === STOP_XH_REASON || route?.reason === QUOTA_OPUS_REASON || route?.reason === stopReplacementReason(route?.model)) &&
         rowId !== deriveRowId(route) ||
       // A Codex-stop row id binds its route's class, Claude model, effort and Fast, and a stop-shaped route its row id.
-      (Object.values(CODEX_STOP_ROW_IDS).includes(rowId) || rowId === 'RESEARCH-QUOTA' || codexStopRoute(route)) &&
+      (!route.rungId && !rowId.startsWith('BURN-') && (Object.values(CODEX_STOP_ROW_IDS).includes(rowId) || rowId === 'RESEARCH-QUOTA' || codexStopRoute(route))) &&
         !(codexStopRoute(route) && (CODEX_STOP_ROW_IDS[canonicalWorkerClass(route.kind)] === rowId ||
           rowId === 'CC-SONNET' && canonicalWorkerClass(route.kind) === 'call-coach' ||
           rowId === 'RESEARCH-QUOTA' && canonicalWorkerClass(route.kind) === 'research'))) {
@@ -1095,6 +1105,7 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
   if (offPaceRoute(route)) throw Error(`a ${route.source} route maps only from its recorded lane (resolveWorkerSurface)`);
   requireWorkerModel(route.model, catalog);
   if (!Array.isArray(catalog)) throw Error('target Pi catalog required');
+  if (ladderRule(route)?.provider === 'antigravity') throw Error('Antigravity rung requires native relaunch');
   const originalProvider = route.provider?.split('/')[0] ?? fallbackProvider;
   const original = { ...route, provider: route.provider ?? `${originalProvider}/${route.model}` };
   if (surface !== 'pi' && !NATIVE_WORKER_SURFACES.includes(surface)) throw Error('surface must be pi, codex, or claude');
@@ -1158,7 +1169,8 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   if (role === 'reviewer') throw Error('web reviewer retired; no replacement is selected');
   if (role !== 'worker') throw Error(`unknown OPC role: ${role}`);
   rejectRetiredClass(taskClass, route);
-  const burn = route?.source === 'burn';
+  const nativeRung = ladderRule(route)?.provider === 'antigravity';
+  const burn = route?.source === 'burn' || nativeRung;
   if (route?.source === 'replacement' || (!burn && /^(?:antigravity|agy-opc)(?:\/|$)/.test(provider ?? ''))) throw Error(RETIRED_REPLACEMENT);
   const backup = route?.source === 'pace-backup';
   const devinFirst = route?.source === DEVIN_FIRST_SOURCE;
@@ -1170,7 +1182,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   if (provider && !String(provider).startsWith('pi/') &&
       !(standingBrowser && String(provider).startsWith('codex/')) &&
       !(cursor && CURSOR_HOST_OVERFLOWS.some(entry => provider === `${entry.runtime.provider}/${entry.runtime.model}`)) &&
-      !(burn && provider === route.provider + '/' + route.model)) {
+      !(burn && provider === (nativeRung ? 'antigravity' : route.provider) + '/' + route.model)) {
     requireNativeAuthorization(String(provider), nativeAuthorization, `explicit provider ${provider}`);
   }
   if (provider && (catalog || remote)) {
@@ -1178,15 +1190,16 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     requireCatalogId(targetProvider, id.join('/'), remote?.piCapabilities?.models ?? workerRows(catalog));
   }
   // An in-place Worker never passes a caller's provider through: it must equal its validated route's mapping, thinking included.
-  if (provider && !bound && !inPlace && !standingBrowser && !backup && !devinFirst && !cursor) {
+  if (provider && !bound && !inPlace && !standingBrowser && !backup && !devinFirst && !cursor && !route?.rungId) {
     return { provider, agentSettings };
   }
   const rows = workerRows(catalog);
   const selected = validateLaunchedWorkerRoute(route, { task, lane, taskClass, catalog: rows });
-  if (selected.source === 'burn') {
-    const mapped = selected.provider + '/' + selected.model;
-    if (!servesExactEffort(rows, selected.provider, selected.model, selected.effort)) {
-      throw Error(`the ${selected.provider} catalog does not serve exactly ${selected.model} at ${selected.effort}; the burn lane stops`);
+  if (selected.source === 'burn' || nativeRung) {
+    const runtime = nativeRung ? 'antigravity' : selected.provider;
+    const mapped = runtime + '/' + selected.model;
+    if (!servesExactEffort(rows, runtime, selected.model, selected.effort)) {
+      throw Error(`the ${runtime} catalog does not serve exactly ${selected.model} at ${selected.effort}`);
     }
     if (provider && provider !== mapped) throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
     return { provider: mapped, agentSettings: { thinkingOptionId: selected.effort } };
@@ -1271,6 +1284,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     if (!provider && Object.keys(agentSettings).length) throw Error('materialize settings from the selected rule or pass an explicit provider');
     return { provider: mapped, agentSettings: settings, ...(remotePiCaps ? { capabilities: remotePiCaps } : {}) };
   }
+  if (route?.rungId && surface !== 'pi' && surface !== ladderRule(route).provider) throw Error('ladder surface mismatch');
   const native = String(provider ?? '').split('/')[0];
   const nativeSurface = surface === 'pi' && NATIVE_WORKER_SURFACES.includes(native) ? native : surface;
   const recordedFormer = bound && recordedLaneEntry(task, lane, route) != null &&

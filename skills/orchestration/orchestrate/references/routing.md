@@ -1,10 +1,16 @@
 # Worker routing CLI
 
-Run from the `orchestrate` skill directory. Choose a class in [lane operation](lane-operation.md "branch:routing"). The policy lives in `scripts/route-table.mjs`.
+Run from the `orchestrate` skill directory. Choose a class in [lane operation](lane-operation.md "branch:routing"). `scripts/route-table.mjs` chooses the base row. `scripts/route-ladders.mjs` lists its ordered quota profiles.
 
 ## Launch
 
 Launch every agent, PMs included, with `node scripts/route.mjs --class CLASS [--project NAME] [--host ssh://ALIAS] [--cwd DIR] [--title TITLE] [--label K=V]... (--brief-file FILE | "PROMPT")`. It resolves the route, runs `paseo run` with it, sets `role` (and `project`), links the parent across hosts, and prints the new agent ID. Never pass a provider, model, effort or mode yourself. The worker host's merged-worker-archiver must list the parent's host in `peerHosts`.
+
+## Quota ladders
+
+Fresh launches use one schema-1 `pq --json` read (argv from `~/.config/opc/routing.json`). A pool above 10% weekly uses normal; at 10% or less it uses low. Exhaustion advances to the next eligible pool. Published holds take precedence. Missing evidence or an unserved profile stops the launch. Native subscriptions reserve 2% in both windows; return requires fresh post-reset clearance, more than 10% five-hour headroom and 30 minutes away. A new resolution starts from the top. Recorded lanes replay their original profile; do not migrate a running agent at 10%. Every Antigravity target requires a new launch.
+
+Compare `opc.row` and `opc.rung` launch labels against tool outcomes by agent ID. A managed record also retains `rowId` and `route.rungId`. For reviews pass `--pushing-agent ID` or the recorded code task. Without author evidence the resolver checks the reviewed commit's trailers. Unknown authors and mixed Claude/OpenAI work hold; native and subscription Claude count as one family.
 
 ## Resolve
 
@@ -23,7 +29,7 @@ On the publisher, `node scripts/route.mjs --burn claude|codex|antigravity|off [-
 
 ## Launch
 
-Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. For placement see [IMP execution](imp-execution.md "runtime"). Native screen (aliases browser, computer-use, cuse) and sites have standing authorization; any other native Worker requires nativeAuthorization: 'owner-explicit'.
+Call resolveWorkerRoute({taskClass, catalog, task, lane, scope, named, escalation, ownerRoute, replacement}) in the builder process. Pass the unchanged route to buildManagedWorkerRequest or buildInPlaceWorkerRequest and reason to buildDelegatedBrief. Pass task: readTask(taskPath), lane, taskClass and catalog to the managed builder, brief and record as applicable. For placement see [IMP execution](imp-execution.md "runtime"). Native screen (aliases browser, computer-use, cuse) and sites have standing authorization; native Antigravity ladder rungs authorize only their exact new launch. Any other native Worker requires nativeAuthorization: 'owner-explicit'.
 
 ## One persistent job
 
@@ -37,7 +43,7 @@ For one hard ordinary code job, the PM may choose `route.mjs --class code --name
 
 Use the directory containing the project’s own `STATUS.html` as the PM’s cwd. Before creation or transfer, run `paseo ls --global --label role=pm --json`, and again with `role=mpm`, on each involved host. If another unarchived PM owns the destination cwd, stop and report the host, cwd and conflicting agent ID.
 
-Use `--class pm --project NAME` for a project PM, `--class main-pm --project NAME` for a main PM, or `--class pm --named unstuck`. Read the returned profile and fallback chain, not a Worker request. A provider change needs a new agent.
+Use `--class pm --project NAME` for a project PM, `--class main-pm --project NAME` for a main PM, or `--class pm --named unstuck`. Read the returned profile, not a Worker request. Use `--anchor PM` for a recorded Opus-medium project PM. A provider change needs a new agent.
 
 ## Call-coach worker
 

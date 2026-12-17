@@ -4,6 +4,7 @@
 // recorded lane (REC) still matches. Everything here is plain data: the same bytes, and so the same TABLE_HASH, on every
 // host. agent-routing.mjs derives its route constants from these rows and route.mjs selects through selectRow; evidence
 // checks outside this file only produce an input before selection or refuse the selected row after it.
+import { LADDERS } from './route-ladders.mjs';
 import { createHash } from 'node:crypto';
 
 // Each input's values; the first is the default when a stated input omits it.
@@ -13,20 +14,17 @@ export const INPUTS = Object.freeze({
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
-  named: ['none', 'unstuck', 'opn-code', 'persistent', 'project', 'config'], // project and config are internal PM selectors, never CLI --named starts
+  named: ['none', 'unstuck', 'opn-code', 'persistent', 'project'], // project: a PM override's own fallback, never a CLI --named start
   devin: ['no', 'ready'],
-  quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
   burn: ['off', 'claude', 'codex', 'antigravity'],
   opus: ['no', 'served'],
   astra: ['no', 'served'], // exact served effort for the selected policy
-  sonnet: ['no', 'served'], // exact Pi Sonnet high for the call-coach Codex stop
-  codexAlt: ['no', 'served'],
   sol: ['no', 'served'],
   pace: ['unknown', 'forced', 'parity'],
   launcher: ['no', 'allowed'],
   bound: ['none', 'inert', 'bad', 'local', 'remote'],
   turn: ['unknown', 'opus', 'agy'],
-  fable: ['ok', 'down'],
+
   evidence: ['valid', 'invalid'],
   nh: ['blocked', 'unproven', 'ready'],
   oh: ['blocked', 'unproven', 'ready'],
@@ -63,16 +61,15 @@ const OPUS_MEDIUM = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'medi
 const PRESERVED = { class: ['code'], scope: ['preserved'] };
 const FORCED = { ...PRESERVED, pace: ['forced'], launcher: ['allowed'] };
 const PARITY_AGY = { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['agy'], bound: ['none', 'local', 'remote'] };
-const FABLE_DOWN = { class: ['plan'], fable: ['down'], launcher: ['allowed'], bound: ['local', 'remote'] };
+
 const LIVE_BOUND = ['none', 'local', 'remote'];
 // Retiring native Workers does not establish exhaustion. Only positive evidence unlocks the existing backups.
 const PREVIEW = { bound: ['none'] };
 const ladder = (base, prefix, family, when) => [
   { order: base + 2, id: `${prefix}-EVID`, when: { ...when, evidence: ['invalid'] }, refuse: `${family}-closed` },
-  (family === 'fable' ? { order: base + 4, id: 'FBL-DOWN', when: { ...when, agy: ['open'] }, refuse: 'fable-down' }
-    : { order: base + 6, id: `${prefix}-GRK`, when: { ...when, agy: ['exhausted', 'subset'], grok: ['available'] },
+  { order: base + 6, id: `${prefix}-GRK`, when: { ...when, agy: ['exhausted', 'subset'], grok: ['available'] },
     source: 'cursor-overflow', output: GROK_XSUB, proof: 'grok', inPlace: false, preview: PREVIEW,
-    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }] }),
+    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }] },
   { order: base + 10, id: `${prefix}-SOL`, when: { ...when, agy: ['exhausted', 'subset'] }, source: 'pace-backup', output: SOL_MEDIUM, inPlace: false, preview: PREVIEW,
     refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }, { when: { sol: ['no'] }, code: `${family}-closed` }] },
 ];
@@ -81,49 +78,27 @@ const ladder = (base, prefix, family, when) => [
 // preview: inputs for which the selected row is shown but grants no launch; inPlace: false for managed-only rows;
 // resolverOnly: a policy row that never launches a Worker; consumes: the row consumes the launcher's parity turn when bound.
 const CODEX_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'codex-weekly-stop' }];
-// Config/Tri 12/08 browser stop gap: native Codex browser workers (screen, opn-browser) hang while
-// Codex is weekly-stopped, so their stop rows run Pi Sonnet high, Fast off, with the Paseo browser tools; with Sonnet high
-// not served, or Claude stopped too, they refuse.
 const BROWSER_STOP = worker('Sonnet', 'high', { model: PI_SONNET });
-const BROWSER_STOPPED = [{ when: { weekly: ['codex', 'codex-other-unknown', 'both'] }, code: 'browser-codex-stop' }];
-const BROWSER_STOP_WHEN = { weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] };
-const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev: ['other', 'unknown', 'anthropic'] },
-  { weekly: ['default', 'claude-other-unknown', 'codex-other-unknown'], rev: ['anthropic'] }];
+const solReviewConditions = [{ rev: ['pinned-sol', 'anthropic'] }];
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
   // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
-  { order: 47, id: 'PM-CONFIG-ASTRA', when: { class: ['main-pm'], named: ['config'], weekly: ['claude', 'claude-other-unknown'], astra: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
-  { order: 48, id: 'PM-CONFIG-STOP', when: { class: ['main-pm'], named: ['config'], weekly: ['claude', 'claude-other-unknown', 'both'] }, refuse: 'config-pm-stopped' },
-  { order: 49, id: 'PM-CONFIG', when: { class: ['main-pm'], named: ['config'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
-  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false }, resolverOnly: true,
-    // C54: resolver policy only. Provider changes never move an existing PM.
-    fallbackChain: [
-      { step: 'pi-fable', provider: 'pi/fleet/claude-fable-5-2', model: 'fleet/claude-fable-5-2', effort: 'medium', fast: false },
-      { step: 'pi-opus', provider: 'pi/' + PI_OPUS, model: PI_OPUS, effort: 'medium', fast: false },
-    ] },
+  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false }, resolverOnly: true },
   // Named Sol High profiles cover catalog absence. They do not automatically substitute after an Opus launch failure
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
   { order: 60, id: 'PM-UNSTUCK', when: { class: ['pm'], named: ['unstuck'], opus: ['served'] }, source: 'policy-default', output: OPUS_HIGH, resolverOnly: true },
   { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
-  // A published Codex weekly stop is hard: it outranks pace and the quota preference. The default PM takes the exact
-  // served Opus medium; with none, or Claude stopped too, it refuses.
-  { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none', 'project'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
-  { order: 67, id: 'PM-STOP', when: { class: ['pm'], named: ['none', 'project'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
-  { order: 67.2, id: 'PM-QUOTA-OPUS', when: { class: ['pm'], named: ['none'], quotaPreference: ['claude'], weekly: ['default'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
-  { order: 67.5, id: 'PM-ASTRA', when: { class: ['pm'], named: ['none'], astra: ['served'], weekly: ['default', 'claude', 'claude-other-unknown'] },
+  { order: 67.5, id: 'PM-ASTRA', when: { class: ['pm'], named: ['none'], astra: ['served'] },
     source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
-  { order: 70, id: 'PM-SOL', when: { class: ['pm'], sol: ['served'] }, anyOf: [{ weekly: ['claude'] }, { named: ['project'], pace: ['forced'] }], source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
-  { order: 75, id: 'PM-QUOTA-SOL', when: { class: ['pm'], named: ['none'], quotaPreference: ['codex'], weekly: ['default'], sol: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
+  { order: 70, id: 'PM-SOL', when: { class: ['pm'], sol: ['served'] }, anyOf: [{ named: ['project'], pace: ['forced'] }], source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
   { order: 80, id: 'PM', when: { class: ['pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
-  { order: 88, id: 'OPNB-STOP', when: { class: ['opn-browser'], ...BROWSER_STOP_WHEN }, source: 'owner-explicit', output: BROWSER_STOP },
   // Owner 2026-12-08 ("Routing down: browser Terra high", all browser work): Terra high, superseding 412a's Sol medium.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
-    output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }),
-    refuses: BROWSER_STOPPED },
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }) },
   { order: 90.4, id: 'CODE-PERSISTENT-PI', when: { class: ['code'], named: ['persistent'], astra: ['served'] }, resolverOnly: true,
     source: 'policy-default', provider: 'pi', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'pi', model: ASTRA_MEDIUM.model, effort: 'persistent', fastMode: false }),
@@ -132,19 +107,9 @@ const ROWS = [
     source: 'policy-default', provider: 'codex', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.4 events carry no marker)' },
-  // A Codex weekly stop outranks pace and the Codex override.
-  // No native replacement is eligible during a stop. Only the exact served Claude Opus medium remains (Tri 2026-12-14).
-  { order: 93, id: 'CODE-STOP-OPUS', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] },
-    source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
-  { order: 98, id: 'CODE-ORD-STOP', when: { class: ['code'], scope: ['ordinary'], weekly: ['codex', 'codex-other-unknown', 'both'] }, refuse: 'codex-weekly-stop' },
-  // C63b: exact Pi Astra 6.3 Medium, Fast off, when no higher-priority code row applies.
-  // Forecast quota preference (Config 2026-12-15): Codex short and Claude lasting sends fresh ordinary code to the exact served Opus medium.
-  { order: 99, id: 'CODE-QUOTA-OPUS', when: { class: ['code'], scope: ['ordinary'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] },
-    source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
-  { order: 110, id: 'DEVIN', when: { class: ['code', 'plan'], devin: ['ready'], opus: ['served'],
+  { order: 110, id: 'DEVIN', when: { class: ['code'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
-  ...ladder(120, 'FBL', 'fable', FABLE_DOWN),
   { order: 180, id: 'PLAN', when: { class: ['plan'] }, source: 'task-default', output: worker('Fable', 'high') },
   { order: 190, id: 'CP-F-BAD', when: { ...FORCED, bound: ['bad'] }, refuse: 'forced-target' },
   ...ladder(200, 'CP-F', 'forced', { ...FORCED, bound: LIVE_BOUND }),
@@ -155,40 +120,29 @@ const ROWS = [
   { order: 335, id: 'CP-P-OPUS', when: { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['opus'], bound: LIVE_BOUND },
     source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
-  // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
-  { order: 349, id: 'REVIEW-STOP', when: { class: ['review', 'review-security'], weekly: ['both'] }, refuse: 'weekly-stop-both' },
+  // The author lock is also checked against the resolved model, including overrides.
   { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   // Owner 2026-12-08 ("Frontier: review Opus xhigh"): the general review default is Opus xhigh, Fast off.
   { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'xhigh') },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
-    refuses: [{ when: { weekly: ['claude', 'claude-other-unknown'] }, code: 'weekly-stop-escalation' },
-      { when: { sec: ['none'] }, code: 'escalation-sol-first' },
+    refuses: [{ when: { sec: ['none'] }, code: 'escalation-sol-first' },
       { when: { sec: ['sol'] }, code: 'escalation-outcome-unverified' }] },
   { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
-  // Codex weekly stop: research takes its Claude row when served, else refuses.
-  // Owner 2026-12-08 ("Research stop: Opus high"): research under a Codex stop runs Pi Opus high, Fast off (Fable high
-  // before, R-RESEARCH-STOP-FABLE).
-  { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
-  { order: 396, id: 'RESEARCH-QUOTA', when: { class: ['research'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
-  { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high'), refuses: CODEX_STOPPED },
+  { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
   // full-access. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
-  { order: 405, id: 'SCREEN-STOP', when: { class: ['screen'], ...BROWSER_STOP_WHEN }, source: 'task-default', output: BROWSER_STOP },
-  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high'),
-    refuses: BROWSER_STOPPED },
-  // Tri 2026-12-14: while Codex is weekly-stopped, only the Sites class keeps native Codex, at Terra medium, Fast off.
-  { order: 425, id: 'SITES-STOP', when: { class: ['sites'], weekly: ['codex', 'codex-other-unknown', 'both'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'medium') },
-  { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
-    refuses: BROWSER_STOPPED },
-  // Sonnet is a stop-only alternate, never a pace or forecast preference.
-  { order: 458, id: 'CC-SONNET-STOP', when: { class: ['call-coach'], sonnet: ['served'], weekly: ['codex', 'codex-other-unknown'] },
-    source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
-  { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }),
-    refuses: [{ when: { weekly: ['both', 'codex', 'codex-other-unknown'] }, code: 'call-coach-stopped' }] },
+  { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high') },
+  { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
+  { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }) },
+  // Manual burn profiles are not quota alternatives.
+  ...[['CODE', 'code', OPUS_MEDIUM], ['RESEARCH', 'research', OPUS_HIGH], ['SCREEN', 'screen', BROWSER_STOP],
+    ['OPNB', 'opn-browser', BROWSER_STOP], ['CC', 'call-coach', BROWSER_STOP]].map(([key, kind, output], i) => ({
+    order: 880 + i, id: 'BURN-' + key, when: { class: [kind], burn: [] }, source: key === 'OPNB' ? 'owner-explicit' : 'task-default', output,
+  })),
   // Antigravity burn rows: plain native provider, full-access mode chosen at launch; never the retired replacements.
   { order: 896, id: 'AGY-NEON', when: { burn: [] }, source: 'burn', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'high', fastMode: false } },
   { order: 897, id: 'AGY-PM', when: { burn: [] }, source: 'burn', resolverOnly: true, output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false } },
@@ -198,21 +152,21 @@ const ROWS = [
 ];
 // Burn chooses only existing class rows. Missing pairings are not permission to switch providers.
 const BURN = {
-  code: { claude: 'CODE-STOP-OPUS', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
+  code: { claude: 'BURN-CODE', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
   pm: { claude: 'PM', codex: 'PM-ASTRA', antigravity: 'AGY-PM' }, 'main-pm': { claude: 'PM-MAIN', antigravity: 'PM-MAIN' },
   review: { claude: 'REV', codex: 'REV-SOL', antigravity: 'AGY-OPUS' },
   'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
-  research: { claude: 'RESEARCH-STOP', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
-  screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { codex: 'SITES' },
-  'opn-browser': { claude: 'OPNB-STOP', codex: 'OPNB' },
-  'call-coach': { claude: 'CC-SONNET-STOP', codex: 'CC-TERRA' },
+  research: { claude: 'BURN-RESEARCH', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
+  screen: { claude: 'BURN-SCREEN', codex: 'SCREEN' }, sites: { codex: 'SITES' },
+  'opn-browser': { claude: 'BURN-OPNB', codex: 'OPNB' },
+  'call-coach': { claude: 'BURN-CC', codex: 'CC-TERRA' },
 };
 export const mainPmProjects = new Set(['config', 'work', 'personal']);
 const nativeOpus = AGY_OPUS_HIGH.model + '[1m]';
-const pmChain = ROWS.find(row => row.id === 'PM-MAIN').fallbackChain;
-export const mainPmProviders = new Map([...pmChain.map(step => [step.provider, step.model]),
+const pmPins = ['fleet/claude-fable-5-2', PI_OPUS].map(model => ({ provider: 'pi/' + model, model }));
+export const mainPmProviders = new Map([...pmPins.map(step => [step.provider, step.model]),
   ['claude/' + nativeOpus, nativeOpus], ...[CURSOR_NEON, NEON_HIGH, AGY_OPUS_HIGH].map(r => [r.provider + '/' + r.model, r.model])]);
-export const mainPmAliases = new Map([...pmChain.map(step => [step.model, step.provider]),
+export const mainPmAliases = new Map([...pmPins.map(step => [step.model, step.provider]),
   [AGY_OPUS_HIGH.model, 'pi/' + PI_OPUS], [nativeOpus, 'claude/' + nativeOpus]]);
 export const LABEL_POOLS = Object.freeze({ Opus: 'claude', Sonnet: 'claude', Fable: 'claude', Sol: 'codex', Terra: 'codex', Luna: 'codex', Astra: 'codex' });
 export const providerStopped = (weekly, provider) => ['codex', 'claude'].includes(provider) &&
@@ -221,6 +175,11 @@ export const providerStopped = (weekly, provider) => ['codex', 'claude'].include
 // Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one. Exception: a
 // lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.
 const RETIRED = [
+  { id: 'CODE-STOP-OPUS', output: OPUS_MEDIUM }, { id: 'CODE-QUOTA-OPUS', output: OPUS_MEDIUM },
+  { id: 'OPNB-STOP', output: BROWSER_STOP }, { id: 'SCREEN-STOP', output: BROWSER_STOP },
+  { id: 'CC-SONNET-STOP', output: BROWSER_STOP }, { id: 'SITES-STOP', output: worker('Terra', 'medium') },
+  { id: 'RESEARCH-STOP', output: OPUS_HIGH }, { id: 'RESEARCH-QUOTA', output: OPUS_HIGH },
+  { id: 'FBL-SOL', output: SOL_MEDIUM },
   // Historical receipts only. These rows never issue Worker requests, even with a caller-supplied proof.
   ...['CP-F-CUR', 'CP-P-CUR'].map(id => ({ id, source: 'cursor-overflow', output: CURSOR_NEON })),
   ...['CODE-STOP', 'FBL', 'CP-F', 'CP-P'].flatMap(prefix => [
@@ -253,9 +212,7 @@ const RETIRED = [
 // Per-project PM overrides (owner 618f, 2026-12-04): `route.mjs --class pm|main-pm --project <name>` returns the row's
 // output instead of the class default; with no row for the project the output is unchanged. A named start (unstuck)
 // and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next, when
-// set, is the fallback provider shown, else nextFallback is the class default (the same class without --project; for a
-// main-pm row that is PM-MAIN's model, not its chain step);
-// fallbackChain (main-pm) is the C54 chain of that class; source is the owner's decision.
+// set, is the fallback provider shown. Otherwise the project uses its class fallback.
 const PROJECT_PM = [
   { id: 'PM-P-LOCAL-AI', class: 'pm', project: 'local-ai',
     output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: NEON_HIGH.effort, fastMode: false },
@@ -294,7 +251,7 @@ for (const kind of browserClasses) {
     const wildcard = row.when && !row.when.class && Object.values(row.when).every(values => values.length);
     if (!(wildcard || row.when?.class?.includes(kind) || row.class === kind || burns.includes(row.id))) continue;
     if (row.output) requireBrowserModel(kind, row.output.model, row.output.label);
-    for (const step of row.fallbackChain ?? []) requireBrowserModel(kind, step.model, step.label);
+    for (const step of LADDERS[row.id] ?? []) requireBrowserModel(kind, step.model, step.label);
   }
 }
 
@@ -305,7 +262,7 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
-  projectPms: PROJECT_PM_ROWS, burn: BURN }));
+  projectPms: PROJECT_PM_ROWS, burn: BURN, ladders: LADDERS }));
 export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
 // Stated inputs with every omitted key at its default; an unknown key or value is refused.
@@ -350,11 +307,12 @@ export function selectRow(stated) {
 
 // The public view of a selection: row id, table hash and the normalized inputs' hash only, never the inputs themselves.
 export const selectionStamp = selection => Object.freeze({ rowId: selection.rowId, tableHash: TABLE_HASH,
-  inputsHash: inputsHash(selection.inputs) });
+  ...(selection.rungId ? { rungId: selection.rungId, inputsHash: sha256(canonical([selection.inputs, selection.rungId])) }
+    : { inputsHash: inputsHash(selection.inputs) }) });
 
 // `route.mjs --rows`: every current and retired row with the table hash; reads nothing from the host.
 export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
-  projectPms: PROJECT_PM_ROWS, burn: BURN });
+  projectPms: PROJECT_PM_ROWS, burn: BURN, ladders: LADDERS });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
 // refusal code, never a route object, so it can never be launched or recorded.

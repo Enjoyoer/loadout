@@ -15,35 +15,32 @@ const PM = role(['pm', 'pm-judgment']);
 const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
 const NATIVE_AGY = none('owner-selected native Antigravity profile, C54; no comparable bench');
-const CODEX_STOP = none('Claude row while Codex is weekly-stopped; no bench role yet');
 
 export const ROUTE_BENCH = Object.freeze({
   REC: NO_ROUTE,
+  'BURN-CODE': CODE,
+  'BURN-SCREEN': NO_ROLE,
+  'BURN-OPNB': NO_ROLE,
+  'BURN-CC': NO_ROLE,
+  'BURN-RESEARCH': NO_ROLE,
   'AGY-NEON': NATIVE_AGY,
   'AGY-PM': NATIVE_AGY,
   'AGY-OPUS': NATIVE_AGY,
   'OWNER-PM': NO_ROUTE,
   OWNER: NO_ROUTE,
-  'PM-CONFIG': PM,
-  'PM-CONFIG-ASTRA': PM,
   'PM-MAIN': NATIVE_AGY,
   'PM-UNSTUCK': PM,
   'PM-UNSTUCK-SOL': PM,
   'PM-ASTRA': none('owner-selected default project PM Astra 6.3 medium'),
   'PM-SOL': none('owner-selected project PM Astra 6.3 Medium fallback, C66a'),
-  'PM-QUOTA-SOL': none('owner-selected project PM Astra 6.3 Medium fallback, C66a'),
-  'PM-QUOTA-OPUS': PM,
-  'PM-STOP-OPUS': PM,
   PM,
-  'OPNB-STOP': CODEX_STOP,
   OPNB: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
 
-  'CODE-STOP-OPUS': CODEX_STOP,
   'CODE-PERSISTENT-PI': none('named code request; no comparable bench'),
   'CODE-PERSISTENT': none('PM-selected native one-job request; no activation marker or comparable bench'),
   'CODE-ORD': none('owner-selected ordinary code Astra 6.3 Medium, C63b'),
   DEVIN: role(['opc-implementer', 'opc-planner']),
-  'FBL-SOL': PLAN,
+
   PLAN,
   'CP-F-SOL': CODE,
   'CP-P-SOL': CODE,
@@ -56,13 +53,8 @@ export const ROUTE_BENCH = Object.freeze({
   'RSEC-SOL': role('review-security'),
   RSEC: role('review-security'),
   RESEARCH: NO_ROLE,
-  'RESEARCH-QUOTA': none('owner-selected Opus high research while the quota preference is claude, 2026-12-11'),
-  'RESEARCH-STOP': none('owner-selected Opus high research while Codex is weekly-stopped, 2026-12-08'),
-  'SCREEN-STOP': CODEX_STOP,
   SCREEN: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
-  'SITES-STOP': none('owner-selected native Codex Terra medium Sites lane while Codex is weekly-stopped, 2026-12-14'),
   SITES: NO_ROLE,
-  'CC-SONNET-STOP': CODEX_STOP,
   'CC-TERRA': NO_ROLE,
   'PM-P-LOCAL-AI': NATIVE_AGY,
 });
