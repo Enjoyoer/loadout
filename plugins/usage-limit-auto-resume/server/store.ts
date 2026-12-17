@@ -6,7 +6,7 @@ import { sameDaemonRun } from "./daemon-run.ts";
 import { paseoHome } from "./vendor/daemon-target.ts";
 
 /** What a pruned record leaves behind: its source turn, so a repeated event for that turn still reads as a duplicate. */
-export type TurnGuard = { agentId: string; sourceTurnId: string; persistenceSessionId: string };
+export type TurnGuard = { agentId: string; sourceTurnId: string; persistenceSessionId: string; startedOnly?: true };
 
 // closes: the agents Paseo closed (agent.closed), one decided entry per agent plus any still being checked for a park,
 // kept apart from records so a record created after the close is held by it too.
@@ -85,7 +85,7 @@ function isRecord(value: unknown): value is ResumeRecord {
   const record = value as Record<string, unknown>;
   return record.version === 2 && optional(record.kind, (kind) => isOneOf(kind, KINDS)) &&
     optional(record.failedOutcome, (flag) => typeof flag === "boolean") && optional(record.usageFailedOutcome, (flag) => typeof flag === "boolean") &&
-    optional(record.retryPrompt, isString) && optional(record.expectedUserText, isString) && optional(record.failedAssistantText, isString) &&
+    optional(record.weeklyResumeOnly, (flag) => flag === true) && optional(record.retryPrompt, isString) && optional(record.expectedUserText, isString) && optional(record.failedAssistantText, isString) &&
     nullable(record.expectedUserMessageId, isString) &&
     isId(record.recordId) && isId(record.sourceTurnId) && isId(record.agentId) && nullable(record.workspaceId, isString) &&
     isString(record.provider) && isString(record.model) && nullable(record.modeId, isString) && nullable(record.thinkingOptionId, isString) &&
@@ -134,9 +134,9 @@ export class ResumeStore {
   }
 
   /** A record or a pruned record's guard already stands for this source turn. */
-  async hasTurn(turn: TurnGuard): Promise<boolean> {
+  async hasTurn(turn: TurnGuard, endedOnly = false): Promise<boolean> {
     const state = await this.load();
-    return state.records.some((record) => sameTurn(record, turn)) || (state.guards ?? []).some((guard) => sameTurn(guard, turn));
+    return state.records.some((record) => sameTurn(record, turn)) || (state.guards ?? []).some((guard) => sameTurn(guard, turn) && !(endedOnly && guard.startedOnly));
   }
 
   /** True when a stored record sent this message ID: the turn it started is one of the plugin's own sends. */
@@ -153,8 +153,11 @@ export class ResumeStore {
     await this.exclusive(async () => {
       const state = await this.load();
       const guards = state.guards ?? [];
-      if (guards.some((guard) => sameTurn(guard, turn))) return;
-      await this.persist(state.records, [...guards, guardOf(turn)].slice(-MAX_TURN_GUARDS), state.closes);
+      const previous = guards.find((guard) => sameTurn(guard, turn));
+      if (previous && (!previous.startedOnly || turn.startedOnly)) return;
+      // A start prevents another record, but is not proof that a late failure was handled.
+      const next = turn.startedOnly ? { ...guardOf(turn), startedOnly: true as const } : guardOf(turn);
+      await this.persist(state.records, [...guards.filter(guard => guard !== previous), next].slice(-MAX_TURN_GUARDS), state.closes);
     });
   }
 

@@ -11,7 +11,7 @@ import { readStoredProfiles, readStoredUserMessageAt } from "./server/stored-age
 import { daemonRun, sameDaemonRun } from "./server/daemon-run.ts";
 import { createFallbackRunner } from "./server/fallback-runner.ts";
 import { agentPool, QuotaReader, type PoolQuota, type QuotaPool } from "./server/quota.ts";
-import { weeklyRefused, weeklyStopPool, afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
+import { weeklyUserPrompt, weeklyStopPool, afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
 import { readWeeklyStop, routeProfile, type WeeklyStop } from "./server/weekly-stop.ts";
@@ -239,7 +239,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     stored,
     weeklyStop,
     route,
-    sending: (agentId) => inFlight.has(agentId),
+    sending: (agentId) => inFlight.get(agentId)?.settled,
     weeklyPending: (agentId) => weeklyTurns.has(agentId),
     reopenPark: async (api, agent) => {
       const { id } = agent;
@@ -658,7 +658,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     }
     // A PM whose fallback swap or due restore is not verified yet gets no send: never another turn on the profile
     // it is leaving. The record waits and follows the agent once the profile is in place.
-    if (weeklyTurns.has(record.agentId) || weeklyRefused(record) || fallback.isBusy(record.agentId) || await fallback.blocksSend(record.agentId)) {
+    if (weeklyTurns.has(record.agentId) || fallback.isBusy(record.agentId) || await fallback.blocksSend(record.agentId)) {
       logOnce(record, "pm-profile-change-pending", `send-deferred agentId=${record.agentId} recordId=${record.recordId} reason=pm-profile-change-pending`);
       return;
     }
@@ -730,14 +730,19 @@ export default function contribute(server: PluginServerContext, openClient: () =
     if (record.quotaHold) log(`quota-released agentId=${record.agentId} recordId=${record.recordId} reason=${JSON.stringify(record.quotaHold.reason)}`);
     // The agent snapshot the last send check passed on; the claim is taken on its latest user message and turn.
     let gated = agent;
+    let prompt = resumePrompt(record);
     if (record.kind === "transient") {
       if (heldByClose(record)) return;
       try {
         const entries = await transientTimeline(api, record, agent);
         // The agent ended while it was read: it is put back, and nothing is sent or decided for it.
         if (!entries) return;
-        const timelineGate = verifyTransientTimeline(record, entries.map((entry) => entry.item), agent.lastUserMessageAt);
+        const items = entries.map((entry) => entry.item);
+        const timelineGate = verifyTransientTimeline(record, items, agent.lastUserMessageAt);
         if (!timelineGate.ok) throw new Error(timelineGate.reason);
+        if (record.provider === "pi" && record.failedOutcome && weeklyStopPool(record.failedAssistantText ?? "")) {
+          prompt = !record.weeklyResumeOnly && !attemptCount(record) ? weeklyUserPrompt(items) ?? "continue" : "continue";
+        }
         const freshAgent = await fetchAgent(api, record.agentId);
         const freshGate = freshAgent ? shouldResume(record, freshAgent, currentConfig) : { ok: false as const, reason: "agent-missing" };
         if (!freshGate.ok) throw new Error(freshGate.reason);
@@ -781,7 +786,6 @@ export default function contribute(server: PluginServerContext, openClient: () =
       gated = freshAgent!;
     }
     const stableMessageId = messageId(record);
-    const prompt = resumePrompt(record);
     const taken = turnMark(gated);
     const sentAt = new Date().toISOString();
     // Until send() is invoked the claim is unsent: the permission, archive and turn handlers set cancelled before any
@@ -830,6 +834,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
         return {
           ...value,
           state: "resuming",
+          ...(value.kind === "transient" ? { retryPrompt: prompt } : {}),
           quotaHold: null,
           sentAt,
           verificationDeadlineAt: claim.verificationDeadlineAt,
@@ -1059,7 +1064,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       if (claim) {
         // Claim-aware: attach the turn while the claim stands, or bring the claim back if its rollback already landed.
         const next = await store.update(claim.recordId, (value) => applyClaimTurn(value, claim));
-        if (next?.resumeTurnId === turnId) await store.markHandled({ agentId: event.agent.id, sourceTurnId: turnId, persistenceSessionId: next.persistenceSessionId });
+        if (next?.resumeTurnId === turnId) await store.markHandled({ agentId: event.agent.id, sourceTurnId: turnId, persistenceSessionId: next.persistenceSessionId, startedOnly: true });
         if (next?.resumeTurnId === turnId) log(`resume-turn-started agentId=${event.agent.id} turnId=${turnId}`);
         return;
       }
@@ -1076,7 +1081,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
         ? { ...value, resumeTurnId: turnId, resumeStartedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
         : value);
       if (next?.resumeTurnId !== turnId) return;
-      await store.markHandled({ agentId: event.agent.id, sourceTurnId: turnId, persistenceSessionId: next.persistenceSessionId });
+      await store.markHandled({ agentId: event.agent.id, sourceTurnId: turnId, persistenceSessionId: next.persistenceSessionId, startedOnly: true });
       log(`resume-turn-started agentId=${event.agent.id} turnId=${turnId}`);
     })().catch((error) => failed("turn-started-handler-failed", error)));
   });
@@ -1390,9 +1395,11 @@ export default function contribute(server: PluginServerContext, openClient: () =
       // A record for this turn, or the guard a pruned one left, means the event was handled already.
       // A turn the plugin started is its record's to settle, never a new failure, however often its end is delivered.
       const sentBy = lastInput(items);
-      if (await store.hasTurn(record) || await store.isOwnSend(record.agentId, sentBy?.messageId ?? sentBy?.clientMessageId)) {
-        duplicate = true;
-        log(`duplicate-turn agentId=${record.agentId} sourceTurnId=${record.sourceTurnId}`);
+      const known = await store.hasTurn(record);
+      if (known || await store.isOwnSend(record.agentId, sentBy?.messageId ?? sentBy?.clientMessageId)) {
+        duplicate = known && (!weekly || await store.hasTurn(record, true));
+        if (weekly && !duplicate) await store.markHandled(record);
+        log(`${weekly && !duplicate ? "late-own-failure" : "duplicate-turn"} agentId=${record.agentId} sourceTurnId=${record.sourceTurnId}`);
         return;
       }
       const existing = await store.activeForAgent(record.agentId);

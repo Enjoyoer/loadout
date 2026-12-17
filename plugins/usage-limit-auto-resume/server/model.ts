@@ -27,6 +27,8 @@ export type ResumeRecord = {
   // Usage failures also leave Pi in error, but retain the usage delay.
   usageFailedOutcome?: boolean;
   retryPrompt?: string;
+  // Preserve execution/source evidence if a reload later loses those timeline rows.
+  weeklyResumeOnly?: true;
   // The turn input the record checks (a user row, or an agent message; see turnInput). A transient record always names
   // it. A usage record names it when its turn's input was read; an agent message does not move lastUserMessageAt, so
   // each send first checks that input is still the newest (verifyUsageInput).
@@ -600,8 +602,8 @@ export function buildFailedTransientRecord(agent: AgentSnapshot, timeline: reado
     failureSignature: createHash("sha256").update(failure).digest("hex").slice(0, 24),
     failedAssistantText: failure, expectedUserText: user.text,
     expectedUserMessageId: user.messageId ?? user.clientMessageId ?? null,
-    // Pure resume: the failed turn may have done partial work, so never replay the original prompt. A prompt timeout
-    // never started its turn, so it resends the original message, once, after rpcTimeoutDecision allows it.
+    // A weekly refusal may come after tool work. Only an untouched human input can be replayed.
+    ...(weeklyStopPool(error.message) && !weeklyUserPrompt(timeline) ? { weeklyResumeOnly: true } : {}),
     retryPrompt: rpcTimeout ? user.text : "continue",
     ...(rpcTimeout ? { rpcTimeout: { giveUpAt: new Date(now + RPC_TIMEOUT_MAX_WAIT_MS).toISOString(), waiting: null } } : {}),
     ...(isQuotaError(error.message, error.code) ? { refusedPool: refusingPool(agent.provider, model, error.message) } : {}),
@@ -649,6 +651,13 @@ export type TimelineEntry = { item: AgentTimelineItem; timestamp: string };
 const isRpcTimeoutRow = (item: AgentTimelineItem) =>
   (item.type === "assistant_message" && /^\[System Error\]/.test(item.text) && isRpcPromptTimeout(item.text)) ||
   (item.type === "error" && isRpcPromptTimeout(item.message));
+
+export function weeklyUserPrompt(timeline: readonly AgentTimelineItem[]): string | null {
+  const start = timeline.findLastIndex(item => !!turnInput(item));
+  const row = timeline[start];
+  if (row?.type !== "user_message" || !row.text.trim() || timeline.slice(start + 1).some(isExecutionRow)) return null;
+  return row.text;
+}
 
 // Positive proof the model ran: its reasoning, a tool call, or a real answer (not a System Error row).
 const isExecutionRow = (item: AgentTimelineItem) => item.type === "reasoning" || item.type === "tool_call" ||

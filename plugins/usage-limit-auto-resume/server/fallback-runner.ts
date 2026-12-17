@@ -27,7 +27,7 @@ export type FallbackDeps = {
   /** The route.mjs row for the agent's class as a Pi profile, or why there is none (weekly-stop.ts routeProfile). */
   route: (agent: AgentSnapshot) => Promise<Profile | string>;
   /** A resume send is in flight for the agent: its settings are not changed under it. */
-  sending: (agentId: string) => boolean;
+  sending: (agentId: string) => Promise<void> | undefined;
   weeklyPending: (agentId: string) => boolean;
   reopenPark: (api: FallbackApi, agent: AgentSnapshot) => Promise<void>;
   log: (line: string) => void;
@@ -42,7 +42,7 @@ const paced = (obligation: Pick<ReturnObligation, "pace">) => obligation.pace ? 
 export function createFallbackRunner(deps: FallbackDeps) {
   const { returns, records, log } = deps;
   // Agents whose settings this runner is changing right now; the resume engine leaves them alone meanwhile.
-  const busy = new Set<string>();
+  const busy = new Map<string, Promise<void>>();
   const quiet = new Map<string, string>();
   const once = (agentId: string, line: string) => { if (quiet.get(agentId) !== line) { quiet.set(agentId, line); log(line); } };
   // Per Claude subscription model, the latest turn this daemon saw a Pi agent finish with a normal reply, stamped with
@@ -97,10 +97,21 @@ export function createFallbackRunner(deps: FallbackDeps) {
     }
   }
 
-  async function locked(agentId: string, task: () => Promise<void>) {
-    if (busy.has(agentId) || deps.sending(agentId)) return;
-    busy.add(agentId);
-    try { await task(); } catch (error) { deps.failed(`pm-fallback-failed agentId=${agentId}`, error); } finally { busy.delete(agentId); }
+  async function locked(agentId: string, task: () => Promise<void>, wait = false): Promise<void> {
+    // Timer passes can skip a busy agent. A weekly failure needs the decision before it can alert.
+    const pending = busy.get(agentId) ?? deps.sending(agentId);
+    if (pending) {
+      if (wait) {
+        log(`pm-fallback-waiting agentId=${agentId} reason=busy`);
+        await pending;
+        return locked(agentId, task, true);
+      }
+      return;
+    }
+    const done = Promise.resolve().then(task).catch(error => deps.failed(`pm-fallback-failed agentId=${agentId}`, error))
+      .finally(() => busy.delete(agentId));
+    busy.set(agentId, done);
+    await done;
   }
 
   // The verified profile is in place: the active resume record follows it, and a restore ends the obligation.
@@ -132,8 +143,6 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const rebound = await records.update(active.recordId, (value) => {
         const next = rebindRecord(value, fresh);
         if (next === value || !obligation.weekly || goal !== "swap") return next;
-        // Only the router's pre-dispatch refusal proves the original input did no work.
-        if (weeklyRefused(value) && value.expectedUserText?.trim()) next.retryPrompt = value.expectedUserText;
         next.notBefore = nowIso();
         return next;
       });
@@ -388,6 +397,8 @@ export function createFallbackRunner(deps: FallbackDeps) {
     }
     let reason = agent.model !== obligation.original.model ? "model-changed" : fallbackIneligible(agent, obligation.original.model, obligation.weekly);
     if (!reason && !config.pmFallback) reason = "pmFallback-off";
+    // A fresh refusal wins over the bundle. A later pass can retire an unapplied intent at reset.
+    if (!reason && !routedFor && obligation.weekly && matchesProfile(agent, obligation.original) && await stopOf(obligation.original) === "clear") reason = "weekly-stop-clear";
     // A chain's first stage was chosen by a refusal of the original model that cannot be read again; the last stage,
     // skipped to, by every Claude account out, which can.
     if (!reason && obligation.stage === "last") {
@@ -795,7 +806,10 @@ export function createFallbackRunner(deps: FallbackDeps) {
     // Read the debt first, then the current daemon identity. The final send check cannot trust a prior label read.
     async inspectResume(api: FallbackApi, record: ResumeRecord) {
       const obligation = await returns.get(record.agentId);
+      // Check positive reset evidence both before claiming and immediately before sending.
+      const waiting = weeklyRefused(record) && await deps.weeklyStop(agentPool(record.provider, record.model)!) !== "clear";
       const agent = await fetchAgent(api, record.agentId);
+      if (waiting) return { agent, held: true };
       const held = !!agent && !!obligation && (agent.status === "closed" || obligation.phase === "switching" || obligation.restoreDueAt !== null);
       if (agent?.provider === "codex" && isMainPm(agent)) return { agent, held: true };
       if (held || !agent || !isMainPm(agent) || agent.archivedAt || !agent.persistence?.sessionId) return { agent, held };
@@ -857,6 +871,10 @@ export function createFallbackRunner(deps: FallbackDeps) {
           if (!previous || previous.at < at) claudeSuccess.set(model, { agentId, at });
         }
       }
+      if (outcome.kind === "failed" && weeklyStopPool(outcome.error?.message ?? "")) {
+        await locked(agentId, () => swapLocked(agentId, config, why, evidence, outcome.error?.message), true);
+        return !!await returns.get(agentId);
+      }
       if (await returns.get(agentId)) await locked(agentId, () => stepLocked(agentId, config, why, evidence));
       else if (config.pmFallback && (isSwapEvidence(evidence) || outcome.kind === "failed")) {
         await locked(agentId, () => swapLocked(agentId, config, why, evidence, outcome.error?.message ?? ""));
@@ -909,6 +927,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
         }
         await locked(record.agentId, async () => {
           if (weekly) {
+            if (await deps.weeklyStop(agentPool(record.provider, record.model)!) === "clear") return;
             const live = await fetchAgent(await deps.acquire(), record.agentId);
             if (!live || live.persistence?.sessionId !== record.persistenceSessionId || live.model !== record.model || !atBoundary(live)) return;
           }
