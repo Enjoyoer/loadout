@@ -12,17 +12,21 @@
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "claude-opus-5-5", "effort": "xhigh", "score": 34.3, "scoreEffort": "xhigh", "rank": 49, "ci": null, "costUsd": 0.02111, "scoreEffortCostUsd": 0.02111},
-    "primary": {"provider": "OpenAI", "model": "gpt-6.2-sol", "effort": "low", "score": 34.3, "rank": 47, "ci": null, "costUsd": 0.01188, "deltaPct": -43.72, "status": "meets"},
-    "backup": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "xhigh", "score": 34.3, "rank": 50, "ci": null, "costUsd": 0.01258, "deltaPct": -40.41, "status": "meets"}
+    "byAuthor": {
+      "OpenAI": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "xhigh", "score": 34.3, "rank": 50, "ci": null, "costUsd": 0.01258, "deltaPct": -40.41, "status": "meets"},
+      "Claude": {"provider": "OpenAI", "model": "gpt-6.2-sol", "effort": "low", "score": 34.3, "rank": 47, "ci": null, "costUsd": 0.01188, "deltaPct": -43.72, "status": "meets"}
+    }
   },
   "review-security": {
     "benchmark": "gdpx-cybersecurity",
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "claude-opus-5-5", "effort": "xhigh", "score": 9.26, "scoreEffort": "max", "rank": 12, "ci": null, "costUsd": 0.02111, "scoreEffortCostUsd": 0.03973},
-    "primary": {"provider": "OpenAI", "model": "gpt-6-luna", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.005842, "deltaPct": -72.33, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 11.11, "rank": 9}},
-    "backup": {"provider": "Claude", "model": "claude-opus-5-5", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.02111, "deltaPct": 0, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 9.26, "rank": 12}},
-    "gap": "Primary unmeasured after max step-down"
+    "byAuthor": {
+      "OpenAI": {"provider": "Claude", "model": "claude-opus-5-5", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.02111, "deltaPct": 0, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 9.26, "rank": 12}},
+      "Claude": {"provider": "OpenAI", "model": "gpt-6-luna", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.005842, "deltaPct": -72.33, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 11.11, "rank": 9}}
+    },
+    "gap": "Both reviewers unmeasured after max step-down"
   },
   "plan": {
     "benchmark": "corpo-index-orchestrator",
