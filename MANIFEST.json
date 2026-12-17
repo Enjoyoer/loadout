@@ -4150,20 +4150,20 @@
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 114238,
-      "sha256": "a5431c5b8dc274da39c153db1539d100f789e746ef9da28296a1a491b03eb9bb"
+      "bytes": 116745,
+      "sha256": "3dbe8cc71bcf92d11b763737212cc264b6378572334d7b309ba159731dc35e71"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 23599,
-      "sha256": "87ad2f4a6a45cea58d8ce70d907143ab2fd45a35bffb9338c9e217fded7bfdff"
+      "sha256": "cfc0544ad62ae8cd781d9f961eba052042aafe9b592d9dda1ef82e2a915b72bb"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 1102,
-      "sha256": "323c05dfa9472c71aa21d79773e812fecd5b097911bba872bc908639848c5708"
+      "sha256": "cdee835aaa65baa5dcaf4aa7c892abb84601fc2e73861b121db328b0659b4846"
     },
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
@@ -4198,8 +4198,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback-runner.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 67509,
-      "sha256": "a852068e960bc121830a38dd258ece352dae6dbbcc9da6ff6f43743a67ec393d"
+      "bytes": 69131,
+      "sha256": "1d1f9248e826af1b7e7a01a17d6f7dec6515bd4eac5aa3a8be09e4f323fd677d"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
@@ -4216,8 +4216,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/model.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 63127,
-      "sha256": "48401427cb715062322c19137c9a3a10ae3495e63a421989428773e0a0be625b"
+      "bytes": 63858,
+      "sha256": "4566a17129681313bc61b6ed3b88d50ba9c1f2ca41f517066f33b4b0716fe4d0"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/pace-read.ts",
@@ -4288,8 +4288,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 4309,
-      "sha256": "bdba97987603bc4997f606912a3f92fe2356c6a28545e4bb19988c2e0fa1e331"
+      "bytes": 4083,
+      "sha256": "eaa7547620520cf22927428b9d143e65f33b06a1f0823125bf4803ec2d25c3fe"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
@@ -4318,8 +4318,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 124847,
-      "sha256": "1a4c9527621fd2181815eb5c36c756ae23e811af399f5e083052d2787ee86d30"
+      "bytes": 127917,
+      "sha256": "426b7cf4996cef9965031e20154c559a1bce3b72e3fccd3b81ca87c98e12a833"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",
