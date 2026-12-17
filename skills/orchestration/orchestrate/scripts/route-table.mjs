@@ -31,7 +31,6 @@ export const INPUTS = Object.freeze({
   nh: ['blocked', 'unproven', 'ready'],
   oh: ['blocked', 'unproven', 'ready'],
   agy: ['open', 'exhausted', 'subset'],
-  cursor: ['no', 'unknown', 'available'],
   grok: ['no', 'available'], // unknown, spent or unserved is no: it never blocks the Sol step
   weekly: ['default', 'claude', 'codex', 'both', 'claude-other-unknown', 'codex-other-unknown'],
   rev: ['unknown', 'other', 'anthropic', 'pinned-sol', 'pinned-opus'],
@@ -68,17 +67,12 @@ const FABLE_DOWN = { class: ['plan'], fable: ['down'], launcher: ['allowed'], bo
 const LIVE_BOUND = ['none', 'local', 'remote'];
 // Retiring native Workers does not establish exhaustion. Only positive evidence unlocks the existing backups.
 const PREVIEW = { bound: ['none'] };
-const ladder = (base, prefix, family, when, { cursor = true } = {}) => [
+const ladder = (base, prefix, family, when) => [
   { order: base + 2, id: `${prefix}-EVID`, when: { ...when, evidence: ['invalid'] }, refuse: `${family}-closed` },
-  ...(!cursor ? [{ order: base + 4, id: 'FBL-DOWN', when: { ...when, agy: ['open'] }, refuse: 'fable-down' }] : []),
-  // Grok overflow: only when Cursor itself is not available (an eligible Cursor stays first).
-  ...(cursor ? [{ order: base + 6, id: `${prefix}-GRK`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['no', 'unknown'], grok: ['available'] },
+  (family === 'fable' ? { order: base + 4, id: 'FBL-DOWN', when: { ...when, agy: ['open'] }, refuse: 'fable-down' }
+    : { order: base + 6, id: `${prefix}-GRK`, when: { ...when, agy: ['exhausted', 'subset'], grok: ['available'] },
     source: 'cursor-overflow', output: GROK_XSUB, proof: 'grok', inPlace: false, preview: PREVIEW,
-    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }] }] : []),
-  ...(cursor ? [{ order: base + 8, id: `${prefix}-CUR`, when: { ...when, agy: ['exhausted', 'subset'], cursor: ['available', 'unknown'] },
-    source: 'cursor-overflow', output: CURSOR_NEON, proof: 'cursor', inPlace: false, preview: PREVIEW,
-    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` },
-      { when: { cursor: ['unknown'], bound: ['local', 'remote'] }, code: `${family}-proof` }] }] : []),
+    refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }] }),
   { order: base + 10, id: `${prefix}-SOL`, when: { ...when, agy: ['exhausted', 'subset'] }, source: 'pace-backup', output: SOL_MEDIUM, inPlace: false, preview: PREVIEW,
     refuses: [{ when: { agy: ['subset'] }, code: `${family}-subset` }, { when: { sol: ['no'] }, code: `${family}-closed` }] },
 ];
@@ -147,7 +141,7 @@ const ROWS = [
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code', 'plan'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
-  ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }),
+  ...ladder(120, 'FBL', 'fable', FABLE_DOWN),
   { order: 180, id: 'PLAN', when: { class: ['plan'] }, source: 'task-default', output: worker('Fable', 'high') },
   { order: 190, id: 'CP-F-BAD', when: { ...FORCED, bound: ['bad'] }, refuse: 'forced-target' },
   ...ladder(200, 'CP-F', 'forced', { ...FORCED, bound: LIVE_BOUND }),
@@ -225,6 +219,7 @@ export const providerStopped = (weekly, provider) => ['codex', 'claude'].include
 // lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.
 const RETIRED = [
   // Historical receipts only. These rows never issue Worker requests, even with a caller-supplied proof.
+  ...['CP-F-CUR', 'CP-P-CUR'].map(id => ({ id, source: 'cursor-overflow', output: CURSOR_NEON })),
   ...['CODE-STOP', 'FBL', 'CP-F', 'CP-P'].flatMap(prefix => [
     { id: prefix + '-NH', source: 'replacement', output: NEON_HIGH },
     { id: prefix + '-OH', source: 'replacement', output: AGY_OPUS_HIGH },

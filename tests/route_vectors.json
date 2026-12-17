@@ -471,14 +471,14 @@
   }
  },
  {
-  "name": "plan Fable down never takes Cursor",
+  "name": "plan Fable down never takes Grok",
   "inputs": {
    "class": "plan",
    "fable": "down",
    "launcher": "allowed",
    "bound": "remote",
    "agy": "exhausted",
-   "cursor": "available",
+   "grok": "available",
    "sol": "served"
   },
   "expect": {
@@ -639,80 +639,23 @@
   }
  },
  {
-  "name": "forced Cursor available",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "forced",
-   "launcher": "allowed",
-   "bound": "remote",
-   "agy": "exhausted",
-   "cursor": "available",
-   "sol": "served"
-  },
-  "expect": {
-   "rowId": "CP-F-CUR",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "forced Cursor unknown",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "forced",
-   "launcher": "allowed",
-   "bound": "remote",
-   "agy": "exhausted",
-   "cursor": "unknown"
-  },
-  "expect": {
-   "rowId": "CP-F-CUR",
-   "refusal": "forced-proof",
-   "preview": false
-  }
- },
- {
-  "name": "forced Cursor on a subset",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "forced",
-   "launcher": "allowed",
-   "bound": "remote",
-   "agy": "subset",
-   "cursor": "available"
-  },
-  "expect": {
-   "rowId": "CP-F-CUR",
-   "refusal": "forced-subset",
-   "preview": false
-  }
- },
- {
-  "name": "forced Grok when Cursor is spent",
-  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","cursor":"no","grok":"available","sol":"served"},
+  "name": "forced Grok with Sol served",
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","grok":"available","sol":"served"},
   "expect": {"rowId":"CP-F-GRK","refusal":null,"preview":false}
  },
  {
-  "name": "forced Grok when Cursor is unknown",
-  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","cursor":"unknown","grok":"available"},
+  "name": "forced Grok without Sol evidence",
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","grok":"available"},
   "expect": {"rowId":"CP-F-GRK","refusal":null,"preview":false}
- },
- {
-  "name": "forced Cursor stays first over Grok",
-  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"exhausted","cursor":"available","grok":"available"},
-  "expect": {"rowId":"CP-F-CUR","refusal":null,"preview":false}
  },
  {
   "name": "forced Grok on a subset",
-  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"subset","cursor":"no","grok":"available"},
+  "inputs": {"class":"code","scope":"preserved","pace":"forced","launcher":"allowed","bound":"remote","agy":"subset","grok":"available"},
   "expect": {"rowId":"CP-F-GRK","refusal":"forced-subset","preview":false}
  },
  {
   "name": "parity agy turn Grok",
-  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","turn":"agy","bound":"remote","agy":"exhausted","cursor":"no","grok":"available"},
+  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","turn":"agy","bound":"remote","agy":"exhausted","grok":"available"},
   "expect": {"rowId":"CP-P-GRK","refusal":null,"preview":false}
  },
  {
@@ -942,47 +885,6 @@
   "expect": {
    "rowId": "CP",
    "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "parity Cursor needs usage evidence",
-  "inputs": {"class":"code","scope":"preserved","pace":"parity","launcher":"allowed","turn":"agy","bound":"remote","agy":"exhausted","cursor":"unknown"},
-  "expect": {"rowId":"CP-P-CUR","refusal":"parity-proof","preview":false}
- },
- {
-  "name": "parity agy turn Cursor",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "parity",
-   "launcher": "allowed",
-   "turn": "agy",
-   "bound": "remote",
-   "agy": "exhausted",
-   "cursor": "available"
-  },
-  "expect": {
-   "rowId": "CP-P-CUR",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "parity agy turn Cursor subset",
-  "inputs": {
-   "class": "code",
-   "scope": "preserved",
-   "pace": "parity",
-   "launcher": "allowed",
-   "turn": "agy",
-   "bound": "remote",
-   "agy": "subset",
-   "cursor": "available"
-  },
-  "expect": {
-   "rowId": "CP-P-CUR",
-   "refusal": "parity-subset",
    "preview": false
   }
  },

@@ -3178,7 +3178,7 @@ class OpcDeliveryTest(unittest.TestCase):
 
     def fake_remote_sdk(self, name, agent_id, agy_ready_default="1"):
         """A stock-shaped fake @getpaseo/cli 0.18.1 SDK on PATH (connectToDaemon by ssh alias), with a fake `paseo inspect`
-        for the launcher chain (Cwd from FAKE_PM_CWD) and a fake usage report (FAKE_CURSOR_USED_PCT, FAKE_CURSOR_USAGE_AGE_S).
+        for the launcher chain (Cwd from FAKE_PM_CWD) and a fake usage report (FAKE_GROK_USED_PCT, FAKE_GROK_USAGE_AGE_S).
         Returns (scratch_home opc dir, env)."""
         root = Path(self.task).parent.parent
         scratch_home = root / f"scratch-home-{name}"
@@ -3195,28 +3195,28 @@ class OpcDeliveryTest(unittest.TestCase):
             "  const env = process.env;\n"
             "  const serverId = target?.kind === 'instance' && target.home === env.HOME + '/.paseo' ? 'srv-mac-local' : ids[target?.host] ?? 'srv-other';\n"
             f"  const agyReady = (env.FAKE_REMOTE_AGY_READY ?? '{agy_ready_default}') !== '0';\n"
-            "  const cursorReady = env.FAKE_REMOTE_CURSOR_READY !== '0';\n"
+            "  const grokReady = env.FAKE_REMOTE_GROK_READY !== '0';\n"
             "  return {\n"
             "    getLastServerInfoMessage: () => ({ serverId, version: '0.18.1', features: { usageSources: true } }),\n"
             "    fetchWorkspaces: async () => ({ entries: JSON.parse((target?.kind === 'instance' ? env.FAKE_LOCAL_WORKSPACES : env.FAKE_REMOTE_WORKSPACES) || '[]'),\n"
             "      pageInfo: { hasMore: false } }),\n"
             "    getProvidersSnapshot: async () => ({ entries: [\n"
             "      ...(agyReady ? [{ provider: 'antigravity', enabled: true, status: 'ready' }] : []),\n"
-            "      ...(cursorReady ? [{ provider: 'cursor', enabled: true, status: 'ready' }] : []),\n"
+            "      ...(grokReady ? [{ provider: 'grok-xsub', enabled: true, status: 'ready' }] : []),\n"
             "      { provider: 'pi', enabled: true, status: 'ready' },\n"
             "    ] }),\n"
             "    listProviderModels: async (provider) => ({ models: provider === 'pi'\n"
             "      ? [{ id: 'fleet/gpt-6.2-sol', label: 'Sol', thinkingOptions: [{ id: 'medium' }, { id: 'high' }] }]\n"
-            "      : provider === 'cursor' ? [{ id: 'gemini-4-neon', label: 'Neon' }]\n"
+            "      : provider === 'grok-xsub' ? [{ id: 'grok-4.7', label: 'Grok' }]\n"
             "      : [{ id: 'gemini-4-neon', thinkingOptions: [{ id: 'high' }] }, { id: 'claude-opus-5-5', thinkingOptions: [{ id: 'high' }] }] }),\n"
             "    listProviderModes: async (provider) => ({ modes: provider === 'pi' ? []\n"
-            "      : provider === 'cursor' ? [{ id: 'force', isUnattended: true }] : [{ id: 'auto' }] }),\n"
+            "      : provider === 'grok-xsub' ? [{ id: 'default' }] : [{ id: 'auto' }] }),\n"
             "    listProviderFeatures: async ({ model }) => ({ features: [], model }),\n"
-            "    listUsageReports: async () => env.FAKE_CURSOR_USED_PCT === undefined ? { reports: [] } : { reports: [{\n"
-            "      id: 'rep-1', account: { label: 'acct-secret-label' }, sourceId: 'cursor', sourceLabel: 'Cursor',\n"
+            "    listUsageReports: async () => env.FAKE_GROK_USED_PCT === undefined ? { reports: [] } : { reports: [{\n"
+            "      id: 'rep-1', account: { label: 'acct-secret-label' }, sourceId: 'grok-xsub', sourceLabel: 'Grok',\n"
             "      fetchedAt: new Date().toISOString(),\n"
-            "      successfulAt: new Date(Date.now() - 1000 * Number(env.FAKE_CURSOR_USAGE_AGE_S ?? 5)).toISOString(),\n"
-            "      report: { status: 'available', windows: [{ id: 'third_party_usage', label: 'Third Party', usedPct: Number(env.FAKE_CURSOR_USED_PCT),\n"
+            "      successfulAt: new Date(Date.now() - 1000 * Number(env.FAKE_GROK_USAGE_AGE_S ?? 5)).toISOString(),\n"
+            "      report: { status: 'available', windows: [{ id: 'weekly', label: 'Weekly', usedPct: Number(env.FAKE_GROK_USED_PCT),\n"
             "        resetsAt: '2026-12-01T00:00:00Z' }] } }] },\n"
             "    fetchAgent: async ({ agentId }) => {\n"
             "      const agents = JSON.parse(env.FAKE_REMOTE_AGENTS || '{}');\n"
@@ -3249,7 +3249,7 @@ class OpcDeliveryTest(unittest.TestCase):
         (fake_bin / "paseo").symlink_to(paseo_real)
         env = {**os.environ, "HOME": str(scratch_home), "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
                "PASEO_AGENT_ID": agent_id}
-        for key in ("FAKE_CURSOR_USED_PCT", "FAKE_PM_CWD", "FAKE_REMOTE_AGY_READY", "FAKE_REMOTE_CURSOR_READY", "PASEO_HOME", "PASEO_HOST"):
+        for key in ("FAKE_GROK_USED_PCT", "FAKE_PM_CWD", "FAKE_REMOTE_AGY_READY", "FAKE_REMOTE_GROK_READY", "PASEO_HOME", "PASEO_HOST"):
             env.pop(key, None)
         return opc_dir, env
 
@@ -3302,7 +3302,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const unflagged = JSON.parse(JSON.stringify(flagged));
             delete unflagged.remote_targets.targets['srv-cursor-linux'].cursorOverflow;
             writeFileSync(rawTargets, JSON.stringify(unflagged.remote_targets));
-            assert.equal((await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }})).cursorStatus, 'ready');
+            assert.equal((await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }})).grokStatus, 'ready');
             await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw' }}),
               /does not report antigravity enabled and ready/);
             await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw', cursorLaunch: true,
@@ -3311,7 +3311,7 @@ class OpcDeliveryTest(unittest.TestCase):
             writeRouteInputs(unflagged);
             await assert.rejects(() => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}), /does not report antigravity enabled and ready/);
             const rawCursor = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', registry: 'raw' }});
-            assert.deepEqual([rawCursor.agyStatus, rawCursor.cursorStatus], ['missing', 'ready']);
+            assert.deepEqual([rawCursor.agyStatus, rawCursor.grokStatus], ['missing', 'ready']);
             setTargets();
             const catalog = [
               {{ id: 'fleet/claude-opus-5-5', label: 'Opus', thinkingOptions: [{{ id: 'high' }}] }},
@@ -3333,27 +3333,16 @@ class OpcDeliveryTest(unittest.TestCase):
               taskClass, scope: taskClass === 'code' ? 'preserved' : null, catalog, replacement: {{ task: readTask(taskPath), lane, target, remote, ...extra }},
             }});
 
-            // 1. No authenticated quota preflight on the Cursor host: the eligible lane fails closed (never jumps to unauthorized Sol).
-            const noUsage = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }});
-            assert.equal(JSON.stringify(noUsage).includes('acct-secret-label'), false);
-            await assert.rejects(() => resolveOn(cleanTaskPath, 'bounded-no-proof', cursorHost, noUsage), /cursor\\/gemini-4-neon.*missing or stale/);
-            // A stale successful reading is no preflight either.
-            process.env.FAKE_CURSOR_USED_PCT = '40';
-            process.env.FAKE_CURSOR_USAGE_AGE_S = '3600';
-            await assert.rejects(async () => resolveOn(cleanTaskPath, 'bounded-stale', cursorHost, await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }})),
-              /cursor\\/gemini-4-neon.*missing or stale/);
-            process.env.FAKE_CURSOR_USAGE_AGE_S = '5';
-
-            // 2. Fresh authenticated third_party_usage below the policy max -> cursor/gemini-4-neon on the configured Cursor host BEFORE Sol.
+            process.env.FAKE_GROK_USED_PCT = '40';
             const att = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }});
             // Only the usage code and its last-success time leave the reader; no figure, window, or account label.
-            assert.equal(att.cursorUsage, 'ok');
-            assert.equal(Number.isFinite(att.cursorUsageAt), true);
-            assert.equal(/usedPct|third_party_usage|acct-secret-label|:40[,}}]/.test(JSON.stringify(att)), false);
+            assert.equal(att.grokUsage, 'ok');
+            assert.equal(Number.isFinite(att.grokUsageAt), true);
+            assert.equal(/usedPct|weekly|acct-secret-label|:40[,}}]/.test(JSON.stringify(att)), false);
             const curCtx = {{ task: readTask(cleanTaskPath), lane: 'bounded-fix', target: cursorHost, remote: att }};
             const curRes = await resolveWorkerRoute({{ taskClass: 'code', scope: 'preserved', catalog, replacement: curCtx }});
             assert.equal(curRes.route.source, CURSOR_OVERFLOW_SOURCE);
-            assert.equal(curRes.provider, 'cursor/gemini-4-neon');
+            assert.equal(curRes.provider, 'grok-xsub/grok-4.7');
             assert.equal(curRes.effort, null);
             assert.equal(curRes.fast, false);
             assert.equal(curRes.nextFallback, 'pi/fleet/gpt-6.2-sol');
@@ -3375,14 +3364,14 @@ class OpcDeliveryTest(unittest.TestCase):
               route, task: readTask(cleanTaskPath), taskClass: 'code', target: cursorHost, remote, ...extra,
             }});
             const curReq = launchReq(curRes.route, curLaunchAtt);
-            assert.equal(curReq.request.provider, 'cursor/gemini-4-neon');
-            assert.deepEqual(curReq.request.settings, {{ modeId: 'force' }});
+            assert.equal(curReq.request.provider, 'grok-xsub/grok-4.7');
+            assert.deepEqual(curReq.request.settings, {{ modeId: 'default', features: {{ auto_accept: true }} }});
             assert.equal(curReq.request.serverId, 'srv-cursor-linux');
             assert.equal(validateManagedWorkerLaunch(curReq, {{ agentId: 'agt-cur-1', workspaceId: 'wks-cur-1', serverId: 'srv-cursor-linux' }}).agentId, 'agt-cur-1');
             assert.match(buildDelegatedBrief({{ role: 'worker', route: curRes.route, reason: curRes.reason, brief: 'Fix bug',
               task: readTask(cleanTaskPath), lane: 'bounded-fix', taskClass: 'code', catalog }}), /Fix bug/);
             // Caller capabilities never stand in for the authenticated Cursor launch read.
-            assert.throws(() => launchReq(curRes.route, curLaunchAtt, {{ capabilities: curLaunchAtt.cursorCapabilities }}), /takes no caller capabilities/);
+            assert.throws(() => launchReq(curRes.route, curLaunchAtt, {{ capabilities: curLaunchAtt.grokCapabilities }}), /takes no caller capabilities/);
 
             // 3. Blocker 5: caller-provided preflight is refused, and Cursor never runs off the configured Cursor host.
             const callerPreflight = {{ bounded: true, preflight: 'available', target: cursorHost, checked_at: nowIso,
@@ -3438,10 +3427,10 @@ class OpcDeliveryTest(unittest.TestCase):
             delete process.env.FAKE_PM_CWD;
             assert.equal((await resolveOn(cleanTaskPath, 'no-ancestry', cursorHost, att)).route.source, 'pace-backup');
             process.env.FAKE_PM_CWD = '/Users/example/Projects/app-pm';
-            assert.equal(launchReq(curRes.route, curLaunchAtt).request.provider, 'cursor/gemini-4-neon');
+            assert.equal(launchReq(curRes.route, curLaunchAtt).request.provider, 'grok-xsub/grok-4.7');
 
             // 6. A fresh authenticated reading at or above the policy max is positive unavailability -> Sol.
-            process.env.FAKE_CURSOR_USED_PCT = '99';
+            process.env.FAKE_GROK_USED_PCT = '99';
             const spent = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }});
             const spentRes = await resolveOn(cleanTaskPath, 'spent-lane', cursorHost, spent);
             assert.equal(spentRes.route.source, 'pace-backup');
@@ -3452,7 +3441,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // 7. 44255e3 fix 4: the exclusion is also checked on the Cursor host worktree Cursor runs in, read on the authenticated
             // launch connection: its origin must be the task's, and its origin, path, and project root carry no excluded
             // token. A worktree with no readable origin or path stops; an empty exclusion list admits no Cursor.
-            process.env.FAKE_CURSOR_USED_PCT = '40';
+            process.env.FAKE_GROK_USED_PCT = '40';
             const hostLaunch = () => readRemoteAgyTarget({{ serverId: 'srv-cursor-linux', workspace, cursorLaunch: true }});
             for (const [extra, git] of [
               [{{ projectRootPath: '/home/user/Projects/synthetic-pay-proj' }}, undefined],
@@ -3470,26 +3459,23 @@ class OpcDeliveryTest(unittest.TestCase):
               await assert.rejects(hostLaunch, /no origin or project path/);
             }}
             hostWorktree();
-            assert.equal(launchReq(curRes.route, await hostLaunch()).request.provider, 'cursor/gemini-4-neon');
+            assert.equal(launchReq(curRes.route, await hostLaunch()).request.provider, 'grok-xsub/grok-4.7');
             setRouting([]);
             assert.equal((await resolveOn(cleanTaskPath, 'empty-exclusions', cursorHost, await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }}))).route.source, 'pace-backup');
             assert.throws(() => launchReq(curRes.route, curLaunchAtt), /payment-data sensitivity or project exclusion blocks Cursor/);
             setRouting();
 
-            // 8. 44255e3 fix 5: the preflight's age is re-checked where it is used. A reading that passes the max age after
-            // it was read never authorizes Cursor at launch, and a stale spent reading never unlocks Sol at resolve.
-            process.env.FAKE_CURSOR_USAGE_AGE_S = '599';
+            process.env.FAKE_GROK_USAGE_AGE_S = '599';
             const agingOk = await hostLaunch();
-            assert.equal(agingOk.cursorUsage, 'ok');
-            process.env.FAKE_CURSOR_USED_PCT = '99';
+            assert.equal(agingOk.grokUsage, 'ok');
+            process.env.FAKE_GROK_USED_PCT = '99';
             const agingSpent = await readRemoteAgyTarget({{ serverId: 'srv-cursor-linux' }});
-            assert.equal(agingSpent.cursorUsage, 'spent');
+            assert.equal(agingSpent.grokUsage, 'spent');
             const realNow = Date.now;
             try {{
               const base = realNow();
               Date.now = () => base + 3000;
               assert.throws(() => launchReq(curRes.route, agingOk), /passing quota preflight/);
-              await assert.rejects(() => resolveOn(cleanTaskPath, 'aged-spent', cursorHost, agingSpent), /cursor\/gemini-4-neon.*missing or stale/);
             }} finally {{ Date.now = realNow; }}
         """, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)

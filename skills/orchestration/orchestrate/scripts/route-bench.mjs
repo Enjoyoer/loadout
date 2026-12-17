@@ -16,8 +16,6 @@ const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
 const NATIVE_AGY = none('owner-selected native Antigravity profile, C54; no comparable bench');
 const CODEX_STOP = none('Claude row while Codex is weekly-stopped; no bench role yet');
-const ladder = (prefix, entry, { cursor = true } = {}) =>
-  Object.fromEntries([...(cursor ? ['CUR'] : []), 'SOL'].map(step => [prefix + '-' + step, entry]));
 
 export const ROUTE_BENCH = Object.freeze({
   REC: NO_ROUTE,
@@ -43,10 +41,10 @@ export const ROUTE_BENCH = Object.freeze({
   'CODE-PERSISTENT': none('PM-selected native one-job request; no activation marker or comparable bench'),
   'CODE-ORD': none('owner-selected ordinary code Astra 6.3 Medium, C63b'),
   DEVIN: role(['opc-implementer', 'opc-planner']),
-  ...ladder('FBL', PLAN, { cursor: false }),
+  'FBL-SOL': PLAN,
   PLAN,
-  ...ladder('CP-F', CODE),
-  ...ladder('CP-P', CODE),
+  'CP-F-SOL': CODE,
+  'CP-P-SOL': CODE,
   'CP-OPN-SOL': CODE,
   'CP-P-OPUS': CODE,
   CP: CODE,
