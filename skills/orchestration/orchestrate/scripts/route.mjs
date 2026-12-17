@@ -399,6 +399,7 @@ const REFUSALS = Object.freeze({
   'forced-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'forced off-pace code route failed closed: invalid evidence or Sol backup unavailable',
   'parity-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'parity agy turn failed closed: invalid evidence or Sol backup unavailable; turn not consumed',
   'fable-closed': () => 'fable-unavailable agy ladder failed closed: invalid evidence or Sol backup unavailable',
+  'main-pm-stopped': () => 'main-pm: Claude weekly stop; Astra unavailable or Codex weekly stop; refusing',
   'weekly-stop-both': () => 'weekly stop: both claude and codex are stopped; review refused',
   'weekly-stop-escalation': () => 'claude weekly stop; Opus security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
@@ -466,17 +467,15 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   }
   if (rowId === 'PM-MAIN') {
     const def = MAIN_PM_POLICY.defaultRoute;
-    const burn = selection.inputs.burn;
-    const unavailable = burn === 'claude' ? 'published Claude burn' : nativePmUnavailable(catalog, def, ev.now);
-    const stopped = claudeStopped(ev.now) || burn === 'antigravity';
+    const unavailable = servedPi(catalog, row.output) ? null : 'Pi Opus unavailable or ambiguous';
     const chain = MAIN_PM_POLICY.fallbackChain.map(step => Object.freeze({ ...step,
-      skipped: stopped || !servesPm(catalog, 'pi', step.model, step.effort) }));
+      skipped: step.model === def.model || !servesPm(catalog, 'pi', step.model, step.effort) }));
     const eligible = chain.filter(step => !step.skipped);
     const selected = unavailable ? eligible.shift() : null;
     if (unavailable && !selected) throw Error('main-pm: ' + unavailable + '; no eligible fallback');
     const reason = selected ? 'main-pm: ' + unavailable + '; using ' + selected.provider : def.reason;
     const route = selected ? Object.freeze({ ...def, model: selected.model, reason }) : def;
-    return { route, reason, provider: selected?.provider ?? `antigravity/${def.model}`,
+    return { route, reason, provider: selected?.provider ?? 'pi/' + def.model,
       nextFallback: eligible[0]?.provider ?? null, fallbackChain: Object.freeze(chain) };
   }
   if (row.source === 'burn') {
@@ -491,7 +490,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     const model = servedPi(catalog, row.output)?.id;
     if (!model && selection.inputs.named !== 'project') throw Error(rowId + ': unavailable or ambiguous ' + row.output.model + ' ' + effort);
     const reason = kind + ' ' + rowId + ': ' + model + ' ' + effort + ', Fast off';
-    const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: row.source, model, effort, fastMode, reason });
+    const route = Object.freeze({ role: ['pm', 'main-pm'].includes(kind) ? kind : 'worker', source: row.source, model, effort, fastMode, reason });
     return { route, reason, provider: 'pi/' + model };
   }
   if (rowId === 'OPNB-STOP') {
@@ -571,7 +570,8 @@ function decide({ kind, scope, ownerRoute, catalog, task, context, state = undef
     if (preferred === 'claude' && alt) Object.assign(inputs, { quotaPreference: preferred, codexAlt: 'served' });
     else if (quotaEligible && preferred === 'codex') inputs.quotaPreference = preferred;
   }
-  if (quotaEligible && !codexStopped(inputs.weekly) && servedPi(catalog, rowOutput('PM-ASTRA'))) inputs.astra = 'served';
+  if ((quotaEligible || kind === 'main-pm' && providerStopped(inputs.weekly, 'claude')) &&
+      !codexStopped(inputs.weekly) && servedPi(catalog, rowOutput('PM-ASTRA'))) inputs.astra = 'served';
   return { selection: selectRow(inputs), ev };
 }
 
@@ -901,13 +901,13 @@ async function readPmCatalog(path, piOnly = false) {
     if (!Array.isArray(doc?.antigravity) || !Array.isArray(doc?.pi)) throw Error('PM catalog must contain target pi and antigravity arrays');
     return { pi: catalogRows(doc.pi), antigravity: catalogRows(doc.antigravity) };
   }
-  if (piOnly) return readCatalog(null, 'pi');
   // A failed read is not a successful listing with a missing model.
-  const [pi, antigravity] = await Promise.all(['pi', 'antigravity'].map(async id => {
+  const providers = piOnly ? ['pi'] : ['pi', 'antigravity'];
+  const [pi, antigravity] = await Promise.all(providers.map(async id => {
     try { return await readCatalog(null, id); }
     catch { throw Error('cannot verify ' + id + ' catalog for the PM target; retry the listing'); }
   }));
-  return { pi, antigravity };
+  return piOnly ? pi : { pi, antigravity };
 }
 async function readCatalog(path, provider = 'pi') {
   if (path) return catalogRows(readJson(path, 'catalog'));
@@ -1014,11 +1014,11 @@ async function main(argv) {
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  const nativePm = kind === 'main-pm' && (!ownerRoute || ownerRoute.model.startsWith('antigravity/')) ||
+  const nativePm = kind === 'main-pm' ? ownerRoute?.model.startsWith('antigravity/') :
     !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
   const fable = MAIN_PM_POLICY.fallbackChain[0];
-  const namedFable = kind === 'main-pm' && [fable.model, fable.provider].includes(ownerRoute?.model);
-  const catalog = nativePm || namedFable ? await readPmCatalog(flags.catalog, namedFable) : ownerRoute && !flags.catalog ? null
+  const piMain = kind === 'main-pm' && (!ownerRoute || [fable.model, fable.provider].includes(ownerRoute.model));
+  const catalog = nativePm || piMain ? await readPmCatalog(flags.catalog, piMain) : ownerRoute && !flags.catalog ? null
     : flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
     : flags.class === 'opn-browser' ? await readBrowserCatalog(flags.catalog) : await readCatalog(flags.catalog, 'pi');
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,

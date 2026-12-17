@@ -95,8 +95,10 @@ const ROWS = [
   // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
-  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false }, resolverOnly: true,
-    // C54: resolver policy only. Provider changes never move an existing PM.
+  { order: 48, id: 'PM-MAIN-ASTRA', when: { class: ['main-pm'], weekly: ['claude', 'claude-other-unknown'], astra: ['served'] }, source: 'policy-default', output: ASTRA_MEDIUM, resolverOnly: true },
+  { order: 49, id: 'PM-MAIN-STOP', when: { class: ['main-pm'], weekly: ['claude', 'claude-other-unknown', 'both'] }, refuse: 'main-pm-stopped' },
+  { order: 50, id: 'PM-MAIN', when: { class: ['main-pm'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true,
+    // C54 chain retained for Pi Opus; a Claude weekly stop bypasses the entire chain.
     fallbackChain: [
       { step: 'pi-fable', provider: 'pi/fleet/claude-fable-5-2', model: 'fleet/claude-fable-5-2', effort: 'medium', fast: false },
       { step: 'pi-opus', provider: 'pi/' + PI_OPUS, model: PI_OPUS, effort: 'medium', fast: false },
@@ -207,9 +209,10 @@ const BURN = {
 export const mainPmProjects = new Set(['config', 'work', 'personal']);
 const nativeOpus = AGY_OPUS_HIGH.model + '[1m]';
 const pmChain = ROWS.find(row => row.id === 'PM-MAIN').fallbackChain;
-export const mainPmProviders = new Map([...pmChain.map(step => [step.provider, step.model]),
+const pmProfiles = [...pmChain, { provider: 'pi/' + ASTRA_MEDIUM.model, model: ASTRA_MEDIUM.model }];
+export const mainPmProviders = new Map([...pmProfiles.map(step => [step.provider, step.model]),
   ['claude/' + nativeOpus, nativeOpus], ...[CURSOR_NEON, NEON_HIGH, AGY_OPUS_HIGH].map(r => [r.provider + '/' + r.model, r.model])]);
-export const mainPmAliases = new Map([...pmChain.map(step => [step.model, step.provider]),
+export const mainPmAliases = new Map([...pmProfiles.map(step => [step.model, step.provider]),
   [AGY_OPUS_HIGH.model, 'pi/' + PI_OPUS], [nativeOpus, 'claude/' + nativeOpus]]);
 export const LABEL_POOLS = Object.freeze({ Opus: 'claude', Sonnet: 'claude', Fable: 'claude', Sol: 'codex', Terra: 'codex', Luna: 'codex', Astra: 'codex' });
 export const providerStopped = (weekly, provider) => ['codex', 'claude'].includes(provider) &&
@@ -331,7 +334,8 @@ const matches = (when, inputs) => Object.entries(when).every(([key, values]) => 
 // preview (shown, never launched) or consumes a parity turn for these inputs.
 export function selectRow(stated) {
   const inputs = normalizeInputs(stated);
-  const burn = inputs.burn !== 'off' && !providerStopped(inputs.weekly, inputs.burn) && inputs.recorded === 'no' && inputs.owner === 'none' &&
+  const burn = !(inputs.class === 'main-pm' && providerStopped(inputs.weekly, 'claude')) &&
+    inputs.burn !== 'off' && !providerStopped(inputs.weekly, inputs.burn) && inputs.recorded === 'no' && inputs.owner === 'none' &&
     inputs.named === 'none' && inputs.esc === 'no' && !inputs.rev.startsWith('pinned-');
   const id = burn && BURN[inputs.scope === 'preserved' ? 'preserved' : inputs.class]?.[inputs.burn];
   const row = burn ? rowById(id || 'BURN-NONE') : ROUTE_ROWS.find(candidate => matches(candidate.when, inputs) &&

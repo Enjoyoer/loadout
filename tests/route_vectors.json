@@ -94,7 +94,11 @@
   }
  },
  {
-  "name": "main-pm forced pace prefers native Neon medium",
+  "name": "main-pm Claude stop uses served Astra", "inputs":{"class":"main-pm","weekly":"claude","astra":"served"},"expect":{"rowId":"PM-MAIN-ASTRA","refusal":null,"preview":true}
+ },
+ {"name":"main-pm both stopped","inputs":{"class":"main-pm","weekly":"both","astra":"served"},"expect":{"rowId":"PM-MAIN-STOP","refusal":"main-pm-stopped","preview":false}},
+ {
+  "name": "main-pm forced pace prefers Pi Opus medium",
   "inputs": {
    "class": "main-pm",
    "pace": "forced",
