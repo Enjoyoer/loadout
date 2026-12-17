@@ -4150,8 +4150,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 117314,
-      "sha256": "1bb740d36b23847cf91a50aefea9df86e817f91e82ee6ae3208202ae66e37d8e"
+      "bytes": 117250,
+      "sha256": "5d9e7ca355549201fb35044ef4a7f578722a5f1657897d978a85a9ab940b50fb"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
