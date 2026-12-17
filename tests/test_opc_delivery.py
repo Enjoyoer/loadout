@@ -1845,7 +1845,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
                     $sid, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
                 Set-Acl -LiteralPath $dir -AclObject $acl
-            """], check=True)
+            """], check=True, env={k: v for k, v in os.environ.items() if k.lower() != 'psmodulepath'})
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
             import { buildDelegatedBrief } from '__ROUTING__';
