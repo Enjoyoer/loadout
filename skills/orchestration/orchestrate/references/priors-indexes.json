@@ -7,13 +7,8 @@
   "pm": "aa-automationbench-aa",
   "research": "aa-omniscience-v1-1",
   "sites": "vals-vibe-code-v1-1-1",
-  "ui-design": "frontier-design",
   "screen": "aa-automationbench-aa",
   "opn-browser": "aa-automationbench-aa",
-  "ui-check": "aa-gdp-pdf",
-  "watcher": "arena-agent-bash-reliability",
-  "smoke": "arena-agent-bash-reliability",
   "call-coach": "arena-text-multi-turn",
-  "advisor": "aa-hle-diamond",
   "scout": "swe-atlas-qna-v1-1"
 }
