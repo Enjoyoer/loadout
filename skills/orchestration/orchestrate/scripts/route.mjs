@@ -30,7 +30,7 @@ import {
 } from './remote-target.mjs';
 import {
   publishedDevinReady, publishedQuotaHolds, publishedRouting, readOwnerOnlyText, validPaceKeys,
-  lastRouteInputsRead, publishedQuotaPreference, publishedBurn, utcTime, publishedWeeklyStop, readRouteInputs, withRouteInputs,
+  lastRouteInputsRead, publishedOpusOverflow, publishedQuotaPreference, publishedBurn, utcTime, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
 import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
@@ -489,7 +489,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   if (row.source === 'burn') {
     const { provider, model, effort } = row.output;
     if (!servesPm(catalog, provider, model, effort)) throw Error(`${rowId}: the ${provider} catalog does not serve exactly ${model} ${effort}`);
-    const reason = 'published burn: ' + provider;
+    const reason = selection.burn === 'off' ? 'Claude weekly overflow: ' + provider : 'published burn: ' + provider;
     const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: 'burn', kind, provider, model, effort, fastMode: false, reason });
     return { route, reason, provider: provider + '/' + model };
   }
@@ -539,10 +539,12 @@ const QUOTA_ROWS = { research: 'RESEARCH-QUOTA', code: 'CODE-QUOTA-OPUS', smoke:
 const STOP_ALT_ROWS = { code: 'CODE-STOP-OPUS', pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS };
 // The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
 const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
+const overflowEligible = (kind, now) => ['pm', 'review', 'review-security'].includes(kind) && publishedOpusOverflow(now);
 function decide({ kind, scope, ownerRoute, catalog, task, context, state = undefined, pre = null, localSrv, now, named = null,
   escalation = false, round = null, quotaEligible = false, projectOverride = false }) {
   const burn = ownerRoute || named || projectOverride || round || escalation ? 'off' : publishedBurn(now);
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
+    opusOverflow: overflowEligible(kind, now) ? 'on' : 'off',
     burn, weekly: publishedWeeklyStop(now), esc: escalation ? 'yes' : 'no' };
   let ev = { now };
   if (!ownerRoute) {
@@ -1031,7 +1033,7 @@ async function main(argv) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
   const nativePm = kind === 'main-pm' && (!ownerRoute || ownerRoute.model.startsWith('antigravity/')) ||
-    !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
+    !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity' || overflowEligible(kind));
   const fable = MAIN_PM_POLICY.fallbackChain[0];
   const namedFable = kind === 'main-pm' && [fable.model, fable.provider].includes(ownerRoute?.model);
   const catalog = nativePm || namedFable ? await readPmCatalog(flags.catalog, namedFable) : ownerRoute && !flags.catalog ? null

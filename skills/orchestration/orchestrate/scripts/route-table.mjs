@@ -16,6 +16,7 @@ export const INPUTS = Object.freeze({
   named: ['none', 'unstuck', 'opn-code', 'persistent', 'project'], // project: a PM override's own fallback, never a CLI --named start
   devin: ['no', 'ready'],
   quotaPreference: ['none', 'codex', 'claude'], // effective only for a flexible, unconstrained baseline
+  opusOverflow: ['off', 'on'],
   burn: ['off', 'claude', 'codex', 'antigravity'],
   opus: ['no', 'served'],
   astra: ['no', 'served'], // exact served effort for the selected policy
@@ -114,6 +115,11 @@ const ROWS = [
   // or quota stop: the resolver has no authenticated outcome bound to that named start. Do not bypass the launch gate.
   { order: 60, id: 'PM-UNSTUCK', when: { class: ['pm'], named: ['unstuck'], opus: ['served'] }, source: 'policy-default', output: OPUS_HIGH, resolverOnly: true },
   { order: 65, id: 'PM-UNSTUCK-SOL', when: { class: ['pm'], named: ['unstuck'] }, source: 'policy-default', output: SOL_HIGH, resolverOnly: true },
+  // Temporary 2026-12-17 Claude weekly window. Keep named projects and ordinary Astra picks unchanged.
+  { order: 65.5, id: 'PM-AGY-OPUS', when: { class: ['pm'], named: ['none'], opusOverflow: ['on'] },
+    anyOf: [{ weekly: ['codex', 'codex-other-unknown', 'both'] }, { quotaPreference: ['claude'] },
+      { astra: ['no'], sol: ['no'] }, { astra: ['no'], weekly: ['default', 'claude-other-unknown'], quotaPreference: ['none'] }],
+    source: 'burn', output: AGY_OPUS_HIGH, resolverOnly: true },
   // A published Codex weekly stop is hard: it outranks pace and the quota preference. The default PM takes the exact
   // served Opus medium; with none, or Claude stopped too, it refuses.
   { order: 66, id: 'PM-STOP-OPUS', when: { class: ['pm'], named: ['none', 'project'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'policy-default', output: OPUS_MEDIUM, resolverOnly: true },
@@ -163,6 +169,8 @@ const ROWS = [
     source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // Decision 448: a review of a task whose recorded code lanes ran an Anthropic model runs on Sol, Fast off (decision 452).
+  { order: 348, id: 'REV-AGY-OPUS', when: { class: ['review', 'review-security'], rev: ['other', 'unknown'],
+      opusOverflow: ['on'], esc: ['no'], sec: ['none'] }, source: 'burn', output: AGY_OPUS_HIGH },
   { order: 349, id: 'REVIEW-STOP', when: { class: ['review', 'review-security'], weekly: ['both'] }, refuse: 'weekly-stop-both' },
   { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
   // Owner 2026-12-08 ("Frontier: review Opus xhigh"): the general review default is Opus xhigh, Fast off.

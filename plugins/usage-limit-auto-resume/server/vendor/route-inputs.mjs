@@ -132,7 +132,9 @@ export function evaluateAgyQuotaProjection(doc, now = Date.now()) {
 
 const modelFlags = flags => exactKeys(flags, QUOTA_MODELS) && QUOTA_MODELS.every(model => typeof flags[model] === 'boolean');
 const validQuota = quota => quota === null || ((exactKeys(quota, ['as_of', 'expires_at', 'held']) ||
-  exactKeys(quota, ['as_of', 'expires_at', 'held', 'available']) && modelFlags(quota.available)) &&
+  (exactKeys(quota, ['as_of', 'expires_at', 'held', 'available']) ||
+    exactKeys(quota, ['as_of', 'expires_at', 'held', 'available', 'opus_overflow_until']) &&
+    utcTime(quota.opus_overflow_until) != null) && modelFlags(quota.available)) &&
   utcTime(quota.as_of) != null && utcTime(quota.expires_at) != null && utcTime(quota.as_of) < utcTime(quota.expires_at) &&
   modelFlags(quota.held));
 function validRemoteTargets(doc) {
@@ -394,6 +396,13 @@ export const publishedRouting = (now = Date.now()) => readRouteInputs(now)?.rout
 export function publishedDevinReady(now = Date.now()) {
   const devin = readRouteInputs(now)?.devin;
   return devin != null && devin.ready === true && utcTime(devin.as_of) <= now && now < utcTime(devin.expires_at);
+}
+// 2026-12-17 weekly window: publisher leases Claude seven_day >= 90% or weekly stop AND 3p-5h left > 0.20.
+// The publisher caps the lease at the weekly reset and source expiry; never extend it by republishing.
+export function publishedOpusOverflow(now = Date.now()) {
+  const quota = readRouteInputs(now)?.agy_quota, model = 'claude-opus-5-5-high';
+  return quota != null && utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at) &&
+    now < utcTime(quota.opus_overflow_until) && quota.available?.[model] === true && !quota.held[model];
 }
 export function publishedQuotaHolds(now = Date.now()) {
   const quota = readRouteInputs(now)?.agy_quota;
