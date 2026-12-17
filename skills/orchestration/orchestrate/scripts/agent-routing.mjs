@@ -7,7 +7,7 @@ import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteOverflowStep, verifiedRemote,
 } from './remote-target.mjs';
 import { publishedRouting, withRouteInputs } from './route-inputs.mjs';
-import { LADDERS } from './route-ladders.mjs';
+import { FORMER_REVIEW_RUNGS, LADDERS } from './route-ladders.mjs';
 import { INPUTS, isRowId, requireBrowserModel, RETIRED_ROWS, rowById, rowOutput, selectRow, ROUTE_ROWS, LABEL_POOLS } from './route-table.mjs';
 export { LABEL_POOLS };
 
@@ -69,9 +69,8 @@ export function exactClaudeRow(rows, rule) {
 // A route selected under a Codex stop takes the exact admission: the stop classes' rows and stopped ordinary code.
 const stopAdmission = route => codexStopRoute(route) || (ordinaryCodeRoute(route) && [ORDINARY_OPUS_STOP_REASON, STOP_XH_REASON, QUOTA_OPUS_REASON].includes(route.reason));
 export const codexStopRoute = route => codexStopRule(route) != null;
-// Decision 448: a review or review-security lane of a task whose recorded code lanes ran an Anthropic model takes the
-// exact Pi Sol row of its class (REV-SOL, RSEC-SOL), recorded as a task default like the ordinary code row.
-export const SOL_REVIEW_ROUTES = Object.freeze({ review: rowOutput('REV-SOL'), 'review-security': rowOutput('RSEC-SOL') });
+// Historical ordinary Sol reviews and the unchanged security Sol row retain their exact identities for replay.
+export const SOL_REVIEW_ROUTES = Object.freeze({ review: rowOutput('REV-QUOTA-SOL'), 'review-security': rowOutput('RSEC-SOL') });
 export const CODE_SCOPES = Object.freeze(['ordinary', 'preserved']);
 // Opus medium was the on-pace ordinary code default until the owner's 2026-12-08 frontier pick; now a retired row read
 // only for recorded lanes and the Claude quota preference's served check.
@@ -133,7 +132,9 @@ export const solReviewRoute = route => route?.source === 'task-default' &&
 export function ladderRule(route) {
   if (route?.rungId == null) return null;
   const [, id, number] = /^([A-Z-]+)-([1-9])$/.exec(route.rungId) ?? [];
-  const step = LADDERS[id]?.[number - 1];
+  const current = LADDERS[id]?.[number - 1];
+  const former = FORMER_REVIEW_RUNGS[route.rungId];
+  const step = former && route.model === former.model && route.effort === former.effort ? former : current;
   const base = rowById(id);
   if (!step || !base?.when.class.includes(route.kind) || base.source !== route.source ||
       route.model !== step.model || route.effort !== step.effort || route.fastMode !== step.fastMode) {

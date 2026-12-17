@@ -119,9 +119,9 @@ const ROWS = [
     source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // The author lock is also checked against the resolved model, including overrides.
-  { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
-  // Owner 2026-12-08 ("Frontier: review Opus xhigh"): the general review default is Opus xhigh, Fast off.
-  { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'xhigh') },
+  { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Astra', 'low', { model: 'fleet/gpt-6.3-astra' }) },
+  // Revised C163: ordinary reviews prefer the former low-band profiles.
+  { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Sonnet', 'xhigh', { model: PI_SONNET }) },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { weekly: ['claude', 'claude-other-unknown', 'both'] }, code: 'claude-weekly-stop' },
@@ -189,6 +189,7 @@ const RETIRED = [
   // Sol high ran Fast off before decision 327 and Fast on after it, until decision 411a.
   { id: 'R-REV-SOL-FAST', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: true }) },
   { id: 'R-REV-SOL', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
+  { id: 'R-REV-OPUS-XH', class: 'review', output: Object.freeze({ label: 'Opus', effort: 'xhigh', fastMode: false }) },
   // Opus high before decision 332, then Sol xhigh, Fast on until decision 411a.
   { id: 'R-RSEC-OPUS', class: 'review-security', output: Object.freeze({ label: 'Opus', effort: 'high', fastMode: false }) },
   { id: 'R-RSEC-SOL-FAST', class: 'review-security', output: Object.freeze({ label: 'Sol', effort: 'xhigh', fastMode: true }) },
