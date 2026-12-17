@@ -733,7 +733,10 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   if (task.ui === true) throw Error('retired route class: ui-design; use a code task');
   requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
-  if (recorded) return { entry: recorded, admission: null };
+  if (recorded) {
+    requireBrowserModel(taskClass ?? recorded.class ?? route.kind, route.model);
+    return { entry: recorded, admission: null };
+  }
   const specialSource = SPECIAL_SOURCES.includes(route?.source);
   // The ordinary code default takes no admission and consumes no decision 359 turn (decision 443a).
   const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
@@ -762,6 +765,7 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   // owner-named route with no live stamp the row its shape derives to; never a caller's value.
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
   task.routes = { ...(task.routes ?? {}), [lane]: { route: structuredClone(route), reason, recorded_at: new Date().toISOString(),
+    ...(laneClass && !route.kind ? { class: canonicalWorkerClass(laneClass) } : {}),
     ...(head ? {head_sha: head} : {}), ...(round?.agentId ? {fallback_of: round.of, unavailable: round.unavailable} : {}),
     ...(reviewSecurity.has(route) ? { security: reviewSecurity.get(route) } : {}), ...(rowId ? { rowId } : {}) } };
   return { entry: task.routes[lane], admission };
@@ -828,7 +832,7 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
       'without route flags, or resolve a new lane');
   }
   const provider = providerForRoute(recorded.route, recorded.route.kind);
-  requireBrowserModel(canonicalWorkerClass(flags.class ?? recorded.route.kind), recorded.route.model);
+  requireBrowserModel(canonicalWorkerClass(flags.class ?? recorded.class ?? recorded.route.kind), recorded.route.model);
   // The record replays unchanged; fast is the Fast it launches with (launchFastMode, decision 452), read against an
   // explicitly supplied --catalog (never fetched here). A reason recorded with another Fast is labelled historical.
   const fast = launchFastMode(recorded.route, catalog, recorded);
