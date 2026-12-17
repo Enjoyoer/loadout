@@ -174,8 +174,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4974,
-      "sha256": "28023a4af6f127e85b6642695c199410b79520ef78cd49826e004deff632283c"
+      "bytes": 4972,
+      "sha256": "96cef883bda1250792e9d5d514c7fcdc5237b8d5eb1c3c7749abb693a7ac06fd"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -3928,8 +3928,8 @@
     {
       "path": "plugins/merged-worker-archiver/test/finished.test.ts",
       "plugin": "merged-worker-archiver",
-      "bytes": 7873,
-      "sha256": "a0b42a4c0168888920f1e2df14f716e93c3071ffd2e8308b33fc2c77af18cef3"
+      "bytes": 8532,
+      "sha256": "e9453ec96092255a924c076d72aebdf713980d86a2204d56dd8b0fb7e8d184e0"
     },
     {
       "path": "plugins/merged-worker-archiver/test/hidden-dirty.test.ts",
