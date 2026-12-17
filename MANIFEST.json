@@ -251,8 +251,8 @@
       "path": "skills/orchestration/orchestrate/references/priors-indexes.json",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2099,
-      "sha256": "7365e564912577c8ce93d6a4b8d99e421a8ce5bb64171124aadf55849eef8cd1"
+      "bytes": 621,
+      "sha256": "92cb26770e2eb54432a7788898787c8e5564db891aa680c34527f43cecbbfab1"
     },
     {
       "path": "skills/orchestration/orchestrate/references/recovery.md",
