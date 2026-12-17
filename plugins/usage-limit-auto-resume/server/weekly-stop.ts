@@ -7,7 +7,6 @@
 // publisher's atomic replace retries for about 1 s (Atomics.wait), blocking this plugin process meanwhile. Both happen
 // only on a move decision.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
@@ -15,6 +14,7 @@ import { errorLine } from "./alert.ts";
 import { isMainPm, type Profile } from "./fallback.ts";
 import type { AgentSnapshot } from "./model.ts";
 import { agentPool, type QuotaPool } from "./quota.ts";
+import { probe } from "./vendor/fs-probe.ts";
 import { readRouteInputs, routeInputsPath, utcTime } from "./vendor/route-inputs.mjs";
 
 export type WeeklyStop = "clear" | "blocked" | "unknown";
@@ -65,7 +65,7 @@ export async function routeProfile(agent: AgentSnapshot): Promise<Profile | stri
     const lines = stripVTControlCharacters(stderr ?? "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     // An uncaught Node exception can start with a file and source excerpt before the diagnostic.
     const first = lines.find(line => /^\w*Error(?: \[\w+\])?:/.test(line)) ?? lines[0] ?? "";
-    const why = !existsSync(script) ? "missing route.mjs; check LOADOUT_PI_ROOT"
+    const why = (await probe(script, { follow: true })) === null ? "missing route.mjs; check LOADOUT_PI_ROOT"
       : killed ? "resolver timed out"
       : error instanceof SyntaxError ? "invalid resolver JSON"
       : !first || /^(?:at |node:|Node\.js |file:|[A-Za-z]:[\\/]|\/)/.test(first) ? "resolver failed without a diagnostic"
