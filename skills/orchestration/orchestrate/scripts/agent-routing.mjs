@@ -24,12 +24,8 @@ export function isValidModelId(value) {
 
 // Every route constant below is a view of a row of the one policy table (route-table.mjs); none restates a model,
 // effort or Fast of its own.
-export const FIXED_ROLE_ROUTES = Object.freeze({ scout: rowOutput('SCOUT') });
-// Fixed routes a role ran before a change (retired rows). A route recorded as one of them still validates and launches
-// on it; a new launch takes the current fixed route.
 const retiredOutputs = key => Object.freeze(Object.fromEntries([...new Set(RETIRED_ROWS.filter(row => row[key]).map(row => row[key]))]
   .map(name => [name, Object.freeze(RETIRED_ROWS.filter(row => row[key] === name).map(row => row.output))])));
-const FORMER_FIXED_ROLE_ROUTES = retiredOutputs('role');
 
 // Class defaults and stop alternatives come from the same rows used for resolution.
 const workerRowsByClass = ROUTE_ROWS.filter(r => r.source === 'task-default' && r.when.class.length === 1);
@@ -113,13 +109,14 @@ export const WORKER_CLASS_ALIASES = Object.freeze({
   // Owner 2026-12-06: browser and computer use are one screen class.
   browser: 'screen', 'computer-use': 'screen', cuse: 'screen',
 });
-// The pre-7.53 ui class name, kept as a compatibility alias of ui-design.
-const OWNER_RULE_ALIASES = Object.freeze({ ui: 'ui-design' });
-export const canonicalWorkerClass = kind => Object.hasOwn(WORKER_CLASS_ALIASES, kind ?? '') ? WORKER_CLASS_ALIASES[kind]
-  : Object.hasOwn(OWNER_RULE_ALIASES, kind ?? '') ? OWNER_RULE_ALIASES[kind] : kind;
+export const canonicalWorkerClass = kind => Object.hasOwn(WORKER_CLASS_ALIASES, kind ?? '') ? WORKER_CLASS_ALIASES[kind] : kind;
 // Reading a task must not depend on whether every recorded lane can still launch.
 export function rejectRetiredClass(taskClass, route) {
   if (taskClass === 'browser-hard' || route?.kind === 'browser-hard') throw Error('browser-hard is retired; use --class screen');
+  for (const kind of [taskClass, route?.kind]) {
+    if (kind === 'smoke') throw Error('smoke is retired; use --class code');
+    if (['watcher', 'advisor', 'ui', 'ui-design', 'ui-check', 'scout', 'other'].includes(kind)) throw Error('retired route class: ' + kind);
+  }
 }
 const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
 // Match ordinary task defaults without relaxing the preserved or owner-named code minimum.
@@ -147,7 +144,7 @@ function ruleRow(rows, rule, exact = false) {
   }
   if (!rule.model) return resolveCatalogLabel(rows, rule.label);
   const matches = rows?.filter(row => matchesModelId(row?.id, rule.model) && row.label === rule.label && row.isSelectable !== false) || [];
-  if ([WORKER_DEFAULT_ROUTES.watcher, WORKER_DEFAULT_ROUTES['call-coach']].includes(rule) &&
+  if (rule === WORKER_DEFAULT_ROUTES['call-coach'] &&
       matches.length === 1 && rows.some(row => row?.id === rule.model && row.label !== rule.label)) {
     throw Error(`catalog must have exactly one ${rule.model} row`);
   }
@@ -158,17 +155,6 @@ function ruleRow(rows, rule, exact = false) {
 // rebuilds on it, any route on that label in the class keeps its Fast rule, and no new task default takes it.
 const FORMER_CLASS_ROUTES = retiredOutputs('class');
 // Each label draws on one provider's quota pool.
-// Owner rules for whole lanes. They resolve to owner-explicit routes, so nothing adjusts them.
-// ui-design (read-only spec and static mockup) and ui-check (read-only compare of after-screenshots to the mockup) are
-// Fable lanes, like the plan class; the build goes to a code lane (owner rule).
-const FABLE_RULE = Object.freeze({ label: rowOutput('UI').label, effort: rowOutput('UI').effort, fastMode: rowOutput('UI').fastMode });
-export const OWNER_RULE_ROUTES = Object.freeze({
-  'ui-design': Object.freeze({ ...FABLE_RULE, reason: 'ui-design: owner rule, Fable high, no GPT, read-only' }),
-  'ui-check': Object.freeze({ ...FABLE_RULE, reason: 'ui-check: owner rule, Fable high, no GPT, read-only' }),
-});
-export const UI_CLASSES = Object.freeze(Object.keys(OWNER_RULE_ROUTES));
-const uiClass = kind => UI_CLASSES.includes(canonicalWorkerClass(kind));
-// UI work never uses GPT models or the ChatGPT web lane (owner rule).
 export const GPT_WEB_LABELS = Object.freeze(['Sol', 'Terra', 'Luna', 'Astra', 'Web Pro', 'Web Extra']);
 const GPT_WEB_MODEL = /(?:^|\/)(?:gpt-|chatgpt-web\/)/i;
 export function isGptOrWebRoute(route, catalog = null) {
@@ -211,17 +197,10 @@ const namesLabel = (model, label) => new RegExp(`(?:^|[/._-])${label.toLowerCase
 const isGptOrWebModel = (model, rows) => GPT_WEB_MODEL.test(model ?? '') ||
   GPT_WEB_LABELS.includes(rows?.find(row => namesRow(row, model))?.label);
 
-// A ui-design or ui-check lane records and launches only Fable high, Fast off, never a GPT or web model (owner rule).
-// With a catalog the model must be its Fable row; without one (a brief, a record) the model id must name Fable.
-export function isUiRoute(route, catalog = null) {
-  const rule = FABLE_RULE, rows = Array.isArray(catalog) ? catalog : catalog?.pi;
-  return route?.effort === rule.effort && route.fastMode === rule.fastMode && !isGptOrWebModel(route.model, rows) &&
-    (rows ? namesRow(resolveCatalogLabel(rows, rule.label), route.model) : namesLabel(route.model, rule.label));
-}
-
 // Fable runs only at high with Fast off, in any lane and for any route, classless or not (owner rule).
 // A model is a label's by its catalog row or, without one, by its name.
 const labelModel = (model, label, rows) => rows?.find(row => namesRow(row, model))?.label === label || namesLabel(model, label);
+const FABLE_RULE = rowOutput('PLAN');
 const isFableModel = (model, rows) => labelModel(model, FABLE_RULE.label, rows);
 const fableProblem = (route, rows = null) => isFableModel(route?.model, rows) &&
   !(route.effort === FABLE_RULE.effort && route.fastMode === FABLE_RULE.fastMode) ? 'Fable runs only at high with Fast off' : null;
@@ -229,9 +208,7 @@ function requireFableRule(route, rows = null) {
   const problem = fableProblem(route, rows);
   if (problem) throw Error(`${problem} (owner rule)`);
 }
-// A Luna class (Fast on, owner 2026-11-17) takes no route with Fast off, owner-named or not, and neither does a route
-// on a former Fast-on Luna label of its class (a watcher on Luna).
-const FAST_REQUIRED_LABEL = rowOutput('SMOKE').label;
+const FAST_REQUIRED_LABEL = rowOutput('SITES').label;
 // Decision 452 compatibility: before 452 the PM-named Sol review commands recorded exactly this owner-named shape (no
 // kind, so no class) with Fast on. A recorded lane of this shape launches Fast off unless its recorded reason is
 // OWNER_FAST_REASON, which recording (route.mjs recordLane) writes only for a fresh resolveWorkerRoute authorization
@@ -271,21 +248,17 @@ function classFastProblem(route, taskClass, rows = null) {
   return former?.fastMode && former.label === FAST_REQUIRED_LABEL ? `a ${kind} route on ${former.label} runs Fast on (owner 2026-11-17)` : null;
 }
 
-// The owner's hard rules for a lane class bind every route, whatever its source says: ui-design and ui-check are exactly
-// Fable high, Fast off, these classes never run a GPT or web model (code admits only its ordinary Terra default, recorded Sol or Astra defaults, and the
-// off-pace backup), Fable never runs at another level, a Fast-on class
-// never runs Fast off, and no route runs below its class minimum. Inside them an owner-named route keeps its model and
-// effort. A class in FORMER_CLASS_MINIMUMS keeps a lower floor than its default for the routes it names there.
+// Owner-named routes keep their model and effort within class minimums and hard rules.
+// A class in FORMER_CLASS_MINIMUMS keeps a lower floor for the routes it names there.
 const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 // A class's floor below its default: review-security ran only non-GPT routes at high or above before decision 332 (an
 // Opus, Sonnet or Fable lane), and those recorded non-GPT lanes still rebuild (gpt: false, fresh: false); review keeps
 // its high floor for any model, fresh or recorded, under the owner's 2026-12-08 Opus xhigh default, so recorded Opus or
 // Sol high lanes and owner-named high review routes stay as they were.
 // screen ran Sol medium before the owner's 2026-12-08 Terra high default: recorded lanes still rebuild, and an owner-named
-// screen route at medium stays valid fresh too. Recorded watchers can predate Terra medium.
+// screen route at medium stays valid fresh too.
 const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
   screen: Object.freeze({ effort: 'medium', gpt: true, fresh: true }),
-  watcher: Object.freeze({ effort: 'low', gpt: true, fresh: false }),
   review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
 function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
@@ -300,13 +273,12 @@ function laneProblem(route, taskClass, rows, recorded = false) {
     if (unapprovedDevinFirst(route)) return `recorded ${route.source} is not its approved runtime`;
   }
   const offPace = offPaceRoute(route), devinFirst = devinFirstRoute(route);
-  if (uiClass(taskClass)) return offPace || devinFirst || isUiRoute(route, rows) ? null : `a ${taskClass} lane runs only Fable high, Fast off`;
   const ownerRule = fableProblem(route, rows) ?? classFastProblem(route, taskClass, rows);
   if (ownerRule) return ownerRule;
   // Ordinary code uses its selected row's minimum.
   const ordinary = taskClass === 'code' && ordinaryCodeRoute(route);
   // A Sol review row (decision 448, quota preference, weekly switch) keeps its own high level under the Opus xhigh default,
-  // and a Codex-stop row its own level under its class default (watcher Sonnet low under medium).
+  // and a Codex-stop row its own level under its class default.
   const rule = ordinary || ((solReviewRoute(route) || codexStopRoute(route) || nativeStopRule(route)) && canonicalWorkerClass(route.kind) === taskClass)
     ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
@@ -323,9 +295,9 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   return !backup && effortOrder.indexOf(route.effort) < minimum
     ? `effort ${route.effort} is below the ${taskClass} minimum ${effortOrder[minimum]}` : null;
 }
-const knownClass = taskClass => Object.hasOwn(WORKER_DEFAULT_ROUTES, canonicalWorkerClass(taskClass) ?? '') || uiClass(taskClass);
+const knownClass = taskClass => Object.hasOwn(WORKER_DEFAULT_ROUTES, canonicalWorkerClass(taskClass) ?? '');
 // A task default runs its class's own model: with a catalog exactly the class's row, without one a model id that names
-// the class's label (the name rule of the UI check), failing closed.
+// the class's label, failing closed.
 function defaultIdentityProblem(route, rows) {
   const rule = defaultRule(route);
   if (rows) return classModelId(route.kind, ruleRow(rows, rule, stopAdmission(route)).id) === classModelId(route.kind, route.model) ? null : `${route.model} is not the ${route.kind} class's ${rule.label} model`;
@@ -378,28 +350,11 @@ export function resolveCatalogLabel(catalog, label) {
   return matches[0];
 }
 
-export function materializeFixedRoute(role, catalog, surface = 'pi') {
-  if (!Object.hasOwn(FIXED_ROLE_ROUTES, role)) throw Error(`unknown fixed role: ${role}`);
-  return materializeRule(FIXED_ROLE_ROUTES[role], catalog, surface);
-}
-
-// Maps a fixed-role rule that validateFixedRoute returned (the current route or a former approved one) to the catalog.
-function materializeRule(rule, catalog, surface) {
-  const provider = surface === 'pi' ? 'pi' : rule.fallbackProvider;
-  const rows = Array.isArray(catalog) && surface === 'pi' ? catalog : catalog?.[provider];
-  const row = resolveCatalogLabel(rows, rule.label);
-  if (rule.effort && !row.thinkingOptions?.some(option => option.id === rule.effort)) {
-    throw Error(`${rule.label} does not serve required thinking ${rule.effort}; use an explicitly selected fallback catalog`);
-  }
-  return { ...rule, model: row.id, provider: `${provider}/${row.id}` };
-}
-
-// While Claude is off pace (owner decision 314a, 2026-11-21; extended to default plan, ui-design and ui-check by
 // Native Antigravity profiles are PM-only. Replacement receipts are historical records, not launch authority.
 export const RETIRED_REPLACEMENT = 'Antigravity Worker replacement retired; preserve this record and resolve a new lane';
 export const OFF_PACE_CLASSES = Object.freeze(['code']);
-export const LEGACY_OFF_PACE_CLASSES = Object.freeze(['code', 'plan', 'ui-design', 'ui-check']);
-export const DEVIN_FIRST_CLASSES = Object.freeze(['code', 'plan', 'ui-design', 'ui-check']);
+export const LEGACY_OFF_PACE_CLASSES = Object.freeze(['code', 'plan']);
+export const DEVIN_FIRST_CLASSES = Object.freeze(['code', 'plan']);
 export const OPUS_REPLACEMENT_RUNTIME = rowOutput('CP-F-OH');
 export const REPLACEMENT_RUNTIME = rowOutput('CP-F-NH');
 // These IDs still identify the two pools when checking backup eligibility.
@@ -901,15 +856,14 @@ function recordedFormerDefault(route, taskClass, rows) {
 
 // The Worker route a brief or request is built from, bound to its destination task (as readTask returns it), lane, and
 // intended class when given. Task records are bookkeeping, not routing authority, so the class comes from the caller: a
-// UI task's lanes are ui-design (the default) or ui-check, and any other bound lane names its taskClass. A lane with a recorded route takes only that route
+// bound lane names its taskClass. A lane with a recorded route takes only that route
 // and rebuilds under validateRebuild; a fresh lane is checked as new and against its class.
 function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClass = null, catalog = null } = {}) {
   rejectRetiredClass(taskClass, route);
   requireWorkerModel(route?.model, catalog);
   if (task != null && (typeof task !== 'object' || Array.isArray(task))) throw Error('destination task must be a task record');
   if (taskClass != null && !knownClass(taskClass)) throw workerRouteUnresolved();
-  const laneClass = uiTaskLaneClass(task, taskClass);
-  if (task != null && task.ui !== true && taskClass == null) throw Error('a Worker bound to a task record needs its lane class (taskClass)');
+  if (task != null && taskClass == null) throw Error('a Worker bound to a task record needs its lane class (taskClass)');
   const rows = workerRows(catalog);
   if (offPaceRoute(route)) {
     if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
@@ -929,21 +883,18 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
     validateRecordedWorkerRoute(route);
     if (unapprovedDevinFirst(route)) throw Error(`recorded ${route.source} is not its approved runtime; the lane stops`);
   } else {
-    if (task?.ui === true && route.source !== 'burn' && !isUiRoute(route, rows)) {
-      throw Error(`UI task: a ${laneClass} lane launches only Fable high, Fast off (owner rule); the build goes to a code task`);
-    }
     requireFableRule(route, rows);
   }
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) {
     // No pre-448 Sol Fast-off security default existed. Only the class-bound 448 record adds it.
-    if (solReviewRoute(route) && laneClass === 'review-security' && recorded.rowId !== 'RSEC-SOL') {
+    if (solReviewRoute(route) && taskClass === 'review-security' && recorded.rowId !== 'RSEC-SOL') {
       throw Error('recorded Sol security default lacks its RSEC-SOL row; cannot rebuild');
     }
-    return validateRebuild(route, laneClass, rows);
+    return validateRebuild(route, taskClass, rows);
   }
   const valid = validateWorkerRoute(route);
-  if (laneClass != null) validateLaneClass(route, laneClass, rows);
+  if (taskClass != null) validateLaneClass(route, taskClass, rows);
   else if (route.source === 'task-default') {
     const problem = defaultIdentityProblem(route, rows);
     if (problem) throw Error(`task-default Worker route must match its Pi catalog label (${problem})`);
@@ -951,17 +902,9 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
   return valid;
 }
 
-// A UI task holds only the read-only Fable lanes: ui-design (the default) and ui-check. The build, copy, and logic go to a
-// normal code task (owner rule). Returns the lane's canonical class.
-export function uiTaskLaneClass(task, taskClass) {
-  if (task?.ui !== true) return taskClass;
-  const laneClass = canonicalWorkerClass(taskClass ?? 'ui-design');
-  if (!uiClass(laneClass)) throw Error('UI task: its lanes take ui-design or ui-check (owner rule); the build goes to a code task');
-  return laneClass;
-}
 
 export const workerRouteUnresolved = () => Error('Worker route unresolved; ask the owner for the exact model and effort ' +
-  `(task classes: ${[...Object.keys(WORKER_DEFAULT_ROUTES), ...Object.keys(OWNER_RULE_ROUTES)].join(', ')})`);
+  `(task classes: ${Object.keys(WORKER_DEFAULT_ROUTES).join(', ')})`);
 
 // An owner-named model and effort always win unadjusted; otherwise the task class selects a catalog label and runs it
 // at the class default. Without a live row, static inputs do not claim Opus is served.
@@ -975,9 +918,6 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
     requireWorkerModel(ownerRoute.model, rows);
     validateWorkerRoute(ownerRoute);
     requireFableRule(ownerRoute, rows);
-    if (uiClass(taskKind) && isGptOrWebRoute(ownerRoute, rows)) {
-      throw Error(`${taskKind} work never uses a GPT or web model (owner rule); name a Claude model or use the ${taskKind} class route`);
-    }
     const fast = classFastProblem(ownerRoute, taskKind, rows);
     if (fast) throw Error(`${fast}; name the route with Fast on or use the class route`);
     if (knownClass(taskKind)) validateLaneClass(ownerRoute, taskKind, rows);
@@ -986,13 +926,12 @@ export function selectWorkerRoute({ ownerRoute = null, taskKind = null, catalog,
   // With no row from the live resolver, the class's row for the static inputs (class and scope) of the one table.
   const id = rowId ?? selectRow(staticInputs(taskKind, scope)).rowId;
   const selected = rowById(id);
-  if (!selected?.when?.class?.includes(taskKind) || (id !== 'UI' && selected.source !== 'task-default')) throw workerRouteUnresolved();
+  if (!selected?.when?.class?.includes(taskKind) || selected.source !== 'task-default') throw workerRouteUnresolved();
   const rule = selected.output, row = ruleRow(rows, rule, ['CODE-STOP-OPUS', 'RESEARCH-QUOTA'].includes(id)), effort = rule.effort;
   requireWorkerModel(row.id, rows);
   if (!row.thinkingOptions?.some(option => option.id === effort)) {
     throw Error(`${rule.label} does not serve required thinking ${effort}; the Worker lane stops`);
   }
-  if (id === 'UI') return Object.freeze({ role: 'worker', source: selected.source, model: row.id, effort, fastMode: rule.fastMode });
   const stopRow = CODEX_STOP_ROW_IDS[taskKind] === id, nativeStop = NATIVE_STOP_ROUTES[taskKind] === rule;
   return Object.freeze({ role: 'worker', source: 'task-default', kind: taskKind, model: stopRow || id === 'RESEARCH-QUOTA' ? row.id : classModelId(taskKind, row.id),
     effort, fastMode: rule.fastMode, reason: burn !== 'off' ? burnReason(burn) : stopRow ? codexStopReason(taskKind, rule)
@@ -1066,53 +1005,35 @@ export function requireCodeScope(scope, taskKind) {
   if (canonicalWorkerClass(taskKind) !== 'code') throw Error('a code scope applies only to the code class and its aliases');
 }
 
-function validateFixedRoute(role, route) {
-  const keys = ['label', 'fallbackProvider', 'effort', 'fastMode'];
-  const matches = rule => route && typeof route === 'object' && !Array.isArray(route) &&
-    Object.keys(route).length === keys.length && keys.every(key => route[key] === rule[key]);
-  const fixed = [FIXED_ROLE_ROUTES[role], ...(Object.hasOwn(FORMER_FIXED_ROLE_ROUTES, role) ? FORMER_FIXED_ROLE_ROUTES[role] : [])]
-    .find(rule => rule && matches(rule));
-  if (!fixed) throw Error(`${role} must use the exact fixed OPC role route`);
-  return fixed;
-}
-
 // Recording a lane (route.mjs) checks a Worker route as new. With no catalog at hand it also refuses a
 // GPT or web model for a Claude class, which a launch refuses by catalog label.
 export function validateRoleRoute(role, route) {
-  if (role === 'worker') {
-    const valid = validateWorkerRoute(route);
-    if (route.source === 'task-default' && claudeClassOnGptModel(defaultRule(route), route)) {
-      throw Error('recorded owner or task-default route required for worker; a Claude class never runs a GPT or web model');
-    }
-    return valid;
+  if (role !== 'worker') throw Error(`unknown OPC role: ${role}`);
+  const valid = validateWorkerRoute(route);
+  if (route.source === 'task-default' && claudeClassOnGptModel(defaultRule(route), route)) {
+    throw Error('recorded owner or task-default route required for worker; a Claude class never runs a GPT or web model');
   }
-  if (!Object.hasOwn(FIXED_ROLE_ROUTES, role)) throw Error(`unknown OPC role: ${role}`);
-  return validateFixedRoute(role, route);
+  return valid;
 }
 
 export function resolveAgentRoute(role, { explicitRoute = null, taskKind = null, catalog = null } = {}) {
+  if (role !== 'worker') throw Error(`unknown OPC role: ${role}`);
   if (explicitRoute) {
-    if (role !== 'worker') throw Error(`${role} must use the exact fixed OPC role route`);
     rejectRetiredClass(taskKind, explicitRoute);
     if (explicitRoute.source === 'owner-explicit') return selectWorkerRoute({ ownerRoute: explicitRoute, taskKind, catalog });
     return validateWorkerRoute(explicitRoute);
   }
-  if (role === 'worker') return validateWorkerRoute(selectWorkerRoute({ taskKind, catalog }));
-  const route = FIXED_ROLE_ROUTES[role];
-  if (!route) throw Error(`unknown OPC role: ${role}`);
-  return route;
+  return validateWorkerRoute(selectWorkerRoute({ taskKind, catalog }));
 }
 
 // Owner testing rule: tests a Worker writes for itself restate its own reading of intent.
 const WORKER_TESTING_RULE = 'Testing rule: do not write new unit, integration, or end-to-end tests, and do not use test-driven development, unless the PM specifies the test cases. ' +
   'Verify against the acceptance checks, run the existing suites and keep them green, and keep existing tests unless the PM asks to remove them.';
 
-const READ_ONLY_CLASSES = Object.freeze(['plan', 'research', 'review', 'review-security', ...UI_CLASSES]);
+const READ_ONLY_CLASSES = Object.freeze(['plan', 'research', 'review', 'review-security']);
 const READ_ONLY_BRIEFS = Object.freeze({
   // Owner item 111: research runs on Terra and asks Fable for judgment, never runs on Fable by default.
   research: 'Return findings with their sources. For a judgment call (which option to take, whether evidence settles a question), ask Fable through $ask-fable: write the question and every fact it needs to a file in your scratch folder and run python3 ~/.local/bin/fable-ask <question-file>. ',
-  'ui-design': 'From the current screens (screenshots and code), return a short design spec and a static mockup (HTML/CSS or images) at the scratch path the PM names. No repository edits, no PR. ',
-  'ui-check': 'Compare the after-screenshots to the mockup once and return a fix list for the code lane. No repository edits, no PR. ',
 });
 
 // Every screen Worker brief carries this (screen here, opn-browser in buildInPlaceWorkerRequest): the
@@ -1144,8 +1065,7 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
   if ((offPaceRoute(resolved) || devinFirstRoute(resolved)) && reason != null && reason !== resolved.reason) {
     throw Error(`a ${resolved.source} lane takes only its recorded reason`);
   }
-  // A UI task's lane is ui-design or ui-check even when the caller names no class and the route carries no kind.
-  const kind = canonicalWorkerClass((role === 'worker' ? uiTaskLaneClass(task, taskClass) : taskClass) ?? route?.kind);
+  const kind = canonicalWorkerClass(taskClass ?? route?.kind);
   if (role === 'worker' && READ_ONLY_CLASSES.includes(kind)) {
     brief = 'Read-only lane. ' + brief;
     if (READ_ONLY_BRIEFS[kind]) brief = READ_ONLY_BRIEFS[kind] + '\n\n' + brief;
@@ -1165,13 +1085,8 @@ export function selectTopology({ scale, independentQuestions = 0, browserReview 
     throw Error('topology decisions must be explicit booleans');
   }
   if (browserReview) throw Error('web reviewer retired; no replacement is selected');
-  // UI work runs no GPT scouts (owner rule); the PM explores itself.
   const cap = scale === 'trivial' || ui ? 0 : scale === 'normal' ? 2 : 3;
-  const scoutCount = Math.min(cap, independentQuestions);
-  return Object.freeze({
-    scoutCount,
-    scoutRoute: scoutCount ? FIXED_ROLE_ROUTES.scout : null,
-  });
+  return Object.freeze({ researchCount: Math.min(cap, independentQuestions) });
 }
 
 // Model and thinking rules above remain authoritative. Workers run on Pi; a native route (explicit codex or claude
@@ -1228,9 +1143,8 @@ function mapRoute(route, catalog, { fallbackProvider = 'codex', surface = 'pi', 
 
 export function resolveAgentSurface(role, options = {}, catalog, surface = 'pi') {
   const rows = workerRows(catalog);
-  const route = resolveAgentRoute(role, role === 'worker' ? { ...options, catalog: rows } : options);
-  return role === 'worker' ? mapRouteToPi(route, rows, { surface, nativeAuthorization: options.nativeAuthorization, taskClass: options.taskKind })
-    : materializeFixedRoute(role, catalog, surface);
+  const route = resolveAgentRoute(role, { ...options, catalog: rows });
+  return mapRouteToPi(route, rows, { surface, nativeAuthorization: options.nativeAuthorization, taskClass: options.taskKind });
 }
 
 const CLAUDE_LABELS = Object.keys(LABEL_POOLS).filter(label => LABEL_POOLS[label] === 'claude');
@@ -1251,6 +1165,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     throw Error('an opn-browser route launches only in place with taskClass opn-browser (buildInPlaceWorkerRequest)');
   }
   if (role === 'reviewer') throw Error('web reviewer retired; no replacement is selected');
+  if (role !== 'worker') throw Error(`unknown OPC role: ${role}`);
   const burn = role === 'worker' && route?.source === 'burn';
   if (role === 'worker' && (route?.source === 'replacement' || (!burn && /^(?:antigravity|agy-opc)(?:\/|$)/.test(provider ?? '')))) throw Error(RETIRED_REPLACEMENT);
   const backup = role === 'worker' && route?.source === 'pace-backup';
@@ -1272,15 +1187,12 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
     const [targetProvider, ...id] = provider.split('/');
     requireCatalogId(targetProvider, id.join('/'), remote?.piCapabilities?.models ?? workerRows(catalog));
   }
-  // A fixed role passed with its route is validated and mapped like a bound Worker; with no route it passes through.
-  const fixedWithRoute = role !== 'worker' && route != null;
   // An in-place Worker never passes a caller's provider through: it must equal its validated route's mapping, thinking included.
-  if (provider && !bound && !inPlace && !standingBrowser && !fixedWithRoute && !backup && !devinFirst && !cursor) {
+  if (provider && !bound && !inPlace && !standingBrowser && !backup && !devinFirst && !cursor) {
     return { provider, agentSettings };
   }
   const rows = workerRows(catalog);
-  const selected = role === 'worker' ? validateLaunchedWorkerRoute(route, { task, lane, taskClass, catalog: rows })
-    : validateRoleRoute(role, route);
+  const selected = validateLaunchedWorkerRoute(route, { task, lane, taskClass, catalog: rows });
   if (selected.source === 'burn') {
     const mapped = selected.provider + '/' + selected.model;
     if (!servesExactEffort(rows, selected.provider, selected.model, selected.effort)) {
@@ -1327,7 +1239,7 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
       capabilities: remote[`${step}Capabilities`] };
   }
   // The off-pace backup runs only on Pi, on its exact catalog row at its thinking; never native or unserved.
-  // Bound backup lanes (plan, ui-design, ui-check, or remote code) bind target and workspace to either the admitted
+  // Bound backup lanes (plan or remote code) bind target and workspace to either the admitted
   // local daemon or a fresh authenticated remote attestation (no caller capabilities). A legacy local code backup
   // receipt with no target key never relaunches (decision 443a, validateLaunchedWorkerRoute).
   if (selected.source === 'pace-backup') {
@@ -1372,9 +1284,8 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   const native = String(provider ?? '').split('/')[0];
   const nativeSurface = surface === 'pi' && NATIVE_WORKER_SURFACES.includes(native) ? native : surface;
   const recordedFormer = bound && recordedLaneEntry(task, lane, route) != null &&
-    recordedFormerDefault(selected, uiTaskLaneClass(task, taskClass), rows);
-  const mapped = role === 'worker' ? mapRoute(selected, rows, { surface: nativeSurface, nativeAuthorization, taskClass }, recordedFormer)
-    : materializeRule(selected, catalog, surface);
+    recordedFormerDefault(selected, taskClass, rows);
+  const mapped = mapRoute(selected, rows, { surface: nativeSurface, nativeAuthorization, taskClass }, recordedFormer);
   if (role === 'worker' && mapped.provider.startsWith('codex/') && isClaudeModel(mapped.model)) {
     throw Error(`${mapped.model} is a Claude model and never runs as a native Codex Worker; an authorized native Claude ` +
       'Code Worker takes the claude surface');

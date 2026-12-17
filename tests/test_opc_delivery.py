@@ -349,17 +349,6 @@ class OpcDeliveryTest(unittest.TestCase):
                                    "recorded_at": "2026-10-01T00:00:00.000Z"} for lane, route in routes.items()}
         Path(task).write_text(json.dumps(record))
 
-    def ui_task(self):
-        root = Path(self.task).parent.parent
-        (root / "run-ui").mkdir()
-        done = run("node", "--input-type=module", "-e", f"""
-            import {{ createTask }} from {json.dumps((SCRIPTS / 'task-state.mjs').as_uri())};
-            console.log(createTask({{ workingDirectory: {json.dumps(str(self.repo))}, runDirectory: {json.dumps(str(root / 'run-ui'))},
-              owner: 'test', ui: true }}).taskPath);
-        """)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        return done.stdout.strip()
-
     def launch(self, task, lane, route, catalog, source=None, record_lane=None, task_class=None, provider=None,
                extra="{}"):
         """Build the Worker request and brief for `lane` of `task`, bound to that task record, lane, and `task_class`, from
@@ -494,7 +483,7 @@ class OpcDeliveryTest(unittest.TestCase):
         replayed = run(*cli, "--lane", "sol-owner", "--class", "security", *sol_flags)
         self.assertEqual(json.loads(replayed.stdout or "{}").get("route"), sol, replayed.stderr)
         for lane, flags, named in (("sol-owner", ("--class", "code", *sol_flags), "class"),
-                                   ("opus-owner", ("--class", "ui-design", *original), "class"),
+                                   ("opus-owner", ("--class", "sites", *original), "class"),
                                    ("opus-owner", ("--class", "review-security", *original[:3], "xhigh", *original[4:]), "owner-effort"),
                                    ("opus-owner", ("--class", "review-security", "--owner-model", "fleet/claude-sonnet-5-5", *original[2:]), "owner-model")):
             mutated = run(*cli, "--lane", lane, *flags)
@@ -507,39 +496,16 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertNotEqual(alone.returncode, 0, alone.stdout)
         self.assertIn("effort high is below the review-security minimum xhigh", alone.stderr)
 
-    def watcher_catalog(self):
+    def gpt_catalog(self):
         return [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "low"}, {"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}
                 for model, label in (("gpt-6.1-terra", "Terra"), ("gpt-6.2-sol", "Sol"), ("gpt-6-luna", "Luna"))]
-
-    def test_recorded_luna_watcher_route_rebuilds(self):
-        luna = {"role": "worker", "source": "task-default", "kind": "watcher", "model": "fleet/gpt-6-luna", "effort": "xhigh",
-                "fastMode": True, "reason": "watcher default Luna xhigh, Fast on"}
-        self.write_routes(self.task, {"watch-lane": luna})
-        built = self.launch(self.task, "watch-lane", "recorded['watch-lane'].route", self.watcher_catalog(), task_class="watcher")
-        self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6-luna", built["request"])
-        self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "xhigh"})
-        self.assertEqual(built["request"]["labels"]["opc.service-tier"], "fast")
-        self.assertIn("Repair the lane", built["brief"])
-
-    def test_fresh_luna_watcher_needs_fast_on(self):
-        # An owner-named model always wins (Config ruling): an owner-named Luna watcher runs Fast on, as on main; Fast off is refused.
-        luna = {"role": "worker", "source": "owner-explicit", "model": "fleet/gpt-6-luna", "effort": "xhigh", "fastMode": True}
-        on = self.launch(self.task, "on-lane", json.dumps(luna), self.watcher_catalog(), record_lane="on-lane", task_class="watcher")
-        self.assertEqual(on["request"].get("provider"), "pi/fleet/gpt-6-luna", on["request"])
-        self.assertNotIn("error", on["record"])
-        off = self.launch(self.task, "off-lane", json.dumps({**luna, "fastMode": False}), self.watcher_catalog(),
-                          record_lane="off-lane", task_class="watcher")
-        for step in ("request", "brief"):
-            self.assertEqual(off[step].get("error"), "watcher lane refuses this Worker route: a watcher route on Luna runs Fast "
-                                                     "on (owner 2026-11-17)", step)
-        self.assertIn("a watcher route on Luna runs Fast on", off["record"].get("error", ""))
 
     def test_recorded_sol_fast_on_plan_route_rebuilds(self):
         # Decision 452: the record stays readable and rebuilds, but a non-Luna task default launches Fast off.
         sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
                "fastMode": True, "reason": "plan default Sol high, Fast on"}
         self.write_routes(self.task, {"plan-lane": sol})
-        built = self.launch(self.task, "plan-lane", "recorded['plan-lane'].route", self.watcher_catalog(), task_class="plan")
+        built = self.launch(self.task, "plan-lane", "recorded['plan-lane'].route", self.gpt_catalog(), task_class="plan")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.2-sol", built["request"])
         self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "high"})
         self.assertIsNone(built["request"]["labels"].get("opc.service-tier"))
@@ -548,7 +514,7 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_fresh_sol_plan_default_is_refused(self):
         sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
                "fastMode": False, "reason": "plan default Sol high, Fast off"}
-        catalog = [*self.watcher_catalog(), {"id": "fleet/claude-fable-5-2", "label": "Fable", "thinkingOptions": [{"id": "high"}]}]
+        catalog = [*self.gpt_catalog(), {"id": "fleet/claude-fable-5-2", "label": "Fable", "thinkingOptions": [{"id": "high"}]}]
         fresh = self.launch(self.task, "plan-lane", json.dumps(sol), catalog, record_lane="plan-lane",
                             task_class="plan")
         self.assertEqual(fresh["record"].get("error"), "recorded owner or task-default route required for worker; a Claude "
@@ -559,7 +525,7 @@ class OpcDeliveryTest(unittest.TestCase):
                                                    "plan class's Fable model")
 
     def test_owner_named_route_with_object_prototype_class_matches_main(self):
-        catalog = self.watcher_catalog()
+        catalog = self.gpt_catalog()
         root = Path(self.task).parent.parent
         (root / "catalog.json").write_text(json.dumps(catalog))
         done = run("node", str(SCRIPTS / "route.mjs"), "--class", "constructor", "--owner-model", "fleet/gpt-6.2-sol",
@@ -572,21 +538,6 @@ class OpcDeliveryTest(unittest.TestCase):
         self.assertEqual((parsed["provider"], parsed["model"], parsed["effort"], parsed["fast"], parsed["proofRequired"]),
                          ("pi/fleet/gpt-6.2-sol", "fleet/gpt-6.2-sol", "high", False, False))
         self.assertIn("route constructor: pi/fleet/gpt-6.2-sol effort=high fast=off", done.stderr)
-
-    def test_watcher_task_kind_without_recorded_lane_never_maps_luna(self):
-        done = run("node", "--input-type=module", "-e", f"""
-            import {{ resolveAgentSurface }} from {json.dumps((SCRIPTS / 'agent-routing.mjs').as_uri())};
-            const catalog = {json.dumps(self.watcher_catalog())};
-            const luna = kind => ({{ role: 'worker', source: 'task-default', kind, model: 'fleet/gpt-6-luna', effort: 'high',
-              fastMode: true, reason: 'x' }});
-            const attempt = make => {{ try {{ return make().provider; }} catch (error) {{ return error.message; }} }};
-            console.log(JSON.stringify([attempt(() => resolveAgentSurface('worker', {{ explicitRoute: luna('review'),
-              taskKind: 'watcher' }}, catalog)), attempt(() => resolveAgentSurface('worker', {{ taskKind: 'watcher' }}, catalog))]));
-        """)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), ["recorded owner or task-default route required for worker; a recorded lane "
-                                                   "rebuilds only with its destination task, lane, and class",
-                                                   "pi/fleet/gpt-6.1-terra"])
 
     def test_route_cli_research_resolves_to_terra_high(self):
         root = Path(self.task).parent.parent
@@ -647,42 +598,6 @@ class OpcDeliveryTest(unittest.TestCase):
                                                        "minimum high", step)
         self.assertIn("recorded owner or task-default route required for worker", built["record"].get("error", ""))
 
-    def test_route_from_non_ui_task_cannot_launch_ui_task_lane(self):
-        root = Path(self.task).parent.parent
-        catalog = [{"id": "fleet/claude-opus-5-5", "label": "Opus", "thinkingOptions": [{"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}]
-        catalog.append({"id": "fleet/claude-fable-5-1", "label": "Fable", "thinkingOptions": [{"id": "high"}]})
-        (root / "catalog.json").write_text(json.dumps(catalog))
-        ui = self.ui_task()
-        for task, kind, lane in ((self.task, "code", "code-lane"), (ui, "ui", "ui-lane")):
-            scope = ("--scope", "preserved") if kind == "code" else ()
-            recorded = run("node", str(SCRIPTS / "route.mjs"), "--class", kind, *scope, "--catalog", str(root / "catalog.json"),
-                           "--task", task, "--lane", lane)
-            self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        own = self.launch(ui, "ui-lane", "recorded['ui-lane'].route", catalog)
-        self.assertEqual(own["request"].get("settings"), {"thinkingOptionId": "high"}, own["request"])
-        replay = self.launch(ui, "ui-lane", "recorded['code-lane'].route", catalog, source=self.task, record_lane="ui-lane")
-        for step in ("request", "brief"):
-            self.assertEqual(replay[step].get("error"), "UI task: a ui-design lane launches only Fable high, Fast off (owner rule); "
-                                                        "the build goes to a code task", step)
-        self.assertEqual(replay["record"].get("error"), "UI task: a ui-design lane records only Fable high, Fast off (owner rule); "
-                                                        "the build goes to a code task")
-
-    def test_recorded_ui_route_not_fable_high_fast_off_is_refused(self):
-        catalog = [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "high"}, {"id": "xhigh"}]}
-                   for model, label in (("claude-opus-5-5", "Opus"), ("claude-fable-5-1", "Fable"))]
-        ui = self.ui_task()
-        for route in ({"role": "worker", "source": "owner-explicit", "model": "fleet/claude-opus-5-5", "effort": "high", "fastMode": False},
-                      {"role": "worker", "source": "owner-explicit", "model": "fleet/claude-fable-5-1", "effort": "high", "fastMode": True}):
-            with self.subTest(route=route):
-                recorded = self.launch(ui, "ui-lane", json.dumps(route), catalog, record_lane="ui-lane")
-                self.assertEqual(recorded["record"].get("error"), "UI task: a ui-design lane records only Fable high, Fast off "
-                                                                  "(owner rule); the build goes to a code task")
-                self.write_routes(ui, {"ui-lane": route})
-                built = self.launch(ui, "ui-lane", "recorded['ui-lane'].route", catalog)
-                for step in ("request", "brief"):
-                    self.assertEqual(built[step].get("error"), "UI task: a ui-design lane launches only Fable high, Fast off "
-                                                               "(owner rule); the build goes to a code task", step)
-
     def test_tampered_recorded_owner_explicit_gpt_code_route_is_refused(self):
         catalog = [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "medium"}, {"id": "xhigh"}]}
                    for model, label in (("claude-opus-5-5", "Opus"), ("gpt-6.1-sol", "Sol"))]
@@ -710,19 +625,6 @@ class OpcDeliveryTest(unittest.TestCase):
         built = self.launch(self.task, "code-lane", json.dumps(other), catalog, record_lane="code-lane", task_class="code")
         for step in ("request", "brief", "record"):
             self.assertEqual(built[step].get("error"), "lane code-lane already has a recorded route; repairs and resumes reuse it", step)
-
-    def test_non_fable_claude_ui_route_is_refused_without_catalog(self):
-        ui = self.ui_task()
-        sonnet = {"role": "worker", "source": "owner-explicit", "model": "fleet/claude-sonnet-5-5", "effort": "xhigh", "fastMode": False}
-        fresh = self.launch(ui, "ui-lane", json.dumps(sonnet), None, record_lane="ui-lane")
-        self.assertEqual(fresh["record"].get("error"), "UI task: a ui-design lane records only Fable high, Fast off (owner rule); "
-                                                       "the build goes to a code task")
-        self.write_routes(ui, {"ui-lane": sonnet})
-        rebuilt = self.launch(ui, "ui-lane", "recorded['ui-lane'].route", None)
-        for built in (fresh, rebuilt):
-            for step in ("request", "brief"):
-                self.assertEqual(built[step].get("error"), "UI task: a ui-design lane launches only Fable high, Fast off "
-                                                           "(owner rule); the build goes to a code task", step)
 
     def test_tampered_code_route_with_gpt_provider_is_refused_by_request(self):
         catalog = [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "medium"}, {"id": "xhigh"}]}
@@ -971,7 +873,6 @@ class OpcDeliveryTest(unittest.TestCase):
             "  exit 0\n"
             "fi\n"
         ))
-        ui_task = self.ui_task()
         env = {
             **os.environ,
             "HOME": str(scratch_home),
@@ -995,7 +896,6 @@ class OpcDeliveryTest(unittest.TestCase):
             const remoteMapPath = join(opcDir, 'neon-remote-targets.json');
             const altPath = join(opcDir, 'code-alternation.json');
             const taskPath = {json.dumps(self.task)};
-            const uiTaskPath = {json.dumps(ui_task)};
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))};
 
             const writeOwner = (path, obj) => {{
@@ -1053,24 +953,20 @@ class OpcDeliveryTest(unittest.TestCase):
               checked_at: new Date().toISOString(),
             }};
 
-            // 1. Decision 390a: forced off pace keeps default plan, ui-design (and alias ui), ui-check on Fable high;
+            // 1. Decision 390a: forced off pace keeps default plan on Fable high;
             // ONLY positive fresh Fable cannot-serve evidence enters the agy ladder.
             setSwitch(true);
             for (const [tPath, cls, replayCls, lane] of [
               [taskPath, 'plan', 'plan', 'plan-fable-default'],
-              [uiTaskPath, 'ui', 'ui-design', 'ui-design-fable-default'],
-              [uiTaskPath, 'ui-check', 'ui-check', 'ui-check-fable-default'],
             ]) {{
               const task = readTask(tPath);
               const stayFable = await resolveWorkerRoute({{
                 taskClass: cls, catalog, replacement: {{ task, lane, target, proof: proofFor(target, nowIso) }},
               }});
-              assert.equal(stayFable.route.model, 'fleet/claude-fable-5-1', 'decision 390a keeps plan/ui Fable high when Fable is not unavailable');
+              assert.equal(stayFable.route.model, 'fleet/claude-fable-5-1', 'decision 390a keeps plan Fable high when Fable is not unavailable');
             }}
             for (const [tPath, cls, replayCls, lane] of [
               [taskPath, 'plan', 'plan', 'plan-neon'],
-              [uiTaskPath, 'ui', 'ui-design', 'ui-design-neon'],
-              [uiTaskPath, 'ui-check', 'ui-check', 'ui-check-neon'],
             ]) {{
               const task = readTask(tPath);
               const replacement = {{ task, lane, target, proof: proofFor(target, nowIso), fableUnavailable: fableDownFor(target, nowIso) }};
@@ -1081,8 +977,6 @@ class OpcDeliveryTest(unittest.TestCase):
             // 2. Positive fresh Fable cannot-serve + positive fresh agy unavailable evidence: Sol medium backup.
             for (const [tPath, cls, canon, lane] of [
               [taskPath, 'plan', 'plan', 'plan-sol'],
-              [uiTaskPath, 'ui-design', 'ui-design', 'ui-design-sol'],
-              [uiTaskPath, 'ui-check', 'ui-check', 'ui-check-sol'],
             ]) {{
               const task = readTask(tPath);
               const replacement = {{ task, lane, target, proof: proofFor(target, olderIso), unavailable: unavailableFor(target, nowIso), fableUnavailable: fableDownFor(target, nowIso) }};
@@ -1114,7 +1008,7 @@ class OpcDeliveryTest(unittest.TestCase):
             }}
 
             // 3. Missing proof and stale unavailable evidence stay Fable high (never Sol backup).
-            for (const [tPath, cls, lane] of [[taskPath, 'plan', 'plan-none'], [uiTaskPath, 'ui-design', 'ui-none']]) {{
+            for (const [tPath, cls, lane] of [[taskPath, 'plan', 'plan-none']]) {{
               const task = readTask(tPath);
               const none = await resolveWorkerRoute({{ taskClass: cls, catalog, replacement: {{ task, lane, target }} }});
               assert.equal(none.route.model, 'fleet/claude-fable-5-1');
@@ -1128,7 +1022,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const wrongTarget = {{ daemon: 'srv-other-local', local: true, platform: 'darwin' }};
             const mappedAsLocal = {{ daemon: 'srv-remote-example', local: true, platform: 'darwin' }};
             for (const badTarget of [wrongTarget, mappedAsLocal]) {{
-              for (const [tPath, cls, lane] of [[taskPath, 'plan', 'plan-bad'], [uiTaskPath, 'ui-design', 'ui-bad']]) {{
+              for (const [tPath, cls, lane] of [[taskPath, 'plan', 'plan-bad']]) {{
                 const task = readTask(tPath);
                 const rProof = await resolveWorkerRoute({{
                   taskClass: cls, catalog, replacement: {{ task, lane, target: badTarget, proof: proofFor(badTarget, nowIso) }},
@@ -1162,8 +1056,6 @@ class OpcDeliveryTest(unittest.TestCase):
               ['review', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['review-security', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['research', 'fleet/gpt-6.1-terra', 'high', false],
-              ['watcher', 'fleet/gpt-6.1-terra', 'medium', false],
-              ['smoke', 'fleet/gpt-6-luna', 'low', true],
             ]) {{
               const res = await resolveWorkerRoute({{
                 taskClass: cls, catalog, head: cls === 'review-security' ? {json.dumps(self.candidate)} : null, security: [{{file: 'auth.txt', line: 1, boundary: 'auth'}}], replacement: {{ task: nonTask, lane: cls + '-lane', target, proof: proofFor(target, nowIso) }},
@@ -1174,13 +1066,11 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(res.route.fastMode, fastMode);
             }}
 
-            // 6. Owner-named routes stay unchanged while forced on, and old UI guard stays strict for owner-explicit routes.
+            // 6. Owner-named routes stay unchanged while forced on.
             const ownerFable = {{ role: 'worker', source: 'owner-explicit', model: 'fleet/claude-fable-5-1', effort: 'high', fastMode: false }};
             const ownerSec = {{ role: 'worker', source: 'owner-explicit', model: 'fleet/claude-opus-5-5', effort: 'xhigh', fastMode: false }};
             for (const [tPath, cls, ownerRoute] of [
               [taskPath, 'plan', ownerFable],
-              [uiTaskPath, 'ui-design', ownerFable],
-              [uiTaskPath, 'ui-check', ownerFable],
               [taskPath, 'review-security', ownerSec],
             ]) {{
               const t = readTask(tPath);
@@ -1190,22 +1080,12 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(res.route.source, 'owner-explicit');
               assert.equal(res.route.model, ownerRoute.model);
             }}
-            for (const badOwner of [
-              {{ role: 'worker', source: 'owner-explicit', model: 'fleet/claude-opus-5-5', effort: 'high', fastMode: false }},
-              {{ role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.2-sol', effort: 'medium', fastMode: false }},
-              {{ role: 'worker', source: 'owner-explicit', model: 'gemini-4-neon', effort: 'high', fastMode: false }},
-            ]) {{
-              assert.throws(() => recordWorkerRoute(uiTaskPath, {{
-                lane: 'bad-owner-ui', route: badOwner, reason: 'owner-named, never adjusted', taskClass: 'ui-design', catalog,
-              }}), /UI task: a ui-design lane records only Fable high, Fast off/);
-            }}
-
             // 7. Excluded launcher and excluded parent chain stay Fable high and refuse launch.
             for (const launcher of ['excluded-pm-0001', 'child-of-excl-01']) {{
               process.env.PASEO_AGENT_ID = launcher;
-              const t = readTask(uiTaskPath);
+              const t = readTask(taskPath);
               const res = await resolveWorkerRoute({{
-                taskClass: 'ui-design', catalog, replacement: {{ task: t, lane: 'excl-lane', target, proof: proofFor(target, nowIso) }},
+                taskClass: 'plan', catalog, replacement: {{ task: t, lane: 'excl-lane', target, proof: proofFor(target, nowIso) }},
               }});
               assert.equal(res.route.model, 'fleet/claude-fable-5-1');
 
@@ -1216,8 +1096,6 @@ class OpcDeliveryTest(unittest.TestCase):
             setSwitch(false);
             for (const [tPath, cls, lane] of [
               [taskPath, 'plan', 'plan-on-pace'],
-              [uiTaskPath, 'ui-design', 'ui-design-on-pace'],
-              [uiTaskPath, 'ui-check', 'ui-check-on-pace'],
             ]) {{
               const t = readTask(tPath);
               const res = await resolveWorkerRoute({{
@@ -1226,7 +1104,7 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.equal(res.route.model, 'fleet/claude-fable-5-1');
               recordWorkerRoute(tPath, {{ lane, ...res, taskClass: cls, catalog, replacement: {{ task: t, lane, target, proof: proofFor(target, nowIso) }} }});
             }}
-            assert.equal(existsSync(altPath), false, 'on-pace plan/ui lanes must not touch code-alternation.json');
+            assert.equal(existsSync(altPath), false, 'on-pace plan lanes must not touch code-alternation.json');
 
             const c1Task = readTask(taskPath);
             const c1Ctx = {{ task: c1Task, lane: 'code-p1', target, proof: proofFor(target, nowIso) }};
@@ -1288,7 +1166,6 @@ class OpcDeliveryTest(unittest.TestCase):
         fake_bin = root / "fake-remote-bin"
         fake_bin.mkdir()
         (fake_bin / "paseo").symlink_to(paseo_real)
-        ui_task = self.ui_task()
         env = {
             **os.environ,
             "HOME": str(scratch_home),
@@ -1348,9 +1225,9 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => readRemoteNeonTarget({{ serverId: 'srv-held-example' }}), /not an armed entry/);
             await assert.rejects(() => readRemoteNeonTarget({{ serverId: 'srv-unlisted' }}), /not an armed entry/);
 
-            // Armed remote host admits forced plan and ui-design with fresh attestation, never caller capabilities or Sol backup.
+            // Armed remote host admits forced plan with fresh attestation, never caller capabilities or Sol backup.
             const resolveAttestation = await readRemoteNeonTarget({{ serverId: 'srv-armed-example' }});
-            for (const [tPath, cls, lane] of [[{json.dumps(self.task)}, 'plan', 'remote-plan'], [{json.dumps(ui_task)}, 'ui-design', 'remote-ui']]) {{
+            for (const [tPath, cls, lane] of [[{json.dumps(self.task)}, 'plan', 'remote-plan']]) {{
               const task = readTask(tPath);
               // Without attestation (caller-only remote) stays Fable high.
               const noAtt = await resolveWorkerRoute({{
@@ -1405,7 +1282,6 @@ class OpcDeliveryTest(unittest.TestCase):
         for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/example/opn-work.git"],
                      ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]):
             subprocess.run(["git", "-C", str(opn_repo), *args], check=True, capture_output=True)
-        ui_task = self.ui_task()
         env = {
             **os.environ,
             "HOME": str(scratch_home),
@@ -1428,7 +1304,6 @@ class OpcDeliveryTest(unittest.TestCase):
             const daemonIdFile = {json.dumps(str(daemon_id_file))};
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))};
             const catalogPath = {json.dumps(str(root / 'handoff-catalog.json'))};
-            const uiTaskPath = {json.dumps(ui_task)};
 
             const writeOwner = (path, obj) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode: 0o600 }});
@@ -1495,8 +1370,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(cliPlanBound.route.source, 'task-default');
             assert.equal(cliPlanBound.route.model, 'fleet/claude-fable-5-1');
             // Normal non-Claude OPN classes keep working through raw CLI unchanged.
-            for (const [cls, model] of [['research', 'fleet/gpt-6.1-terra'], ['review', 'fleet/claude-opus-5-5'],
-              ['watcher', 'fleet/gpt-6.1-terra'], ['smoke', 'fleet/gpt-6-luna']]) {{
+            for (const [cls, model] of [['research', 'fleet/gpt-6.1-terra'], ['review', 'fleet/claude-opus-5-5']]) {{
               const res = JSON.parse(execFileSync(process.execPath,
                 [routeCli, '--class', cls, '--catalog', catalogPath], {{ encoding: 'utf8' }}));
               assert.equal(res.route.model, model);
@@ -1517,8 +1391,6 @@ class OpcDeliveryTest(unittest.TestCase):
             // Part B: Bound Sol backup receipts bind admitted local daemon A; the request rejects B.
             for (const [tPath, cls, lane] of [
               [opnTaskPath, 'plan', 'opn-plan-sol'],
-              [uiTaskPath, 'ui-design', 'ui-design-sol-ab'],
-              [uiTaskPath, 'ui-check', 'ui-check-sol-ab'],
             ]) {{
               const t = readTask(tPath);
               const ctx = {{ task: t, lane, target: targetA, unavailable: unavailableFor(targetA), fableUnavailable: fableDownA }};
@@ -1587,7 +1459,6 @@ class OpcDeliveryTest(unittest.TestCase):
             "  exit 0\n"
             "fi\n"
         ))
-        ui_task = self.ui_task()
         env = {
             **os.environ,
             "HOME": str(scratch_home),
@@ -1611,7 +1482,6 @@ class OpcDeliveryTest(unittest.TestCase):
 
             const opcDir = {json.dumps(str(opc_dir))};
             const taskPath = {json.dumps(self.task)};
-            const uiTaskPath = {json.dumps(ui_task)};
             const writeOwner = (path, obj, mode = 0o600) => {{
               writeFileSync(path, JSON.stringify(obj, null, 2) + '\\n', {{ mode }});
               chmodSync(path, mode);
@@ -1652,7 +1522,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(publishedDevinReady(now), false);
             writeOwner(devinPath, devinReady, 0o644);
             assert.equal(publishedDevinReady(now), true);
-            for (const [tPath, cls, lane] of [[taskPath, 'code', 'devin-code'], [taskPath, 'plan', 'devin-plan'], [uiTaskPath, 'ui-design', 'devin-ui']]) {{
+            for (const [tPath, cls, lane] of [[taskPath, 'code', 'devin-code'], [taskPath, 'plan', 'devin-plan']]) {{
               const task = readTask(tPath);
               const res = await resolveWorkerRoute({{ taskClass: cls, scope: cls === 'code' ? 'preserved' : null, catalog, replacement: {{ task, lane, target }} }});
               assert.equal(res.route.source, DEVIN_FIRST_SOURCE);
@@ -1711,8 +1581,8 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(evaluateAgyQuotaProjection({{ ...quotaBase, buckets: {{ ...quotaBase.buckets, 'gemini-5h': {{ group: 'gemini', left: 0, reset: futureReset }} }} }}, now), {{ ['gemini-4-neon-high']: false, ['claude-opus-5-5-high']: false }});
             writeOwner(quotaPath, {{ ...quotaBase, ok: false }}, 0o644);
 
-            // 2. When Devin is NOT ready: Decision 390a keeps plan/ui on Fable High even while forced off pace.
-            for (const [tPath, cls, lane] of [[taskPath, 'plan', 'plan-stay'], [uiTaskPath, 'ui-design', 'ui-stay']]) {{
+            // 2. When Devin is NOT ready: Decision 390a keeps plan on Fable High even while forced off pace.
+            for (const [tPath, cls, lane] of [[taskPath, 'plan', 'plan-stay']]) {{
               const task = readTask(tPath);
               const res = await resolveWorkerRoute({{
                 taskClass: cls, catalog,
@@ -1829,7 +1699,7 @@ class OpcDeliveryTest(unittest.TestCase):
 
             const runOn = (platform, args) => spawnSync(process.execPath, ['--import', preload, routeCli, ...args],
               {{ encoding: 'utf8', env: {{ ...process.env, FAKE_PLATFORM: platform }} }});
-            const selectors = [['code', 'preserved'], ['plan'], ['ui-design'], ['research'], ['code'], ['main-pm']];
+            const selectors = [['code', 'preserved'], ['plan'], ['research'], ['code'], ['main-pm']];
             const resolveAll = () => selectors.map(([cls, scope]) => {{
               const args = ['--class', cls, ...(scope ? ['--scope', scope] : []), '--catalog', cls === 'main-pm' ? pmPath : catalogPath];
               const outs = ['darwin', 'linux'].map(platform => runOn(platform, args));
@@ -1838,13 +1708,13 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.deepEqual(linux, mac, cls);
               return mac;
             }});
-            const defaults = selectors.slice(0, 5).map(([cls, scope]) =>
+            const defaults = selectors.slice(0, 4).map(([cls, scope]) =>
               JSON.parse(JSON.stringify(selectWorkerRoute({{ taskKind: cls, catalog, scope: scope ?? null }}))));
             const expectDefaults = (outs, held) => {{
-              outs.slice(0, 4).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
-              assert.deepEqual([outs[4].rowId, outs[4].model, outs[4].effort, outs[4].fast],
+              outs.slice(0, 3).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
+              assert.deepEqual([outs[3].rowId, outs[3].model, outs[3].effort, outs[3].fast],
                 ['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false]);
-              const mainPm = outs[5];
+              const mainPm = outs[4];
               assert.equal(mainPm.route.model, held ? 'fleet/claude-opus-5-5' : 'gemini-4-neon');
               assert.equal(mainPm.route.effort, 'medium');
               assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), [true, false]);
@@ -1863,10 +1733,10 @@ class OpcDeliveryTest(unittest.TestCase):
                 held: {{ 'gemini-4-neon-high': true, 'claude-opus-5-5-high': false }} }},
             }}));
             const forcedOuts = resolveAll();
-            for (const i of [0, 1, 2]) assert.equal(forcedOuts[i].route.source, 'devin-first', selectors[i].join(' '));
-            assert.deepEqual(forcedOuts[4].route, defaults[4]); // ordinary code stays Terra
-            assert.deepEqual(forcedOuts[5].fallbackChain.map(step => step.skipped), [true, false]);
-            assert.match(forcedOuts[5].reason, /published quota hold/);
+            for (const i of [0, 1]) assert.equal(forcedOuts[i].route.source, 'devin-first', selectors[i].join(' '));
+            assert.deepEqual(forcedOuts[3].route, defaults[3]); // ordinary code stays Astra
+            assert.deepEqual(forcedOuts[4].fallbackChain.map(step => step.skipped), [true, false]);
+            assert.match(forcedOuts[4].reason, /published quota hold/);
 
             // 3. A malformed section is unknown for its rule only: a bad Devin window drops Devin first while the published
             // forced switch still applies.
@@ -1930,8 +1800,8 @@ class OpcDeliveryTest(unittest.TestCase):
     def test_retired_replacement_records_do_not_strand_other_lanes(self):
         path = Path(self.task)
         task_id = json.loads(path.read_text())['id']
-        watch = dict(role='worker', source='task-default', kind='watcher', model='fleet/gpt-6.1-terra',
-                     effort='medium', fastMode=False, reason='watcher default Terra medium, Fast off')
+        watch = dict(role='worker', source='task-default', kind='research', model='fleet/gpt-6.1-terra',
+                     effort='high', fastMode=False, reason='research default Terra high, Fast off')
         routes = {'watch': watch}
         for lane, provider, model in [('neon', 'agy-opc', 'gemini-4-neon-high'),
                                       ('opus', 'agy-opc', 'claude-opus-5-5-high'),
@@ -1954,7 +1824,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for step in ('request', 'brief'):
                 self.assertIn('Worker replacement retired', rebuilt[step]['error'])
         self.assertEqual(json.loads(run(*cli, 'watch').stdout)['route'], watch)
-        built = self.launch(self.task, 'watch', 'recorded.watch.route', self.watcher_catalog(), task_class='watcher')
+        built = self.launch(self.task, 'watch', 'recorded.watch.route', self.gpt_catalog(), task_class='research')
         self.assertEqual(built['request']['provider'], 'pi/fleet/gpt-6.1-terra')
         self.assertEqual(path.read_bytes(), before)
 
@@ -1962,7 +1832,7 @@ class OpcDeliveryTest(unittest.TestCase):
         hard = {"role": "worker", "source": "task-default", "kind": "browser-hard", "model": "gpt-6.3-astra",
                 "effort": "medium", "fastMode": False, "reason": "browser-hard default Astra medium, Fast off"}
         stop = {**hard, "model": "fleet/claude-sonnet-5-5", "effort": "high", "reason": "browser-hard Sonnet high, Fast off (codex weekly stop)"}
-        watch = {**hard, "kind": "watcher", "model": "fleet/gpt-6.1-terra", "reason": "watcher default Terra medium, Fast off"}
+        watch = {**hard, "effort": "high", "kind": "research", "model": "fleet/gpt-6.1-terra", "reason": "research default Terra high, Fast off"}
         self.write_routes(self.task, {"old": hard, "normal": hard, "stopped": stop, "watch": watch})
         path = Path(self.task)
         task = json.loads(path.read_text())
@@ -1979,7 +1849,7 @@ class OpcDeliveryTest(unittest.TestCase):
         replay = run(*cli, "watch")
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertEqual(json.loads(replay.stdout)["route"], watch)
-        built = self.launch(self.task, "watch", "recorded.watch.route", self.watcher_catalog(), task_class="watcher")
+        built = self.launch(self.task, "watch", "recorded.watch.route", self.gpt_catalog(), task_class="research")
         self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.1-terra", built)
         self.assertEqual(path.read_bytes(), before)
 
@@ -2019,7 +1889,7 @@ class OpcDeliveryTest(unittest.TestCase):
             seen_refusals.add(result.get("refusal"))
         self.assertEqual(seen_rows, {row["id"] for row in listing["rows"]})
         self.assertEqual(seen_refusals - {None}, refusals)
-        self.assertEqual({role["id"] for role in listing["roles"]}, {"SCOUT"})
+        self.assertEqual(listing["roles"], [])
         # Stated inputs are validated, never guessed.
         bad = root / "bad-inputs.json"
         for doc in ({"class": "code", "scope": "none"}, {"class": "review", "pace": "maybe"}, {"class": "code", "switch": True}):
@@ -2031,7 +1901,7 @@ class OpcDeliveryTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "POSIX HOME, policy modes and shell CLI stub")
     def test_codex_weekly_stop_fresh_defaults(self):
         # PM-specified (Loadout PM, 2026-12-08): a published Codex blocked=true moves fresh ordinary code, default pm,
-        # research, smoke and watcher off Codex, outranking forced pace and Codex burn; both stopped or no served
+        # research off Codex, outranking forced pace and Codex burn; both stopped or no served
         # Claude row refuses; blocked=false, an expired hold or no section keeps every default;
         # recorded, owner-named, named and per-project routes are unchanged.
         root = Path(self.task).parent.parent
@@ -2072,16 +1942,15 @@ class OpcDeliveryTest(unittest.TestCase):
               ...extra, ...(schema >= 2 ? { weekly_stop: weekly } : {}),
             });
             const stop = (claude, codex, hold) => ({ as_of: iso(now - 1_000), providers: { claude: entry(claude, hold), codex: entry(codex, hold) } });
-            const classes = [['code', null], ['pm', null], ['research', null], ['watcher', null], ['smoke', null], ['screen', null], ['call-coach', null]];
+            const classes = [['code', null], ['pm', null], ['research', null], ['screen', null], ['call-coach', null]];
             const pick = d => [d.rowId, d.route.model, d.route.effort, d.fast];
             const fresh = async (cls, lane) => resolveWorkerRoute({ taskClass: cls, catalog: full, task: readTask(taskPath), lane });
             const resolveAll = (catalog = full) => Promise.all(classes.map(([cls]) => resolveWorkerRoute({ taskClass: cls, catalog }).then(pick)));
             const DEFAULTS = [['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false], ['PM-ASTRA', 'fleet/gpt-6.3-astra', 'medium', false],
-              ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false], ['WATCHER', 'fleet/gpt-6.1-terra', 'medium', false], ['SMOKE', 'fleet/gpt-6.1-luna', 'low', true],
+              ['RESEARCH', 'fleet/gpt-6.1-terra', 'high', false],
               ['SCREEN', 'gpt-6.1-terra', 'high', false], ['CC-TERRA', 'fleet/gpt-6.1-terra', 'high', false]];
             const STOPPED = [['CODE-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false], ['PM-STOP-OPUS', 'fleet/claude-opus-5-5', 'medium', false],
-              ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false], ['WATCHER-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
-              ['SMOKE-STOP', 'fleet/claude-sonnet-5-5', 'low', false],
+              ['RESEARCH-STOP', 'fleet/claude-opus-5-5', 'high', false],
               ['SCREEN-STOP', 'fleet/claude-sonnet-5-5', 'high', false], ['CC-SONNET-STOP', 'fleet/claude-sonnet-5-5', 'high', false]];
             const refusesAll = async catalog => { for (const [cls] of classes) {
               await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /Codex weekly stop|Codex is weekly-stopped/, cls); } };
@@ -2090,15 +1959,15 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const weekly of [stop(false, false), stop(true, true, now - 10), null]) { publish(weekly); assert.deepEqual(await resolveAll(), DEFAULTS); }
             publish(null, 1);
             assert.deepEqual((await resolveAll()).slice(1), DEFAULTS.slice(1));
-            for (const taskClass of ['watcher', 'call-coach']) {
+            for (const taskClass of ['call-coach']) {
               for (const catalog of [full.filter(r => r.label !== 'Terra'), full.map(r => r.label === 'Terra' ? { ...r, thinkingOptions: [] } : r)])
                 await assert.rejects(() => resolveWorkerRoute({ taskClass, catalog }), /exactly one|required thinking/);
             }
             // Codex stopped, Claude available or unknown: the Claude rows, Fast off.
             for (const weekly of [stop(false, true), stop(null, true)]) { publish(weekly); assert.deepEqual(await resolveAll(), STOPPED); }
-            // No served Claude row for research, smoke and watcher, or both stopped, refuses; pm and code keep Opus or refuse.
+            // No served Claude row for research, or both stopped, refuses; pm and code keep Opus or refuse.
             publish(stop(false, true));
-            for (const cls of ['watcher', 'smoke', 'screen', 'call-coach']) {
+            for (const cls of ['screen', 'call-coach']) {
               await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog: noClaudeAlt }), /Codex weekly stop|Codex is weekly-stopped/, cls);
             }
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'research', catalog: full.filter(r => r.label !== 'Opus') }), /Codex weekly stop/);
@@ -2173,7 +2042,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const catalog of [gptFable, dupFable, noHighFable]) {
               await assert.rejects(() => resolveWorkerRoute({ taskClass: 'research', catalog }), /Codex weekly stop/);
             }
-            await assert.rejects(() => resolveWorkerRoute({ taskClass: 'smoke', catalog: dupSonnet }), /Codex weekly stop/);
+            await assert.rejects(() => resolveWorkerRoute({ taskClass: 'call-coach', catalog: dupSonnet }), /Codex is weekly-stopped/);
             // The same model identity under a second label (prefixed or bare id) is ambiguous too, for every stop class and pm.
             const dupIdSonnet = [...full, row('claude-sonnet-5-5', 'Other', ['low'])];
             const bareIdSonnet = [...full, { id: 'claude-sonnet-5-5', label: 'Other', thinkingOptions: [{ id: 'low' }] }];
@@ -2181,7 +2050,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const dupIdOpus = [...full, row('claude-opus-5-5', 'Opus Max', ['medium'])];
             const dupLabelOpus = [...full, row('claude-opus-5-6', 'Opus', ['high'])];
             for (const catalog of [dupIdSonnet, bareIdSonnet]) {
-              for (const cls of ['smoke', 'watcher']) await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /Codex weekly stop/, cls);
+              for (const cls of ['call-coach', 'screen']) await assert.rejects(() => resolveWorkerRoute({ taskClass: cls, catalog }), /Codex weekly stop|Codex is weekly-stopped/, cls);
             }
             await assert.rejects(() => resolveWorkerRoute({ taskClass: 'research', catalog: dupIdFable }), /Codex weekly stop/);
             for (const catalog of [dupIdOpus, dupLabelOpus]) {
@@ -2230,19 +2099,17 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(paceStop.rowId, 'CODE-STOP-OPUS');
             for (const from of [stop(false, true), stop(null, true)]) {
               publish(from);
-              const fallbacks = await Promise.all([fresh('research', 'sig-res'), fresh('smoke', 'sig-smoke'), fresh('watcher', 'sig-watch')]);
-              assert.deepEqual(fallbacks.map(d => d.rowId), ['RESEARCH-STOP', 'SMOKE-STOP', 'WATCHER-STOP']);
+              assert.equal((await fresh('research', 'sig-res')).rowId, 'RESEARCH-STOP');
             }
 
             // Old row-less receipts still derive their original rows; a lane on the former xhigh code stop row still replays.
             const terraRoute = { role: 'worker', source: 'task-default', kind: 'research', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false,
               reason: 'research default Terra high, Fast off (an older wording)' };
-            const sonnetSmoke = { role: 'worker', source: 'task-default', kind: 'smoke', model: 'fleet/claude-sonnet-5-5', effort: 'low', fastMode: false, reason: 'any text' };
             const writeRoutes = extra => { const doc = JSON.parse(readFileSync(taskPath, 'utf8')); doc.routes = { ...doc.routes, ...extra }; writeFileSync(taskPath, JSON.stringify(doc)); };
             const rec = (route, rowId) => ({ route, reason: route.reason, recorded_at: '2026-11-01T00:00:00.000Z', ...(rowId ? { rowId } : {}) });
             const xhStop = { ...codeStop.route, effort: 'xhigh', reason: 'code default Opus xhigh, Fast off (codex weekly stop)' };
-            writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH'), 'rowless-stop': rec(sonnetSmoke), 'old-stop-xh': rec(xhStop, 'CODE-STOP-XH') });
-            for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH'], ['smoke', 'rowless-stop', 'SMOKE-STOP'],
+            writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH'), 'old-stop-xh': rec(xhStop, 'CODE-STOP-XH') });
+            for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH'],
               ['code', 'old-stop-xh', 'CODE-STOP-XH']]) {
               const replay = await fresh(cls, lane);
               assert.deepEqual([replay.rowId, replay.recordedRowId], ['REC', rowId], lane);
@@ -2251,15 +2118,14 @@ class OpcDeliveryTest(unittest.TestCase):
 
             // Fresh decisions reflect a published or cleared stop.
             publish(stop(false, true));
-            const stopped = await Promise.all([fresh('research', 'res-stop'), fresh('code', 'code-stop'), fresh('smoke', 'smoke-stop')]);
-            assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-STOP-OPUS', 'SMOKE-STOP']);
+            const stopped = await Promise.all([fresh('research', 'res-stop'), fresh('code', 'code-stop')]);
+            assert.deepEqual(stopped.map(d => d.rowId), ['RESEARCH-STOP', 'CODE-STOP-OPUS']);
             publish(stop(false, false));
-            const cleared = await Promise.all([fresh('research', 'res-default'), fresh('watcher', 'watch-default')]);
-            assert.deepEqual(cleared.map(d => d.rowId), ['RESEARCH', 'WATCHER']);
+            assert.equal((await fresh('research', 'res-default')).rowId, 'RESEARCH');
 
             // Recorded lanes replay unchanged after the stop clears or starts.
             publish(stop(false, true));
-            for (const [cls, lane] of [['research', 'res-rec'], ['smoke', 'smoke-rec']]) {
+            for (const [cls, lane] of [['research', 'res-rec']]) {
               const d = await fresh(cls, lane);
               recordWorkerRoute(taskPath, { lane, ...d, taskClass: cls, catalog: full });
             }
@@ -2268,7 +2134,7 @@ class OpcDeliveryTest(unittest.TestCase):
             recordWorkerRoute(taskPath, { lane: 'res-terra', ...terra, taskClass: 'research', catalog: full });
             for (const weekly of [stop(false, false), stop(true, true)]) {
               publish(weekly);
-              for (const [cls, lane, rowId] of [['research', 'res-rec', 'RESEARCH-STOP'], ['smoke', 'smoke-rec', 'SMOKE-STOP'], ['research', 'res-terra', 'RESEARCH']]) {
+              for (const [cls, lane, rowId] of [['research', 'res-rec', 'RESEARCH-STOP'], ['research', 'res-terra', 'RESEARCH']]) {
                 const recorded = readTask(taskPath).routes[lane];
                 assert.equal(recorded.rowId, rowId);
                 const replay = await fresh(cls, lane);
@@ -2867,7 +2733,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.deepEqual(scoped.route, astra);
             // The preserved scope and the other named selectors read the same published bundle on a Mac and on Linux.
             for (const args of [['--class', 'code', '--scope', 'preserved', '--catalog', catalogPath], ['--class', 'plan', '--catalog', catalogPath],
-              ['--class', 'ui-design', '--catalog', catalogPath], ['--class', 'main-pm', '--catalog', pmPath]]) {{
+              ['--class', 'main-pm', '--catalog', pmPath]]) {{
               const [mac, linux] = ['darwin', 'linux'].map(platform => JSON.parse(runOn(platform, args).stdout));
               assert.deepEqual(linux, mac);
               if (args[1] !== 'main-pm') assert.equal(mac.route.source, 'devin-first');
@@ -3463,7 +3329,6 @@ class OpcDeliveryTest(unittest.TestCase):
             const cleanTaskPath = mkTask('clean', {{ paymentData: false }});
             const payTaskPath = mkTask('pay', {{ paymentData: true }});
             const unsetTaskPath = mkTask('unset');
-            const uiTaskPath = mkTask('ui-398a', {{ ui: true, paymentData: false }});
             const resolveOn = async (taskPath, lane, target, remote, extra = {{}}, taskClass = 'code') => resolveWorkerRoute({{
               taskClass, scope: taskClass === 'code' ? 'preserved' : null, catalog, replacement: {{ task: readTask(taskPath), lane, target, remote, ...extra }},
             }});
@@ -3557,7 +3422,6 @@ class OpcDeliveryTest(unittest.TestCase):
               [unsetTaskPath, 'code', 'unset-lane', {{}}],
               [cleanTaskPath, 'code', 'main', {{}}],
               [cleanTaskPath, 'plan', 'plan-no-cur', {{ fableUnavailable: {{ provider: 'pi', model: 'fleet/claude-fable-5-1', target: cursorHost, checked_at: nowIso, finding: 'not-serving' }} }}],
-              [uiTaskPath, 'ui-design', 'ui-no-cur', {{ fableUnavailable: {{ provider: 'pi', model: 'fleet/claude-fable-5-1', target: cursorHost, checked_at: nowIso, finding: 'not-serving' }} }}],
             ]) {{
               const res = await resolveOn(tPath, lane, cursorHost, att, extra, cls);
               assert.equal(res.route.source, 'pace-backup', `expected Sol backup (skipping Cursor) for ${{cls}}/${{lane}}`);

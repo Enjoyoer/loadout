@@ -14,13 +14,13 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import {
   reviewFamily, canonicalWorkerClass, CURSOR_OVERFLOW_SOURCE, overflowByModel, overflowByProvider,
   rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
-  devinFirstReason, isReplacementMode, isTargetId, isUiRoute, launcherChain, LEGACY_OFF_PACE_CLASSES,
+  devinFirstReason, isReplacementMode, isTargetId, launcherChain, LEGACY_OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, localDaemonId, MAIN_PM_POLICY,
   CODEX_STOP_ROW_IDS, codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, RETIRED_REPLACEMENT, ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OPN_BROWSER_EXCEPTION, OWNER_FAST_REASON,
-  OPUS_REPLACEMENT_RUNTIME, OWNER_RULE_ROUTES, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
+  OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   recordedLaneEntry, recordedRowId, REPLACEMENT_RUNTIME, requireCodeScope, requireCatalogId, requireWorkerModel, validateRecordedWorkerRoute,
   replacementRuntimeForModel, resolveOpnBrowserRow, routeReason, selectWorkerRoute, isClaudeModel, solReviewRoute, stampLiveResolution,
-  staticInputs, trustedPaseo, UI_CLASSES, uiTaskLaneClass, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
+  staticInputs, trustedPaseo, validateLaneClass, validateRoleRoute, workerRouteUnresolved,
   agyPool, matchesModelId, liveResolutionMeta, deriveRowId, servesExactEffort,
 } from './agent-routing.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
@@ -36,7 +36,7 @@ import { ROUTE_BENCH } from './route-bench.mjs';
 import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
-const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach|advisor> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
+const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
   '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] [--title T] [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
@@ -236,7 +236,6 @@ function ladderEvidence({ isRemote, remote, proof, unavailable, target, catalog,
 const REPLACEMENT_CONTEXT_KEYS = ['task', 'lane', 'proof', 'target', 'unavailable', 'remote', 'fableUnavailable'];
 const SPECIAL_SOURCES = Object.freeze([...OFF_PACE_SOURCES, DEVIN_FIRST_SOURCE]);  // OFF_PACE_SOURCES includes cursor-overflow
 const ALTERNATION_SOURCES = Object.freeze(['task-default', ...OFF_PACE_SOURCES]);
-const FABLE_CLASSES = Object.freeze(['plan', ...UI_CLASSES]);
 
 function providerForRoute(route, taskClass) {
   if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
@@ -291,7 +290,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
 // other key, a UI mismatch or a recorded lane makes it inert (the class row applies).
 const activeContext = (context, kind) => context != null && typeof context === 'object' &&
   !Object.keys(context).some(key => !REPLACEMENT_CONTEXT_KEYS.includes(key)) && LEGACY_OFF_PACE_CLASSES.includes(kind) &&
-  context.task != null && typeof context.task === 'object' && (UI_CLASSES.includes(kind) || context.task.ui !== true) &&
+  context.task != null && typeof context.task === 'object' && context.task.ui !== true &&
   typeof context.task.id === 'string' && typeof context.lane === 'string' &&
   !(context.task.routes && Object.hasOwn(context.task.routes, context.lane));
 
@@ -314,7 +313,7 @@ function offPaceInputs({ kind, catalog, context, state, pre, now, localSrv }) {
   if (inputs.devin === 'ready' && inputs.opus === 'served') return { inputs, ev };
   const doc = publishedRouting(now), mode = switchMode(doc, now);
   inputs.pace = mode ?? 'unknown';
-  const isFable = FABLE_CLASSES.includes(kind);
+  const isFable = kind === 'plan';
   // Decision 390a: a Fable class enters the ladder only on a bound lane with positive fresh Fable cannot-serve evidence.
   if (isFable ? bare : mode == null) return { inputs, ev };
   inputs.launcher = offPaceLaunchAllowed(doc, pre ? pre.chain : undefined) ? 'allowed' : 'no';
@@ -392,7 +391,6 @@ const SUBSET = 'remote agy capability subset does not prove agy unavailable for 
 const missingProof = provider => `live policy selected ${provider}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`;
 const REFUSALS = Object.freeze({
   'burn-unsupported': inputs => 'no approved ' + inputs.burn + ' burn route for ' + inputs.class + ' (' + inputs.scope + ')',
-  'advisor-claude-stop': () => 'claude weekly stop; advisor refused',
   'opn-browser-owner': () => 'opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast',
   unresolved: () => workerRouteUnresolved().message,
   'forced-target': () => 'forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol',
@@ -528,14 +526,14 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     ['REV', 'REV-SOL', 'RSEC', 'RSEC-SOL'].includes(rowId);
   const route = selectWorkerRoute({ taskKind: kind, catalog, scope, rowId, burn: selection.burn, weeklySwitch, pinnedReview: rev.startsWith('pinned-'),
   });
-  return { route, reason: rowId === 'UI' ? OWNER_RULE_ROUTES[kind].reason : routeReason(route), inPlaceAllowed: row.inPlace !== false,
+  return { route, reason: routeReason(route), inPlaceAllowed: row.inPlace !== false,
     nextFallback: null,
     parity: selection.consumes ? Object.freeze({ ...ev.turn, consumes: true }) : null };
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
 // Classes a Claude row can serve under a 'codex short, claude lasts' forecast (fresh, unnamed, no owner route).
-const QUOTA_ROWS = { research: 'RESEARCH-QUOTA', code: 'CODE-QUOTA-OPUS', smoke: 'SMOKE-QUOTA', watcher: 'WATCHER-QUOTA' };
+const QUOTA_ROWS = { research: 'RESEARCH-QUOTA', code: 'CODE-QUOTA-OPUS' };
 const STOP_ALT_ROWS = { code: 'CODE-STOP-OPUS', pm: 'PM-STOP-OPUS', 'opn-browser': 'OPNB-STOP', ...CODEX_STOP_ROW_IDS };
 // The Pi rows a stop alternative is checked against; opn-browser's bare catalog is native Codex, so it needs {codex, pi}.
 const piRows = (catalog, kind) => Array.isArray(catalog) ? (kind === 'opn-browser' ? null : catalog) : catalog?.pi;
@@ -560,7 +558,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, context, state = undef
         if (inputs.weekly === 'both' || inputs.weekly === round.family || inputs.weekly === round.family + '-other-unknown') throw Error(round.family + ' weekly stop; fallback family unavailable');
         inputs.rev = round.family === 'claude' ? 'pinned-opus' : 'pinned-sol';
       } else if (kind === 'review-security') inputs.sec = securityInput(task);
-    } else if (burn === 'off' && (FABLE_CLASSES.includes(kind) || (kind === 'code' && scope === 'preserved'))) {
+    } else if (burn === 'off' && (kind === 'plan' || (kind === 'code' && scope === 'preserved'))) {
       const gathered = offPaceInputs({ kind, catalog, context, state, pre, now, localSrv });
       Object.assign(inputs, gathered.inputs);
       ev = { ...ev, ...gathered.ev };
@@ -683,10 +681,6 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (selection.refusal && !override) {
     refuse(selection, kind === 'opn-browser' && Array.isArray(catalog) && selection.refusal === 'browser-codex-stop' && selection.inputs.weekly !== 'both' ? OPNB_ARRAY_NOTE : '');
   }
-  if (kind === 'advisor') {
-    if (selection.rowId !== 'ADVISOR') throw Error('advisor requires its approved executor and advisor');
-    return { ...selection.row.output, ...selectionStamp(selection) };
-  }
   const built = selection.refusal ? {} : materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route } = built;
   if (round) {
@@ -741,12 +735,6 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
 
 function recordLane(task, { lane, route, reason, head = null, taskClass = null, catalog = null, replacement = null },
   state, pre = null, counting = false) {
-  if (task.ui) {
-    taskClass = uiTaskLaneClass(task, taskClass);
-    if (!isUiRoute(route) && route?.source !== 'burn' && !((OFF_PACE_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE) && route.kind === taskClass)) {
-      throw Error(`UI task: a ${taskClass} lane records only Fable high, Fast off (owner rule); the build goes to a code task`);
-    }
-  }
   requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) return { entry: recorded, admission: null };
@@ -868,7 +856,7 @@ function differingLaneFlags(stored, flags, ownerRoute) {
     let fits = stored.source === 'task-default' ? canonicalWorkerClass(stored.kind) === canonicalWorkerClass(flags.class)
       : SPECIAL_SOURCES.includes(stored.source)
         ? canonicalWorkerClass(stored.kind) === canonicalWorkerClass(flags.class)
-        : ownerRoute != null || Object.hasOwn(OWNER_RULE_ROUTES, canonicalWorkerClass(flags.class));
+        : ownerRoute != null;
     if (fits && stored.source !== 'task-default') {
       try { validateLaneClass(stored, flags.class, null, { recorded: true }); } catch { fits = false; }
     }
@@ -1000,11 +988,6 @@ async function main(argv) {
     const summary = Array.isArray(out.results) ? `route inputs: ${out.results.length} vectors; tableHash=${TABLE_HASH} resultsHash=${out.resultsHash}`
       : `route inputs: row=${out.rowId}${out.refusal ? ` refusal=${out.refusal}` : ''} (preview only, never launchable)`;
     return { out, summary };
-  }
-  if (flags.class === 'advisor') {
-    if (Object.keys(flags).length !== 1) throw Error('advisor takes only --class advisor');
-    const out = await resolveWorkerRoute({ taskClass: 'advisor' });
-    return { out, summary: 'advisor: ' + out.model + ' -> ' + out.advisor };
   }
   if (!!flags['owner-model'] !== !!flags['owner-effort'] || !!flags.task !== !!flags.lane ||
       (flags['owner-fast'] && !['on', 'off'].includes(flags['owner-fast']))) throw Error(usage);
