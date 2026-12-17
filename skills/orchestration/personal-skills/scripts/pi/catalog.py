@@ -1,5 +1,7 @@
 """Derive Pi runtime models and picker rows from the existing fleet catalog."""
 import copy
+import json
+import os
 import re
 from configure import LEVELS, direct_providers
 
@@ -16,6 +18,17 @@ LEVEL_LABELS = {'off':'Off','minimal':'Minimal','low':'Low','medium':'Medium','h
 PI_COMMAND = ('node', '${LOADOUT_PI_ROOT}/launch.mjs')
 
 
+def codex_context_windows():
+    """Each OpenAI model's shipped context window from Codex's own model catalog (it refreshes from OpenAI)."""
+    path = os.path.join(os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'), 'models_cache.json')
+    try:
+        with open(path, encoding='utf-8') as f:
+            models = json.load(f)['models']
+    except (FileNotFoundError, NotADirectoryError):
+        return {}
+    return {m['slug']: m['context_window'] for m in models if type(m.get('context_window')) is int}
+
+
 def derive(providers, pi):
     sources = pi.get('catalogSources', ['claude', 'codex'])
     runtime = copy.deepcopy(pi['runtime'])
@@ -25,6 +38,7 @@ def derive(providers, pi):
     rows=[]; models=[]; labels=set()
     default_source=pi.get('defaultSourceProvider','codex')
     default=None
+    shipped=codex_context_windows()
     for provider in sources:
         for source in providers.get(provider, {}).get('models', []):
             label=source['label']
@@ -42,7 +56,7 @@ def derive(providers, pi):
             row['thinkingOptions']=options
             row.pop('defaultThinkingOptionId',None)
             model={'id':model_id,'name':label,'api':api,'reasoning':bool(options),
-                   'input':['text','image'],'contextWindow':1000000 if provider=='claude' else 272000,
+                   'input':['text','image'],'contextWindow':1000000 if provider=='claude' else shipped.get(model_id,272000),
                    'maxTokens':32768,'cost':{'input':0,'output':0,'cacheRead':0,'cacheWrite':0},
                    'thinkingLevelMap':{level:level if any(x['id']==level for x in options) else None
                        for level in ['off','minimal','low','medium','high','xhigh','max']}}
@@ -119,15 +133,12 @@ def derive(providers, pi):
     thinking=source.get('defaultThinkingOptionId') or next((x['id'] for x in source.get('thinkingOptions',[]) if x.get('isDefault')),None)
     settings=runtime.setdefault('settings',{})
     settings.update(defaultProvider=namespace,defaultModel=source.get('apiModelId',source['id']),defaultThinkingLevel=thinking or 'off')
-    # C63b: keep the retired picker version callable by its exact ID. Medium stays the replacement's default.
-    for model in models.copy():
+    # Astra: Medium stays the default.
+    for model in models:
         if model['id'] != 'gpt-6.3-astra' or model['name'] != 'Astra':
             continue
-        prior = 'gpt-6.2-astra'
-        if not model['thinkingLevelMap']['medium'] or any(m['id'] == prior for m in models):
-            raise ValueError('Astra replacement requires Medium and a distinct retained model ID')
-        # Retain 6.2's original window; the Astra context override controls only its replacement.
-        models.append({**copy.deepcopy(model), 'id': prior, 'name': prior, 'contextWindow': 272000})
+        if not model['thinkingLevelMap']['medium']:
+            raise ValueError('Astra requires Medium')
         # Owner 2026-12-14: every Astra level except Max.
         model['thinkingLevelMap']['max'] = None
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])

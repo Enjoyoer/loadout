@@ -293,8 +293,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 102148,
-      "sha256": "7045cd68a718c4dc147afa2e8e1a49f084efd46ac64762bb0c7deff758bd270c"
+      "bytes": 102128,
+      "sha256": "7309fceb27c772ece6110abb1d9bf273af1706edd58c0c60f197b677af6668b1"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -335,8 +335,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 33912,
-      "sha256": "7dd07b2c2c0351cf1b693d2b27dae6d054052a2e2a23f87c5c0a7b2a01b43b15"
+      "bytes": 33813,
+      "sha256": "bc6523671bd1796b52b1e8a7f719d0c426b55ffdf627bed051cb4d16fc36bfea"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
@@ -636,8 +636,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/catalog.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 10561,
-      "sha256": "2f28ca5bc285df6c9b7a0aed0b45ce9d759dc850e283f2502933419920570e07"
+      "bytes": 10769,
+      "sha256": "5d8ec5a96d0f20edbfff5ae26c5098b6d3e4b19bc8196185ad074b9deaed07e6"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/configure.py",
