@@ -1836,7 +1836,7 @@ class OpcDeliveryTest(unittest.TestCase):
         self.security_diff()
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
-            import { buildDelegatedBrief, ladderRule } from '__ROUTING__';
+            import { buildDelegatedBrief, ladderRule, reviewFamily } from '__ROUTING__';
             import { recordWorkerRoute, resolveWorkerRoute } from '__ROUTE__';
             import { readTask } from '__TASK_STATE__';
             import { requireBrowserModel, tableListing } from '__TABLE__';
@@ -1879,9 +1879,23 @@ class OpcDeliveryTest(unittest.TestCase):
               const result = await resolveWorkerRoute({taskClass:'main-pm', project, catalog, meters:doc});
               assert.deepEqual([result.rungId, result.unmetered], [rung, true]);
             }
-            const oldRung = (rungId, model, effort) => ladderRule({rungId, model, effort, fastMode:false, kind:'review', source:'task-default'});
-            assert.equal(oldRung('REV-1', 'fleet/claude-opus-5-5', 'xhigh').label, 'Opus');
-            assert.equal(oldRung('REV-SOL-1', 'fleet/gpt-6.2-sol', 'high').label, 'Sol');
+            const historical = [
+              ['REV-1', 'fleet/claude-opus-5-5', 'xhigh', 'pi', 'claude'],
+              ['REV-2', 'fleet/claude-sonnet-5-5', 'xhigh', 'pi', 'claude'],
+              ['REV-3', 'claude-sonnet-5-5', 'high', 'antigravity', 'claude'],
+              ['REV-4', 'claude-sonnet-5-5', 'high', 'antigravity', 'claude'],
+              ['REV-SOL-1', 'fleet/gpt-6.2-sol', 'high', 'pi', 'codex'],
+              ['REV-SOL-2', 'fleet/gpt-6.3-astra', 'low', 'pi', 'codex'],
+            ];
+            for (const [rungId, model, effort, provider, family] of historical) {
+              const route = {rungId, model, effort, fastMode:false, role:'worker', kind:'review', source:'task-default', reason:'recorded'};
+              assert.equal(ladderRule(route).provider, provider, rungId);
+              assert.equal(reviewFamily(route.model), family, rungId);
+              const task = {...readTask(taskPath), routes:{old:{route, reason:route.reason, rowId:rungId.slice(0,-2)}}};
+              const replay = await resolveWorkerRoute({taskClass:'review', task, lane:'old', catalog});
+              assert.equal(replay.provider, provider + '/' + model, rungId);
+              assert.deepEqual(replay.route, route, rungId);
+            }
             const {ladders} = tableListing();
             assert.deepEqual(Object.keys(cases).sort(), Object.keys(ladders).sort());
             for (const [id, [taskClass, options]] of Object.entries(cases)) {
