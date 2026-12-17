@@ -4150,8 +4150,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 116745,
-      "sha256": "3dbe8cc71bcf92d11b763737212cc264b6378572334d7b309ba159731dc35e71"
+      "bytes": 117314,
+      "sha256": "1bb740d36b23847cf91a50aefea9df86e817f91e82ee6ae3208202ae66e37d8e"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
@@ -4198,8 +4198,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback-runner.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 69131,
-      "sha256": "1d1f9248e826af1b7e7a01a17d6f7dec6515bd4eac5aa3a8be09e4f323fd677d"
+      "bytes": 70240,
+      "sha256": "92cc0ebb551bf71c1088f6ea7f4f86524dc35b060a6a1793ae0df36d04239718"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
@@ -4216,8 +4216,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/model.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 63858,
-      "sha256": "4566a17129681313bc61b6ed3b88d50ba9c1f2ca41f517066f33b4b0716fe4d0"
+      "bytes": 64274,
+      "sha256": "98324455361bb70f6e65b8056c7691072a19f2b4620afa052bec6168cc266ec3"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/pace-read.ts",
@@ -4234,8 +4234,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/store.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 20068,
-      "sha256": "c9232ed4542e38d9c815dd38fd6ee80a8dd07541e92fe29e61bee4cfdfba4625"
+      "bytes": 20509,
+      "sha256": "9035fb0333f5f5aedbf6b21efa16741a95c55941d8483fda27cb4d1015f3a430"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/stored-agent.ts",
@@ -4318,8 +4318,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 127917,
-      "sha256": "426b7cf4996cef9965031e20154c559a1bce3b72e3fccd3b81ca87c98e12a833"
+      "bytes": 132057,
+      "sha256": "897e64bc55dfb34175e669eb2468215e9d2a57c51f40cdd092d9cef1769fdee1"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/rpc-timeout.test.ts",
