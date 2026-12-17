@@ -84,7 +84,7 @@ Keep one table, sorted by share, largest first, with a line under it for scenari
 - Do not cut recovery waits or cold loads to shrink a number, and do not count background work the critical path does not wait for.
 - Never book a saving twice or promise the sum of upper bounds; overlapping fixes share the same seconds.
 - Per cut, report stage and total median before and after, delta, noise floor, n, and both revisions. Keep it only if the delta beats the noise floor, workload and outcomes match, and correctness checks are green; otherwise log "no win".
-- The owning PM may launch one read-only scout for round 0 to build the map and a ranked target list with evidence and expected seconds.
+- The owning PM may launch one read-only `research` Worker for round 0 to build the map and a ranked target list with evidence and expected seconds.
 - Stop when the top stage is below the noise floor, the next target costs more to prove than it saves, or the user's target is met. Claim a sustained win only after 3 comparable clean runs at the new revision.
 
 ## Related

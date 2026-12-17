@@ -1152,8 +1152,6 @@ server.close();
         script=r"""
 import assert from 'node:assert/strict';
 const after=await import(process.argv[1]);
-// Owner-approved fixed roles follow catalog labels.
-const baseline={scout:{model:'gpt-6.1-terra',effort:'high',fastMode:false,label:'Terra'}};
 assert.throws(()=>after.resolveAgentSurface('reviewer',{},[]),/unknown OPC role/);
 for (const model of ['fleet/webxh', 'fleet/chatgpt-web/pro'])
  assert.throws(()=>after.selectWorkerRoute({taskKind:'research',catalog:[{id:model,label:'Terra',thinkingOptions:[{id:'high'}]}]}),/cannot be used/);
@@ -1162,17 +1160,6 @@ for (const model of ['webxh','web-xh','webpro','web-pro','web-extra','fleet/chat
 const source=[['gpt-6-astra','Astra'],['gpt-6.1-sol','Sol'],['gpt-6.1-terra','Terra'],['gpt-6-luna','Luna'],['chatgpt-web/extra-high','Web Extra'],['chatgpt-web/pro','Web Pro'],['claude-fable-5-1[1m]','Fable'],['claude-opus-5-5[1m]','Opus']].map(([id,label])=>({id,label,thinkingOptions:['low','medium','high','xhigh','max'].map(id=>({id}))}));
 const catalog=source.map(row=>({...row,id:'route/'+row.id}));
 let count=0;
-for(const [role,before] of Object.entries(baseline)){
- const options={};
- const mapped=after.resolveAgentSurface(role,options,catalog);
- assert.equal(mapped.model,after.resolveCatalogLabel(catalog,before.label).id);
- assert.equal(mapped.effort,before.effort);assert.equal(mapped.fastMode,before.fastMode);
- assert(mapped.model.endsWith('/'+before.model));
- assert.equal(mapped.provider,'pi/'+mapped.model);
- const built=after.resolveWorkerSurface({role,route:after.FIXED_ROLE_ROUTES[role],catalog});assert.equal(built.provider,mapped.provider);
- assert.throws(()=>after.resolveAgentSurface(role,options,[]),/catalog label/);
- count++;
-}
 for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','chatgpt-web/extra-high','chatgpt-web/pro','claude-opus-5-5[1m]'])
  for(const effort of ['low','medium','high','xhigh','max','ultra'])for(const fastMode of [true,false]){
   const route={role:'worker',source:'owner-explicit',model,effort,fastMode};
@@ -1190,10 +1177,8 @@ for(const model of ['gpt-6-astra','gpt-6.1-sol','gpt-6-luna','gpt-5.6-luna','cha
   assert.throws(()=>after.resolveAgentSurface('worker',{explicitRoute:route},catalog,'codex'),/explicit owner authorization/);
   assert.equal(after.resolveAgentSurface('worker',native,catalog,'codex').provider,'codex/'+model);count++;
  }
-assert.equal(count,61);
+assert.equal(count,60);
 assert.throws(()=>after.resolveCatalogLabel([{id:'a',label:'Sol'},{id:'b',label:'Sol'}],'Sol'),/exactly one/);
-const next=catalog.map(row=>row.label==='Terra'?{...row,id:'route/new-catalog-id'}:row);
-assert.equal(after.resolveAgentSurface('scout',{},next).model,'route/new-catalog-id');
 """
         done=subprocess.run(['node','--input-type=module','-e',script,(ROOT/'skills/orchestration/orchestrate/scripts/agent-routing.mjs').as_uri()],capture_output=True,text=True)
         self.assertEqual(done.returncode,0,done.stderr)
@@ -1201,40 +1186,6 @@ assert.equal(after.resolveAgentSurface('scout',{},next).model,'route/new-catalog
     TERRA_ROW={'id':'gpt-6.1-terra','label':'Terra','description':'Efficient model for visual understanding and computer use.',
                'thinkingOptions':[{'id':level,'label':level,**({'isDefault':True} if level=='high' else {})}
                                   for level in ('low','medium','high','xhigh','max')]}
-
-    def run_routing(self,script):
-        done=subprocess.run(['node','--input-type=module','-e',script,(ROOT/'skills/orchestration/orchestrate/scripts/agent-routing.mjs').as_uri()],capture_output=True,text=True)
-        self.assertEqual(done.returncode,0,done.stderr)
-
-    def test_scout_resolves_to_terra_high_fast_off(self):
-        self.run_routing(r"""
-import assert from 'node:assert/strict';
-const r=await import(process.argv[1]);
-const catalog=[{id:'fleet/gpt-6.2-sol',label:'Sol',thinkingOptions:[{id:'xhigh'}]},{...%s,id:'fleet/gpt-6.1-terra'}];
-const scout=r.resolveAgentSurface('scout',{},catalog);
-assert.deepEqual([scout.model,scout.provider,scout.effort,scout.fastMode],['fleet/gpt-6.1-terra','pi/fleet/gpt-6.1-terra','high',false]);
-""" % json.dumps(self.TERRA_ROW))
-
-    def test_recorded_sol_xhigh_scout_route_still_rebuilds(self):
-        self.run_routing(r"""
-import assert from 'node:assert/strict';
-const r=await import(process.argv[1]);
-const catalog=[{id:'fleet/gpt-6.2-sol',label:'Sol',thinkingOptions:[{id:'xhigh'}]},{...%s,id:'fleet/gpt-6.1-terra'}];
-const recorded={label:'Sol',fallbackProvider:'codex',effort:'xhigh',fastMode:false};
-assert.deepEqual(r.resolveWorkerSurface({role:'scout',route:recorded,catalog}),{provider:'pi/fleet/gpt-6.2-sol',agentSettings:{thinkingOptionId:'xhigh'}});
-assert.equal(r.buildDelegatedBrief({role:'scout',route:recorded,brief:'x'}),'x');
-""" % json.dumps(self.TERRA_ROW))
-
-    def test_scout_route_that_is_neither_current_nor_former_is_refused(self):
-        self.run_routing(r"""
-import assert from 'node:assert/strict';
-const r=await import(process.argv[1]);
-const catalog=[{id:'fleet/gpt-6.2-sol',label:'Sol',thinkingOptions:[{id:'high'},{id:'xhigh'}]},{...%s,id:'fleet/gpt-6.1-terra'}];
-const unapproved={label:'Sol',fallbackProvider:'codex',effort:'high',fastMode:true};
-for(const provider of [undefined,'pi/fleet/gpt-6.2-sol'])
- assert.throws(()=>r.resolveWorkerSurface({role:'scout',route:unapproved,provider,catalog}),/scout must use the exact fixed OPC role route/);
-assert.equal(r.materializeFixedRoute('scout',catalog,'pi',unapproved).model,'fleet/gpt-6.1-terra');
-""" % json.dumps(self.TERRA_ROW))
 
     def test_catalog_with_terra_row_builds_the_pi_catalog(self):
         sys.path.insert(0,str(PI));sys.path.insert(0,str(PI.parent))
@@ -1260,13 +1211,13 @@ const nativeCaps={enabled:true,status:'available',modes:[{id:'full-access',isUna
 // Decision 443a: a local Worker's workspace is read from the authenticated local daemon (here the fake 0.18.1 CLI).
 const workspace=await (await import(process.argv[4])).localWorkspace({taskId:'task-0001-example',lane:'lane',workspaceId:'wks-example',cwd:'/tmp/example-worktree'});
 const boundTask={id:'task-0001-example',routes:{},repository:JSON.parse(process.env.REVIEW_REPOSITORY)};
-const build=extra=>w.buildManagedWorkerRequest({taskId:'task-0001-example',task:boundTask,lane:'lane',title:'Worker',initialPrompt:'Do it',workspace,capabilities:piCaps,taskClass:extra.route?.kind??(/gpt/.test(extra.route?.model??'')?'watcher':'code'),...extra});
+const build=extra=>w.buildManagedWorkerRequest({taskId:'task-0001-example',task:boundTask,lane:'lane',title:'Worker',initialPrompt:'Do it',workspace,capabilities:piCaps,taskClass:extra.route?.kind??(/gpt/.test(extra.route?.model??'')?'research':'code'),...extra});
 const plain=value=>JSON.parse(JSON.stringify(value));
 // Fresh class defaults come from resolveWorkerRoute for this task and lane.
 const live=async (kind,cat=catalog)=>(await rt.resolveWorkerRoute({taskClass:kind,catalog:cat,task:boundTask,lane:'lane'})).route;
 // Owner-approved task routes: Fast off by default (screen, decision 452 and owner 2026-12-06), on for the Luna classes (owner 2026-11-17); code, review and review-security per decision 411a.
-assert.deepEqual([...Object.keys(r.WORKER_DEFAULT_ROUTES),...Object.keys(r.OWNER_RULE_ROUTES)].sort(),['call-coach','code','plan','research','review','review-security','screen','sites','smoke','ui-check','ui-design','watcher']);
-for(const [kind,label,effort,fastMode] of [['code','Astra','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','xhigh',false],['review-security','Opus','xhigh',false],['smoke','Luna','low',true],['sites','Luna','xhigh',true],['screen','Terra','high',false],['ui-design','Fable','high',false],['ui-check','Fable','high',false],['watcher','Terra','medium',false],['call-coach','Terra','high',false]]){
+assert.deepEqual(Object.keys(r.WORKER_DEFAULT_ROUTES).sort(),['call-coach','code','plan','research','review','review-security','screen','sites']);
+for(const [kind,label,effort,fastMode] of [['code','Astra','medium',false],['plan','Fable','high',false],['research','Terra','high',false],['review','Opus','xhigh',false],['review-security','Opus','xhigh',false],['sites','Luna','xhigh',true],['screen','Terra','high',false],['call-coach','Terra','high',false]]){
  const route=r.selectWorkerRoute({taskKind:kind,catalog});
  assert.equal(route.model,['screen','sites'].includes(kind)?r.resolveCatalogLabel(catalog,label).id.slice(6):r.resolveCatalogLabel(catalog,label).id);assert.equal(route.effort,effort);assert.equal(route.fastMode,fastMode);
 }
@@ -1289,12 +1240,12 @@ assert.equal(codeReq.request.provider,'pi/fleet/gpt-6.3-astra');assert.deepEqual
 assert.equal('opc.service-tier' in codeReq.request.labels,false);assert.equal('opc.fast-requested' in codeReq.request.labels,false);
 assert.equal(r.resolveAgentSurface('worker',{taskKind:'code'},catalog).provider,'pi/fleet/gpt-6.3-astra');
 assert.ok(r.buildDelegatedBrief({role:'worker',route:code,brief:'x'}).endsWith('x'));
-// A Fable code lane owns the codebase; an Opus code lane and a Fable ui-design lane do not get that line.
+// A Fable code lane owns the codebase; an Opus code lane and a Fable plan lane do not get that line.
 const ownerLine='You are the owner and long-term maintainer of this codebase';
 const fableCode={role:'worker',source:'owner-explicit',model:'fleet/claude-fable-5-1',effort:'high',fastMode:false};
 assert(r.buildDelegatedBrief({role:'worker',route:fableCode,taskClass:'code',catalog,brief:'x'}).includes(ownerLine));
 assert(!r.buildDelegatedBrief({role:'worker',route:code,catalog,brief:'x'}).includes(ownerLine));
-assert(!r.buildDelegatedBrief({role:'worker',route:fableCode,taskClass:'ui-design',catalog,brief:'x'}).includes(ownerLine));
+assert(!r.buildDelegatedBrief({role:'worker',route:fableCode,taskClass:'plan',catalog,brief:'x'}).includes(ownerLine));
 // Screen default (browser and computer use, owner 2026-12-06; Terra high, owner 2026-12-08): Terra at high, Fast off, sent as an explicit native fast_mode false.
 const browser=await live('browser',{pi:catalog});
 assert.deepEqual(plain(browser),{role:'worker',source:'task-default',kind:'screen',model:'gpt-6.1-terra',effort:'high',fastMode:false,reason:'screen default Terra high, Fast off, native Codex authorized by owner 2026-12-06'});
@@ -1305,7 +1256,7 @@ assert.equal(r.resolveAgentSurface('worker',{taskKind:'browser'},catalog).effort
 const owner={role:'worker',source:'owner-explicit',model:'gpt-6.2-sol',effort:'high',fastMode:true};
 assert.throws(()=>r.selectWorkerRoute({ownerRoute:owner,taskKind:'code',catalog}),/code lane refuses/);
 assert.throws(()=>r.resolveAgentSurface('worker',{explicitRoute:owner,taskKind:'code'},catalog),/code lane refuses/);
-const ownerSurface=r.resolveAgentSurface('worker',{explicitRoute:owner,taskKind:'watcher'},catalog);
+const ownerSurface=r.resolveAgentSurface('worker',{explicitRoute:owner,taskKind:'research'},catalog);
 assert.equal(ownerSurface.provider,'pi/fleet/gpt-6.2-sol');assert.equal(ownerSurface.effort,'high');
 const ownerReq=build({route:owner});
 assert.equal(ownerReq.request.provider,'pi/fleet/gpt-6.2-sol');assert.deepEqual(ownerReq.request.settings,{thinkingOptionId:'high'});
@@ -1347,9 +1298,8 @@ const nativeReq=build({route:owner,surface:'codex',capabilities:nativeCaps,nativ
 assert.equal(nativeReq.request.provider,'codex/gpt-6.2-sol');
 assert.deepEqual(nativeReq.request.settings,{thinkingOptionId:'high',features:{fast_mode:true},modeId:'full-access'});
 assert.equal(build({route:unserved,capabilities:nativeCaps,nativeAuthorization:'owner-explicit'}).request.provider,'codex/gpt-6.2-nova');
-// Explicit Pi providers and fixed roles are not gated.
+// Explicit Pi providers are not gated.
 assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,'pi/fleet/gpt-6.2-sol');
-assert.equal(r.resolveWorkerSurface({provider:'codex/gpt-6-luna',role:'scout'}).provider,'codex/gpt-6-luna');
 """
         scripts=ROOT/'skills/orchestration/orchestrate/scripts'
         with tempfile.TemporaryDirectory() as home:

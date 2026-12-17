@@ -10,9 +10,9 @@ Record outcome, checkout, owner, committed base, scope, and observable acceptanc
 
 The former web reviewer is retired; explicit browser-review requests fail closed and are not redirected. Initialize the [execution mechanics](references/imp-execution.md "runtime") before launching lanes.
 
-## 2. Optional scouting
+## 2. Optional research
 
-Default to one scout; add another only for an independent question expected to take 30+ minutes. Skip scouting and planning for trivial, localized, or sequential work. Use a read-only `plan` Worker only for material ambiguity or cross-lane decisions.
+Default to one read-only `research` Worker before planning; add another only for an independent question expected to take 30+ minutes. Skip research and planning for trivial, localized, or sequential work. Use a read-only `plan` Worker only for material ambiguity or cross-lane decisions.
 
 ## 3. Worker
 
@@ -20,7 +20,7 @@ Resolve PMs via [routing](references/routing.md "branch:routing"); user choices 
 
 One sequential implementer by default, across server, UI and docs; never split by type or file. Parallelize only independent 30+ minute pieces without shared files or ordering. One owner per file; PM writes contracts first. Fresh agents only for fresh-context review, user-flow checks or context-free research. One lineage per lane; serialize only live checks sharing resources.
 
-Visual design (screen, layout, component) gets one read-only `ui-design` lane and optional `ui-check`; `code` builds. Copy-only UI changes stay `code`.
+Use `code` for UI work. The owner names the model for designs.
 
 The PM delegates multi-step work. For hosted Sites work, read [Sites](references/codex-sites.md "branch:sites") and route it with `route.mjs --class sites`. For cancellation or uncertain execution, read [recovery](references/recovery.md "branch:recovery") before acting.
 

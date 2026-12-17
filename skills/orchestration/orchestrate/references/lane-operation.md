@@ -4,17 +4,13 @@
 
 | Class | Use for |
 |---|---|
-| `code` | implementation, bounded edits, CI fixes, automation code, mechanical edits; copy, labels, states, error text and renames in UI work |
-| `ui-design` | read-only design spec and static mockup for a new screen, layout change or new component |
-| `ui-check` | read-only, one pass: compare after-screenshots to the mockup, return a fix list |
+| `code` | implementation, edits, CI fixes, automation, smoke checks, canaries and UI work |
 | `plan` | read-only root cause, specs, implementation plans |
 | `research` | read-only research and investigation returned as findings with sources; anything that writes, builds or changes a system is `code` |
 | `review` | read-only simplifier review of the exact PR head |
 | `review-security` | read-only correctness review of a diff touching auth, secrets or credentials, permissions or sandboxing, firewall or network exposure, backups, or deletion and archive paths |
 | `screen` | browser and computer use: websites, data entry, browser automation, desktop applications, OS settings and dialogs, remote GUI sessions; `opn-browser` is its in-place mode in the PM's workspace |
 | `sites` | hosted Codex Sites interaction ([Sites](codex-sites.md "branch:sites")) |
-| `smoke` | smokes, canaries |
-| `watcher` | watchers, heartbeats, scheduled jobs |
 | `call-coach` | the one call-coach worker, prep through stop ([routing](routing.md#call-coach-worker "branch:routing")) |
 
 PMs delegate the work above and keep only the small work OPC and OPN permit. The default review is read-only on the exact PR head, with the [Simplifier remit](simplifier-review.md "runtime").
@@ -25,12 +21,7 @@ A repository with no `origin` remote (local-only by design) gets a task with `re
 
 ## UI work
 
-1. Create a UI task with `createTask({..., ui: true})` and pass `ui: true` to `selectTopology`. UI tasks run no scouts and no web reviewer. Its lanes take only `ui-design` (default) or `ui-check`.
-2. `ui-design` takes current screenshots and code, makes no repository edits or PR, and returns a short spec and a static mockup at a scratch path the PM names. Run at most one per task; a second needs the owner's OK.
-3. The build runs in a separate normal `code` task, always with `--scope preserved`. It implements the spec and mockup exactly, plus the logic, and opens the PR with [before and after screenshots](pr-evidence.md "branch:evidence").
-4. `ui-check` is optional and runs once. The code lane applies its fix list.
-
-Copy-only changes with no layout change are `code` only.
+Use `code` for UI work. The owner names the model for designs. Build with `--scope preserved` and include [before and after screenshots](pr-evidence.md "branch:evidence").
 
 ## Research
 

@@ -11,7 +11,6 @@ const role = name => Object.freeze({ role: Array.isArray(name) ? Object.freeze([
 const none = reason => Object.freeze({ bench: `none (${reason})` });
 const CODE = role('opc-implementer');
 const PLAN = role('opc-planner');
-const UI = role('3d-visual');
 const PM = role(['pm', 'pm-judgment']);
 const NO_ROLE = none('no bench role yet');
 const NO_ROUTE = none('no fixed route');
@@ -22,7 +21,6 @@ const ladder = (prefix, entry, { cursor = true } = {}) =>
 
 export const ROUTE_BENCH = Object.freeze({
   REC: NO_ROUTE,
-  ADVISOR: none('fable-ask executor and advisor pair'),
   'AGY-NEON': NATIVE_AGY,
   'AGY-PM': NATIVE_AGY,
   'AGY-OPUS': NATIVE_AGY,
@@ -44,11 +42,8 @@ export const ROUTE_BENCH = Object.freeze({
   'CODE-PERSISTENT-PI': none('named code request; no comparable bench'),
   'CODE-PERSISTENT': none('PM-selected native one-job request; no activation marker or comparable bench'),
   'CODE-ORD': none('owner-selected ordinary code Astra 6.3 Medium, C63b'),
-  // Devin-first serves code, plan and UI classes.
-  DEVIN: role(['opc-implementer', 'opc-planner', '3d-visual']),
-  // The Fable-down ladder serves plan and UI classes.
-  ...ladder('FBL', role(['opc-planner', '3d-visual']), { cursor: false }),
-  UI,
+  DEVIN: role(['opc-implementer', 'opc-planner']),
+  ...ladder('FBL', PLAN, { cursor: false }),
   PLAN,
   ...ladder('CP-F', CODE),
   ...ladder('CP-P', CODE),
@@ -67,12 +62,7 @@ export const ROUTE_BENCH = Object.freeze({
   SCREEN: none('owner-selected Terra high browser lane, 2026-12-08; no bench role for screen tasks'),
   'SITES-STOP': none('owner-selected native Codex Terra medium Sites lane while Codex is weekly-stopped, 2026-12-14'),
   SITES: NO_ROLE,
-  'SMOKE-STOP': CODEX_STOP,
-  SMOKE: NO_ROLE,
-  'WATCHER-STOP': CODEX_STOP,
-  WATCHER: NO_ROLE,
   'CC-SONNET-STOP': CODEX_STOP,
   'CC-TERRA': NO_ROLE,
-  SCOUT: NO_ROLE,
   'PM-P-LOCAL-AI': NATIVE_AGY,
 });

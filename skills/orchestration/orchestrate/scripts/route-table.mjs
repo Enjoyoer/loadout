@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
-  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'sites', 'smoke',
-    'watcher', 'ui-design', 'ui-check', 'main-pm', 'pm', 'opn-browser', 'call-coach', 'advisor', 'other'],
+  class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'sites',
+    'main-pm', 'pm', 'opn-browser', 'call-coach', 'other'],
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
@@ -64,7 +64,7 @@ const OPUS_MEDIUM = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'medi
 const PRESERVED = { class: ['code'], scope: ['preserved'] };
 const FORCED = { ...PRESERVED, pace: ['forced'], launcher: ['allowed'] };
 const PARITY_AGY = { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['agy'], bound: ['none', 'local', 'remote'] };
-const FABLE_DOWN = { class: ['plan', 'ui-design', 'ui-check'], fable: ['down'], launcher: ['allowed'], bound: ['local', 'remote'] };
+const FABLE_DOWN = { class: ['plan'], fable: ['down'], launcher: ['allowed'], bound: ['local', 'remote'] };
 const LIVE_BOUND = ['none', 'local', 'remote'];
 // Retiring native Workers does not establish exhaustion. Only positive evidence unlocks the existing backups.
 const PREVIEW = { bound: ['none'] };
@@ -98,9 +98,6 @@ const solReviewConditions = [{ rev: ['pinned-sol'] }, { weekly: ['claude'], rev:
 const ROWS = [
   { order: 10, id: 'REC', when: { recorded: ['yes'] }, source: 'recorded', output: null, note: 'a recorded lane replays its recorded route unchanged' },
   { order: 20, id: 'OPNB-OWNER', when: { class: ['opn-browser'], owner: ['named'] }, refuse: 'opn-browser-owner' },
-  { order: 21, id: 'ADVISOR', when: { class: ['advisor'] }, source: 'policy-default', resolverOnly: true,
-    output: { provider: 'claude', model: 'claude-haiku-5-5', advisor: 'claude-fable-5-2' },
-    refuses: [{ when: { weekly: ['claude', 'claude-other-unknown', 'both'] }, code: 'advisor-claude-stop' }] },
   // Named PM profiles are resolver-only.
   { order: 30, id: 'OWNER-PM', when: { class: ['pm', 'main-pm'], owner: ['named'] }, source: 'owner-explicit', output: null, resolverOnly: true },
   { order: 40, id: 'OWNER', when: { owner: ['named'] }, source: 'owner-explicit', output: null },
@@ -148,10 +145,9 @@ const ROWS = [
   { order: 99, id: 'CODE-QUOTA-OPUS', when: { class: ['code'], scope: ['ordinary'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] },
     source: 'task-default', inPlace: false, output: OPUS_MEDIUM },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
-  { order: 110, id: 'DEVIN', when: { class: ['code', 'plan', 'ui-design', 'ui-check'], devin: ['ready'], opus: ['served'],
+  { order: 110, id: 'DEVIN', when: { class: ['code', 'plan'], devin: ['ready'], opus: ['served'],
     bound: ['none', 'bad', 'local', 'remote'] }, source: 'devin-first', output: OPUS_HIGH, inPlace: false, preview: { bound: ['none'] } },
   ...ladder(120, 'FBL', 'fable', FABLE_DOWN, { cursor: false }),
-  { order: 170, id: 'UI', when: { class: ['ui-design', 'ui-check'] }, source: 'owner-explicit', output: worker('Fable', 'high') },
   { order: 180, id: 'PLAN', when: { class: ['plan'] }, source: 'task-default', output: worker('Fable', 'high') },
   { order: 190, id: 'CP-F-BAD', when: { ...FORCED, bound: ['bad'] }, refuse: 'forced-target' },
   ...ladder(200, 'CP-F', 'forced', { ...FORCED, bound: LIVE_BOUND }),
@@ -176,7 +172,7 @@ const ROWS = [
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 390, id: 'RSEC', when: { class: ['review-security'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
-  // Codex weekly stop: research, smoke and watcher take their Claude row when the catalog serves it, else refuse.
+  // Codex weekly stop: research takes its Claude row when served, else refuses.
   // Owner 2026-12-08 ("Research stop: Opus high"): research under a Codex stop runs Pi Opus high, Fast off (Fable high
   // before, R-RESEARCH-STOP-FABLE).
   { order: 395, id: 'RESEARCH-STOP', when: { class: ['research'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Opus', 'high', { model: PI_OPUS }) },
@@ -191,12 +187,6 @@ const ROWS = [
   { order: 425, id: 'SITES-STOP', when: { class: ['sites'], weekly: ['codex', 'codex-other-unknown', 'both'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'medium') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }),
     refuses: BROWSER_STOPPED },
-  { order: 435, id: 'SMOKE-STOP', when: { class: ['smoke'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
-  { order: 437, id: 'SMOKE-QUOTA', when: { class: ['smoke'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
-  { order: 440, id: 'SMOKE', when: { class: ['smoke'] }, source: 'task-default', output: worker('Luna', 'low', { fastMode: true }), refuses: CODEX_STOPPED },
-  { order: 445, id: 'WATCHER-STOP', when: { class: ['watcher'], weekly: ['codex', 'codex-other-unknown'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
-  { order: 447, id: 'WATCHER-QUOTA', when: { class: ['watcher'], quotaPreference: ['claude'], weekly: ['default'], codexAlt: ['served'] }, source: 'task-default', output: worker('Sonnet', 'low', { model: PI_SONNET }) },
-  { order: 450, id: 'WATCHER', when: { class: ['watcher'] }, source: 'task-default', output: worker('Terra', 'medium', { model: PI_TERRA }), refuses: CODEX_STOPPED },
   // Sonnet is a stop-only alternate, never a pace or forecast preference.
   { order: 458, id: 'CC-SONNET-STOP', when: { class: ['call-coach'], sonnet: ['served'], weekly: ['codex', 'codex-other-unknown'] },
     source: 'task-default', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
@@ -213,13 +203,12 @@ const ROWS = [
 const BURN = {
   code: { claude: 'CODE-STOP-OPUS', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
   pm: { claude: 'PM', codex: 'PM-ASTRA', antigravity: 'AGY-PM' }, 'main-pm': { claude: 'PM-MAIN', antigravity: 'PM-MAIN' },
-  advisor: { claude: 'ADVISOR' }, review: { claude: 'REV', codex: 'REV-SOL', antigravity: 'AGY-OPUS' },
+  review: { claude: 'REV', codex: 'REV-SOL', antigravity: 'AGY-OPUS' },
   'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
-  'ui-design': { claude: 'UI', antigravity: 'AGY-OPUS' }, 'ui-check': { claude: 'UI', antigravity: 'AGY-OPUS' },
   research: { claude: 'RESEARCH-STOP', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
   screen: { claude: 'SCREEN-STOP', codex: 'SCREEN' }, sites: { codex: 'SITES' },
-  'opn-browser': { claude: 'OPNB-STOP', codex: 'OPNB' }, smoke: { claude: 'SMOKE-STOP', codex: 'SMOKE' },
-  watcher: { claude: 'WATCHER-STOP', codex: 'WATCHER' }, 'call-coach': { claude: 'CC-SONNET-STOP', codex: 'CC-TERRA' },
+  'opn-browser': { claude: 'OPNB-STOP', codex: 'OPNB' },
+  'call-coach': { claude: 'CC-SONNET-STOP', codex: 'CC-TERRA' },
 };
 export const mainPmProjects = new Set(['config', 'work', 'personal']);
 const nativeOpus = AGY_OPUS_HIGH.model + '[1m]';
@@ -232,9 +221,6 @@ export const LABEL_POOLS = Object.freeze({ Opus: 'claude', Sonnet: 'claude', Fab
 export const providerStopped = (weekly, provider) => ['codex', 'claude'].includes(provider) &&
   (weekly === 'both' || weekly === provider || weekly === provider + '-other-unknown');
 
-const ROLES = [
-  { order: 910, id: 'SCOUT', role: 'scout', output: Object.freeze({ label: 'Terra', fallbackProvider: 'codex', effort: 'high', fastMode: false }) },
-];
 // Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one. Exception: a
 // lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.
 const RETIRED = [
@@ -243,7 +229,6 @@ const RETIRED = [
     { id: prefix + '-NH', source: 'replacement', output: NEON_HIGH },
     { id: prefix + '-OH', source: 'replacement', output: AGY_OPUS_HIGH },
   ]),
-  { id: 'R-WATCHER-LUNA', class: 'watcher', output: Object.freeze({ label: 'Luna', effort: 'xhigh', fastMode: true }) },
   { id: 'R-PLAN-SOL', class: 'plan', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
   // Sol high ran Fast off before decision 327 and Fast on after it, until decision 411a.
   { id: 'R-REV-SOL-FAST', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: true }) },
@@ -256,7 +241,6 @@ const RETIRED = [
   { id: 'R-SCREEN-SOL', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'medium', fastMode: false }) },
   // A screen lane recorded at the former SCREEN ceiling (Sol high) still rebuilds.
   { id: 'R-SCREEN-SOL-HIGH', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
-  { id: 'R-WATCHER-SOL', class: 'watcher', output: worker('Sol', 'low', { model: 'fleet/gpt-6.2-sol' }) },
   // Former CC-SONNET records have the exact CC-SONNET-STOP profile.
   { id: 'CC-SONNET', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
   // C61 (and Tri 2026-12-14 for the former xhigh code stop): preserve recorded routes by exact id, never as fresh defaults.
@@ -266,7 +250,6 @@ const RETIRED = [
   { id: 'R-CODE-ORD-SOL', output: SOL_MEDIUM },
   { id: 'R-CODE-ORD-TERRA', output: TERRA_HIGH },
   { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },
-  { id: 'R-SCOUT-SOL', role: 'scout', output: Object.freeze({ label: 'Sol', fallbackProvider: 'codex', effort: 'xhigh', fastMode: false }) },
 ];
 
 // Per-project PM overrides (owner 618f, 2026-12-04): `route.mjs --class pm|main-pm --project <name>` returns the row's
@@ -290,13 +273,12 @@ const deepFreeze = value => {
 };
 deepFreeze(BURN);
 export const ROUTE_ROWS = deepFreeze(ROWS);
-export const ROLE_ROWS = deepFreeze(ROLES);
 export const PROJECT_PM_ROWS = deepFreeze(PROJECT_PM);
 if (new Set(PROJECT_PM_ROWS.map(row => row.class + ' ' + row.project)).size !== PROJECT_PM_ROWS.length) throw Error('one project PM row per class and project');
 if (ROUTE_ROWS.some((row, i) => i > 0 && !(row.order > ROUTE_ROWS[i - 1].order))) throw Error('route table orders must increase');
 export const RETIRED_ROWS = deepFreeze(RETIRED.map(row => ({ ...row, retired: true })));
-const byId = new Map([...ROUTE_ROWS, ...ROLE_ROWS, ...RETIRED_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
-if (byId.size !== ROUTE_ROWS.length + ROLE_ROWS.length + RETIRED_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
+const byId = new Map([...ROUTE_ROWS, ...RETIRED_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
+if (byId.size !== ROUTE_ROWS.length + RETIRED_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
 export const rowById = id => byId.get(id) ?? null;
 export const isRowId = id => typeof id === 'string' && byId.has(id);
 export const rowOutput = id => byId.get(id)?.output ?? null;
@@ -307,7 +289,7 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
-export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
+export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN }));
 export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
@@ -355,8 +337,8 @@ export function selectRow(stated) {
 export const selectionStamp = selection => Object.freeze({ rowId: selection.rowId, tableHash: TABLE_HASH,
   inputsHash: inputsHash(selection.inputs) });
 
-// `route.mjs --rows`: every row, fixed role and retired row with the table hash; reads nothing from the host.
-export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
+// `route.mjs --rows`: every current and retired row with the table hash; reads nothing from the host.
+export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
