@@ -940,6 +940,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const levels = ids => ids.map(id => ({{ id }}));
             const catalog = [
               ['claude-opus-5-5', 'Opus'],
+              ['claude-sonnet-5-5', 'Sonnet'],
               ['claude-fable-5-2', 'Fable'],
               ['gpt-6.2-sol', 'Sol'],
               ['gpt-6.1-terra', 'Terra'],
@@ -1013,7 +1014,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // 5. Non-Claude classes stay unchanged while forced on.
             const nonTask = {{ ...readTask(taskPath), pushingAgent: {{provider:'pi', model:'fleet/gpt-6.3-astra'}} }};
             for (const [cls, model, effort, fastMode] of [
-              ['review', 'fleet/claude-opus-5-5', 'xhigh', false],
+              ['review', 'fleet/claude-sonnet-5-5', 'xhigh', false],
               ['review-security', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['research', 'fleet/gpt-6.1-terra', 'high', false],
             ]) {{
