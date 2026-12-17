@@ -1,3 +1,4 @@
+import pkg from "./package.json" with { type: "json" };
 import { defineSettings } from "@getpaseo/plugin";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { PaseoApi, PaseoClient } from "@getpaseo/client";
@@ -18,8 +19,6 @@ import { AlertStore, createAlerter, errorCause, type AlertPlan } from "./server/
 import { registerGrokUsage } from "./server/grok-usage.ts";
 
 const log = (line: string) => console.log(`[usage-limit-auto-resume] ${line}`);
-// Logged once at startup so a deploy can confirm what is running. Keep equal to package.json "version".
-const VERSION = "0.9.12";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Thrown before anything reaches the socket, so the message was never delivered.
 const isTransportNotConnected = (error: unknown) => /^Transport not connected\b/.test(errorMessage(error));
@@ -1616,7 +1615,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
   track(resumeCloseChecks().catch((error) => failed("close-recheck-failed", error)));
   track(config().catch(() => null).then((currentConfig) => {
     if (stopped) return;
-    log(`started version=${VERSION} armed=${currentConfig?.armed ?? "unknown"} pmFallback=${currentConfig?.pmFallback ?? "unknown"}`);
+    log(`started version=${pkg.version} armed=${currentConfig?.armed ?? "unknown"} pmFallback=${currentConfig?.pmFallback ?? "unknown"}`);
     track(inspectDaemonAtStartup());
     timer = setInterval(() => { if (!stopped) track(sweep()); }, (currentConfig ?? ConfigSchema.parse({})).pollIntervalSeconds * 1000);
     timer.unref?.();
