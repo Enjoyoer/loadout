@@ -265,7 +265,6 @@ const RETIRED = [
   { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
   { id: 'R-CODE-ORD-SOL', output: SOL_MEDIUM },
   { id: 'R-CODE-ORD-TERRA', output: TERRA_HIGH },
-  { id: 'R-CODE-ORD-ASTRA', output: worker('Astra', 'medium', { model: 'fleet/gpt-6.2-astra' }) },
   { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },
   { id: 'R-SCOUT-SOL', role: 'scout', output: Object.freeze({ label: 'Sol', fallbackProvider: 'codex', effort: 'xhigh', fastMode: false }) },
 ];

@@ -2445,7 +2445,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const entry = route => ({{ route, reason: route.reason ?? 'owner-named, never adjusted', recorded_at: '2026-11-01T00:00:00.000Z' }});
             const opusCode = {{ role: 'worker', source: 'task-default', kind: 'code', model: 'fleet/claude-opus-5-5', effort: 'high', fastMode: false,
               reason: 'code default Opus high, Fast off (preserved scope: UI build or OPN work, decision 411a)' }};
-            const astraCode = {{ ...opusCode, model: 'fleet/gpt-6.2-astra', effort: 'medium', reason: 'code default Astra medium, Fast off (ordinary OPC code, decision 411a)' }};
+            const astraCode = {{ ...opusCode, model: 'fleet/gpt-6.3-astra', effort: 'medium', reason: 'code default Astra medium, Fast off (ordinary OPC code, decision 411a)' }};
             write({{ 'code-a': entry(astraCode) }});
             const head = {json.dumps(self.candidate)}, base = readTask(taskPath).repository.base_sha;
             assert.notEqual(head, base);
@@ -3451,7 +3451,7 @@ class OpcDeliveryTest(unittest.TestCase):
               {{ id: 'fleet/claude-opus-5-5', label: 'Opus', thinkingOptions: [{{ id: 'high' }}] }},
               {{ id: 'fleet/claude-fable-5-1', label: 'Fable', thinkingOptions: [{{ id: 'high' }}] }},
               {{ id: 'fleet/gpt-6.2-sol', label: 'Sol', thinkingOptions: [{{ id: 'medium' }}] }},
-              {{ id: 'fleet/gpt-6.2-astra', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }},
+              {{ id: 'fleet/gpt-6.3-astra', label: 'Astra', thinkingOptions: [{{ id: 'medium' }}] }},
             ];
             const cursorHost = {{ daemon: 'srv-cursor-linux', local: false, platform: 'linux' }};
             process.env.FAKE_PM_CWD = '/Users/example/Projects/app-pm';

@@ -97,7 +97,7 @@ export const ORDINARY_CODE_MODEL = ORDINARY_CODE_ROUTE.model;
 export const ORDINARY_CODE_REASON = 'code default Astra medium, Fast off (ordinary OPC code, C63b)';
 // Former ordinary GPT defaults still validate and rebuild for their recorded lanes.
 const formerOrdinaryCodeRule = model => FORMER_ORDINARY_CODE_ROUTES.find(rule => rule.model === model);
-const FORMER_ORDINARY_CODE_ROUTES = ['R-CODE-ORD-SOL', 'R-CODE-ORD-ASTRA', 'R-CODE-ORD-TERRA'].map(rowOutput);
+const FORMER_ORDINARY_CODE_ROUTES = ['R-CODE-ORD-SOL', 'R-CODE-ORD-TERRA'].map(rowOutput);
 export const PRESERVED_CODE_REASON = 'code default Opus high, Fast off (preserved scope: UI build or OPN work, decision 411a)';
 // Decision 359's subscription Opus turn keeps the shared Opus high code row whatever the code scope (row CP-P-OPUS).
 export const PARITY_OPUS_REASON = 'code default Opus high, Fast off (Opus turn of the per-launcher alternation, decision 359)';

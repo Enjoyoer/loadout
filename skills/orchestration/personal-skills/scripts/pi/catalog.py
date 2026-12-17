@@ -23,9 +23,10 @@ def codex_context_windows():
     path = os.path.join(os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'), 'models_cache.json')
     try:
         with open(path, encoding='utf-8') as f:
-            return {m['slug']: m['context_window'] for m in json.load(f)['models'] if type(m.get('context_window')) is int}
-    except (OSError, ValueError, KeyError, TypeError):
+            models = json.load(f)['models']
+    except (FileNotFoundError, NotADirectoryError):
         return {}
+    return {m['slug']: m['context_window'] for m in models if type(m.get('context_window')) is int}
 
 
 def derive(providers, pi):
@@ -132,15 +133,12 @@ def derive(providers, pi):
     thinking=source.get('defaultThinkingOptionId') or next((x['id'] for x in source.get('thinkingOptions',[]) if x.get('isDefault')),None)
     settings=runtime.setdefault('settings',{})
     settings.update(defaultProvider=namespace,defaultModel=source.get('apiModelId',source['id']),defaultThinkingLevel=thinking or 'off')
-    # C63b: keep the retired picker version callable by its exact ID. Medium stays the replacement's default.
-    for model in models.copy():
+    # Astra: Medium stays the default.
+    for model in models:
         if model['id'] != 'gpt-6.3-astra' or model['name'] != 'Astra':
             continue
-        prior = 'gpt-6.2-astra'
-        if not model['thinkingLevelMap']['medium'] or any(m['id'] == prior for m in models):
-            raise ValueError('Astra replacement requires Medium and a distinct retained model ID')
-        # Retain 6.2's original window; the Astra context override controls only its replacement.
-        models.append({**copy.deepcopy(model), 'id': prior, 'name': prior, 'contextWindow': 272000})
+        if not model['thinkingLevelMap']['medium']:
+            raise ValueError('Astra requires Medium')
         # Owner 2026-12-14: every Astra level except Max.
         model['thinkingLevelMap']['max'] = None
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
