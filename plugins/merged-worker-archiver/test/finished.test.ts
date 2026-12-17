@@ -67,6 +67,22 @@ for (const status of ["idle", "closed"]) {
   });
 }
 
+it("finished preview respects existing pins and registered background watches without sending or archiving", async () => {
+  const { worker, events, run } = fixture();
+  assert.equal((await run(true)).wouldArchive, 1);
+  worker.labels!.keep = "1";
+  const pinned = await run(true);
+  assert.equal(pinned.keep, 1);
+  assert.equal(pinned.wouldArchive, undefined);
+  assert.equal(worker.labels!.keep, "1");
+  delete worker.labels!.keep;
+  worker.backgroundWork = { count: 1, runningCount: 0 };
+  const watched = await run(true);
+  assert.equal(watched["background-work"], 1);
+  assert.equal(watched.wouldArchive, undefined);
+  assert.deepEqual(events, []);
+});
+
 it("keeps incomplete or interrupted workers and unreadable evidence in preview and live", async () => {
   const cases: Array<(f: ReturnType<typeof fixture>) => void> = [
     f => f.history.entries.splice(0), f => { f.history.gap = true; }, f => { f.history.hasNewer = true; },
