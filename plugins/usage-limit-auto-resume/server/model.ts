@@ -27,6 +27,8 @@ export type ResumeRecord = {
   // Usage failures also leave Pi in error, but retain the usage delay.
   usageFailedOutcome?: boolean;
   retryPrompt?: string;
+  // Preserve execution/source evidence if a reload later loses those timeline rows.
+  weeklyResumeOnly?: true;
   // The turn input the record checks (a user row, or an agent message; see turnInput). A transient record always names
   // it. A usage record names it when its turn's input was read; an agent message does not move lastUserMessageAt, so
   // each send first checks that input is still the newest (verifyUsageInput).
@@ -324,6 +326,16 @@ const QUOTA_ERROR_PATTERN = new RegExp([
 // A structured error code that is itself the status or the provider's quota code.
 const QUOTA_CODE_PATTERN = /^\s*(?:429|402|rate[_ -]?limit(?:ed|_error|_exceeded)?|insufficient_credits?)\s*$/i;
 
+/** The pool a fleet router's weekly hard stop refusal names ("Weekly hard stop (owner 503): the codex pool is ..."). */
+export const weeklyStopPool = (error: string) => error.match(/\bWeekly hard stop\b[^\n]*?\bthe (claude|codex) pool\b/)?.[1] as QuotaPool | undefined;
+
+// A verified rebind clears refusedPool. Old transient records may lack it entirely.
+export function weeklyRefused(record: ResumeRecord): boolean {
+  if (record.provider !== "pi" || !record.failedOutcome || record.refusedPool === null) return false;
+  const pool = weeklyStopPool(record.failedAssistantText ?? "");
+  return !!pool && pool === agentPool(record.provider, record.model);
+}
+
 export function isQuotaError(message: string, code?: string): boolean {
   if (BLOCKED_PATTERNS.some((pattern) => pattern.test(`${code ?? ""} ${message}`))) return false;
   return QUOTA_CODE_PATTERN.test(code ?? "") || QUOTA_ERROR_PATTERN.test(message);
@@ -397,7 +409,7 @@ export function transientDelaySeconds(config: ResumeConfig, attempts: number): n
 export function failureSignature(message: string, code?: string): string | null {
   const text = `${code ?? ""} ${message}`;
   if (BLOCKED_PATTERNS.some((pattern) => pattern.test(text))) return null;
-  if (!FAILURE_PATTERNS.some((pattern) => pattern.test(text))) return null;
+  if (!FAILURE_PATTERNS.some((pattern) => pattern.test(text)) || weeklyStopPool(message)) return null;
   return createHash("sha256").update(text.trim().toLowerCase()).digest("hex").slice(0, 24);
 }
 
@@ -590,8 +602,8 @@ export function buildFailedTransientRecord(agent: AgentSnapshot, timeline: reado
     failureSignature: createHash("sha256").update(failure).digest("hex").slice(0, 24),
     failedAssistantText: failure, expectedUserText: user.text,
     expectedUserMessageId: user.messageId ?? user.clientMessageId ?? null,
-    // Pure resume: the failed turn may have done partial work, so never replay the original prompt. A prompt timeout
-    // never started its turn, so it resends the original message, once, after rpcTimeoutDecision allows it.
+    // A weekly refusal may come after tool work. Only an untouched human input can be replayed.
+    ...(weeklyStopPool(error.message) && !weeklyUserPrompt(timeline) ? { weeklyResumeOnly: true } : {}),
     retryPrompt: rpcTimeout ? user.text : "continue",
     ...(rpcTimeout ? { rpcTimeout: { giveUpAt: new Date(now + RPC_TIMEOUT_MAX_WAIT_MS).toISOString(), waiting: null } } : {}),
     ...(isQuotaError(error.message, error.code) ? { refusedPool: refusingPool(agent.provider, model, error.message) } : {}),
@@ -639,6 +651,18 @@ export type TimelineEntry = { item: AgentTimelineItem; timestamp: string };
 const isRpcTimeoutRow = (item: AgentTimelineItem) =>
   (item.type === "assistant_message" && /^\[System Error\]/.test(item.text) && isRpcPromptTimeout(item.text)) ||
   (item.type === "error" && isRpcPromptTimeout(item.message));
+
+export function weeklyUserPrompt(timeline: readonly AgentTimelineItem[]): string | null {
+  const start = timeline.findLastIndex(item => !!turnInput(item));
+  const row = timeline[start];
+  if (row?.type !== "user_message" || !row.text.trim() || timeline.slice(start + 1).some(isExecutionRow)) return null;
+  // Newer daemons include attachments the pinned protocol does not type. Text alone is not that input.
+  for (const field of ["images", "files", "attachments"]) {
+    const parts: unknown = Reflect.get(row, field);
+    if (Array.isArray(parts) ? parts.length : parts) return null;
+  }
+  return row.text;
+}
 
 // Positive proof the model ran: its reasoning, a tool call, or a real answer (not a System Error row).
 const isExecutionRow = (item: AgentTimelineItem) => item.type === "reasoning" || item.type === "tool_call" ||
@@ -699,7 +723,7 @@ export function afterTransientFailure(record: ResumeRecord, assistant: string, u
   const same = signature === record.failureSignature;
   const recognized = !!record.failedOutcome && !!failure && !failure.textOnly && isQuotaError(failure.message, failure.code);
   const carried = !!record.failedOutcome && !!failure && !failure.code && same ? record.refusedPool ?? null : null;
-  const refusedPool = recognized ? refusingPool(record.provider, record.model, failure!.message) : carried;
+  const refusedPool = weeklyStopPool(failure?.message ?? "") ?? (recognized ? refusingPool(record.provider, record.model, failure!.message) : carried);
   const updatedAt = new Date(now).toISOString();
   const attempts = record.attempts.slice(-MAX_KEPT_ATTEMPTS);
   const dropped = record.attempts.length - attempts.length;

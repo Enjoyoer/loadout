@@ -28,8 +28,7 @@ export async function readWeeklyStop(pool: QuotaPool, now = Date.now(), file: st
   return entry.blocked ? "blocked" : "clear";
 }
 
-/** The pool a fleet router's weekly hard stop refusal names ("Weekly hard stop (owner 503): the codex pool is ..."). */
-export const weeklyStopPool = (error: string) => error.match(/\bWeekly hard stop\b[^\n]*?\bthe (claude|codex) pool\b/)?.[1] as QuotaPool | undefined;
+export { weeklyStopPool } from "./model.ts";
 
 export function routeArgs(agent: AgentSnapshot): string[] {
   const labels = agent.labels ?? {};
