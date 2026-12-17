@@ -287,7 +287,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
 }
 
 // A replacement context admits an off-pace row only when it is well formed for a fresh lane of an off-pace class; any
-// other key, a UI mismatch or a recorded lane makes it inert (the class row applies).
+// other key, a retired UI task or a recorded lane makes it inert (the class row applies).
 const activeContext = (context, kind) => context != null && typeof context === 'object' &&
   !Object.keys(context).some(key => !REPLACEMENT_CONTEXT_KEYS.includes(key)) && LEGACY_OFF_PACE_CLASSES.includes(kind) &&
   context.task != null && typeof context.task === 'object' && context.task.ui !== true &&
@@ -735,6 +735,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
 
 function recordLane(task, { lane, route, reason, head = null, taskClass = null, catalog = null, replacement = null },
   state, pre = null, counting = false) {
+  if (task.ui === true) throw Error('retired route class: ui-design; use a code task');
   requireWorkerModel(route?.model, catalog);
   const recorded = recordedLaneEntry(task, lane, route);
   if (recorded) return { entry: recorded, admission: null };
@@ -982,7 +983,7 @@ async function main(argv) {
     if (Object.keys(flags).length !== 1) throw Error(`--rows and --inputs take no other option; ${usage}`);
     if (flags.rows) {
       const listing = tableListing();
-      return { out: listing, summary: `route table: ${listing.rows.length} rows, ${listing.roles.length} roles, ${listing.retired.length} retired; tableHash=${TABLE_HASH}` };
+      return { out: listing, summary: `route table: ${listing.rows.length} rows, ${listing.retired.length} retired; tableHash=${TABLE_HASH}` };
     }
     const out = evaluateStatedInputs(readJson(resolve(flags.inputs), 'inputs'));
     const summary = Array.isArray(out.results) ? `route inputs: ${out.results.length} vectors; tableHash=${TABLE_HASH} resultsHash=${out.resultsHash}`

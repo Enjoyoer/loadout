@@ -1889,7 +1889,7 @@ class OpcDeliveryTest(unittest.TestCase):
             seen_refusals.add(result.get("refusal"))
         self.assertEqual(seen_rows, {row["id"] for row in listing["rows"]})
         self.assertEqual(seen_refusals - {None}, refusals)
-        self.assertEqual(listing["roles"], [])
+        self.assertNotIn("roles", listing)
         # Stated inputs are validated, never guessed.
         bad = root / "bad-inputs.json"
         for doc in ({"class": "code", "scope": "none"}, {"class": "review", "pace": "maybe"}, {"class": "code", "switch": True}):

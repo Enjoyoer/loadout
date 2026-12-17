@@ -859,6 +859,7 @@ function recordedFormerDefault(route, taskClass, rows) {
 // bound lane names its taskClass. A lane with a recorded route takes only that route
 // and rebuilds under validateRebuild; a fresh lane is checked as new and against its class.
 function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClass = null, catalog = null } = {}) {
+  if (task?.ui === true) throw Error('retired route class: ui-design; use a code task');
   rejectRetiredClass(taskClass, route);
   requireWorkerModel(route?.model, catalog);
   if (task != null && (typeof task !== 'object' || Array.isArray(task))) throw Error('destination task must be a task record');
@@ -1060,32 +1061,33 @@ function buildDelegatedBriefIn({ role, route, brief, reason = null, task = null,
     throw Error('delegated role and nonempty brief required');
   }
   if (reason != null && (typeof reason !== 'string' || !reason.trim() || /[\r\n]/.test(reason))) throw Error('route reason must be one line');
+  if (role !== 'worker') throw Error(`unknown OPC role: ${role}`);
   const resolved = route == null ? resolveAgentRoute(role)
-    : role === 'worker' ? validateLaunchedWorkerRoute(route, { task, lane, taskClass, catalog }) : validateRoleRoute(role, route);
+    : validateLaunchedWorkerRoute(route, { task, lane, taskClass, catalog });
   if ((offPaceRoute(resolved) || devinFirstRoute(resolved)) && reason != null && reason !== resolved.reason) {
     throw Error(`a ${resolved.source} lane takes only its recorded reason`);
   }
   const kind = canonicalWorkerClass(taskClass ?? route?.kind);
-  if (role === 'worker' && READ_ONLY_CLASSES.includes(kind)) {
+  if (READ_ONLY_CLASSES.includes(kind)) {
     brief = 'Read-only lane. ' + brief;
     if (READ_ONLY_BRIEFS[kind]) brief = READ_ONLY_BRIEFS[kind] + '\n\n' + brief;
-  } else if (role === 'worker' && kind === 'screen') {
+  } else if (kind === 'screen') {
     brief = withBrowserBrief(brief);
-  } else if (role === 'worker' && isFableModel(resolved?.model, Array.isArray(catalog) ? catalog : catalog?.pi)) {
+  } else if (isFableModel(resolved?.model, Array.isArray(catalog) ? catalog : catalog?.pi)) {
     // Anthropic's Fable 5.2 prompting guidance: an ownership sentence makes Fable merge duplicated code.
     brief = `You are the owner and long-term maintainer of this codebase, and its design is up to you, within the permitted changes of this brief.\n\n${brief}`;
   }
-  return role === 'worker' ? WORKER_TESTING_RULE + '\n\n' + brief : brief;
+  return WORKER_TESTING_RULE + '\n\n' + brief;
 }
 
-export function selectTopology({ scale, independentQuestions = 0, browserReview = false, ui = false } = {}) {
+export function selectTopology({ scale, independentQuestions = 0, browserReview = false } = {}) {
   if (!['trivial', 'normal', 'cross-cutting'].includes(scale)) throw Error('task scale must be trivial, normal, or cross-cutting');
   if (!Number.isSafeInteger(independentQuestions) || independentQuestions < 0) throw Error('independent question count must be a nonnegative integer');
-  if ([browserReview, ui].some(value => typeof value !== 'boolean')) {
+  if (typeof browserReview !== 'boolean') {
     throw Error('topology decisions must be explicit booleans');
   }
   if (browserReview) throw Error('web reviewer retired; no replacement is selected');
-  const cap = scale === 'trivial' || ui ? 0 : scale === 'normal' ? 2 : 3;
+  const cap = scale === 'trivial' ? 0 : scale === 'normal' ? 2 : 3;
   return Object.freeze({ researchCount: Math.min(cap, independentQuestions) });
 }
 
@@ -1160,30 +1162,28 @@ export function resolveWorkerSurface(options = {}) {
 function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker', route, catalog, surface = 'pi',
   nativeAuthorization = null, task = null, lane = null, taskClass = null, capabilities = null, target = null,
   serverId = null, remote = null, workspace = null, inPlace = false } = {}) {
-  if (role === 'worker') rejectRetiredClass(taskClass, route);
   if (isOpnBrowserRoute(route)) {
     throw Error('an opn-browser route launches only in place with taskClass opn-browser (buildInPlaceWorkerRequest)');
   }
   if (role === 'reviewer') throw Error('web reviewer retired; no replacement is selected');
   if (role !== 'worker') throw Error(`unknown OPC role: ${role}`);
-  const burn = role === 'worker' && route?.source === 'burn';
-  if (role === 'worker' && (route?.source === 'replacement' || (!burn && /^(?:antigravity|agy-opc)(?:\/|$)/.test(provider ?? '')))) throw Error(RETIRED_REPLACEMENT);
-  const backup = role === 'worker' && route?.source === 'pace-backup';
-  const devinFirst = role === 'worker' && route?.source === DEVIN_FIRST_SOURCE;
-  const cursor = role === 'worker' && route?.source === CURSOR_OVERFLOW_SOURCE;
-  if (role === 'worker') {
-    requireWorkerModel(route?.model, catalog);
-    requireWorkerModel(String(provider ?? '').replace(/^(?:pi|codex|claude)\//, ''), catalog);
-  }
-  const bound = role === 'worker' && task != null;
-  const standingBrowser = role === 'worker' && nativeBrowserRoute(route, taskClass) && route != null;
-  if (provider && !String(provider).startsWith('pi/') && role === 'worker' &&
+  rejectRetiredClass(taskClass, route);
+  const burn = route?.source === 'burn';
+  if (route?.source === 'replacement' || (!burn && /^(?:antigravity|agy-opc)(?:\/|$)/.test(provider ?? ''))) throw Error(RETIRED_REPLACEMENT);
+  const backup = route?.source === 'pace-backup';
+  const devinFirst = route?.source === DEVIN_FIRST_SOURCE;
+  const cursor = route?.source === CURSOR_OVERFLOW_SOURCE;
+  requireWorkerModel(route?.model, catalog);
+  requireWorkerModel(String(provider ?? '').replace(/^(?:pi|codex|claude)\//, ''), catalog);
+  const bound = task != null;
+  const standingBrowser = nativeBrowserRoute(route, taskClass) && route != null;
+  if (provider && !String(provider).startsWith('pi/') &&
       !(standingBrowser && String(provider).startsWith('codex/')) &&
       !(cursor && CURSOR_HOST_OVERFLOWS.some(entry => provider === `${entry.runtime.provider}/${entry.runtime.model}`)) &&
       !(burn && provider === route.provider + '/' + route.model)) {
     requireNativeAuthorization(String(provider), nativeAuthorization, `explicit provider ${provider}`);
   }
-  if (role === 'worker' && provider && (catalog || remote)) {
+  if (provider && (catalog || remote)) {
     const [targetProvider, ...id] = provider.split('/');
     requireCatalogId(targetProvider, id.join('/'), remote?.piCapabilities?.models ?? workerRows(catalog));
   }
@@ -1286,12 +1286,12 @@ function resolveWorkerSurfaceIn({ provider, agentSettings = {}, role = 'worker',
   const recordedFormer = bound && recordedLaneEntry(task, lane, route) != null &&
     recordedFormerDefault(selected, taskClass, rows);
   const mapped = mapRoute(selected, rows, { surface: nativeSurface, nativeAuthorization, taskClass }, recordedFormer);
-  if (role === 'worker' && mapped.provider.startsWith('codex/') && isClaudeModel(mapped.model)) {
+  if (mapped.provider.startsWith('codex/') && isClaudeModel(mapped.model)) {
     throw Error(`${mapped.model} is a Claude model and never runs as a native Codex Worker; an authorized native Claude ` +
       'Code Worker takes the claude surface');
   }
   // A Worker launches with launchFastMode (decision 452), never a recorded default's earlier Fast on.
-  const fastMode = role === 'worker' ? launchFastMode(route, rows, recordedRouteEntry(task, lane, route)) : mapped.fastMode;
+  const fastMode = launchFastMode(route, rows, recordedRouteEntry(task, lane, route));
   const settings = {
     ...(mapped.effort ? { thinkingOptionId: mapped.effort } : {}),
     ...(mapped.provider.startsWith('codex/') ? { features: { fast_mode: fastMode } } : {}),

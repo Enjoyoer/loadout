@@ -273,13 +273,12 @@ const deepFreeze = value => {
 };
 deepFreeze(BURN);
 export const ROUTE_ROWS = deepFreeze(ROWS);
-export const ROLE_ROWS = deepFreeze([]);
 export const PROJECT_PM_ROWS = deepFreeze(PROJECT_PM);
 if (new Set(PROJECT_PM_ROWS.map(row => row.class + ' ' + row.project)).size !== PROJECT_PM_ROWS.length) throw Error('one project PM row per class and project');
 if (ROUTE_ROWS.some((row, i) => i > 0 && !(row.order > ROUTE_ROWS[i - 1].order))) throw Error('route table orders must increase');
 export const RETIRED_ROWS = deepFreeze(RETIRED.map(row => ({ ...row, retired: true })));
-const byId = new Map([...ROUTE_ROWS, ...ROLE_ROWS, ...RETIRED_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
-if (byId.size !== ROUTE_ROWS.length + ROLE_ROWS.length + RETIRED_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
+const byId = new Map([...ROUTE_ROWS, ...RETIRED_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
+if (byId.size !== ROUTE_ROWS.length + RETIRED_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
 export const rowById = id => byId.get(id) ?? null;
 export const isRowId = id => typeof id === 'string' && byId.has(id);
 export const rowOutput = id => byId.get(id)?.output ?? null;
@@ -290,7 +289,7 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
-export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
+export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN }));
 export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
@@ -338,8 +337,8 @@ export function selectRow(stated) {
 export const selectionStamp = selection => Object.freeze({ rowId: selection.rowId, tableHash: TABLE_HASH,
   inputsHash: inputsHash(selection.inputs) });
 
-// `route.mjs --rows`: every row, fixed role and retired row with the table hash; reads nothing from the host.
-export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, roles: ROLE_ROWS, retired: RETIRED_ROWS,
+// `route.mjs --rows`: every current and retired row with the table hash; reads nothing from the host.
+export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
