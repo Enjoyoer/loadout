@@ -174,8 +174,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4960,
-      "sha256": "0e524ff73dd500bb9d5c0ae0a90c9bd288a653af7d5b6ad8de2924ff42df69d9"
+      "bytes": 4974,
+      "sha256": "28023a4af6f127e85b6642695c199410b79520ef78cd49826e004deff632283c"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -237,8 +237,8 @@
       "path": "skills/orchestration/orchestrate/references/lane-operation.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2979,
-      "sha256": "c5543bd8b10d6b3dd876de9198c636d1694c28bd20bd0de27e006a47cd9fdf2d"
+      "bytes": 3154,
+      "sha256": "b9e25113cb114b48392ee93a9fdc14ee45e4923df08a34caea17051cf2f7c7b4"
     },
     {
       "path": "skills/orchestration/orchestrate/references/pr-evidence.md",
@@ -258,8 +258,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 8028,
-      "sha256": "c3e413384a181ccd8a1d03fc5d5059850f597bbd00c5e44472790ee339fc5c48"
+      "bytes": 8371,
+      "sha256": "1226f8c6d201020aecacc6879be6a7700af6bdcdd6526723e7ab4f9eb6f1ca54"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -293,8 +293,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 94094,
-      "sha256": "9d1097617f50a426d2dc935d1ce10834270a74258594384428c6d3f3cfa02015"
+      "bytes": 94086,
+      "sha256": "55239e65bb8c3b10760ea532249bcd4bc060b17ec989cacb14c10a401ab8bfda"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
@@ -328,8 +328,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 24804,
-      "sha256": "75f2d7b83e9850bd115bc55b77384a7edbb03df07925cf0c7da8bcabba613f69"
+      "bytes": 24315,
+      "sha256": "48bb58a2731c467713549109fbc3fcc450824ab3c926ecb77b48668283ccf5ab"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-ladders.mjs",
@@ -342,22 +342,29 @@
       "path": "skills/orchestration/orchestrate/scripts/route-meters.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 3606,
-      "sha256": "06dadc119086ff13bef94c88dc41b98dae952a5bdfeb4f639334efe97918fdc8"
+      "bytes": 3999,
+      "sha256": "2f91677482e7ba2352d646ad9859a5021dbf8098615fc9e0e11c709bf651896f"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 26938,
-      "sha256": "145c7297f43166a4e7d6193b2b369d97af3ad13bba67f4dec31154ea870e7b63"
+      "bytes": 27036,
+      "sha256": "f1572f8717d99b1e00c05761dec388bec5b99253362408e8b93d8401463ddeba"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 76999,
-      "sha256": "601161ccbff3fcac7af5a5dce608871fc8dfffd83cee6bdeb3948e660c121a6f"
+      "bytes": 77290,
+      "sha256": "cf78d12f94e54cbc538fc5d99892094cc254240c924e70d4be22f94691d671d7"
+    },
+    {
+      "path": "skills/orchestration/orchestrate/scripts/run-pq.mjs",
+      "category": "orchestration",
+      "skill": "orchestrate",
+      "bytes": 2737,
+      "sha256": "23d6a01086ddb74df39b81c6d26ea3173d027d000215e62fd4b3f32edb0109fb"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/task-state.mjs",
@@ -4221,8 +4228,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/quota.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 27236,
-      "sha256": "127e8b8bb40b57a63e3274b224cd8298a04be08ba56a916310e4093df2afc22f"
+      "bytes": 24625,
+      "sha256": "092dd8ae24945e9636f8f07441d595bccfc6835977fb22847360d16f4ede4205"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/store.ts",
@@ -4263,8 +4270,14 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/route-inputs.mjs",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 24804,
-      "sha256": "75f2d7b83e9850bd115bc55b77384a7edbb03df07925cf0c7da8bcabba613f69"
+      "bytes": 24315,
+      "sha256": "48bb58a2731c467713549109fbc3fcc450824ab3c926ecb77b48668283ccf5ab"
+    },
+    {
+      "path": "plugins/usage-limit-auto-resume/server/vendor/run-pq.mjs",
+      "plugin": "usage-limit-auto-resume",
+      "bytes": 2737,
+      "sha256": "23d6a01086ddb74df39b81c6d26ea3173d027d000215e62fd4b3f32edb0109fb"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/turn-input.ts",
@@ -4275,8 +4288,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 4187,
-      "sha256": "6ae7889da2f813b038800a2b727e1e6b5bd538bff34e1488bdb13df52a4c7181"
+      "bytes": 4309,
+      "sha256": "bdba97987603bc4997f606912a3f92fe2356c6a28545e4bb19988c2e0fa1e331"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
