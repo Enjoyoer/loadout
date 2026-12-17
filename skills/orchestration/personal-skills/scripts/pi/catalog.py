@@ -59,7 +59,7 @@ def derive(providers, pi):
             model_id=source.get('apiModelId',source['id'])
             row=copy.deepcopy(source);row['id']=namespace+'/'+model_id;row.pop('api',None);row.pop('apiModelId',None)
             row['isDefault']=False
-            options=[option for option in source.get('thinkingOptions', []) if option['id'] in {'off','minimal','low','medium','high','xhigh','max'}]
+            options=[option for option in source.get('thinkingOptions', []) if option['id'] in {'off','minimal','low','medium','high','xhigh'}]  # owner 2026-12-17: no max
             if source['id'].startswith('chatgpt-web/'):options=[]
             row['thinkingOptions']=options
             row.pop('defaultThinkingOptionId',None)
@@ -147,11 +147,9 @@ def derive(providers, pi):
             continue
         if not model['thinkingLevelMap']['medium']:
             raise ValueError('Astra requires Medium')
-        # Owner 2026-12-14: every Astra level except Max.
-        model['thinkingLevelMap']['max'] = None
         replacement = next(row for row in rows if row['id'] == namespace + '/' + model['id'])
         replacement['thinkingOptions'] = [{**x, 'isDefault': x['id'] == 'medium'}
-                                          for x in replacement['thinkingOptions'] if x['id'] != 'max']
+                                          for x in replacement['thinkingOptions']]
         if not pi.get('catalogOnly') and namespace == 'fleet' and model['api'] == 'openai-responses':
             model['thinkingLevelMap']['persistent'] = 'persistent'
             replacement['thinkingOptions'].append({'id': 'persistent', 'label': 'Persistent', 'isDefault': False})
