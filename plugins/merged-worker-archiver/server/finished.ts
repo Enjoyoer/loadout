@@ -10,13 +10,16 @@ import type { AgentView } from "./types.ts";
 // - it is `closed` with no activity for CLOSED_AFTER_MS, or `idle` with none for IDLE_AFTER_MS; a daemon restart or
 //   shutdown closes every session, so an agent whose last activity predates this daemon (the plugin load) gets the idle
 //   window even when closed;
-// - it sent its PM a report since its last prompt (worker-notices.ts reported()), when it has a PM;
+// - if it has a PM, it reported since its last prompt or stayed inactive for 24h after the missing-report notice
+//   (first eligible sweep if no current notice is recorded);
 // - no pending permission or attention other than `finished`, no daemon background work (a pull request watch), no
 //   unarchived agent names it as parent (on this daemon or a peerHosts daemon), no active or paused heartbeat targets
 //   it, and usage-limit-auto-resume owes it no resume (the stale sweep's agent gates).
 //
 // Each archive is logged. The PM up its parent labels is told first, one line per sweep for all of its workers
 // ("archiving N finished workers: ids"); its workers are archived only once that line was sent.
+
+export const UNREPORTED_AFTER_MS = 24 * 60 * 60_000;
 
 /** A closed agent is finished once it has had no activity this long. */
 export const CLOSED_AFTER_MS = 60 * 60_000;

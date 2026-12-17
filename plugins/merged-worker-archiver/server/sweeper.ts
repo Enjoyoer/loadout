@@ -5,7 +5,8 @@ import { basename, dirname, join } from "node:path";
 import { evaluateCleanup, formatAge, formatNotification, headCommit, isCleanupEntry, LAST_TURN_ALLOWANCE_MS, lastActivity, ownerKeys, pmBusyReason, resolveOwner, type NotifiedEntry, type OwnerKeys, type OwnerResolution } from "./cleanup.ts";
 import type { ArchiverConfig } from "./config.ts";
 import { evaluateWorkspace, isDisposableDirectory, isPmAgent, type EvaluateDeps } from "./evaluate.ts";
-import { finishedFor, finishedWorkerExclusion, formatNotice, IDLE_AFTER_MS } from "./finished.ts";
+import { finishedFor, finishedWorkerExclusion, formatNotice, IDLE_AFTER_MS, UNREPORTED_AFTER_MS } from "./finished.ts";
+import { unreportedSince } from "./worker-notices.ts";
 import type { NotifyStateStore } from "./notify-store.ts";
 import { PeerDirectory, type PeerConnector, type PeerSendOutcome } from "./peers.ts";
 import type { DeliveryReader } from "./receipts.ts";
@@ -1394,7 +1395,7 @@ export class Sweeper {
         peerDirectory,
       );
       // This sweep's archives, by PM (key "" for none).
-      const byPm = new Map<string, { owner: string | null; host: string | null; items: Array<{ agent: AgentView; facts: Record<string, unknown> }> }>();
+      const byPm = new Map<string, { owner: string | null; host: string | null; items: Array<{ agent: AgentView; facts: Record<string, unknown>; noticeAt?: number }> }>();
       let slots = config.maxArchivesPerSweep;
       for (const [index, { agent, reason, idleMs }] of candidates.entries()) {
         const route = routes[index]!;
@@ -1413,18 +1414,21 @@ export class Sweeper {
           bump("backoff");
           continue;
         }
-        // A worker with a PM is archived only after it reported to that PM since its last prompt.
+        let noticeAt: number | undefined;
         if (route.owner) {
-          let unreported: string | null;
+          let unreported: string | null = null;
           try {
             // Agent messages (paseo send) do not set lastUserMessageAt.
             const since = await (api.lastPrompt ?? (() => Promise.reject(new Error("prompt check unavailable"))))(agent.id,
               Date.parse(agent.lastUserMessageAt ?? "") || Date.parse(agent.createdAt ?? "") || 0);
             const sent = route.host ? await peerDirectory().reported(route.host, route.owner, agent.id, since)
               : await (api.reported ?? (() => Promise.reject(new Error("report check unavailable"))))(route.owner, agent.id, since);
-            unreported = sent ? null : "no report to its PM since its last prompt";
+            if (!sent) {
+              noticeAt = await unreportedSince(agent.id, route.owner, now, { last: Math.max(now - idleMs, since), dryRun });
+              if (now - noticeAt < UNREPORTED_AFTER_MS) unreported = "no report to its PM since its last prompt; waiting 24h";
+            }
           } catch (error) {
-            unreported = `PM or worker history unreadable: ${errorText(error)}`;
+            unreported = `PM or worker history or notice state unreadable: ${errorText(error)}`;
           }
           if (unreported) {
             log(line("finished-deferred", agent, { ...facts, why: `${unreported}; next full sweep` }));
@@ -1445,7 +1449,7 @@ export class Sweeper {
         }
         const key = route.owner ? pmKey(route.host, route.owner) : "";
         const group = byPm.get(key) ?? { owner: route.owner, host: route.owner ? route.host : null, items: [] };
-        group.items.push({ agent, facts });
+        group.items.push({ agent, facts, noticeAt });
         byPm.set(key, group);
       }
       if (dryRun) return counts;
@@ -1511,8 +1515,8 @@ export class Sweeper {
           continue;
         }
         slots -= items.length;
-        for (const { agent, facts } of items) {
-          const failure = await this.archiveFinished(api, agent.id, deliveries, () => this.peerChildrenBlock(agent.id, peerHosts, peerDirectory, true), config.watchTargetFiles);
+        for (const { agent, facts, noticeAt } of items) {
+          const failure = await this.archiveFinished(api, agent.id, deliveries, () => this.peerChildrenBlock(agent.id, peerHosts, peerDirectory, true), config.watchTargetFiles, noticeAt);
           if (failure !== null) {
             const { sweeps } = this.noteArchiveFailure(agent.id, this.finishedBackoffs);
             log(line("finished-archive-failed", agent, { ...facts, why: `${failure}; back-off ${sweeps} sweep(s)` }));
@@ -1554,6 +1558,7 @@ export class Sweeper {
     deliveries: ReadonlyMap<string, number> | null,
     peerBlock: () => Promise<string | null>,
     watchFiles: readonly string[],
+    noticeAt?: number,
   ): Promise<string | null> {
     if (typeof api.agents.archive !== "function") return "agent archive unavailable";
     let live: AgentView[];
@@ -1571,6 +1576,7 @@ export class Sweeper {
     const excluded = finishedWorkerExclusion(agent);
     if (excluded) return `recheck: ${excluded}`;
     if (!finishedFor(agent, deliveries, this.deps.now(), this.startedAt)) return "recheck: active again";
+    if (noticeAt !== undefined && (agentLastActivity(agent, deliveries) ?? Infinity) > noticeAt) return "recheck: active since notice";
     const children = live.filter((other) => other.id !== agent.id && isChildOf(other, agent.id)).length;
     const block = agentArchiveBlock(agent, gates, children, false) ?? (await peerBlock());
     if (block) return `recheck: ${block}`;

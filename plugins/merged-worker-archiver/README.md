@@ -19,7 +19,7 @@ Full sweeps run two more paths, each with its own switch:
   archives them instead for PMs or projects that opt in (`staleArchiveAll` opts in all).
 
 - **Finished workers** (`finishedWorkerArchive`, on by default): archives each worker agent that is
-  closed for 60 minutes or idle for 24 hours, the agent only, once it reported to its PM and its PM has been told.
+  closed for 60 minutes or idle for 24 hours, the agent only, after a report or the 24-hour missing-report wait and a notice to its PM.
 
 No workspace is archived while one of its live agents has an active or paused heartbeat, is a
 watcher target or is owed a usage-limit-auto-resume resume (see Skip rules, `heartbeat`,
@@ -451,11 +451,13 @@ these hold, on a fresh read and again right before the archive:
    usage-limit-auto-resume still owes it, with the same unreadable-state rules as in Skip rules
    (`heartbeats-unknown(...)`, `auto-resume-unknown(...)`), and an id in a `watchTargetFiles` file
    (`watch-target`, `watch-targets-unknown(...)`).
-4. **Reported.** A worker with a PM (see The PM's notice) must have messaged that PM at or after its
+4. **Report or grace period.** Check whether a worker with a PM messaged that PM at or after its
    last prompt (`lastUserMessageAt`, else `createdAt`): a direct agent message, a fleet-send relay
    naming its short id, or a PC bridge relay naming `Paseo agent <full id>`, queued or in the PM's
-   history (the worker-notice check). Unreported, or the PM's history unreadable, logs
-   `finished-deferred` and waits. No PM, or none found: unchanged.
+   history (the worker-notice check). Without a report, wait for 24 hours of inactivity after the
+   “finished without a report” notice. If no notice for this PM covers the latest activity, the
+   first eligible non-preview sweep starts the clock in `worker-notices.json` in plugin state.
+   Unreadable history or notice state defers the worker.
 
 **What it archives.** The agent only, with the normal agent archive (`archive_agent_request`, as
 `paseo archive <id>`). On Paseo 0.18.1 and 0.19.2 that marks the agent's record archived, closes its
@@ -481,7 +483,7 @@ with a pending permission or that cannot be read, or a send refused before deliv
 workers unarchived for the next full sweep (`finished-notice-deferred`, then `finished-deferred`).
 A send whose delivery is unknown is not repeated and the workers are archived
 (`finished-notice-failed`). With no PM, or a PM gone or archived (`finished-notice-dropped`), they
-are archived untold and the archive logs `owner: null` or the PM. Nothing is stored.
+are archived untold and the archive logs `owner: null` or the PM. The archive line itself is not stored.
 Older versions left finished-notices.json; this version ignores it. An archive that fails its
 re-check after the PM was told backs off and the PM is told again before the next attempt.
 `maxArchivesPerSweep` counts archive attempts, so a PM that is waiting does not hold up other PMs'
