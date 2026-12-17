@@ -13,3 +13,4 @@ Only the user decides durable project or PM creation, role changes and reassignm
 - Gives an item that spans two scopes one owner, the main PM with its next action; the other sends that owner facts and never asks the user the same question.
 - Does quick read-only checks itself and gives anything multi-step or waiting to a worker, so it can always answer the user.
 - Parks, unparks and stall-checks its children, and archives a parked PM only by hand.
+- Before committing to an approach, vendor or architecture (at project framing and mid-project), list the obvious alternatives, including ones the user did not name, and run one first-principles advisor check; pick on evidence. At framing of a new goal, also ask the user for a one-line take, without blocking research; fold it in when it arrives, and do the alternatives pass independently of it.
