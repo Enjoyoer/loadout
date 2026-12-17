@@ -71,12 +71,16 @@ update() {
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
   step "${f}_apply" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
-  if [[ $rc == 0 ]]; then log "$t $cur -> $new ok"; return 0; fi
+  if [[ $rc == 0 ]]; then log "$t $cur -> $new ok"; [[ $f == tailscale ]] && ts_running alert; return 0; fi
   echo "$t $new" >> "$ST/failed"; local why; why=$(tail -1 "$LOG" | cut -c1-160)
   step "${f}_back" "$cur" "$new"; rc=$?
-  if [[ $rc == 0 ]]; then step "${f}_ok" "$cur"; rc=$?; fi
+  if [[ $rc == 0 ]]; then step "${f}_ok" "$cur"; rc=$?
+  elif [[ $f == tailscale && $OS == Darwin ]] && ! ts_running; then
+    step ts_restart  # restore failed before the health check; preserve the failure status
+  fi
   if [[ $rc == 0 ]]; then say "$t $new failed ($why); rolled back to $cur"
   else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
+  if [[ $f == tailscale ]]; then ts_running alert; fi
 }
 
 # Claude Code: one native binary per version in ~/.local/share/claude/versions; ~/.local/bin/claude links to one.
@@ -333,16 +337,45 @@ ts_restart() { sudo -n launchctl kickstart -k system/com.tailscale.tailscaled ||
 ts_put() {
   local f; for f in tailscale tailscaled; do
     sudo -n cp "$1/$f" "/usr/local/bin/$f.new"; sudo -n chmod 555 "/usr/local/bin/$f.new"; sign "/usr/local/bin/$f.new"; sudo -n mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"
-  done; ts_restart
+  done
+  # Even if bootstrap fails, run the health check and its recovery on both apply and rollback.
+  ts_restart || log "tailscaled restart failed; checking launchd recovery"
 }
 tailscale_apply() {
   if [[ $OS == Darwin ]]; then rm -rf "$B/tailscale"; mkdir -p "$B/tailscale"; cp -p /usr/local/bin/tailscale /usr/local/bin/tailscaled "$B/tailscale/"; ts_put "$(brew --prefix)/Cellar/tailscale/$2/bin"
   else sudo -n apt-get install -y -qq "tailscale=$2"; fi
 }
-tailscale_ok() {  # back on the tailnet within a minute; launchd may refuse a just-signed daemon once, so restart it
-  local i n want; want="$1 $(cat "$B/ts-ips")"   # once more before the rollback runs
-  for n in 1 2; do for i in $(seq 12); do sleep 5; [[ $(ts 2>/dev/null) == "$want" ]] && break 2; done; [[ $OS == Darwin ]] && ts_restart; done
-  [[ $(ts) == "$want" ]]; tailscale serve status --json | cmp -s - "$B/ts-serve.json"
+ts_running() {
+  [[ $OS == Darwin ]] || return 0
+  local job state reason
+  job=$(launchctl print system/com.tailscale.tailscaled 2>/dev/null) || job=
+  state=$(awk -F ' = ' '/^[[:space:]]*state = / {print $2; exit}' <<< "$job")
+  [[ $state == running ]] && return 0
+  if [[ ${1:-} == alert ]]; then
+    reason=$(awk -F ' = ' '/last exit reason = / {print $2; exit}' <<< "$job")
+    say "tailscaled state = ${state:-unavailable}, last exit reason = ${reason:-unknown}" config
+  fi
+  return 1
+}
+ts_healthy() {
+  ts_running && [[ $(ts 2>/dev/null) == "$1" ]] && tailscale serve status --json | cmp -s - "$B/ts-serve.json"
+}
+tailscale_ok() {
+  local i n want; want="$1 $(cat "$B/ts-ips")"
+  if [[ $OS != Darwin ]]; then
+    for i in $(seq 24); do sleep 5; [[ $(ts 2>/dev/null) == "$want" ]] && break; done
+    [[ $(ts) == "$want" ]] && tailscale serve status --json | cmp -s - "$B/ts-serve.json"
+    return $?
+  fi
+  for n in 1 2; do
+    for i in $(seq 12); do
+      sleep 5; ts_healthy "$want" || continue
+      sleep 90; ts_healthy "$want" && return 0
+      break
+    done
+    if [[ $n == 1 ]]; then ts_restart || log "tailscaled recovery failed; rechecking"; fi
+  done
+  return 1
 }
 tailscale_back() { if [[ $OS == Darwin ]]; then ts_put "$B/tailscale"; else sudo -n apt-get install -y -qq --allow-downgrades "$B"/tailscale_*.deb; fi; }
 
