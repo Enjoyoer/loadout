@@ -1,6 +1,15 @@
 {
   "code": {
     "benchmark": "aa-frontiercode-2-0",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 28.876414, "rank": 61, "ci": null, "meetsTarget": false},
+        {"effort": "high", "score": 27.542778, "rank": 70, "ci": null, "meetsTarget": false},
+        {"effort": "low", "score": 21.822449, "rank": 98, "ci": null, "meetsTarget": false}
+      ]
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "gpt-6.3-astra", "effort": "medium", "score": 44.775556, "scoreEffort": "medium", "rank": 12, "ci": null, "costUsd": 0.02685, "scoreEffortCostUsd": 0.02685},
@@ -9,6 +18,16 @@
   },
   "review": {
     "benchmark": "bughunt",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 27.6, "rank": 73, "ci": null, "meetsTarget": false},
+        {"effort": "medium", "score": 25.4, "rank": 82, "ci": null, "meetsTarget": false},
+        {"effort": "high", "score": 18.4, "rank": 111, "ci": null, "meetsTarget": false},
+        {"effort": "low", "score": 15, "rank": 128, "ci": null, "meetsTarget": false}
+      ]
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "claude-opus-5-5", "effort": "xhigh", "score": 34.3, "scoreEffort": "xhigh", "rank": 49, "ci": null, "costUsd": 0.02111, "scoreEffortCostUsd": 0.02111},
@@ -19,6 +38,13 @@
   },
   "review-security": {
     "benchmark": "gdpx-cybersecurity",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 14.81, "rank": 8, "ci": null, "meetsTarget": true}
+      ]
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "claude-opus-5-5", "effort": "xhigh", "score": 9.26, "scoreEffort": "max", "rank": 12, "ci": null, "costUsd": 0.02111, "scoreEffortCostUsd": 0.03973},
@@ -30,6 +56,11 @@
   },
   "plan": {
     "benchmark": "corpo-index-orchestrator",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing score and subscription cost", "costUsd": null,
+      "measurements": []
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "claude-fable-5-2", "effort": "high", "score": 62.1, "scoreEffort": "xhigh", "rank": 5, "ci": [52.4,71.9], "costUsd": 0.06207, "scoreEffortCostUsd": 0.101},
@@ -38,6 +69,11 @@
   },
   "main-pm": {
     "benchmark": "corpo-index-orchestrator",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing score and subscription cost", "costUsd": null,
+      "measurements": []
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "gemini-4-neon", "effort": "medium", "score": 58.4, "scoreEffort": "xhigh", "rank": 12, "ci": [47.9,68.9], "costUsd": 0.01835, "scoreEffortCostUsd": 0.05522},
@@ -47,6 +83,15 @@
   },
   "pm": {
     "benchmark": "aa-automationbench-aa",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 65.558351, "rank": 62, "ci": null, "meetsTarget": false},
+        {"effort": "high", "score": 63.519373, "rank": 74, "ci": null, "meetsTarget": false},
+        {"effort": "low", "score": 56.738374, "rank": 119, "ci": null, "meetsTarget": false}
+      ]
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "gpt-6.3-astra", "effort": "medium", "score": 72.318296, "scoreEffort": "medium", "rank": 25, "ci": null, "costUsd": 0.02685, "scoreEffortCostUsd": 0.02685},
@@ -55,6 +100,15 @@
   },
   "research": {
     "benchmark": "aa-omniscience-v1-1",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 31.233333, "rank": 56, "ci": null, "meetsTarget": true},
+        {"effort": "high", "score": 30, "rank": 59, "ci": null, "meetsTarget": true},
+        {"effort": "low", "score": 27.4, "rank": 66, "ci": null, "meetsTarget": false}
+      ]
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "gpt-6.1-terra", "effort": "high", "score": 27.766667, "scoreEffort": "high", "rank": 64, "ci": null, "costUsd": 0.007074, "scoreEffortCostUsd": 0.007074},
@@ -88,6 +142,13 @@
   },
   "call-coach": {
     "benchmark": "arena-text-multi-turn",
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 1432.294986, "rank": 112, "ci": [1422.8016013055949,1441.7883705439358], "meetsTarget": false}
+      ]
+    },
     "snapshot": "2026-12-16",
     "costBasis": "subscription",
     "today": {"model": "gpt-6.1-terra", "effort": "high", "score": 1475.895875, "scoreEffort": "max", "rank": 55, "ci": [1462.432468,1489.359282], "costUsd": 0.007074, "scoreEffortCostUsd": 0.01672},
