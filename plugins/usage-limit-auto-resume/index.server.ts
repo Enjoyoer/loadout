@@ -19,7 +19,7 @@ import { registerGrokUsage } from "./server/grok-usage.ts";
 
 const log = (line: string) => console.log(`[usage-limit-auto-resume] ${line}`);
 // Logged once at startup so a deploy can confirm what is running. Keep equal to package.json "version".
-const VERSION = "0.9.10";
+const VERSION = "0.9.12";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Thrown before anything reaches the socket, so the message was never delivered.
 const isTransportNotConnected = (error: unknown) => /^Transport not connected\b/.test(errorMessage(error));
@@ -54,7 +54,7 @@ const CUT_OFF = "turn cut off by a daemon stop";
 // A failed turn whose resume is due later than this is not resumed soon, and alerts (failure alert).
 const ALERT_SOON_MS = 15 * 60_000;
 
-export default function contribute(server: PluginServerContext, openClient: () => Promise<OpenedClient> = openDaemonClient, quota = new QuotaReader(), returns = new ReturnStore(), stored: (agentId: string) => Promise<Profile[]> = readStoredProfiles, daemon: () => string = currentDaemon, kill: (agentId: string) => Promise<void> = killAgent, storedUserAt: (agentId: string) => Promise<string | null> = readStoredUserMessageAt, _retiredPaceReader?: unknown, weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = (pool) => readWeeklyStop(pool)) {
+export default function contribute(server: PluginServerContext, openClient: () => Promise<OpenedClient> = openDaemonClient, quota = new QuotaReader(), returns = new ReturnStore(), stored: (agentId: string) => Promise<Profile[]> = readStoredProfiles, daemon: () => string = currentDaemon, kill: (agentId: string) => Promise<void> = killAgent, storedUserAt: (agentId: string) => Promise<string | null> = readStoredUserMessageAt, _retiredPaceReader?: unknown, weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = (pool) => readWeeklyStop(pool), route = routeProfile) {
   const settings = server.registerSettings(defineSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: ConfigSchema }));
   registerGrokUsage(server, async () => { const state = await settings.read(); return state.status === "ready" ? state.values.grokUsage : null; });
   const store = new ResumeStore();
@@ -237,7 +237,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       : Promise.resolve({ status: "unknown", pool, reason: "quotaAware off" }),
     stored,
     weeklyStop,
-    route: routeProfile,
+    route,
     sending: (agentId) => inFlight.has(agentId),
     log,
     failed,
