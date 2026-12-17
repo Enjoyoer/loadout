@@ -4288,8 +4288,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 5009,
-      "sha256": "62898441a2c77bffc2afb2003a58f83093b78a78807fbd36b2740ef3c774b56e"
+      "bytes": 5046,
+      "sha256": "deb28be35c3b82b4b7bc5397205bb8e9b7b4ee6e76db1706ce1ec9c9d5fe953f"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
