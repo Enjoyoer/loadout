@@ -482,7 +482,7 @@ const pmRow = rowById('PM-MAIN');
 export const MAIN_PM_POLICY = Object.freeze({
   defaultRoute: Object.freeze({
     role: 'main-pm', source: pmRow.source, model: pmRow.output.model, effort: pmRow.output.effort, fastMode: pmRow.output.fastMode,
-    reason: 'main-pm preference: Pi Opus medium, Fast off (resolver-only policy)',
+    reason: 'main-pm preference: native Neon medium, Fast off (resolver-only policy)',
   }),
   fallbackChain: pmRow.fallbackChain,
 });

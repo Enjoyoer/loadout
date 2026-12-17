@@ -1710,20 +1710,20 @@ class OpcDeliveryTest(unittest.TestCase):
             }});
             const defaults = selectors.slice(0, 4).map(([cls, scope]) =>
               JSON.parse(JSON.stringify(selectWorkerRoute({{ taskKind: cls, catalog, scope: scope ?? null }}))));
-            const expectDefaults = outs => {{
+            const expectDefaults = (outs, held) => {{
               outs.slice(0, 3).forEach((out, i) => assert.deepEqual(out.route, defaults[i], selectors[i].join(' ')));
               assert.deepEqual([outs[3].rowId, outs[3].model, outs[3].effort, outs[3].fast],
                 ['CODE-ORD', 'fleet/gpt-6.3-astra', 'medium', false]);
               const mainPm = outs[4];
-              assert.equal(mainPm.route.model, 'fleet/claude-opus-5-5');
+              assert.equal(mainPm.route.model, held ? 'fleet/claude-opus-5-5' : 'gemini-4-neon');
               assert.equal(mainPm.route.effort, 'medium');
-              assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), [true, true]);
+              assert.deepEqual(mainPm.fallbackChain.map(step => step.skipped), [true, false]);
               assert.deepEqual(mainPm.fallbackChain.map(step => step.provider),
                 ['pi/fleet/claude-fable-5-2', 'pi/fleet/claude-opus-5-5']);
             }};
 
-            // Native quota holds do not affect Pi main PMs.
-            expectDefaults(resolveAll());
+            // Published policy skips Neon on account quota despite the forced raw switch and raw Devin signal.
+            expectDefaults(resolveAll(), true);
 
             // 2. The published bundle forces off pace and Devin first: the resolver follows it on both platforms.
             writeRouteInputs(published({{
@@ -1735,8 +1735,8 @@ class OpcDeliveryTest(unittest.TestCase):
             const forcedOuts = resolveAll();
             for (const i of [0, 1]) assert.equal(forcedOuts[i].route.source, 'devin-first', selectors[i].join(' '));
             assert.deepEqual(forcedOuts[3].route, defaults[3]); // ordinary code stays Astra
-            assert.deepEqual(forcedOuts[4].fallbackChain.map(step => step.skipped), [true, true]);
-            assert.match(forcedOuts[4].reason, /Pi Opus/);
+            assert.deepEqual(forcedOuts[4].fallbackChain.map(step => step.skipped), [true, false]);
+            assert.match(forcedOuts[4].reason, /published quota hold/);
 
             // 3. A malformed section is unknown for its rule only: a bad Devin window drops Devin first while the published
             // forced switch still applies.
@@ -1779,7 +1779,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const [name, apply] of Object.entries(cases)) {{
               apply();
               assert.equal(readRouteInputs(), null, name);
-              expectDefaults(resolveAll());
+              expectDefaults(resolveAll(), false);
               chmodSync(opcDir, 0o700);
               rmSync(path, {{ recursive: true, force: true }});
             }}
@@ -1991,7 +1991,7 @@ class OpcDeliveryTest(unittest.TestCase):
             }
             publish(stop(true,true),4,true,{agy_quota:quota(flags(false,true))});
             await assert.rejects(code(), /Codex weekly stop/);
-            await assert.rejects(resolveWorkerRoute({taskClass:'main-pm',catalog:withNative(full)}), /Codex weekly stop/);
+            assert.equal((await resolveWorkerRoute({taskClass:'main-pm',catalog:withNative(full)})).rowId,'PM-MAIN');
             for (const wrong of [{...replacement,lane:'different'}, {...replacement,task:{...bound,id:'different'}},
               {...replacement,proof:proof.map(p=>({...p,thinking:'medium'}))},
               {...replacement,proof:proof.map(p=>({...p,sandboxed:false}))},
@@ -2209,15 +2209,15 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(liveResolutionMeta(pmSol.route), undefined);
             assert.deepEqual(pick(await resolveWorkerRoute({{ taskClass: 'pm', catalog: noAstra }})), ['PM', 'fleet/claude-opus-5-5', 'medium', false]);
             const mainPm = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:{{pi:full,antigravity:[]}} }});
-            assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-opus-5-5', 'medium', false]);
+            assert.deepEqual(pick(mainPm), ['PM-MAIN', 'fleet/claude-fable-5-2', 'medium', false]);
             assert.ok(mainPm.fallbackChain.every(step => !/sol/.test(step.provider)));
-            assert.match(mainPm.reason, /Pi Opus/);
+            assert.match(mainPm.reason, /exact native model and effort unavailable/);
             const neon = {{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}};
             const mpm = (antigravity, pi=full) => resolveWorkerRoute({{taskClass:'main-pm', catalog:{{pi, antigravity}}}});
-            assert.equal((await mpm([neon])).provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal((await mpm([neon])).provider, 'antigravity/gemini-4-neon');
             for (const rows of [[neon, neon], [{{...neon, provider:'cursor'}}], [{{...neon, thinkingOptions:[{{id:'high'}}]}}],
                 [{{...neon, thinkingOptions:[{{id:'medium'}},{{id:'medium'}}]}}]]) {{
-              assert.equal((await mpm(rows)).provider, 'pi/fleet/claude-opus-5-5');
+              assert.equal((await mpm(rows)).provider, 'pi/fleet/claude-fable-5-2');
             }}
             assert.equal((await mpm([],full.filter(r=>r.label!=='Fable'))).provider, 'pi/fleet/claude-opus-5-5');
             await assert.rejects(mpm([],[]), /no eligible/);
@@ -2268,7 +2268,7 @@ class OpcDeliveryTest(unittest.TestCase):
             for (const bad of [{{...fable, effort:'high'}}, {{...fable, fastMode:true}}])
               await assert.rejects(namedFable(bad), /unsupported main PM profile/);
             assert.match(cli(['--class','main-pm']).stderr, /cannot verify .* catalog/);
-            assert.equal(JSON.parse(cli(['--class','main-pm','--catalog',catalogPath]).stdout).provider, 'pi/fleet/claude-opus-5-5');
+            assert.match(cli(['--class','main-pm','--catalog',catalogPath]).stderr, /target pi and antigravity/);
             const lai = antigravity => resolveWorkerRoute({{taskClass:'pm', project:'local-ai', catalog:{{pi:full,antigravity}}}});
             for (const rows of [[], [neon,neon], [{{...neon, thinkingOptions:[{{id:'medium'}}]}}]]) {{
               const result = await lai(rows);
@@ -2285,6 +2285,10 @@ class OpcDeliveryTest(unittest.TestCase):
               const cliDefault = cli([...args, '--catalog', pmCatalogPath]);
               assert.equal(cliDefault.status, 0, cliDefault.stderr);
               for (const d of [await resolveWorkerRoute(options), JSON.parse(cliDefault.stdout)]) {{
+                if (project === 'config') {{
+                  assert.deepEqual(pick(d), ['PM-CONFIG', 'fleet/claude-opus-5-5', 'medium', false]);
+                  continue;
+                }}
                 assert.deepEqual(pick(d), pick(mainPm));
                 assert.equal(d.nextFallback, mainPm.nextFallback);
                 assert.deepEqual(d.fallbackChain, mainPm.fallbackChain);
@@ -2493,6 +2497,7 @@ class OpcDeliveryTest(unittest.TestCase):
               remote_targets: {{ targets: {{ 'srv-cursor-443a': {{ endpoint: 'ssh://cursor-443a', platform: 'linux', state: 'armed', cursorOverflow: true }} }} }},
             }});
             const A = bundle(true), B = bundle(false);
+            const skipsA = 'pi/fleet/claude-opus-5-5', skipsB = 'antigravity/gemini-4-neon';
             const path = routeInputsPath();
 
             // The publisher republishes before every read (deterministically: on the first lstat of each read of the bundle).
@@ -2506,11 +2511,11 @@ class OpcDeliveryTest(unittest.TestCase):
             const flip = (...bundles) => {{ order = bundles; lstats = 0; reads = 0; }};
 
             // 1. main-pm: one read per decision, every policy value from that one bundle, while A and B alternate.
-            for (const [first, second] of [[A, B], [B, A]]) {{
+            for (const [first, second, skips] of [[A, B, skipsA], [B, A, skipsB]]) {{
               flip(first, second);
               const decision = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:{{pi:catalog, antigravity:[{{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}}]}} }});
               assert.equal(reads, 1, 'one bundle read per main-pm decision');
-              assert.equal(decision.provider, 'pi/fleet/claude-opus-5-5');
+              assert.deepEqual(decision.provider, skips);
             }}
             // 2. Plan also takes one snapshot per decision.
             flip(A, B);
@@ -2765,7 +2770,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const mainPm1 = runCli(['--class', 'main-pm', '--catalog', pmPath]);
             assert.equal(mainPm1.status, 0, mainPm1.stderr);
             const mainPm1Json = JSON.parse(mainPm1.stdout);
-            assert.equal(mainPm1Json.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(mainPm1Json.provider, 'antigravity/gemini-4-neon');
             assert.equal(mainPm1Json.effort, 'medium');
             assert.equal(mainPm1Json.fast, false);
             assert.equal(mainPm1Json.nextFallback, 'pi/fleet/claude-fable-5-2');
@@ -2786,10 +2791,10 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(forcedAfterNH.provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(forcedAfterNH.nextFallback, null);
             const mainPm2 = JSON.parse(runCli(['--class', 'main-pm', '--catalog', pmPath]).stdout);
-            assert.equal(mainPm2.provider, 'pi/fleet/claude-opus-5-5');
+            assert.equal(mainPm2.provider, 'pi/fleet/claude-fable-5-2');
             assert.equal(mainPm2.effort, 'medium');
-            assert.match(mainPm2.reason, /Pi Opus/);
-            assert.equal(mainPm2.nextFallback, 'pi/fleet/claude-fable-5-2');
+            assert.match(mainPm2.reason, /published quota hold/);
+            assert.equal(mainPm2.nextFallback, 'pi/fleet/claude-opus-5-5');
 
             // 3. opn-browser, the in-place mode of screen, resolves deterministically to native Codex gpt-6.1-terra high Fast off (owner 412a; Terra high, owner 2026-12-08,
             // 2026-12-06); browser is an alias of screen, native Codex Terra high, Fast off (owner 2026-12-08). opn-browser reads the native Codex catalog (unprefixed ids), never the Pi one.
@@ -3540,7 +3545,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'pi/fleet/claude-fable-5-2');
             write('agy-quota.json', quota('gemini'), 0o644);
             assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'pi/fleet/claude-opus-5-5');
-            assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'pi/fleet/claude-fable-5-2');
+            assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'antigravity/gemini-4-neon');
 
             const att = await readRemoteAgyTarget({{ serverId: 'srv-linux' }});
 
