@@ -1,7 +1,7 @@
 import {
   CURSOR_OVERFLOW_SOURCE, exactClaudeRow, OFF_PACE_SOURCES,
   OPN_BROWSER_EXCEPTION, OPN_BROWSER_STOP, opnBrowserStopRoute,
-  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, recordedRouteEntry, resolveOpnBrowserRow,
+  isOpnBrowserRoute, ladderRule, servesExactEffort, launchFastMode, legacySolReviewShape, recordedRouteEntry, resolveOpnBrowserRow,
   resolveWorkerSurface, selectOpnBrowserMode, withBrowserBrief,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
@@ -25,7 +25,12 @@ function required(value, name) {
 
 // Labels the builder derives from the validated route: the Pi Fast toggle tier, its legacy form, and the route source.
 // Caller labels are descriptive only, so a reused label set can never turn Fast on for a Fast-off route.
-const ROUTE_LABELS = Object.freeze(['opc.service-tier', 'opc.fast-requested', 'opc.route-source']);
+const ROUTE_LABELS = Object.freeze(['opc.service-tier', 'opc.fast-requested', 'opc.route-source', 'opc.row', 'opc.rung']);
+
+function routeLabels(route) {
+  if (!route?.rungId) return {};
+  return { 'opc.class': route.kind, 'opc.row': route.rungId.slice(0, -2), 'opc.rung': route.rungId };
+}
 
 function labels(value) {
   if (value == null) return {};
@@ -163,7 +168,7 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
       // Fast is the Pi Fast toggle label, from the launch Fast (launchFastMode, decision 452). No label is Standard, the
       // fleet default, so only Fast gets one.
-      labels: { ...labels(workerLabels), role: 'worker', ...(pi && launchFast ? { 'opc.service-tier': 'fast' } : {}) },
+      labels: { ...labels(workerLabels), ...routeLabels(route), role: 'worker', ...(pi && launchFast ? { 'opc.service-tier': 'fast' } : {}) },
     }),
   });
 }
@@ -189,28 +194,31 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
     const unknown = Object.keys(extra);
     if (unknown.length) throw Error(`an opn-browser Worker takes no ${unknown.join(', ')}; it runs in the PM's own workspace`);
     const stop = opnBrowserStopRoute(route);
-    const rule = stop ? OPN_BROWSER_STOP : OPN_BROWSER_EXCEPTION;
+    const step = ladderRule(route);
+    if (step && route.kind !== 'opn-browser') throw Error('opn-browser rung required');
+    const rule = step ?? (stop ? OPN_BROWSER_STOP : OPN_BROWSER_EXCEPTION);
     const { model, effort, fastMode } = rule;
     if (route.source !== 'owner-explicit' || route.model !== model || route.effort !== effort || route.fastMode !== fastMode) {
       throw Error(`opn-browser route must match ${model} ${effort}, Fast ${fastMode ? 'on' : 'off'}`);
     }
-    const row = stop ? exactClaudeRow(capabilities?.models, rule) : resolveOpnBrowserRow(capabilities?.models);
-    if (!row) throw Error(`the Pi catalog must serve exactly one ${model} at ${effort} thinking; the opn-browser stop lane stops`);
-    const mapped = `${stop ? 'pi' : rule.provider}/${row.id}`;
-    const requested = { thinkingOptionId: effort, ...(!stop ? { features: { fast_mode: fastMode } } : {}) };
+    const runtime = stop ? 'pi' : rule.provider;
+    const row = step ? (servesExactEffort(capabilities?.models, runtime, model, effort) ? step : null) : stop ? exactClaudeRow(capabilities?.models, rule) : resolveOpnBrowserRow(capabilities?.models);
+    if (!row) throw Error(`the ${runtime} catalog must serve exactly one ${model} at ${effort} thinking; the opn-browser lane stops`);
+    const mapped = `${runtime}/${model}`;
+    const requested = { thinkingOptionId: effort, ...(runtime === 'codex' ? { features: { fast_mode: fastMode } } : {}) };
     if (provider != null && provider !== mapped) {
       throw Error(`explicit provider ${provider} is not what this lane's validated route maps to (${mapped})`);
     }
     if (Object.keys(agentSettings ?? {}).length && !isDeepStrictEqual(agentSettings, requested)) {
       throw Error(`opn-browser settings must be exactly ${effort} thinking with Fast ${fastMode ? 'on' : 'off'}; no caller override changes them`);
     }
-    const modeId = stop ? selectPiMode(capabilities) : selectOpnBrowserMode(capabilities);
+    const modeId = runtime === 'pi' ? selectPiMode(capabilities) : runtime === 'codex' ? selectOpnBrowserMode(capabilities) : selectUnattendedMode(capabilities);
     return Object.freeze({
       modeId,
       request: Object.freeze({
         title: agentTitle, provider: mapped, initialPrompt: withBrowserBrief(prompt), notifyOnFinish: true,
         settings: { ...requested, ...(modeId ? { modeId } : {}) },
-        labels: { ...labels(workerLabels), role: 'worker' },
+        labels: { ...labels(workerLabels), ...routeLabels(route), role: 'worker' },
       }),
     });
   }
@@ -230,7 +238,7 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
       initialPrompt: prompt,
       notifyOnFinish: true,
       settings: { ...requestedSettings, ...(modeId ? { modeId } : {}) },
-      labels: { ...labels(workerLabels), role: 'worker', ...(pi && launchFast ? { 'opc.service-tier': 'fast' } : {}) },
+      labels: { ...labels(workerLabels), ...routeLabels(route), role: 'worker', ...(pi && launchFast ? { 'opc.service-tier': 'fast' } : {}) },
     }),
   });
 }

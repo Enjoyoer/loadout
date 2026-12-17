@@ -12,7 +12,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { isMainPm, type Profile } from "./fallback.ts";
 import type { AgentSnapshot } from "./model.ts";
-import type { QuotaPool } from "./quota.ts";
+import { agentPool, type QuotaPool } from "./quota.ts";
 import { readRouteInputs, routeInputsPath, utcTime } from "./vendor/route-inputs.mjs";
 
 export type WeeklyStop = "clear" | "blocked" | "unknown";
@@ -34,7 +34,9 @@ export const weeklyStopPool = (error: string) => error.match(/\bWeekly hard stop
 export function routeArgs(agent: AgentSnapshot): string[] {
   const labels = agent.labels ?? {};
   if (isMainPm(agent) || labels.role === "pm") {
-    return ["--class", isMainPm(agent) ? "main-pm" : "pm", "--project", labels.project ?? ""];
+    const opus = !isMainPm(agent) && (labels["opc.row"] === "PM" ||
+      (!labels["opc.row"] && agent.model === "fleet/claude-opus-5-5" && agent.thinkingOptionId === "medium"));
+    return ["--class", isMainPm(agent) ? "main-pm" : "pm", "--project", labels.project ?? "", ...(opus ? ["--anchor", "PM"] : [])];
   }
   return ["--class", labels["opc.class"] || labels.class || labels["opc.kind"] || labels.kind || "code"];
 }
@@ -43,12 +45,14 @@ export async function routeProfile(agent: AgentSnapshot): Promise<Profile | stri
   const args = routeArgs(agent);
   const kind = args[1];
   if (!kind || !/^[a-z][a-z0-9-]*$/.test(kind) || (args.length > 2 && !/^[a-z0-9_-]+$/.test(args[3] ?? ""))) return "route-invalid-labels";
+  const refused = agentPool(agent.provider, agent.model);
+  if (refused) args.push("--refused-pool", refused);
   const root = process.env.LOADOUT_PI_ROOT || path.join(homedir(), ".local", "share", "loadout-pi-1.0.0");
   const script = path.join(root, "agent", "skills", "orchestrate", "scripts", "route.mjs");
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [script, ...args], { timeout: 30_000, windowsHide: true });
     const row = JSON.parse(stdout);
-    if (row.launchable === false || row.proofRequired || typeof row.model !== "string" || !row.model ||
+    if (row.relaunchOnly || row.launchable === false || row.proofRequired || typeof row.model !== "string" || !row.model ||
         row.provider !== "pi/" + row.model || typeof row.effort !== "string" || !row.effort || typeof row.fast !== "boolean") {
       return `route-unusable class=${kind} provider=${row.provider}`;
     }

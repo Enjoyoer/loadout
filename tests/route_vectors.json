@@ -1,31 +1,10 @@
 [
- {"name":"unconstrained PM codex preference","inputs":{"class":"pm","quotaPreference":"codex","sol":"served"},"expect":{"rowId":"PM-QUOTA-SOL","refusal":null,"preview":true}},
- {"name":"PM claude preference above gap alone","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
- {"name":"PM claude preference beats served Astra","inputs":{"class":"pm","astra":"served","quotaPreference":"claude"},"expect":{"rowId":"PM-QUOTA-OPUS","refusal":null,"preview":true}},
- {"name":"PM claude preference with codex burn stays Astra","inputs":{"class":"pm","astra":"served","quotaPreference":"claude","burn":"codex"},"expect":{"rowId":"PM-ASTRA","refusal":null,"preview":true}},
- {"name":"ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"CODE-QUOTA-OPUS","refusal":null,"preview":false}},
- {"name":"ordinary code claude preference with codex burn","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served","burn":"codex"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
- {"name":"codex stop outranks ordinary code claude preference","inputs":{"class":"code","quotaPreference":"claude","codexAlt":"served","weekly":"codex"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
- {"name":"research claude preference","inputs":{"class":"research","quotaPreference":"claude","codexAlt":"served"},"expect":{"rowId":"RESEARCH-QUOTA","refusal":null,"preview":false}},
- {"name":"research codex preference stays Terra","inputs":{"class":"research","quotaPreference":"codex","codexAlt":"served"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
- {"name":"weekly stop outranks PM preference","inputs":{"class":"pm","quotaPreference":"claude","pace":"forced","sol":"served","weekly":"claude"},"expect":{"rowId":"PM-SOL","refusal":null,"preview":true}},
- {"name":"unbound review codex preference","inputs":{"class":"review","quotaPreference":"codex","pace":"parity","sol":"served"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
  {"name":"code codex burn","inputs":{"class":"code","opus":"served","burn":"codex"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {"name":"code burn off","inputs":{"class":"code","opus":"served","burn":"off"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
- {"name":"stopped code verified Neon","inputs":{"class":"code","weekly":"both","bound":"local","nh":"ready","oh":"ready"},"expect":{"rowId":"CODE-ORD-STOP","refusal": "codex-weekly-stop","preview":false}},
- {"name":"stopped code separate verified Opus pool","inputs":{"class":"code","weekly":"both","bound":"remote","oh":"ready"},"expect":{"rowId":"CODE-ORD-STOP","refusal": "codex-weekly-stop","preview":false}},
  {"name":"fresh default PM served Astra 6.3 medium","inputs":{"class":"pm","astra":"served"},"expect":{"rowId":"PM-ASTRA","refusal":null,"preview":true}},
- {"name":"codex stop blocks codex burn","inputs":{"class":"code","codexAlt":"served","weekly":"codex","burn":"codex"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
- {"name":"partial provider stop blocks codex burn","inputs":{"class":"code","codexAlt":"served","weekly":"codex-other-unknown","burn":"codex"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
  {"name":"review codex burn","inputs":{"class":"review","burn":"codex"},"expect":{"rowId":"REV-SOL","refusal":null,"preview":false}},
  {"name":"security codex burn","inputs":{"class":"review-security","burn":"codex"},"expect":{"rowId":"RSEC-SOL","refusal":null,"preview":false}},
  {"name":"main pm codex burn unsupported","inputs":{"class":"main-pm","burn":"codex"},"expect":{"rowId":"BURN-NONE","refusal":"burn-unsupported","preview":false}},
- {"name":"claude stopped review","inputs":{"class":"review","weekly":"claude"},"expect":{"rowId":"REV-SOL","refusal":null,"preview":false}},
- {"name":"claude stopped security","inputs":{"class":"review-security","weekly":"claude"},"expect":{"rowId":"RSEC-SOL","refusal":null,"preview":false}},
- {"name":"codex stopped review","inputs":{"class":"review","rev":"anthropic","weekly":"codex"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
- {"name":"codex stopped security","inputs":{"class":"review-security","rev":"anthropic","weekly":"codex"},"expect":{"rowId":"RSEC","refusal":null,"preview":false}},
- {"name":"both stopped","inputs":{"class":"review","weekly":"both"},"expect":{"rowId":"REVIEW-STOP","refusal":"weekly-stop-both","preview":false}},
- {"name":"claude stopped escalation","inputs":{"class":"review-security","weekly":"claude-other-unknown","esc":"yes"},"expect":{"rowId":"RSEC-ESC","refusal":"weekly-stop-escalation","preview":false}},
  {
   "name": "replay a recorded lane",
   "inputs": {"recorded": "yes"},
@@ -93,11 +72,6 @@
    "preview": false
   }
  },
- {
-  "name": "Config main PM prefers Opus", "inputs":{"class":"main-pm","named":"config"},"expect":{"rowId":"PM-CONFIG","refusal":null,"preview":true}
- },
- {"name":"Config Claude stop uses served Astra","inputs":{"class":"main-pm","named":"config","weekly":"claude","astra":"served"},"expect":{"rowId":"PM-CONFIG-ASTRA","refusal":null,"preview":true}},
- {"name":"Config both stopped","inputs":{"class":"main-pm","named":"config","weekly":"both","astra":"served"},"expect":{"rowId":"PM-CONFIG-STOP","refusal":"config-pm-stopped","preview":false}},
  {
   "name": "main-pm forced pace prefers native Neon medium",
   "inputs": {
@@ -248,21 +222,6 @@
   }
  },
  {
-  "name": "ordinary both weekly stops",
-  "inputs": {
-   "class": "code",
-   "scope": "ordinary",
-   "pace": "unknown",
-   "opus": "served",
-   "weekly": "both"
-  },
-  "expect": {
-   "rowId": "CODE-ORD-STOP",
-   "refusal": "codex-weekly-stop",
-   "preview": false
-  }
- },
- {
   "name": "ordinary Opus not served",
   "inputs": {
    "class": "code",
@@ -292,23 +251,7 @@
    "preview": false
   }
  },
- {
-  "name": "ordinary forced stays Terra high despite Devin and parity",
-  "inputs": {
-   "class": "code",
-   "scope": "ordinary",
-   "pace": "forced",
-   "devin": "ready",
-   "opus": "served",
-   "launcher": "allowed",
-   "turn": "agy"
-  },
-  "expect": {
-   "rowId": "CODE-ORD",
-   "refusal": null,
-   "preview": false
-  }
- },
+ {"name":"ordinary forced stays Astra medium despite Devin and parity","inputs":{"class":"code","scope":"ordinary","pace":"forced","devin":"ready","opus":"served","launcher":"allowed","turn":"agy"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
  {
   "name": "preserved code Devin-first bound",
   "inputs": {
@@ -367,159 +310,7 @@
    "preview": false
   }
  },
- {
-  "name": "plan Fable down invalid evidence",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "evidence": "invalid"
-  },
-  "expect": {
-   "rowId": "FBL-EVID",
-   "refusal": "fable-closed",
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down Neon High ready",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "nh": "ready"
-  },
-  "expect": {
-   "rowId": "FBL-DOWN",
-   "refusal": "fable-down",
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down Neon High unproven",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "nh": "unproven"
-  },
-  "expect": {
-   "rowId": "FBL-DOWN",
-   "refusal": "fable-down",
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down agy Opus High unproven",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "oh": "unproven"
-  },
-  "expect": {
-   "rowId": "FBL-DOWN",
-   "refusal": "fable-down",
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down agy exhausted Sol",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "agy": "exhausted",
-   "sol": "served"
-  },
-  "expect": {
-   "rowId": "FBL-SOL",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down agy exhausted no Sol",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "local",
-   "agy": "exhausted",
-   "sol": "no"
-  },
-  "expect": {
-   "rowId": "FBL-SOL",
-   "refusal": "fable-closed",
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down remote subset",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "remote",
-   "agy": "subset",
-   "sol": "served"
-  },
-  "expect": {
-   "rowId": "FBL-SOL",
-   "refusal": "fable-subset",
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down never takes Grok",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "remote",
-   "agy": "exhausted",
-   "grok": "available",
-   "sol": "served"
-  },
-  "expect": {
-   "rowId": "FBL-SOL",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable ok",
-  "inputs": {
-   "class": "plan",
-   "fable": "ok",
-   "launcher": "allowed",
-   "bound": "local"
-  },
-  "expect": {
-   "rowId": "PLAN",
-   "refusal": null,
-   "preview": false
-  }
- },
- {
-  "name": "plan Fable down unverified target",
-  "inputs": {
-   "class": "plan",
-   "fable": "down",
-   "launcher": "allowed",
-   "bound": "bad"
-  },
-  "expect": {
-   "rowId": "PLAN",
-   "refusal": null,
-   "preview": false
-  }
- },
+ {"name":"plan default","inputs":{"class":"plan"},"expect":{"rowId":"PLAN","refusal":null,"preview":false}},
  {
   "name": "plan forced pace alone",
   "inputs": {
@@ -1040,6 +831,11 @@
   }
  },
  {
+  "name": "security escalation refuses a published Claude stop",
+  "inputs": {"class":"review-security","esc":"yes","sec":"sol","weekly":"claude"},
+  "expect": {"rowId":"RSEC-ESC","refusal":"claude-weekly-stop","preview":false}
+ },
+ {
   "name": "security escalation after Sol-first",
   "inputs": {
    "class": "review-security",
@@ -1145,60 +941,29 @@
    "preview": false
   }
  },
- {"name":"call-coach default","inputs":{"class":"call-coach","sonnet":"served"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
- {"name":"call-coach claude weekly-stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"claude"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
- {"name":"call-coach claude off pace","inputs":{"class":"call-coach","sonnet":"served","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
- {"name":"call-coach sonnet not served","inputs":{"class":"call-coach","sonnet":"no"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
- {"name":"call-coach claude capped and codex stopped","inputs":{"class":"call-coach","sonnet":"served","weekly":"both"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
- {"name":"call-coach codex stopped claude off pace (C32)","inputs":{"class":"call-coach","sonnet":"served","weekly":"codex","pace":"forced"},"expect":{"rowId":"CC-SONNET-STOP","refusal":null,"preview":false}},
- {"name":"call-coach codex-other-unknown stopped on pace (C32)","inputs":{"class":"call-coach","sonnet":"served","weekly":"codex-other-unknown"},"expect":{"rowId":"CC-SONNET-STOP","refusal":null,"preview":false}},
- {"name":"call-coach codex stopped sonnet not served","inputs":{"class":"call-coach","sonnet":"no","weekly":"codex"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
- {"name":"call-coach both stopped claude off pace","inputs":{"class":"call-coach","sonnet":"served","weekly":"both","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":"call-coach-stopped","preview":false}},
- {"name":"no codex stop: ordinary code forced pace stays Terra high","inputs":{"class":"code","opus":"served","pace":"forced","weekly":"default"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
+ {"name":"call-coach default","inputs":{"class":"call-coach"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
+ {"name":"call-coach claude off pace","inputs":{"class":"call-coach","pace":"forced"},"expect":{"rowId":"CC-TERRA","refusal":null,"preview":false}},
  {"name":"no stop or forecast: PM ignores legacy pace","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"default"},"expect":{"rowId":"PM","refusal":null,"preview":true}},
  {"name":"no codex stop: research stays Terra","inputs":{"class":"research","weekly":"default"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"claude stop alone: research stays Terra","inputs":{"class":"research","weekly":"claude"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
- {"name":"codex stop outranks forced pace: ordinary code Opus medium","inputs":{"class":"code","codexAlt":"served","pace":"forced","weekly":"codex"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
- {"name":"codex stop outranks forced pace and codex burn","inputs":{"class":"code","codexAlt":"served","pace":"forced","weekly":"codex","burn":"codex"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
- {"name":"codex stop, claude unknown: ordinary code Opus medium","inputs":{"class":"code","codexAlt":"served","pace":"forced","weekly":"codex-other-unknown"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
- {"name":"codex stop without served Opus medium refuses","inputs":{"class":"code","opus":"no","weekly":"codex"},"expect":{"rowId":"CODE-ORD-STOP","refusal":"codex-weekly-stop","preview":false}},
- {"name":"both stopped: ordinary code refuses","inputs":{"class":"code","opus":"served","weekly":"both"},"expect":{"rowId":"CODE-ORD-STOP","refusal":"codex-weekly-stop","preview":false}},
- {"name":"codex stop outranks forced pace: PM exact Opus medium","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"PM-STOP-OPUS","refusal":null,"preview":true}},
- {"name":"codex stop, Opus medium not served (Opus high only): PM refuses","inputs":{"class":"pm","pace":"forced","sol":"served","opus":"served","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"PM-STOP","refusal":"codex-weekly-stop","preview":false}},
- {"name":"codex stop, claude unknown: PM exact Opus medium","inputs":{"class":"pm","pace":"forced","sol":"served","weekly":"codex-other-unknown","codexAlt":"served"},"expect":{"rowId":"PM-STOP-OPUS","refusal":null,"preview":true}},
- {"name":"both stopped: PM refuses","inputs":{"class":"pm","pace":"forced","sol":"served","weekly":"both"},"expect":{"rowId":"PM-STOP","refusal":"codex-weekly-stop","preview":false}},
  {"name":"both stopped: named unstuck PM unchanged","inputs":{"class":"pm","named":"unstuck","opus":"served","weekly":"both"},"expect":{"rowId":"PM-UNSTUCK","refusal":null,"preview":true}},
- {"name":"codex stop: research Opus high","inputs":{"class":"research","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"RESEARCH-STOP","refusal":null,"preview":false}},
- {"name":"codex stop, claude unknown: research Opus high","inputs":{"class":"research","weekly":"codex-other-unknown","codexAlt":"served"},"expect":{"rowId":"RESEARCH-STOP","refusal":null,"preview":false}},
- {"name":"codex stop, Opus high not served: research refuses","inputs":{"class":"research","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"RESEARCH","refusal":"codex-weekly-stop","preview":false}},
- {"name":"both stopped: research refuses","inputs":{"class":"research","weekly":"both","codexAlt":"served"},"expect":{"rowId":"RESEARCH","refusal":"codex-weekly-stop","preview":false}},
- {"name":"codex stop: recorded lane replays","inputs":{"class":"research","recorded":"yes","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"REC","refusal":null,"preview":false}},
+ {"name":"codex stop: recorded lane replays","inputs":{"class":"research","recorded":"yes","weekly":"codex"},"expect":{"rowId":"REC","refusal":null,"preview":false}},
  {"name":"codex stop: preserved code unchanged","inputs":{"class":"code","scope":"preserved","weekly":"codex"},"expect":{"rowId":"CP","refusal":null,"preview":false}},
- {"name":"codex stop: screen Pi Sonnet high","inputs":{"class":"screen","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"SCREEN-STOP","refusal":null,"preview":false}},
- {"name":"codex-other-unknown stop, off pace: screen Pi Sonnet high","inputs":{"class":"screen","weekly":"codex-other-unknown","codexAlt":"served","pace":"forced"},"expect":{"rowId":"SCREEN-STOP","refusal":null,"preview":false}},
- {"name":"codex stop, Sonnet high not served: screen refuses","inputs":{"class":"screen","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"SCREEN","refusal":"browser-codex-stop","preview":false}},
- {"name":"both stopped: screen refuses","inputs":{"class":"screen","weekly":"both","codexAlt":"served"},"expect":{"rowId":"SCREEN","refusal":"browser-codex-stop","preview":false}},
  {"name":"claude stopped only: screen unchanged","inputs":{"class":"screen","weekly":"claude"},"expect":{"rowId":"SCREEN","refusal":null,"preview":false}},
- {"name":"codex stop: opn-browser Pi Sonnet high","inputs":{"class":"opn-browser","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"OPNB-STOP","refusal":null,"preview":false}},
- {"name":"codex-other-unknown stop, off pace: opn-browser Pi Sonnet high","inputs":{"class":"opn-browser","weekly":"codex-other-unknown","codexAlt":"served","pace":"forced"},"expect":{"rowId":"OPNB-STOP","refusal":null,"preview":false}},
- {"name":"codex stop, Sonnet high not served: opn-browser refuses","inputs":{"class":"opn-browser","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"OPNB","refusal":"browser-codex-stop","preview":false}},
- {"name":"both stopped: opn-browser refuses","inputs":{"class":"opn-browser","weekly":"both","codexAlt":"served"},"expect":{"rowId":"OPNB","refusal":"browser-codex-stop","preview":false}},
  {"name":"claude stopped only: opn-browser unchanged","inputs":{"class":"opn-browser","weekly":"claude"},"expect":{"rowId":"OPNB","refusal":null,"preview":false}},
- {"name":"codex stop: sites native Codex Terra medium","inputs":{"class":"sites","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"SITES-STOP","refusal":null,"preview":false}},
- {"name":"codex-other-unknown stop, off pace: sites native Codex Terra medium","inputs":{"class":"sites","weekly":"codex-other-unknown","codexAlt":"served","pace":"forced"},"expect":{"rowId":"SITES-STOP","refusal":null,"preview":false}},
- {"name":"codex stop, Sonnet high not served: sites native Codex Terra medium","inputs":{"class":"sites","weekly":"codex","codexAlt":"no"},"expect":{"rowId":"SITES-STOP","refusal":null,"preview":false}},
- {"name":"both stopped: sites native Codex Terra medium","inputs":{"class":"sites","weekly":"both","codexAlt":"served"},"expect":{"rowId":"SITES-STOP","refusal":null,"preview":false}},
  {"name":"claude stopped only: sites unchanged","inputs":{"class":"sites","weekly":"claude"},"expect":{"rowId":"SITES","refusal":null,"preview":false}},
- {"name":"codex stop: owner-named opn-browser still refused","inputs":{"class":"opn-browser","owner":"named","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"OPNB-OWNER","refusal":"opn-browser-owner","preview":false}},
- {"name":"code claude burn","inputs":{"class":"code","burn":"claude"},"expect":{"rowId":"CODE-STOP-OPUS","refusal":null,"preview":false}},
+ {"name":"codex stop: owner-named opn-browser still refused","inputs":{"class":"opn-browser","owner":"named","weekly":"codex"},"expect":{"rowId":"OPNB-OWNER","refusal":"opn-browser-owner","preview":false}},
+ {"name":"code claude burn","inputs":{"class":"code","burn":"claude"},"expect":{"rowId":"BURN-CODE","refusal":null,"preview":false}},
  {"name":"preserved code claude burn","inputs":{"class":"code","scope":"preserved","burn":"claude"},"expect":{"rowId":"CP","refusal":null,"preview":false}},
  {"name":"pm claude burn beats served Astra","inputs":{"class":"pm","astra":"served","burn":"claude"},"expect":{"rowId":"PM","refusal":null,"preview":true}},
- {"name":"research claude burn","inputs":{"class":"research","burn":"claude"},"expect":{"rowId":"RESEARCH-STOP","refusal":null,"preview":false}},
- {"name":"research burn off keeps claude preference","inputs":{"class":"research","quotaPreference":"claude","codexAlt":"served","burn":"off"},"expect":{"rowId":"RESEARCH-QUOTA","refusal":null,"preview":false}},
+ {"name":"research claude burn","inputs":{"class":"research","burn":"claude"},"expect":{"rowId":"BURN-RESEARCH","refusal":null,"preview":false}},
+ {"name":"screen claude burn","inputs":{"class":"screen","burn":"claude"},"expect":{"rowId":"BURN-SCREEN","refusal":null,"preview":false}},
+ {"name":"opn-browser claude burn","inputs":{"class":"opn-browser","burn":"claude"},"expect":{"rowId":"BURN-OPNB","refusal":null,"preview":false}},
+ {"name":"call-coach claude burn","inputs":{"class":"call-coach","burn":"claude"},"expect":{"rowId":"BURN-CC","refusal":null,"preview":false}},
  {"name":"review claude burn after Anthropic code","inputs":{"class":"review","rev":"anthropic","burn":"claude"},"expect":{"rowId":"REV","refusal":null,"preview":false}},
  {"name":"security claude burn","inputs":{"class":"review-security","burn":"claude"},"expect":{"rowId":"RSEC","refusal":null,"preview":false}},
  {"name":"claude burn ignored under claude stop","inputs":{"class":"code","burn":"claude","weekly":"claude"},"expect":{"rowId":"CODE-ORD","refusal":null,"preview":false}},
- {"name":"codex burn ignored under codex stop","inputs":{"class":"research","burn":"codex","weekly":"codex","codexAlt":"served"},"expect":{"rowId":"RESEARCH-STOP","refusal":null,"preview":false}},
+ {"name":"codex burn ignored under codex stop","inputs":{"class":"research","burn":"codex","weekly":"codex"},"expect":{"rowId":"RESEARCH","refusal":null,"preview":false}},
  {"name":"main pm antigravity burn","inputs":{"class":"main-pm","burn":"antigravity"},"expect":{"rowId":"PM-MAIN","refusal":null,"preview":true}},
  {"name":"code antigravity burn","inputs":{"class":"code","burn":"antigravity"},"expect":{"rowId":"AGY-NEON","refusal":null,"preview":false}},
  {"name":"preserved code antigravity burn","inputs":{"class":"code","scope":"preserved","burn":"antigravity"},"expect":{"rowId":"AGY-NEON","refusal":null,"preview":false}},

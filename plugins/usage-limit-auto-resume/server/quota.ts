@@ -2,9 +2,8 @@
 // (skills/orchestration/orchestrate/references/routing.md, Pace and Settings), and reduces one provider pool to a timing
 // decision. Anything uncertain reads as "unknown", which keeps the plugin's quota-blind behaviour exactly.
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
+import { pqArgv, runPq } from "./vendor/run-pq.mjs";
+export { DEFAULT_PQ_ARGV, pqArgv, runPq } from "./vendor/run-pq.mjs";
 
 export type QuotaPool = "claude" | "codex";
 export type QuotaWindow = "five_hour" | "seven_day";
@@ -12,7 +11,6 @@ export type QuotaWindow = "five_hour" | "seven_day";
 // The windows that free an account. Model-scoped windows (for example seven_day_fable) never decide whether an account
 // or the pool is out; they are only summarized per window id in `scoped`.
 const WINDOWS: readonly QuotaWindow[] = ["five_hour", "seven_day"];
-export const DEFAULT_PQ_ARGV: readonly string[] = ["~/.local/bin/pq", "--json"];
 
 /** What the pool's quota means for a send: unknown (quota-blind), some account has quota, or every account is out. */
 export type PoolQuota =
@@ -193,57 +191,7 @@ export function quotaHold(quota: PoolQuota, settings: QuotaSettings, now = Date.
   };
 }
 
-/** The pq argv: routing.json's `pq` key when it is a nonempty string array, else the OPC default. */
-export function pqArgv(home = homedir(), routingPath = path.join(home, ".config", "opc", "routing.json")): string[] {
-  let argv: readonly string[] = DEFAULT_PQ_ARGV;
-  try {
-    const value = JSON.parse(readFileSync(routingPath, "utf8")) as { pq?: unknown };
-    if (Array.isArray(value?.pq) && value.pq.length && value.pq.every((arg) => typeof arg === "string" && arg)) argv = value.pq as string[];
-  } catch {
-    // Missing or unreadable routing.json: the default applies, as in OPC.
-  }
-  const [command, ...args] = argv;
-  return [command === "~" || command!.startsWith("~/") ? path.join(home, command!.slice(1)) : command!, ...args];
-}
-
-export type PqResult = { document: unknown } | { error: string };
-
-/** Runs pq without a shell, settles on the first complete JSON document, and gives up after timeoutMs. */
-export function runPq(argv: readonly string[], timeoutMs: number): Promise<PqResult> {
-  return new Promise((resolve) => {
-    let stdout = "", stderr = "", done = false;
-    const [file, ...args] = argv;
-    let child: ReturnType<typeof spawn> | undefined;
-    const finish = (result: PqResult) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (child && child.exitCode === null && child.signalCode === null) child.kill();
-      child?.stdout?.destroy();
-      child?.stderr?.destroy();
-      child?.unref();
-      resolve(result);
-    };
-    const timer = setTimeout(() => finish({ error: `pq gave no answer in ${timeoutMs / 1000}s` }), timeoutMs);
-    try {
-      child = spawn(file!, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    } catch (error) {
-      finish({ error: `pq unavailable (${error instanceof Error ? error.message : String(error)})` });
-      return;
-    }
-    if (!child) return;
-    child.stdout!.setEncoding("utf8");
-    child.stderr!.setEncoding("utf8");
-    child.stdout!.on("data", (chunk: string) => {
-      stdout += chunk;
-      if (stdout.length > 16 << 20) return finish({ error: "pq output too large" });
-      try { finish({ document: JSON.parse(stdout) }); } catch { /* not complete yet */ }
-    });
-    child.stderr!.on("data", (chunk: string) => { stderr += chunk; });
-    child.on("error", (error: NodeJS.ErrnoException) => finish({ error: error.code === "ENOENT" ? `pq unavailable (${file} not found)` : `pq unavailable (${error.message})` }));
-    child.on("close", (exit: number | null) => finish({ error: `pq unavailable (${stderr.trim().split(/\r?\n/)[0] || `exit ${exit}`})` }));
-  });
-}
+export type PqResult = Awaited<ReturnType<typeof runPq>>;
 
 /**
  * One pq reading shared by every caller for ttlMs, so many failing agents start one pq process, not one each. A

@@ -353,13 +353,6 @@ function freshForecastState(doc, now) {
   return start <= now && now < end && end - start <= ROUTE_INPUTS_MAX_WINDOW_MS ? state : null;
 }
 
-export function publishedQuotaPreference(now = Date.now()) {
-  const doc = readRouteInputs(now), pair = freshForecastState(doc, now)?.forecast;
-  const preferred = pair?.codex === 'short' && pair.claude === 'lasts' ? 'claude'
-    : pair?.claude === 'short' && pair.codex === 'lasts' ? 'codex' : null;
-  const stop = preferred && doc.weekly_stop?.providers?.[preferred];
-  return stop?.blocked === false && utcTime(stop.as_of) <= now && now < utcTime(stop.hold_until) ? preferred : null;
-}
 
 const validPairs = (pairs, min, max) => Array.isArray(pairs) && pairs.length >= min && pairs.length <= max &&
   pairs.every(g => exactKeys(g, ['serverId', 'obligationId']) && typeof g.serverId === 'string' && TARGET_ID.test(g.serverId) &&
