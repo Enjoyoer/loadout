@@ -76,24 +76,7 @@ def fake_paseo_cli(root, server_id="srv-test-local", extra_sh="", client_js=None
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/orchestration/orchestrate/scripts"
 
 
-PQ_METERS = """
-function meters(left = {}, ms = Date.now()) {
-  const seconds = Math.floor(ms / 1000), providers = ['claude', 'codex'];
-  return {
-    schemaVersion: 1, snapshotStale: false, snapshotWrittenAt: ms,
-    pools: providers.map(provider => ({provider, accounts: 1, staleAccounts: 0})),
-    accounts: providers.map(provider => ({provider, plan: 'test', fresh: true,
-      windows: (provider === 'claude' ? ['seven_day', 'seven_day_fable'] : ['seven_day']).map(id => ({
-        id, state: 'live', fresh: true, observedAt: seconds, resetAt: seconds + 3600, measuredLeftPct: left[provider] ?? 50,
-      })),
-    })),
-    quota: ['3p-5h', '3p-weekly', 'gemini-5h', 'gemini-weekly'].map(window => ({
-      provider: 'agy', window, status: 'ok', used_pct: 100 - (left[window.startsWith('3p') ? 'agy' : 'gemini'] ?? 50),
-      observed_at: ms, resets_at: ms + 3600000,
-    })),
-  };
-}
-"""
+PQ_METERS = Path(__file__).with_name("pq_fake.js").read_text()
 
 
 def write_pq(home):
@@ -1851,6 +1834,18 @@ class OpcDeliveryTest(unittest.TestCase):
 
     def test_route_ladder_defaults(self):
         self.security_diff()
+        if sys.platform == "win32":
+            # The native reset record inherits a protected, owner-only OPC directory.
+            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", r"""
+                $ErrorActionPreference = 'Stop'
+                $dir = Join-Path $env:USERPROFILE '.config\opc'
+                $acl = Get-Acl -LiteralPath $dir
+                $acl.SetAccessRuleProtection($true, $false)
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                    $sid, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+                Set-Acl -LiteralPath $dir -AclObject $acl
+            """], check=True)
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
             import { buildDelegatedBrief } from '__ROUTING__';
