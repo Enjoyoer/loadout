@@ -2037,13 +2037,13 @@ it("weekly hard stop: a late failed own send alerts without creating another inp
   assert.equal(await f.records.activeForAgent("w"), null);
 }));
 
-for (const source of ["tool-progress", "agent-message"]) {
+for (const source of ["tool-progress", "agent-message", "images", "attachments", "files"]) {
   it(`weekly hard stop: ${source} resumes without replaying the input as a human request`, () => scenario(async f => {
     f.add("w", "worker", { status: "error", activeTurn: null });
-    f.timelines.set("w", source === "tool-progress" ? [
-      { type: "user_message", text: "fixture work", messageId: "u" },
-      { type: "tool_call", name: "shell", callId: "tool1", status: "completed" },
-    ] : [{ type: "tool_call", name: "agent_message", callId: "paseo-agent-message:m", status: "completed", agentMessage: { event: "message", text: "fixture work" } }]);
+    const user = { type: "user_message", text: "fixture work", messageId: "u" };
+    f.timelines.set("w", source === "tool-progress" ? [user, { type: "tool_call", name: "shell", callId: "tool1", status: "completed" }]
+      : source === "agent-message" ? [{ type: "tool_call", name: "agent_message", callId: "paseo-agent-message:m", status: "completed", agentMessage: { event: "message", text: "fixture work" } }]
+      : [{ ...user, [source]: [{ id: "fixture-attachment" }] }]);
     await f.emit({ agent: { id: "w" }, turnId: "t", outcome: hardStop });
     assert.deepEqual(f.calls.sends, [`w:${SOL}:continue`]);
   }));

@@ -656,6 +656,11 @@ export function weeklyUserPrompt(timeline: readonly AgentTimelineItem[]): string
   const start = timeline.findLastIndex(item => !!turnInput(item));
   const row = timeline[start];
   if (row?.type !== "user_message" || !row.text.trim() || timeline.slice(start + 1).some(isExecutionRow)) return null;
+  // Newer daemons include attachments the pinned protocol does not type. Text alone is not that input.
+  for (const field of ["images", "files", "attachments"]) {
+    const parts: unknown = Reflect.get(row, field);
+    if (Array.isArray(parts) ? parts.length : parts) return null;
+  }
   return row.text;
 }
 
