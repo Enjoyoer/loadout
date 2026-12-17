@@ -405,6 +405,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const profile = await deps.route(agent);
       if (typeof profile === "string") reason = profile;
       else if (!sameProfile(profile, obligation.fallback)) reason = "route-changed";
+      else if (obligation.cpa503 && agentPool("pi", profile.model) === agentPool("pi", obligation.original.model)) reason = "route-same-provider";
     }
     if (!reason && await awayStopped(obligation.fallback)) reason = "target-weekly-stop";
     if (!reason) return obligation;
@@ -697,7 +698,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
     const target = await inCatalog(api, routed);
     if (!target) return skip(`route-not-in-catalog profile=${show(routed)}`);
     const targetPool = agentPool("pi", target.model);
-    if (sameModel(live.model, target.model) || !held && targetPool === pool) return skip(`route-same-provider profile=${show(target)}`);
+    if (sameModel(live.model, target.model) || targetPool === pool) return skip(`route-same-provider profile=${show(target)}`);
     if (claude && targetPool) {
       const decision = swapDecision(claude, await deps.quota(targetPool, config));
       if (!decision.swap) return once(agentId, `pm-fallback-held agentId=${agentId} reason=${JSON.stringify(decision.reason)} trigger=${why}`);
@@ -787,6 +788,7 @@ export function createFallbackRunner(deps: FallbackDeps) {
       const obligation = await returns.get(record.agentId);
       const agent = await fetchAgent(api, record.agentId);
       const held = !!agent && !!obligation && (agent.status === "closed" || obligation.phase === "switching" || obligation.restoreDueAt !== null);
+      if (agent?.provider === "codex" && isMainPm(agent)) return { agent, held: true };
       if (held || !agent || !isMainPm(agent) || agent.archivedAt || !agent.persistence?.sessionId) return { agent, held };
       // Even if settlement just removed the debt, a new published stop still wins over the send claim.
       const live = profileOf(agent);

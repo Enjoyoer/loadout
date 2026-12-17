@@ -381,8 +381,7 @@ it("owner enrollment registers an already-fallen-back PM once and returns it on 
 // Review of f244965: a restore acknowledged in memory whose stored record still holds Sol (Paseo's background persist
 // failed) is not settled; the obligation stays and the return is written again on later triggers until it is stored.
 it("a restore that is not persisted keeps the obligation across a restart and is written again until stored", () => scenario(async (f, logs) => {
-  // The fallback tier is set to the original's (the default is standard since 0.4.2).
-  f.setConfig({ pmFallbackServiceTier: "fast" });
+  f.setRoute(() => ({ ...SOL_MEDIUM, serviceTier: "fast" }));
   f.add("pm", "pm", { labels: { role: "pm", "opc.service-tier": "fast" } });
   await f.endTurn("pm", { kind: "failed", error: { message: USAGE } }, "pm-turn-1");
   assert.equal(f.agents.get("pm")!.model, SOL);
@@ -981,7 +980,7 @@ it("T10: a CPA chain steps back from Sol to Opus at most once an hour; a Fable s
 
 it("T11: a sweep that read the PM before its change to Fable drops only the count it read; the new Fable count stands and moves the PM", () => scenario(async (f, logs) => {
   f.setConfig({ pmFallback: false, transientBackoffSeconds: [90, 120] });
-  f.setRoute(() => OPUS_HIGH);
+  f.setRoute(() => ASTRA_MEDIUM);
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
   f.add("pm", "pm");
@@ -1018,7 +1017,7 @@ it("T11: a sweep that read the PM before its change to Fable drops only the coun
   mock.timers.setTime(Date.now() + 1000);
   Object.assign(f.agents.get("pm")!, { lastUserMessageAt: new Date().toISOString() });
   await f.endTurn("pm", cpaOn(FABLE), "fable-2");
-  assert.deepEqual(f.calls.apply.map((c) => c.modelId), [OPUS], "the second Fable failure moves it to the routed profile");
+  assert.deepEqual(f.calls.apply.map((c) => c.modelId), [ASTRA], "the second Fable failure moves it to the routed profile");
 }));
 
 // An Opus PM refused twice by CPA's 503 (user-1, then a newer user-2) is moved to Sol, but every send on Sol fails
