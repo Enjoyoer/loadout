@@ -112,6 +112,9 @@ export const WORKER_CLASS_ALIASES = Object.freeze({
 export const canonicalWorkerClass = kind => Object.hasOwn(WORKER_CLASS_ALIASES, kind ?? '') ? WORKER_CLASS_ALIASES[kind] : kind;
 // Reading a task must not depend on whether every recorded lane can still launch.
 export function rejectRetiredClass(taskClass, route) {
+  if (route?.source === CURSOR_OVERFLOW_SOURCE && route.receipt?.provider === 'cursor') {
+    throw Error('Cursor overflow retired; preserve this record and resolve a new lane');
+  }
   if (taskClass === 'browser-hard' || route?.kind === 'browser-hard') throw Error('browser-hard is retired; use --class screen');
   for (const kind of [taskClass, route?.kind]) {
     if (kind === 'smoke') throw Error('smoke is retired; use --class code');
@@ -389,26 +392,12 @@ export const paceBackupReason = kind => kind === 'code' ? PACE_BACKUP_REASON
 export const PARITY_BACKUP_REASON = 'code backup on a Neon turn of the per-launcher alternation when Neon cannot launch: Sol medium, Fast off';
 const approvedBackupReasons = kind => kind === 'code' ? [PACE_BACKUP_REASON, PARITY_BACKUP_REASON]
   : LEGACY_OFF_PACE_CLASSES.includes(kind) ? [paceBackupReason(kind)] : [];
-// Decision 398a: the existing native Cursor overflow workflow (319b/320a) bound to the launch gate. Only an eligible
-// bounded remote code lane, only after both agy models are held or positively unavailable on the authenticated target, and
-// before Sol medium. Explicit cursor/gemini-4-neon, model-fixed thinking, 300k context, Fast off, no Max or Auto.
 export const CURSOR_OVERFLOW_SOURCE = 'cursor-overflow';
-export const CURSOR_OVERFLOW_RUNTIME = rowOutput('CP-F-CUR');
-export const CURSOR_OVERFLOW_REASON = 'code overflow while Claude is off pace and both agy models cannot launch: Cursor Neon, 300k context, Fast off, no Max or Auto';
-// Policy constants: an authenticated fresh reading of the Cursor pool the lane's model draws (Neon is a third-party model) (the stock `paseo usage` report of source cursor,
-// last success within the max age) must be strictly below this used percentage.
-export const CURSOR_USAGE_MAX_USED_PCT = 98;
-export const CURSOR_USAGE_MAX_AGE_MS = 10 * 60 * 1000;
-export const CURSOR_USAGE_SOURCE = 'cursor';
-export const CURSOR_USAGE_WINDOW = 'third_party_usage';
-// The existing bounded native Cursor path runs only on the configured Cursor host entry (remote-target.mjs), a linux host.
+export const GROK_USAGE_MAX_USED_PCT = 98;
+export const GROK_USAGE_MAX_AGE_MS = 10 * 60 * 1000;
 export const CURSOR_HOST_PLATFORM = 'linux';
-// The overflows the Cursor host serves, in ladder order, under one eligibility gate and usage policy (Tri 2026-12-16):
-// Cursor, then the second Grok Build account. usage names the stock `paseo usage` report and window each one reads.
 export const GROK_OVERFLOW_REASON = 'code overflow while Claude is off pace, both agy models cannot launch and Cursor is not available: Grok 4.7, Fast off';
 export const CURSOR_HOST_OVERFLOWS = Object.freeze([
-  { suffix: 'CUR', step: 'cursor', runtime: CURSOR_OVERFLOW_RUNTIME, reason: CURSOR_OVERFLOW_REASON,
-    usage: { source: CURSOR_USAGE_SOURCE, window: CURSOR_USAGE_WINDOW } },
   { suffix: 'GRK', step: 'grok', runtime: rowOutput('CP-F-GRK'), reason: GROK_OVERFLOW_REASON,
     usage: { source: 'grok-xsub', window: 'weekly' } },
 ].map(entry => Object.freeze({ ...entry, usage: Object.freeze(entry.usage) })));

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  CURSOR_HOST_OVERFLOWS, CURSOR_USAGE_MAX_AGE_MS, CURSOR_USAGE_MAX_USED_PCT, overflowByProvider,
+  CURSOR_HOST_OVERFLOWS, GROK_USAGE_MAX_AGE_MS, GROK_USAGE_MAX_USED_PCT, overflowByProvider,
   CURSOR_HOST_PLATFORM, OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME,
   PASEO_CLI_MIN, readOwnerJson, trustedPaseo, REPLACEMENT_RUNTIME, replacementRuntimeForModel, servesExactEffort,
 } from './agent-routing.mjs';
@@ -86,30 +86,26 @@ const answered = (payload, what) => {
   return payload;
 };
 
-// Decision 398a quota preflight, read on the same authenticated connection (the stock `paseo usage` report, cached, no
-// prompt or refresh): exactly one available `cursor` report whose last success is fresh, with exactly one numeric
-// `third_party_usage` window. 'ok' below the policy maximum, 'spent' at or above it (positive unavailability), else 'unknown'.
-// Only this code and the report's last-success time (`at`, re-checked for age wherever the reading is used) leave here;
-// no figure, reset, or account label does.
+// Only the Grok weekly usage state and last-success time leave this authenticated read.
 const UNKNOWN_USAGE = Object.freeze({ state: 'unknown', at: null });
-async function cursorUsageState(client, { source, window: windowId }) {
+async function grokUsageState(client, { source, window: windowId }) {
   if (client.getLastServerInfoMessage?.()?.features?.usageSources !== true || typeof client.listUsageReports !== 'function') return UNKNOWN_USAGE;
   let reports;
-  try { reports = (await client.listUsageReports())?.reports; } catch { return UNKNOWN_USAGE; } // probe-ok: fails closed, an unreadable usage report admits no Cursor lane; expires 2027-05-22
+  try { reports = (await client.listUsageReports())?.reports; } catch { return UNKNOWN_USAGE; } // probe-ok: fails closed, an unreadable usage report admits no Grok lane; expires 2027-05-22
   if (!Array.isArray(reports)) return UNKNOWN_USAGE;
   const rows = reports.filter(entry => entry?.sourceId === source);
   if (rows.length !== 1 || rows[0].report?.status !== 'available' || !Array.isArray(rows[0].report.windows)) return UNKNOWN_USAGE;
   const at = Date.parse(rows[0].successfulAt ?? '');
-  if (!cursorUsageFresh(at)) return UNKNOWN_USAGE;
+  if (!grokUsageFresh(at)) return UNKNOWN_USAGE;
   const windows = rows[0].report.windows.filter(window => window?.id === windowId);
   if (windows.length !== 1 || typeof windows[0].usedPct !== 'number' || !Number.isFinite(windows[0].usedPct) || windows[0].usedPct < 0) {
     return UNKNOWN_USAGE;
   }
-  return { state: windows[0].usedPct < CURSOR_USAGE_MAX_USED_PCT ? 'ok' : 'spent', at };
+  return { state: windows[0].usedPct < GROK_USAGE_MAX_USED_PCT ? 'ok' : 'spent', at };
 }
 // A usage reading counts only while its last success is within the max age, at read, resolve, and launch time alike.
-function cursorUsageFresh(at, now = Date.now()) {
-  return Number.isFinite(at) && at <= now + 60_000 && now - at <= CURSOR_USAGE_MAX_AGE_MS;
+function grokUsageFresh(at, now = Date.now()) {
+  return Number.isFinite(at) && at <= now + 60_000 && now - at <= GROK_USAGE_MAX_AGE_MS;
 }
 
 async function remoteWorkspace(client, workspaceId) {
@@ -196,7 +192,7 @@ export async function readRemoteAgyTarget({ serverId, workspace = null, model = 
             caps = { provider: id, enabled: true, status: 'available', models: structuredClone(models), modes: structuredClone(modes) };
           } else status = 'unknown';
         }
-        const read = caps ? await cursorUsageState(client, usage) : UNKNOWN_USAGE;
+        const read = caps ? await grokUsageState(client, usage) : UNKNOWN_USAGE;
         Object.assign(fields, { [`${step}Status`]: status, [`${step}Capabilities`]: caps, [`${step}Usage`]: read.state, [`${step}UsageAt`]: read.at });
       }
       return fields;
@@ -286,14 +282,7 @@ export const remoteServesOpus = value => remoteServesModel(value, OPUS_REPLACEME
 export function remoteAgyProviderUnavailable(value) {
   return value != null && value.workspace === null && ['missing', 'disabled'].includes(value.agyStatus);
 }
-// Decision 398a: the Cursor step on a verified resolve or Cursor launch attestation of the configured Cursor host. 'available' with
-// the one unattended mode when it serves the configured model and passes a fresh quota preflight;
-// unavailable when the Cursor host positively shows Cursor missing, disabled, unserved, or spent; else unknown (an
-// unreadable preflight or ambiguous mode never unlocks Sol). The preflight's age is re-checked now: a reading past the max
-// age is unknown, whether it said ok or spent.
-// Any Cursor-host overflow (provider id) reads the same way; a row naming its mode (Grok) takes exactly that served mode
-// instead of the one advertised unattended mode.
-export function remoteOverflowStep(value, provider = 'cursor') {
+export function remoteOverflowStep(value, provider) {
   const overflow = overflowByProvider(provider);
   if (!overflow || !value || !isCursorHostServer(value.serverId) || value.platform !== CURSOR_HOST_PLATFORM) return { status: 'unknown' };
   const { step, runtime } = overflow;
@@ -304,15 +293,12 @@ export function remoteOverflowStep(value, provider = 'cursor') {
     return { status: 'unknown' };
   }
   const rows = cur.models.filter(row => row?.id === runtime.model);
-  const unattended = cur.modes.filter(mode => typeof mode?.id === 'string' && mode.id &&
-    (runtime.mode ? mode.id === runtime.mode : mode.isUnattended === true));
-  const usage = cursorUsageFresh(value[`${step}UsageAt`]) ? value[`${step}Usage`] : 'unknown';
+  const unattended = cur.modes.filter(mode => mode?.id === runtime.mode);
+  const usage = grokUsageFresh(value[`${step}UsageAt`]) ? value[`${step}Usage`] : 'unknown';
   if (rows.length !== 1 || usage === 'spent') return { status: 'unavailable' };
   if (unattended.length !== 1 || usage !== 'ok') return { status: 'unknown' };
   return { status: 'available', mode: unattended[0].id };
 }
-export const remoteCursorStep = value => remoteOverflowStep(value, 'cursor');
-export const remoteCursorUnattendedMode = value => remoteCursorStep(value).mode ?? null;
 
 export function remoteServesBackup(value) {
   const pi = value?.piCapabilities;

@@ -25,7 +25,7 @@ import {
 } from './agent-routing.mjs';
 import { managedWorkerNames } from './paseo-worker.mjs';
 import {
-  isMappedServer, remoteAgyProviderUnavailable, remoteCursorStep, remoteOverflowStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
+  isMappedServer, remoteAgyProviderUnavailable, remoteOverflowStep, remoteServesBackup, remoteServesModel, remoteServesNeon,
   remoteServesOpus, verifiedRemote,
 } from './remote-target.mjs';
 import {
@@ -213,16 +213,13 @@ function ladderEvidence({ isRemote, remote, proof, unavailable, target, catalog,
   if (isRemote) {
     const providerDown = remoteAgyProviderUnavailable(remote);
     const servesNH = remoteServesModel(remote, nhModel), servesOH = remoteServesModel(remote, ohModel);
-    const cursorStep = cursorEligible ? remoteCursorStep(remote) : { status: 'unavailable' };
-    const cursor = cursorStep.status === 'available' ? 'available' : cursorStep.status === 'unavailable' ? 'no' : 'unknown';
     const grokStep = cursorEligible ? remoteOverflowStep(remote, rowOutput('CP-F-GRK').provider) : { status: 'unavailable' };
     const grok = grokStep.status === 'available' ? 'available' : 'no';
-    modes.cursor = cursorStep.mode;
     modes.grok = grokStep.mode;
     const step = (serves, found) => providerDown || !serves ? 'blocked' : found ? 'ready' : 'unproven';
     const nh = step(servesNH, proofNH), oh = step(servesOH, proofOH);
     const agy = providerDown ? 'exhausted' : servesNH || servesOH ? 'open' : 'subset';
-    return { inputs: { evidence: 'valid', nh, oh, agy, cursor, grok, sol }, modes, next: { cursor: solProvider, grok: solProvider } };
+    return { inputs: { evidence: 'valid', nh, oh, agy, grok, sol }, modes, next: { grok: solProvider } };
   }
   const unavailNH = unavails.byModel.has(nhModel) && (!proofNH || unavails.byModel.get(nhModel) > proofNH.verifiedAt);
   const unavailOH = unavails.byModel.has(ohModel) && (!proofOH || unavails.byModel.get(ohModel) > proofOH.verifiedAt);
@@ -230,7 +227,7 @@ function ladderEvidence({ isRemote, remote, proof, unavailable, target, catalog,
   const blockedOH = projectionHolds[agyPool(ohModel)] || unavailOH;
   const nh = blockedNH ? 'blocked' : proofNH ? 'ready' : 'unproven';
   const oh = blockedOH ? 'blocked' : proofOH ? 'ready' : 'unproven';
-  return { inputs: { evidence: 'valid', nh, oh, agy: blockedNH && blockedOH ? 'exhausted' : 'open', cursor: 'no', sol }, modes, next: {} };
+  return { inputs: { evidence: 'valid', nh, oh, agy: blockedNH && blockedOH ? 'exhausted' : 'open', sol }, modes, next: {} };
 }
 
 const REPLACEMENT_CONTEXT_KEYS = ['task', 'lane', 'proof', 'target', 'unavailable', 'remote', 'fableUnavailable'];
@@ -336,7 +333,7 @@ function offPaceInputs({ kind, catalog, context, state, pre, now, localSrv }) {
     inputs.turn = admitted % 2 === 1 ? 'agy' : 'opus';
   }
   if (inputs.bound === 'bad' || inputs.turn === 'opus') return { inputs, ev };
-  // Decision 398a: Cursor is considered only for an eligible bounded code lane on the configured Cursor host.
+  // Decision 398a: Grok is considered only for an eligible bounded code lane on the configured Cursor host.
   const cursorEligible = !isFable && inputs.bound === 'remote' &&
     cursorEligibilityProblem({ task, lane, kind, targetDaemon: target.daemon, doc }) === null;
   ev.ladder = ladderEvidence({
@@ -388,16 +385,13 @@ const ESCALATION_LANE = /^security-escalation(?:-(?:[2-9]|[1-9][0-9]))?$/;
 const PARITY_UNPLACED = 'parity agy turn cannot verify its target placement (authenticated local daemon or armed remote attestation); no Opus substitution, turn not consumed';
 const PREVIEW_CLOSED = 'live off-pace code decision failed closed: both agy models held and Sol medium backup unavailable';
 const SUBSET = 'remote agy capability subset does not prove agy unavailable for Sol backup; failing closed';
-const missingProof = provider => `live policy selected ${provider}, but fresh verified proof is missing or stale; refusing to fall back or invent Sol`;
 const REFUSALS = Object.freeze({
   'burn-unsupported': inputs => 'no approved ' + inputs.burn + ' burn route for ' + inputs.class + ' (' + inputs.scope + ')',
   'opn-browser-owner': () => 'opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast',
   unresolved: () => workerRouteUnresolved().message,
   'forced-target': () => 'forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol',
   'parity-unplaced': () => PARITY_UNPLACED,
-  'forced-proof': (inputs, provider) => missingProof(provider),
   'fable-down': () => 'Fable unavailable and no eligible backup; resolve again after service recovers',
-  'parity-proof': (inputs, provider) => `parity agy turn selected ${provider}, but fresh verified proof is missing or stale; turn not consumed`,
   'forced-subset': () => SUBSET,
   'fable-subset': () => SUBSET,
   'parity-subset': () => 'parity agy turn failed closed: remote agy capability subset does not prove agy unavailable; turn not consumed',
