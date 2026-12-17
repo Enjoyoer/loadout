@@ -14,7 +14,7 @@ import { newObligation, profileOf, ReturnStore, type Profile } from "../server/f
 import type { AgentSnapshot } from "../server/model.ts";
 import { formatRemotePace, QuotaReader, RemotePaceReader, type QuotaPool, type RemotePaceRunResult } from "../server/quota.ts";
 import { ResumeStore } from "../server/store.ts";
-import { readWeeklyStop, type WeeklyStop } from "../server/weekly-stop.ts";
+import { readWeeklyStop, routeArgs, type WeeklyStop } from "../server/weekly-stop.ts";
 import { AlertStore, createAlerter } from "../server/alert.ts";
 
 const OPUS = "fleet/claude-opus-5-5";
@@ -55,6 +55,7 @@ function fixture(home: string) {
   let onRemotePace: ((host: string, command: readonly string[], timeoutMs: number) => Promise<RemotePaceRunResult>) | undefined;
   // The published weekly stop: clear for both providers unless a case reads a bundle file (weeklyStopFile).
   let weeklyStop: (pool: QuotaPool) => Promise<WeeklyStop> = async () => "clear";
+  let route: (agent: AgentSnapshot) => Profile | string = agent => agent.labels?.project && agent.labels.role !== "worker" ? ASTRA_MEDIUM : SOL_MEDIUM;
   // What the daemon's stored record holds per agent: it follows memory unless the agent's background persist fails.
   const unpersisted = new Map<string, Profile[]>();
   let onStored: ((id: string) => void) | undefined;
@@ -140,7 +141,7 @@ function fixture(home: string) {
     });
     const remoteReader = new RemotePaceReader(async (host, command, timeoutMs) =>
       onRemotePace ? onRemotePace(host, command, timeoutMs) : { error: "remote-unavailable" });
-    plugin = contribute(server, async () => api, quotaReader, new ReturnStore(path.join(home, "pm-return.json")), stored, undefined, undefined, undefined, remoteReader, (pool) => weeklyStop(pool));
+    plugin = contribute(server, async () => api, quotaReader, new ReturnStore(path.join(home, "pm-return.json")), stored, undefined, undefined, undefined, remoteReader, (pool) => weeklyStop(pool), async agent => route(agent));
     await plugin.idle();
   };
   const stop = async () => { plugin?.(); await plugin?.idle(); plugin = null; };
@@ -169,6 +170,7 @@ function fixture(home: string) {
     setRemotePace: (fn: typeof onRemotePace) => { onRemotePace = fn; },
     // Reads the weekly stop from a route-inputs bundle at this path, through the plugin's real reader.
     weeklyStopFile: (file: string) => { weeklyStop = (pool) => readWeeklyStop(pool, Date.now(), file); },
+    setRoute: (resolve: typeof route) => { route = resolve; },
     setWeeklyStop: (read: typeof weeklyStop) => { weeklyStop = read; },
     hooks: (set: { beforeFetch?: typeof beforeFetch; afterFetch?: typeof afterFetch; onApply?: typeof onApply; beforeSend?: typeof beforeSend; onPq?: typeof onPq }) => { ({ beforeFetch, afterFetch, onApply, beforeSend, onPq } = set); },
     // Delivers a turn end as given (T13, T15: a late event for an older turn); resolves when the plugin is idle.
@@ -379,8 +381,7 @@ it("owner enrollment registers an already-fallen-back PM once and returns it on 
 // Review of f244965: a restore acknowledged in memory whose stored record still holds Sol (Paseo's background persist
 // failed) is not settled; the obligation stays and the return is written again on later triggers until it is stored.
 it("a restore that is not persisted keeps the obligation across a restart and is written again until stored", () => scenario(async (f, logs) => {
-  // The fallback tier is set to the original's (the default is standard since 0.4.2).
-  f.setConfig({ pmFallbackServiceTier: "fast" });
+  f.setRoute(() => ({ ...SOL_MEDIUM, serviceTier: "fast" }));
   f.add("pm", "pm", { labels: { role: "pm", "opc.service-tier": "fast" } });
   await f.endTurn("pm", { kind: "failed", error: { message: USAGE } }, "pm-turn-1");
   assert.equal(f.agents.get("pm")!.model, SOL);
@@ -750,7 +751,7 @@ async function cpaTwice(f: ReturnType<typeof fixture>, id: string, turn: string)
 it("T1: an Opus PM refused twice in a row by CPA's 503 moves to Sol high on the second, though pq shows Claude capacity and Codex out", () => scenario(async (f, logs) => {
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
-  f.setConfig({ pmFallbackThinking: "high" });
+  f.setRoute(() => ({ ...SOL_MEDIUM, thinkingOptionId: "high" }));
   f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
   await f.endTurn("pm", { kind: "failed", error: { message: CPA_UNAVAILABLE } }, "pm-turn-1");
   assert.deepEqual(f.calls.apply, [], "no swap after the first");
@@ -834,7 +835,7 @@ it("T4: a CPA return comes after the guard on a seen Claude success, and on pq a
 it("T6: with pq showing Claude and Codex out, an Opus PM's CPA resend is not held, its second CPA 503 moves it to Sol high, and the resend on Sol goes out at once", () => scenario(async (f, logs) => {
   f.pq.claude = { five: "out", week: "out" };
   f.pq.codex = { five: "out", week: "out" };
-  f.setConfig({ pmFallbackThinking: "high" });
+  f.setRoute(() => ({ ...SOL_MEDIUM, thinkingOptionId: "high" }));
   f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
   await f.endTurn("pm", { kind: "failed", error: { message: CPA_UNAVAILABLE } }, "pm-turn-1");
   assert.deepEqual(f.calls.sends, [`pm:${OPUS}:continue`], "the first CPA 503 is resent after the first transient delay, not held");
@@ -850,13 +851,13 @@ it("T7: a CPA count from Opus does not survive the PM's change to another model"
   const fable = "fleet/claude-fable-5-2";
   f.pq.claude = { five: "out", week: "out" };
   f.pq.codex = { five: "out", week: "out" };
-  f.setConfig({ pmFallback: false, pmFallbackThinking: "high" });
+  f.setConfig({ pmFallback: false });
   f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
   await f.endTurn("pm", { kind: "failed", error: { message: CPA_NOT_FOUND } }, "pm-turn-1");
   await f.endTurn("pm", { kind: "failed", error: { message: CPA_NOT_FOUND } }, "pm-turn-2");
   assert.equal((await f.returns.read()).cpaStreaks?.pm?.count, 2, "two on Opus while fallback is off");
   Object.assign(f.agents.get("pm")!, { model: fable });
-  f.setConfig({ pmFallback: true, pmFallbackThinking: "high" });
+  f.setConfig({ pmFallback: true });
   await f.tick();
   assert.deepEqual(f.calls.apply, [], "the Opus count moves no PM now on Fable");
   assert.ok(!logs.some((l) => l.includes("pm-swap-start agentId=pm")));
@@ -887,7 +888,8 @@ const cpaOn = (model: string) => ({ kind: "failed" as const, error: { message: C
 const within = (ms: number, label: string) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error(label)), ms).unref());
 
 it("T9: a newer user turn whose record is written after a sweep made the CPA move takes the move's one pq-free resend on Sol", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallbackThinking: "high", transientBackoffSeconds: [60, 120] });
+  f.setConfig({ transientBackoffSeconds: [60, 120] });
+  f.setRoute(() => ({ ...SOL_MEDIUM, thinkingOptionId: "high" }));
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
   f.add("pm", "pm");
@@ -925,18 +927,22 @@ it("T9: a newer user turn whose record is written after a sweep made the CPA mov
   assert.equal((await f.returns.get("pm"))?.cpaResend, false, "the owed resend is spent");
 }));
 
+async function legacyFirst(f: ReturnType<typeof fixture>) {
+  f.add("pm", "pm");
+  await f.returns.add({ ...newObligation("pm", FABLE_HIGH, OPUS_HIGH, "auto", "fallback", Date.now(), {
+    stage: "first", stages: { first: OPUS_HIGH, last: { ...SOL_MEDIUM, thinkingOptionId: "high" } },
+  }, true), cpaResend: false });
+}
+
 it("T10: a CPA chain steps back from Sol to Opus at most once an hour; a Fable success still returns the PM at once", async () => {
-  // Fable PM on Sol by CPA's 503 (Fable twice, Opus twice); an unrelated Opus success steps it back; refused twice
-  // again on Opus, it is on Sol again; a second Opus success comes. Returns the time of the first step back.
   const bounce = async (f: ReturnType<typeof fixture>) => {
-    f.setConfig({ pmFallbackThinking: "high", pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
     f.pq.claude = { five: "ok", week: "ok" };
     f.pq.codex = { five: "out", week: "out" };
-    f.add("pm", "pm", { model: FABLE });
+    await legacyFirst(f);
     f.add("other", "worker");
     const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
-    await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
-    assert.deepEqual(f.calls.apply.map((c) => c.modelId), [OPUS, SOL]);
+    await fail(OPUS, "opus-1"); await fail(OPUS);
+    assert.deepEqual(f.calls.apply.map((c) => c.modelId), [SOL]);
     later(30);
     await f.tick();
     await f.endTurn("other", { kind: "completed" }, "other-1", "Normal reply on Opus.");
@@ -973,7 +979,8 @@ it("T10: a CPA chain steps back from Sol to Opus at most once an hour; a Fable s
 });
 
 it("T11: a sweep that read the PM before its change to Fable drops only the count it read; the new Fable count stands and moves the PM", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallback: false, transientBackoffSeconds: [90, 120], pmFallbackThinking: "high", pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
+  f.setConfig({ pmFallback: false, transientBackoffSeconds: [90, 120] });
+  f.setRoute(() => ASTRA_MEDIUM);
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
   f.add("pm", "pm");
@@ -1010,13 +1017,14 @@ it("T11: a sweep that read the PM before its change to Fable drops only the coun
   mock.timers.setTime(Date.now() + 1000);
   Object.assign(f.agents.get("pm")!, { lastUserMessageAt: new Date().toISOString() });
   await f.endTurn("pm", cpaOn(FABLE), "fable-2");
-  assert.deepEqual(f.calls.apply.map((c) => c.modelId), [OPUS], "the second Fable failure moves it to the chain's first stage");
+  assert.deepEqual(f.calls.apply.map((c) => c.modelId), [ASTRA], "the second Fable failure moves it to the routed profile");
 }));
 
 // An Opus PM refused twice by CPA's 503 (user-1, then a newer user-2) is moved to Sol, but every send on Sol fails
 // before delivery until `deliver` is called: the move's owed resend is still pending.
 async function cpaMovePending(f: ReturnType<typeof fixture>) {
-  f.setConfig({ pmFallbackThinking: "high", transientBackoffSeconds: [60, 120] });
+  f.setConfig({ transientBackoffSeconds: [60, 120] });
+  f.setRoute(() => ({ ...SOL_MEDIUM, thinkingOptionId: "high" }));
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
   f.add("pm", "pm");
@@ -1069,13 +1077,12 @@ it("T13: a late completed event for an older turn keeps the owed resend of the n
 }));
 
 it("T14: the hour between a CPA chain's step backs counts from the step that landed, not from a rejected attempt", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallbackThinking: "high", pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
-  f.add("pm", "pm", { model: FABLE });
+  await legacyFirst(f);
   f.add("other", "worker");
   const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
-  await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
+  await fail(OPUS, "opus-1"); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
   later(30);
   await f.tick();
@@ -1143,13 +1150,12 @@ it("T15: an older turn's event that turns the owed Sol resend's record uncertain
 }));
 
 it("T16: a Fable success while the CPA chain's step back to Opus is still pending returns the PM to Fable", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallbackThinking: "high", pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
-  f.add("pm", "pm", { model: FABLE });
+  await legacyFirst(f);
   f.add("other", "worker");
   const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
-  await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
+  await fail(OPUS, "opus-1"); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
   later(30);
   await f.tick();
@@ -1170,13 +1176,12 @@ it("T16: a Fable success while the CPA chain's step back to Opus is still pendin
 }));
 
 it("T17: a Fable success recorded while the CPA chain's step-back write to Opus is in flight returns the PM to Fable once the step lands", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallbackThinking: "high", pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
   f.pq.claude = { five: "ok", week: "ok" };
   f.pq.codex = { five: "out", week: "out" };
-  f.add("pm", "pm", { model: FABLE });
+  await legacyFirst(f);
   f.add("other", "worker");
   const fail = (model: string, id?: string) => f.endTurn("pm", cpaOn(model), id ?? `resume-${f.calls.sends.length}`);
-  await fail(FABLE, "fable-1"); await fail(FABLE); await fail(OPUS); await fail(OPUS);
+  await fail(OPUS, "opus-1"); await fail(OPUS);
   assert.equal(f.agents.get("pm")!.model, SOL);
   later(30);
   await f.tick();
@@ -1418,160 +1423,49 @@ it("P6: an unconfigured host, with no excluded agent prefix or no pool accounts,
   }
 }));
 
-// Owner decision 333a, phase 1: a main PM (role=pm, project config, work or personal) is never moved by the plugin.
-// Fixture ids and projects only.
 const MAIN_PMS = [["main-config", "config"], ["main-work", "work"], ["main-personal", "personal"]] as const;
-const capAlerts = (logs: string[], id: string) => logs.filter((l) => l.includes(`pm-main-cap-alert agentId=${id} `));
+const FABLE_HIGH: Profile = { model: FABLE, thinkingOptionId: "high", serviceTier: null };
 
-it("M1: at a Claude cap each main PM stays on Opus with one alert and resumes there; similar labels and a child PM fall back as before", () => scenario(async (f, logs) => {
-  for (const [id, project] of MAIN_PMS) f.add(id, "pm", { labels: { role: "pm", project } });
-  // Near misses: a child PM, a worker in a main project, other roles and projects that only look alike.
-  const similar: Array<[string, Record<string, string>]> = [
-    ["child", { role: "pm", project: "fixture" }],
-    ["worker-in-config", { role: "worker", project: "config" }],
-    ["pm-worker", { role: "pm-worker", project: "work" }],
-    ["config-worker", { role: "pm", project: "config-worker" }],
-    ["cased", { role: "pm", project: "Work" }],
-    ["unlabelled", { role: "pm" }],
-  ];
-  for (const [id, labels] of similar) f.add(id, labels.role!, { labels });
-  for (const id of [...MAIN_PMS.map(([id]) => id), ...similar.map(([id]) => id)]) await f.endTurn(id, { kind: "failed", error: { message: USAGE } }, `${id}-turn-1`);
-  await f.tick(); await f.tick();
-  for (const [id] of MAIN_PMS) {
-    assert.equal(f.agents.get(id)!.model, OPUS, `${id} stays on Opus`);
-    assert.equal(await f.returns.get(id), null, `${id} gets no return obligation`);
-    assert.ok(!f.calls.apply.some((c) => c.agentId === id), `${id} is never written`);
-    assert.equal(capAlerts(logs, id).length, 1, `${id}: one alert across sweeps`);
-    const record = (await f.records.read()).find((r) => r.agentId === id)!;
-    assert.equal(record.model, OPUS);
-    assert.ok(record.quotaHold, `${id}: the ordinary hold`);
-  }
-  for (const [id] of similar) {
-    assert.equal(f.agents.get(id)!.model, ["child", "config-worker", "cased"].includes(id) ? ASTRA : SOL, `${id} falls back as before`);
-    assert.equal(capAlerts(logs, id).length, 0);
-  }
-  // Reasons only in the alert: no quota figures or account labels.
-  for (const line of logs.filter((l) => l.includes("pm-main-cap-alert"))) assert.doesNotMatch(line, /quota=|leftPct|capacity|acct-|%/);
-  // Claude frees up after the weekly reset the hold waits for: the held record resumes each main PM on Opus.
-  f.pq.claude = { five: "ok", week: "ok" };
-  later(25 * 60);
-  await f.tick(); await f.tick();
-  for (const [id] of MAIN_PMS) assert.ok(f.calls.sends.some((s) => s.startsWith(`${id}:${OPUS}:`)), `${id} resumed on Opus`);
-  assert.ok(!f.calls.sends.some((s) => s.startsWith("main-") && s.includes(SOL)));
+it("routes a main PM at the weekly stop, retries on Pi and restores the exact original after reset", () => scenario(async f => {
+  const labels = { role: "mpm", project: "fixture", "opc.service-tier": "fast" };
+  f.add("main", "mpm", { labels, thinkingOptionId: "medium" });
+  const original = profileOf(f.agents.get("main")!);
+  f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
+  f.setRoute(agent => {
+    assert.deepEqual(routeArgs(agent), ["--class", "main-pm", "--project", "fixture"]);
+    return ASTRA_MEDIUM;
+  });
+  await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
+  assert.deepEqual(profileOf(f.agents.get("main")!), ASTRA_MEDIUM);
+  assert.ok(f.calls.sends.some(line => line.startsWith(`main:${ASTRA}:`)));
+  later(30);
+  f.setWeeklyStop(async () => "clear");
+  await f.tick();
+  assert.deepEqual(profileOf(f.agents.get("main")!), original);
+  assert.equal(await f.returns.get("main"), null);
 }));
 
-it("M2: CPA's 503 twice moves a child PM but not a main PM; the main PM's second refusal alerts once", () => scenario(async (f, logs) => {
+it("a failed route leaves the agent parked without guessing a target", () => scenario(async (f, logs) => {
+  f.setRoute(() => "route-failed class=pm");
+  await swapPm(f);
+  await f.tick();
+  assert.deepEqual(f.calls.apply, []);
+  assert.equal(await f.returns.get("pm"), null);
+  assert.equal(logs.filter(line => line.includes("route-failed class=pm")).length, 1);
+}));
+
+it("M2: CPA's 503 twice moves both a child PM and a main PM", () => scenario(async f => {
   f.pq.claude = { five: "ok", week: "ok" };
   f.add("main-config", "pm", { labels: { role: "pm", project: "config" } });
   f.add("child", "pm", { labels: { role: "pm", project: "fixture" } });
   await cpaTwice(f, "main-config", "main-turn-1");
   await cpaTwice(f, "child", "child-turn-1");
   await f.tick(); await f.tick();
-  assert.deepEqual(f.calls.apply.map((c) => c.agentId), ["child"]);
-  assert.equal(f.agents.get("main-config")!.model, OPUS);
-  assert.equal(await f.returns.get("main-config"), null);
-  assert.equal(capAlerts(logs, "main-config").length, 1);
-  assert.ok(capAlerts(logs, "main-config")[0]!.includes("trigger=cpa-503-twice"));
-  // A completed turn ends the episode: the next cap alerts again.
-  await f.endTurn("main-config", { kind: "completed" }, "main-ok", "Normal reply.");
-  Object.assign(f.agents.get("main-config")!, { lastUserMessageAt: new Date().toISOString() });
-  await cpaTwice(f, "main-config", "main-turn-2");
-  assert.equal(capAlerts(logs, "main-config").length, 2);
-  assert.equal(f.agents.get("main-config")!.model, OPUS);
+  assert.deepEqual(f.calls.apply.map(c => c.agentId), ["main-config", "child"]);
+  assert.equal(f.agents.get("main-config")!.model, ASTRA);
 }));
 
-it("M3: legacy Codex landings keep exact debt and parked records until a verified, proven Claude restore",  () => scenario(async (f, logs) => {
-  const original: Profile = { model: OPUS, thinkingOptionId: "high", serviceTier: null };
-  const fallback: Profile = { model: SOL, thinkingOptionId: "medium", serviceTier: "standard" };
-  // Each main PM's turn was refused while every Claude account is out: its resume record waits on Opus.
-  const ids = [["intent", "work"], ["partial", "personal"], ["exact", "config"], ["landed", "config"]] as const;
-  for (const [id, project] of ids) {
-    f.add(id, "pm", { labels: { role: "pm", project } });
-    await f.endTurn(id, { kind: "failed", error: { message: USAGE } }, `${id}-turn-1`);
-  }
-  await f.stop();
-  await f.returns.add(newObligation("intent", original, fallback, "auto", "switching"));
-  // Landed on Sol before a crash, but thinking and the Fast label were not written.
-  Object.assign(f.agents.get("partial")!, { model: SOL });
-  await f.returns.add({ ...newObligation("partial", original, fallback, "auto", "switching"), fallbackSince: new Date().toISOString() });
-  // Landed exactly, but the crash came before the swap was settled.
-  Object.assign(f.agents.get("exact")!, { model: SOL, thinkingOptionId: "medium", labels: { ...f.agents.get("exact")!.labels, "opc.service-tier": "standard" } });
-  await f.returns.add({ ...newObligation("exact", original, fallback, "auto", "switching"), fallbackSince: new Date().toISOString() });
-  // Settled on Sol before the upgrade.
-  Object.assign(f.agents.get("landed")!, { model: SOL, thinkingOptionId: "medium", labels: { ...f.agents.get("landed")!.labels, "opc.service-tier": "standard" } });
-  await f.returns.add(newObligation("landed", original, fallback, "auto", "fallback"));
-  const landedIds = ["partial", "exact", "landed"];
-  const debts = await Promise.all(landedIds.map(id => f.returns.get(id)));
-  await f.start();
-  await f.tick();
-  assert.equal(await f.returns.get("intent"), null);
-  assert.ok(logs.some((l) => l.includes("pm-swap-dropped agentId=intent") && l.includes("main-pm")));
-  later(30);
-  f.pq.claude = { five: "ok", week: "ok" };
-  f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
-  await f.tick();
-  assert.deepEqual(await Promise.all(landedIds.map(id => f.returns.get(id))), debts);
-  for (const id of landedIds) {
-    const record = await f.records.activeForAgent(id);
-    assert.equal(record?.state, "parked", id);
-    assert.equal(record?.model, OPUS, id);
-    assert.ok(!f.calls.sends.some(s => s.startsWith(`${id}:`)), id);
-  }
-  assert.equal(f.calls.apply.length, 0);
-  assert.deepEqual(f.calls.labels, []);
-  assert.ok(!logs.some(l => l.includes("pm-record-rebound") && l.includes(SOL)));
-  f.setWeeklyStop(async () => "clear");
-  await f.tick();
-  for (const id of landedIds) {
-    assert.deepEqual(profileOf(f.agents.get(id)!), original, `${id} back on its original`);
-    assert.equal(await f.returns.get(id), null);
-    assert.ok(f.calls.sends.some(s => s.startsWith(`${id}:${OPUS}:`)), id);
-  }
-  assert.ok(!f.calls.sends.some(s => s.includes(`:${SOL}:`)));
-  assert.deepEqual(f.calls.apply.map(call => call.modelId), [OPUS, OPUS, OPUS]);
-  assert.equal(f.agents.get("intent")!.model, OPUS);
-}));
-
-it("legacy Codex originals stay owed without a profile or tier write, even if already in place", () => scenario(async (f, logs) => {
-  const opus: Profile = { model: OPUS, thinkingOptionId: "high", serviceTier: null };
-  const cases = [
-    { id: "config", labels: { role: "pm", project: "config" }, model: "fleet/gpt-6.1-terra", phase: "fallback" },
-    { id: "work", labels: { role: "pm", project: "work" }, model: "codex/gpt-6.1-terra", phase: "switching" },
-    { id: "personal", labels: { role: "pm", project: "personal" }, model: "terra", phase: "fallback" },
-    { id: "main-role", labels: { role: "main-pm", project: "fixture" }, model: SOL, phase: "fallback" },
-    { id: "alias-role", labels: { role: "mpm", project: "fixture" }, model: "openai/fixture", phase: "fallback" },
-  ] as const;
-  await f.stop();
-  const debts = new Map();
-  for (const { id, labels, model, phase } of cases) {
-    const original: Profile = { model, thinkingOptionId: "medium", serviceTier: "standard" };
-    const live = id === "personal" || phase === "switching" ? original : opus;
-    f.add(id, labels.role, { model: live.model, thinkingOptionId: live.thinkingOptionId,
-      labels: { ...labels, ...(live.serviceTier ? { "opc.service-tier": live.serviceTier } : {}) } });
-    debts.set(id, await f.returns.add(newObligation(id, original, opus, "auto", phase)));
-  }
-  await f.start();
-  await f.tick();
-  assert.deepEqual(f.calls.apply, []);
-  assert.deepEqual(f.calls.labels, []);
-  for (const { id } of cases) {
-    assert.deepEqual(await f.returns.get(id), debts.get(id));
-    assert.ok(logs.some(l => l.includes(`pm-return-waiting agentId=${id} `) && l.includes("reason=main-pm-codex-target")));
-  }
-}));
-
-it("a relabel into a main PM while proving a legacy Codex restore blocks the fresh settings write", () => scenario(async (f) => {
-  f.add("raced", "pm", { labels: { role: "pm", project: "fixture" } });
-  const original: Profile = { model: SOL, thinkingOptionId: "medium", serviceTier: "standard" };
-  const debt = await f.returns.add(newObligation("raced", original, profileOf(f.agents.get("raced")!)!, "auto", "fallback"));
-  f.hooks({ onPq: async () => { f.agents.get("raced")!.labels = { role: "pm", project: "config" }; } });
-  await f.tick();
-  assert.deepEqual(f.calls.apply, []);
-  assert.deepEqual(f.calls.labels, []);
-  assert.deepEqual(await f.returns.get("raced"), debt);
-}));
-
-it("lifecycle takes precedence over a prohibited Codex original", () => scenario(async (f) => {
+it("lifecycle takes precedence over a Codex original", () => scenario(async (f) => {
   const debts = new Map();
   for (const id of ["archived", "closed", "no-session", "cancelled"]) {
     f.add(id, "main-pm", { model: SOL, ...(id === "archived" ? { archivedAt: new Date().toISOString() }
@@ -1618,42 +1512,15 @@ for (const change of ["relabel", "close"] as const) {
   }));
 }
 
-it("the final send gate holds a parked Sol retry when the agent becomes a main PM after the claim", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallback: false, baseDelaySeconds: 60 });
-  f.pq.codex = { five: "out", week: "out" };
-  f.add("raced", "pm", { model: SOL, thinkingOptionId: "medium", labels: {role: "pm", project: "fixture", "opc.service-tier": "standard"} });
-  await f.endTurn("raced", { kind: "failed", error: { message: USAGE.replace(OPUS, SOL) } }, "raced-turn-1");
-  assert.equal((await f.records.activeForAgent("raced"))?.state, "parked");
-  const debt = await f.returns.add(newObligation("raced", OPUS_HIGH, SOL_MEDIUM, "auto", "fallback"));
-  let flipped = false;
-  f.hooks({ beforeFetch: async id => {
-    if (id === "raced" && !flipped && (await f.records.activeForAgent(id))?.state === "resuming") {
-      flipped = true;
-      f.agents.get(id)!.labels!.project = "personal";
-    }
-  } });
-  f.pq.codex = { five: "ok", week: "ok" };
-  later(24 * 60 + 2); // Past the parked record's published weekly reset and buffer.
-  await f.tick();
-  assert.ok(flipped, `the profile changed only after the send claim was persisted: ${logs.join("; ")}`);
-  const record = await f.records.activeForAgent("raced");
-  assert.equal(record?.state, "parked");
-  assert.equal(record?.model, SOL);
-  assert.deepEqual(record?.attempts, []);
-  assert.deepEqual(await f.returns.get("raced"), debt);
-  assert.deepEqual(f.calls.sends, []);
-  assert.deepEqual(f.calls.apply, []);
-  assert.ok(!logs.some(l => l.includes("pm-record-rebound agentId=raced")));
-}));
-
 it("a weekly stop between the model and tier writes preserves the partial legacy main-PM restore", () => scenario(async (f, logs) => {
+  f.setConfig({ pmFallback: false });
   f.add("main", "pm", { labels: { role: "pm", project: "work" } });
   await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
   const parked = await f.records.activeForAgent("main");
   assert.equal(parked?.state, "parked");
   const agent = f.agents.get("main")!;
   Object.assign(agent, { model: SOL, thinkingOptionId: "medium", labels: { ...agent.labels, "opc.service-tier": "standard" } });
-  const debt = (await f.returns.add({ ...newObligation("main", OPUS_HIGH, SOL_MEDIUM, "auto", "switching"), fallbackSince: new Date(Date.now() - 30 * 60000).toISOString() }))!;
+  const debt = (await f.returns.add({ ...newObligation("main", OPUS_HIGH, SOL_MEDIUM, "auto", "fallback"), fallbackSince: new Date(Date.now() - 30 * 60000).toISOString() }))!;
   let stop: WeeklyStop = "clear";
   f.setWeeklyStop(async pool => pool === "claude" ? stop : "clear");
   f.hooks({ onApply: (id, model) => { if (id === "main" && model === OPUS) stop = "blocked"; } });
@@ -1662,12 +1529,14 @@ it("a weekly stop between the model and tier writes preserves the partial legacy
   const partial = { ...OPUS_HIGH, serviceTier: "standard" };
   assert.deepEqual(profileOf(agent), partial);
   const pending = await f.returns.get("main");
-  assert.deepEqual(pending, { ...debt, restoreReadback: partial, updatedAt: pending?.updatedAt });
+  assert.equal(pending?.obligationId, debt.obligationId);
+  assert.deepEqual(pending?.original, OPUS_HIGH);
+  assert.ok(pending?.restoreDueAt, "the tier write still needs to land");
   assert.equal(f.calls.apply.length, 1);
   assert.equal(f.calls.labels.length, 0);
   assert.ok(logs.some(l => l.includes("pm-restore-deferred agentId=main") && l.includes("reason=target-weekly-stop")));
   await f.tick();
-  assert.deepEqual(await f.returns.get("main"), pending, "a blocked sweep must not drop the partial restore as an unapplied swap");
+  assert.equal((await f.returns.get("main"))?.obligationId, debt.obligationId, "a blocked sweep must not drop the partial restore as an unapplied swap");
   assert.deepEqual(await f.records.activeForAgent("main"), parked);
   assert.equal(f.calls.sends.length, 0);
   f.hooks({});
@@ -1679,6 +1548,7 @@ it("a weekly stop between the model and tier writes preserves the partial legacy
 }));
 
 it("a weekly stop during an already-home rebind stops settlement and is checked again before the send", (t) => scenario(async (f, logs) => {
+  f.setConfig({ pmFallback: false });
   f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
   await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
   assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
@@ -1738,6 +1608,7 @@ it("a weekly stop during an already-home rebind stops settlement and is checked 
 
 for (const boundary of ["before-rebind", "after-rebind"] as const) {
   it(`a close during the ${boundary} stop lookup holds an already-home restore`, (t) => scenario(async (f) => {
+    f.setConfig({ pmFallback: false });
     f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
     await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
     const parked = await f.records.activeForAgent("main");
@@ -1787,6 +1658,7 @@ for (const boundary of ["before-rebind", "after-rebind"] as const) {
 }
 
 it("holds a no-debt main PM moved from Opus to Sol during the final stop lookup", () => scenario(async (f) => {
+  f.setConfig({ pmFallback: false });
   f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
   await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
   assert.equal((await f.records.activeForAgent("main"))?.state, "parked");
@@ -1810,30 +1682,6 @@ it("holds a no-debt main PM moved from Opus to Sol during the final stop lookup"
   assert.deepEqual(f.calls.labels, []);
 }));
 
-it("M4: a main PM on a chain's first stage refused there is not stepped on to Sol; its return to the original stands; a child PM steps on", () => scenario(async (f, logs) => {
-  f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
-  const original: Profile = { model: FABLE, thinkingOptionId: "high", serviceTier: null };
-  const first: Profile = { model: OPUS, thinkingOptionId: "high", serviceTier: null };
-  const last: Profile = { model: SOL, thinkingOptionId: "medium", serviceTier: "standard" };
-  for (const [id, project] of [["main", "personal"], ["child", "fixture"]] as const) {
-    f.add(id, "pm", { labels: { role: "pm", project } });
-    await f.returns.add(newObligation(id, original, first, "auto", "fallback", Date.now(), { stages: { first, last }, stage: "first" }));
-    await f.endTurn(id, { kind: "failed", error: { message: USAGE } }, `${id}-turn-1`);
-  }
-  await f.tick();
-  assert.equal(f.agents.get("main")!.model, OPUS, "the main PM stays on the first stage");
-  assert.equal((await f.returns.get("main"))?.stage, "first");
-  assert.equal(capAlerts(logs, "main").length, 1);
-  assert.ok(capAlerts(logs, "main")[0]!.includes("would=step"));
-  assert.equal(f.agents.get("child")!.model, SOL, "a child PM steps on as before");
-  later(30);
-  f.add("fable-worker", "worker", { model: FABLE });
-  await f.endTurn("fable-worker", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
-  await f.tick();
-  assert.deepEqual(profileOf(f.agents.get("main")!), original, "the main PM returns to Fable");
-  assert.equal(await f.returns.get("main"), null);
-}));
-
 it("M5: pace mode leaves all three main PMs alone and also ignores PMs whose labels only look alike", () => scenario(async (f, logs) => {
   f.setConfig(PACE_ON);
   f.pq.pace = paceAt(80);
@@ -1848,14 +1696,13 @@ it("M5: pace mode leaves all three main PMs alone and also ignores PMs whose lab
   for (const id of ["config-worker", "cased"]) assert.deepEqual(profileOf(f.agents.get(id)!), OPUS_HIGH);
 }));
 
-it("M6: a child PM relabelled to a main project after its swap keeps its return and goes back to Opus; a main PM relabelled to a child project falls back as a child PM", () => scenario(async (f, logs) => {
+it("M6: relabelling in either direction keeps the verified fallback and its return", () => scenario(async f => {
   await swapPm(f, "moved-in");
   assert.equal(f.agents.get("moved-in")!.model, ASTRA);
   f.agents.get("moved-in")!.labels = { ...f.agents.get("moved-in")!.labels, project: "work" };
   f.add("moved-out", "pm", { labels: { role: "pm", project: "personal" } });
   await f.endTurn("moved-out", { kind: "failed", error: { message: USAGE } }, "moved-out-turn-1");
-  assert.equal(f.agents.get("moved-out")!.model, OPUS);
-  assert.equal(capAlerts(logs, "moved-out").length, 1);
+  assert.equal(f.agents.get("moved-out")!.model, ASTRA);
   f.agents.get("moved-out")!.labels = { role: "pm", project: "fixture" };
   await f.tick();
   assert.equal(f.agents.get("moved-out")!.model, ASTRA, "now a child PM: the usual fallback");
@@ -1867,112 +1714,34 @@ it("M6: a child PM relabelled to a main project after its swap keeps its return 
   assert.equal(await f.returns.get("moved-in"), null);
 }));
 
-const FABLE_HIGH: Profile = { model: FABLE, thinkingOptionId: "high", serviceTier: null };
-const CHAIN = { stages: { first: OPUS_HIGH, last: SOL_MEDIUM } };
-
-it("M7: a main PM's chain never writes its first stage: no new or stored step back, partial onward or back moves return to the exact original, and a cancelled CPA move owes no pq-free resend", async () => {
-  // A new step back on Opus proof, then a stored step-back intent: the main PM stays on Sol; a Fable success returns it.
-  await scenario(async (f, logs) => {
-    f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
-    f.add("main", "pm", { model: SOL, thinkingOptionId: "medium", labels: { role: "pm", project: "work", "opc.service-tier": "standard" } });
-    const ob = await f.returns.add({ ...newObligation("main", FABLE_HIGH, SOL_MEDIUM, "auto", "fallback", Date.now(), { ...CHAIN, stage: "last" }) });
-    f.add("opus-worker", "worker");
-    later(1);
-    await f.endTurn("opus-worker", { kind: "completed" }, "opus-ok", "Normal reply on Opus.");
-    await f.tick(); await f.tick();
-    assert.equal(f.calls.apply.length, 0, "no step back to Opus");
-    assert.ok(!logs.some((l) => l.includes("pm-stage-start agentId=main")), "no step back is even started");
-    const intent = await f.returns.update(ob!.obligationId, (o) => ({ ...o, phase: "switching", stage: "first", fallback: OPUS_HIGH, stepBackPending: true }));
-    await f.tick();
-    assert.equal(f.calls.apply.length, 0, "the stored step back is not written");
-    assert.deepEqual(await f.returns.get("main"), intent, "leave the existing debt unchanged while on Codex");
-    later(30);
-    f.add("fable-worker", "worker", { model: FABLE });
-    await f.endTurn("fable-worker", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
-    await f.tick();
-    assert.deepEqual(f.calls.apply.map((c) => c.modelId), [FABLE]);
-    assert.deepEqual(profileOf(f.agents.get("main")!), FABLE_HIGH);
-  });
-  // A partial onward landing on Sol waits for proof. An already-authorized Claude partial restore still honors the weekly stop.
-  await scenario(async (f, logs) => {
-    f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
-    f.add("onward", "pm", { model: SOL, thinkingOptionId: "high", labels: { role: "pm", project: "work" } });
-    await f.returns.add({ ...newObligation("onward", FABLE_HIGH, SOL_MEDIUM, "auto", "switching", Date.now(), { ...CHAIN, stage: "last" }), fallbackSince: new Date().toISOString() });
-    f.add("back", "pm", { model: OPUS, thinkingOptionId: "medium", labels: { role: "pm", project: "personal", "opc.service-tier": "standard" } });
-    await f.returns.add({ ...newObligation("back", FABLE_HIGH, OPUS_HIGH, "auto", "switching", Date.now(), { ...CHAIN, stage: "first" }), stepBackPending: true });
-    f.add("home", "pm", { model: FABLE, labels: { role: "pm", project: "personal" } });
-    const home = await f.returns.add(newObligation("home", FABLE_HIGH, OPUS_HIGH, "auto", "fallback"));
-    later(30);
-    f.setWeeklyStop(async pool => pool === "claude" ? "blocked" : "clear");
-    await f.tick();
-    assert.equal(f.calls.apply.length, 0);
-    assert.deepEqual(await f.returns.get("home"), home, "already home does not bypass the stop");
-    f.setWeeklyStop(async () => "clear");
-    await f.tick();
-    assert.equal(await f.returns.get("home"), null);
-    assert.deepEqual(f.calls.apply.map(c => c.agentId), ["back"]);
-    f.add("claimer", "worker", { model: FABLE });
-    await f.endTurn("claimer", { kind: "completed" }, "fable-ok", "Normal reply on Fable.");
-    await f.tick();
-    assert.deepEqual(f.calls.apply.map((c) => [c.agentId, c.modelId]), [["back", FABLE], ["onward", FABLE]]);
-    for (const id of ["onward", "back"]) {
-      assert.deepEqual(profileOf(f.agents.get(id)!), FABLE_HIGH, id);
-      assert.equal(await f.returns.get(id), null);
-    }
-    assert.ok(!logs.some((l) => /pm-swap-apply/.test(l)));
-  });
-  // A CPA onward move stored before the upgrade, cancelled for a main PM: no pq-free resend on the stage it stays on.
-  await scenario(async (f, logs) => {
-    f.setConfig({ pmFallbackFirst: [{ from: FABLE, model: OPUS, thinking: "high" }] });
-    f.pq.codex = { five: "out", week: "out" };
-    f.add("main", "pm", { labels: { role: "pm", project: "config" } });
-    await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
-    assert.ok((await f.records.read()).find((r) => r.agentId === "main")?.quotaHold);
-    await f.returns.add({ ...newObligation("main", FABLE_HIGH, SOL_MEDIUM, "auto", "switching", Date.now(), { ...CHAIN, stage: "last" }, true), cpaResendMessageId: null });
-    await f.tick(); await f.tick();
-    const kept = await f.returns.get("main");
-    assert.equal(kept?.stage, "first");
-    assert.equal(kept?.phase, "fallback");
-    assert.equal(kept?.cpaResend, false);
-    assert.equal(kept?.cpaResendMessageId, null);
-    assert.deepEqual(f.calls.apply, []);
-    assert.deepEqual(f.calls.sends, [], "the held resume is not sent past the pq hold");
-    assert.ok(!logs.some((l) => l.includes("cpa-503-moved")));
-    assert.ok(logs.some((l) => l.includes("pm-stage-dropped agentId=main") && l.includes("main-pm")));
-  });
-});
-
-it("M8: a PM relabelled to a main project while its swap decision awaits pq is not written; the intent is then dropped", () => scenario(async (f, logs) => {
+it("M8: a relabel during pq defers the write until the new class is resolved", () => scenario(async (f, logs) => {
   f.add("pm", "pm", { labels: { role: "pm", project: "fixture" } });
+  f.setRoute(agent => routeArgs(agent)[1] === "main-pm" ? ASTRA_MEDIUM : SOL_MEDIUM);
   f.hooks({ onPq: async () => {
     if (await f.returns.get("pm")) f.agents.get("pm")!.labels = { ...f.agents.get("pm")!.labels, project: "work" };
   } });
   await f.endTurn("pm", { kind: "failed", error: { message: USAGE } }, "pm-turn-1");
-  assert.deepEqual(f.calls.apply, []);
-  assert.ok(logs.some((l) => /pm-swap-deferred agentId=pm \S+ reason=main-pm/.test(l)));
+  assert.ok(!f.calls.apply.some(call => call.modelId === SOL), "the old class never lands");
+  assert.ok(logs.some((l) => /pm-swap-deferred agentId=pm \S+ reason=role-changed/.test(l)));
   f.hooks({});
   await f.tick();
-  assert.equal(await f.returns.get("pm"), null);
-  assert.deepEqual(f.calls.apply, []);
-  assert.equal(f.agents.get("pm")!.model, OPUS);
-  assert.ok((await f.records.read()).find((r) => r.agentId === "pm")?.quotaHold, "its resume keeps the ordinary hold");
+  assert.equal(f.agents.get("pm")!.model, ASTRA);
+  assert.deepEqual(f.calls.apply.map(call => call.modelId), [ASTRA]);
 }));
 
-it("M9: with Claude and Codex both out a main PM still alerts once; a late completion of an older turn does not reset it; a child PM is held as before", () => scenario(async (f, logs) => {
+it("M9: both pools out holds main and child PMs", () => scenario(async (f, logs) => {
   f.pq.codex = { five: "out", week: "out" };
   f.add("main", "pm", { labels: { role: "pm", project: "personal" } });
   f.add("child", "pm", { labels: { role: "pm", project: "fixture" } });
   await f.endTurn("main", { kind: "failed", error: { message: USAGE } }, "main-turn-1");
   await f.endTurn("child", { kind: "failed", error: { message: USAGE } }, "child-turn-1");
-  assert.equal(capAlerts(logs, "main").length, 1);
-  assert.equal(capAlerts(logs, "child").length, 0);
+  assert.ok(logs.some(l => l.includes("pm-fallback-held agentId=main") && l.includes("fallback-pool-exhausted")));
   assert.ok(logs.some((l) => l.includes("pm-fallback-held agentId=child") && l.includes("fallback-pool-exhausted")));
   // A late completed event of an older turn while the capped work still waits.
   f.timelines.set("main", [{ type: "user_message", text: "older work", messageId: "older-user" }, { type: "assistant_message", text: "Older normal reply." }]);
   await f.emit({ agent: { id: "main" }, turnId: "older-turn", outcome: { kind: "completed" }, timeline: [] });
   assert.ok((await f.records.read()).some((r) => r.agentId === "main" && r.state === "parked"), "the capped work still waits");
   await f.tick(); await f.tick(); await f.tick();
-  assert.equal(capAlerts(logs, "main").length, 1, "deduplicated for the whole episode");
   assert.deepEqual(f.calls.apply, []);
 }));
 

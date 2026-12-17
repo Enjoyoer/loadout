@@ -10,7 +10,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Profile } from "./fallback.ts";
+import { isMainPm, type Profile } from "./fallback.ts";
 import type { AgentSnapshot } from "./model.ts";
 import type { QuotaPool } from "./quota.ts";
 import { readRouteInputs, routeInputsPath, utcTime } from "./vendor/route-inputs.mjs";
@@ -31,20 +31,28 @@ export async function readWeeklyStop(pool: QuotaPool, now = Date.now(), file: st
 /** The pool a fleet router's weekly hard stop refusal names ("Weekly hard stop (owner 503): the codex pool is ..."). */
 export const weeklyStopPool = (error: string) => error.match(/\bWeekly hard stop\b[^\n]*?\bthe (claude|codex) pool\b/)?.[1] as QuotaPool | undefined;
 
-/**
- * The route.mjs row for the agent's class, from OPC's installed resolver run as OPC runs it: the class from the
- * `opc.class` or `class` label, else `pm` (with `--project`) for PMs, else `code`.
- * A Pi row as a profile, or why there is none.
- */
-export async function routeProfile(agent: AgentSnapshot): Promise<Profile | string> {
+export function routeArgs(agent: AgentSnapshot): string[] {
   const labels = agent.labels ?? {};
-  const kind = labels["opc.class"] || labels.class || (["pm", "mpm"].includes(labels.role ?? "") ? "pm" : "code");
-  const script = path.join(process.env.CODEX_HOME || path.join(homedir(), ".codex"), "skills", "orchestrate", "scripts", "route.mjs");
+  if (isMainPm(agent) || labels.role === "pm") {
+    return ["--class", isMainPm(agent) ? "main-pm" : "pm", "--project", labels.project ?? ""];
+  }
+  return ["--class", labels["opc.class"] || labels.class || labels["opc.kind"] || labels.kind || "code"];
+}
+
+export async function routeProfile(agent: AgentSnapshot): Promise<Profile | string> {
+  const args = routeArgs(agent);
+  const kind = args[1];
+  if (!kind || !/^[a-z][a-z0-9-]*$/.test(kind) || (args.length > 2 && !/^[a-z0-9_-]+$/.test(args[3] ?? ""))) return "route-invalid-labels";
+  const root = process.env.LOADOUT_PI_ROOT || path.join(homedir(), ".local", "share", "loadout-pi-1.0.0");
+  const script = path.join(root, "agent", "skills", "orchestrate", "scripts", "route.mjs");
   try {
-    const { stdout } = await promisify(execFile)(process.execPath, [script, "--class", kind, ...(kind === "pm" ? ["--project", labels.project ?? ""] : [])], { timeout: 30_000, windowsHide: true });
-    const row = JSON.parse(stdout) as { provider?: string; model?: string; effort?: string; fast?: boolean };
-    if (!row.provider?.startsWith("pi/") || !row.model || !row.effort) return `route-not-pi class=${kind} provider=${row.provider}`;
-    return { model: row.model, thinkingOptionId: row.effort, serviceTier: row.fast ? "fast" : null };
+    const { stdout } = await promisify(execFile)(process.execPath, [script, ...args], { timeout: 30_000, windowsHide: true });
+    const row = JSON.parse(stdout);
+    if (row.launchable === false || row.proofRequired || typeof row.model !== "string" || !row.model ||
+        row.provider !== "pi/" + row.model || typeof row.effort !== "string" || !row.effort || typeof row.fast !== "boolean") {
+      return `route-unusable class=${kind} provider=${row.provider}`;
+    }
+    return { model: row.model, thinkingOptionId: row.effort, serviceTier: row.fast ? "fast" : "standard" };
   } catch (error) {
     const why = String((error as { stderr?: string }).stderr || (error as Error).message).trim().split("\n").at(-1)!.slice(0, 160);
     return `route-failed class=${kind} reason=${JSON.stringify(why)}`;

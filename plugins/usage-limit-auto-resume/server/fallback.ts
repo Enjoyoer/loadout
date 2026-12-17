@@ -34,7 +34,7 @@ export type ReturnObligation = {
   /** The profile read back after our last restore attempt that did not verify (a clamp, a partial write). */
   restoreReadback?: Profile | null;
   /**
-   * Since 0.6.0, a PM whose original model has a `pmFallbackFirst` entry: both profiles of its chain, fixed at the swap,
+   * Legacy fallback chains: both profiles of the chain, fixed at the swap,
    * and the one `fallback` is (`stage`). Absent (an obligation written by 0.5.0 or earlier, an Opus PM, an enrollment):
    * a single-stage return to the original.
    */
@@ -116,15 +116,10 @@ export function storedMatches(stored: readonly Profile[], profile: Profile): boo
 /** Minimum age from a fallback landing before any move back. */
 export const PACE_FLAP_MS = 30 * 60_000;
 
-/** The main PMs' projects (isMainPm), for which the plugin decides no automatic move. Built in; no setting removes one. */
 export const MAIN_PM_PROJECTS: readonly string[] = ["config", "work", "personal"];
 
 /**
  * A main PM: a `main-pm` or `mpm` role, or `role=pm` in `config`, `work` or `personal`.
- * Since 0.9.0 (owner decision 333a) the plugin decides no automatic move for one: no pace swap, no Claude-out swap,
- * no CPA move, no onward step and no step back. It stays on its profile and resumes there; the only profile written for
- * it is its exact non-Codex original, except for a relabel that lands during a write (Paseo has no conditional write). Read on the
- * agent at each decision and again right before each settings write.
  */
 export function isMainPm(agent: Pick<AgentSnapshot, "labels">): boolean {
   const labels = agent.labels ?? {};
@@ -133,17 +128,15 @@ export function isMainPm(agent: Pick<AgentSnapshot, "labels">): boolean {
 }
 
 /**
- * Why pace mode may not move this agent, or null: it must be fallback-eligible (a live Pi agent with a session on a
- * Claude subscription model, by default its current one), labelled `role=pm`, not of a main PM project or another
- * excluded project, not matching an excluded agent id prefix, and carry no excluded label (`noresume`).
+ * Legacy pace returns require an eligible PM outside the configured project, agent and label exclusions.
  */
 export function paceIneligible(agent: AgentSnapshot, config: { paceFallbackExcludedProjects: readonly string[]; paceFallbackExcludedAgents: readonly string[]; excludedLabels: readonly string[] }, originalModel = agent.model): string | null {
   if (agent.status === "closed") return "closed";
   const base = fallbackIneligible(agent, originalModel);
   if (base) return base;
   const labels = agent.labels ?? {};
-  if (labels.role !== "pm") return "excluded-role";
-  if (isMainPm(agent) || (labels.project && config.paceFallbackExcludedProjects.includes(labels.project))) return "excluded-project";
+  if (labels.role !== "pm" && !isMainPm(agent)) return "excluded-role";
+  if (labels.project && config.paceFallbackExcludedProjects.includes(labels.project)) return "excluded-project";
   if (config.paceFallbackExcludedAgents.some((prefix) => agent.id.startsWith(prefix))) return "excluded-agent";
   if (config.excludedLabels.some((label) => labels[label] === "true")) return "excluded-label";
   return null;
@@ -152,8 +145,7 @@ export function paceIneligible(agent: AgentSnapshot, config: { paceFallbackExclu
 /**
  * Why an agent may not be moved to the fallback profile, or null when it may: a live Pi agent with a session whose
  * original model (by default its current one) is a Claude subscription model (API-billed `fleet/api/...` routes are
- * never moved). Any role counts since 0.7.0 (PMs only before); no opt-out label exists (since 0.3.0). A main PM
- * (isMainPm) is eligible here, so its resume timing is unchanged, but the runner never decides a move for it (0.9.0).
+ * never moved). Any role counts; no opt-out label exists.
  */
 export function fallbackIneligible(agent: AgentSnapshot, originalModel = agent.model, anyModel = false): string | null {
   if (agent.provider !== "pi") return "not-pi";
@@ -171,8 +163,6 @@ export function fallbackIneligible(agent: AgentSnapshot, originalModel = agent.m
  */
 export type SwapEvidence = {
   failedOutcome: boolean; usageLimit: boolean;
-  /** Account-level: a usage-limit hit, or Claude's "would exceed your account's rate limit" (never a per-minute 429). */
-  accountLimit: boolean;
   /** The model the error names, when it names one. */
   named: string | null;
   /** Two Claude turns of a PM in a row refused with CPA's 503 (CPA_STREAK): a swap or step that skips pq. */
@@ -191,7 +181,7 @@ export const turnModel = (message: string) => message.match(/\(stopReason=\w+, m
 /** How many CPA 503s in a row move a PM. */
 export const CPA_STREAK = 2;
 export function cpaSwapEvidence(message: string): SwapEvidence {
-  return { failedOutcome: true, usageLimit: true, accountLimit: true, named: turnModel(message), cpa: true };
+  return { failedOutcome: true, usageLimit: true, named: turnModel(message), cpa: true };
 }
 /**
  * A PM's run of CPA 503 turns: the live profile they were counted on, how many in a row, the last one's end. A run on
@@ -199,8 +189,6 @@ export function cpaSwapEvidence(message: string): SwapEvidence {
  */
 export type CpaStreak = { model: string; count: number; at: string; turnId?: string | null; profile?: Profile; run?: string };
 export const isSwapEvidence = (evidence: SwapEvidence) => evidence.failedOutcome && evidence.usageLimit;
-
-const ACCOUNT_LIMIT_TEXT = /would exceed your account(?:'|\u2019)s rate limit/i;
 
 export function turnSwapEvidence(outcome: { kind: string; error?: { message?: string; code?: string } }): SwapEvidence {
   const failed = outcome.kind === "failed" && typeof outcome.error?.message === "string";
@@ -210,7 +198,7 @@ export function turnSwapEvidence(outcome: { kind: string; error?: { message?: st
   const claude = !named || agentPool("pi", named) === "claude";
   const usage = failed && claude && failureSignature(message!, code) !== null;
   const quota = failed && claude && isQuotaError(message!, code);
-  return { failedOutcome: failed, usageLimit: usage || quota, accountLimit: usage || quota && ACCOUNT_LIMIT_TEXT.test(message!), named };
+  return { failedOutcome: failed, usageLimit: usage || quota, named };
 }
 
 /**
@@ -220,7 +208,7 @@ export function turnSwapEvidence(outcome: { kind: string; error?: { message?: st
 export function recordSwapEvidence(record: ResumeRecord): SwapEvidence {
   const usage = record.kind !== "transient" && record.usageFailedOutcome === true && !!record.failureSignature;
   const quota = record.kind === "transient" && record.failedOutcome === true && quotaRefused(record);
-  return { failedOutcome: isActive(record) && (record.usageFailedOutcome === true || record.failedOutcome === true), usageLimit: usage || quota, accountLimit: usage, named: null };
+  return { failedOutcome: isActive(record) && (record.usageFailedOutcome === true || record.failedOutcome === true), usageLimit: usage || quota, named: null };
 }
 
 /** The same model, written with or without its provider prefix (`fleet/claude-opus-5-5` and `claude-opus-5-5`). */
@@ -235,21 +223,6 @@ export function scopedWindow(model: string): string | null {
 /** A fresh reading with an account whose five-hour, weekly and this model-scoped window all show quota left. */
 export function scopedCapacity(claude: PoolQuota, window: string): boolean {
   return known(claude) && (claude.scoped?.[window]?.capacity ?? 0) > 0;
-}
-
-/** pq shows the model-scoped window out on some account and left on none. */
-export function scopedOut(claude: PoolQuota, window: string): boolean {
-  const entry = known(claude) ? claude.scoped?.[window] : undefined;
-  return !!entry && entry.out > 0 && entry.capacity === 0;
-}
-
-/**
- * Whether a quota refusal of a chained original (Fable) moves its PM: an account-level refusal (a usage limit, or the
- * account rate-limit text), or any quota refusal while pq shows that model's own window out. A per-minute or other
- * transient 429 does not. The account windows need not read out: a model-scoped limit refuses while they have quota.
- */
-export function chainRefusal(evidence: SwapEvidence, claude: PoolQuota, window: string | null): boolean {
-  return isSwapEvidence(evidence) && (evidence.accountLimit || (!!window && scopedOut(claude, window)));
 }
 
 /**

@@ -27,17 +27,6 @@ const ConfigObjectSchema = z.object({
   pmFallback: z.boolean().default(false),
   // Private cutover witness. No pin means existing pre-cutover obligations cannot return.
   enrollmentSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-  pmFallbackModel: z.string().min(1).default("fleet/gpt-6.2-sol"),
-  pmFallbackThinking: z.string().min(1).default("medium"),
-  pmFallbackServiceTier: z.string().min(1).default("standard"),
-  // The fallback chain: a PM whose original model has an entry first moves to that entry's exact catalog profile (no
-  // Fast label) when its model is refused, and to the profile above only if that one is refused too. Any other PM
-  // keeps the single step above.
-  pmFallbackFirst: z.array(z.object({
-    from: z.string().min(1),
-    model: z.string().min(1),
-    thinking: z.string().min(1),
-  }).strict()).max(20).default([{ from: "fleet/claude-fable-5-2", model: "fleet/claude-opus-5-5", thinking: "high" }]),
   // Owner surface: register the original profile of a PM that is already elsewhere, or cancel one return by its id.
   pmFallbackEnroll: z.array(z.object({
     agentId: z.string().min(1),
@@ -48,9 +37,6 @@ const ConfigObjectSchema = z.object({
   pmFallbackCancel: z.array(z.string().min(1)).max(50).default([]),
   // Retain old settings for deployed strict configs. No flag or remote reader can initiate a pace swap.
   paceFallback: z.boolean().default(false),
-  paceFallbackModel: z.string().min(1).default("fleet/gpt-6.3-astra"),
-  paceFallbackThinking: z.string().min(1).default("medium"),
-  paceFallbackServiceTier: z.string().min(1).default("standard"),
   pacePoolAccounts: z.array(z.string().min(1)).max(50).default([]),
   // Exclusions still guard legacy pace debts.
   paceFallbackExcludedProjects: z.array(z.string().min(1)).max(50).default([]),
