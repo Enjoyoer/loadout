@@ -68,6 +68,9 @@ async function previewOrphans(): Promise<void> {
 
 async function run(): Promise<void> {
   const host = argValue("--host");
+  if (process.argv.includes("--finished") && (host || process.argv.includes("--stale") || process.argv.includes("--orphans") || process.argv.includes("--cleanup-only"))) {
+    throw Error("Run --finished alone on the daemon host with its own PASEO_HOME and settings");
+  }
   if (host) process.env.PASEO_HOST = host;
   if (process.argv.includes("--orphans")) return previewOrphans();
   const graceText = argValue("--grace");
@@ -85,10 +88,7 @@ async function run(): Promise<void> {
   const sweeper = new Sweeper({
     acquireApi: async () => ({ api: readOnly(connection.api), release: async () => undefined }),
     log: (line) => {
-      if (finishedOnly) {
-        if (/"kind":"finished-worker"|finished-skipped|sweep-done|sweep-aborted|notify-peer-error/.test(line)) console.log(line);
-        return;
-      }
+      if (finishedOnly) return console.log(line);
       if (staleOnly) {
         if (/"kind":"(agent|workspace)"|"action":"(would-notify|notify-unrouted)"|stale-skipped|sweep-done|sweep-aborted|notify-peer-error/.test(line)) console.log(line);
         return;
@@ -110,7 +110,13 @@ async function run(): Promise<void> {
     },
   });
   try {
-    const result = await sweeper.sweep({ ...config, armed: false, armWorkspaceCleanup: false, ...(staleOnly ? { staleSweep: true } : {}), ...(finishedOnly ? { finishedWorkerArchive: "dry-run" as const } : {}) }, { trigger: "cli-dry-run", forceDryRun: true });
+    if (finishedOnly) {
+      const finished = await sweeper.finishedPass(readOnly(connection.api), config, true);
+      console.log(JSON.stringify({ finished }));
+      if (finished.skipped) process.exitCode = 1;
+      return;
+    }
+    const result = await sweeper.sweep({ ...config, armed: false, armWorkspaceCleanup: false, ...(staleOnly ? { staleSweep: true } : {}) }, { trigger: "cli-dry-run", forceDryRun: true });
     if (result.error) {
       console.error(`dry-run failed: ${result.error}`);
       process.exitCode = 1;

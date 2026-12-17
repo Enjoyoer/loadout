@@ -33,6 +33,12 @@ export interface AgentView {
   status: string;
   title?: string | null;
   labels?: Record<string, string>;
+  activeTurn?: unknown;
+  nextTurnPending?: boolean;
+  waitingOn?: number;
+  lastError?: string;
+  providerUnavailable?: boolean;
+  internal?: boolean;
   pendingPermissions?: ReadonlyArray<unknown>;
   requiresAttention?: boolean;
   attentionReason?: string | null;
