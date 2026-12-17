@@ -375,7 +375,7 @@ export function resolveCatalogLabel(catalog, label) {
 export const RETIRED_REPLACEMENT = 'Antigravity Worker replacement retired; preserve this record and resolve a new lane';
 export const OFF_PACE_CLASSES = Object.freeze(['code']);
 export const LEGACY_OFF_PACE_CLASSES = Object.freeze(['code', 'plan']);
-export const DEVIN_FIRST_CLASSES = Object.freeze(['code', 'plan']);
+export const DEVIN_FIRST_CLASSES = Object.freeze(['code']);
 export const OPUS_REPLACEMENT_RUNTIME = rowOutput('CP-F-OH');
 export const REPLACEMENT_RUNTIME = rowOutput('CP-F-NH');
 // These IDs still identify the two pools when checking backup eligibility.

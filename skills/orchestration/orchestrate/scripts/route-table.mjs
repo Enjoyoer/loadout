@@ -24,7 +24,6 @@ export const INPUTS = Object.freeze({
   launcher: ['no', 'allowed'],
   bound: ['none', 'inert', 'bad', 'local', 'remote'],
   turn: ['unknown', 'opus', 'agy'],
-
   evidence: ['valid', 'invalid'],
   nh: ['blocked', 'unproven', 'ready'],
   oh: ['blocked', 'unproven', 'ready'],
@@ -61,7 +60,6 @@ const OPUS_MEDIUM = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'medi
 const PRESERVED = { class: ['code'], scope: ['preserved'] };
 const FORCED = { ...PRESERVED, pace: ['forced'], launcher: ['allowed'] };
 const PARITY_AGY = { ...PRESERVED, pace: ['parity'], launcher: ['allowed'], turn: ['agy'], bound: ['none', 'local', 'remote'] };
-
 const LIVE_BOUND = ['none', 'local', 'remote'];
 // Retiring native Workers does not establish exhaustion. Only positive evidence unlocks the existing backups.
 const PREVIEW = { bound: ['none'] };
@@ -126,7 +124,8 @@ const ROWS = [
   { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Opus', 'xhigh') },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
   { order: 370, id: 'RSEC-ESC', when: { class: ['review-security'], esc: ['yes'] }, source: 'task-default', output: worker('Opus', 'xhigh'),
-    refuses: [{ when: { sec: ['none'] }, code: 'escalation-sol-first' },
+    refuses: [{ when: { weekly: ['claude', 'claude-other-unknown', 'both'] }, code: 'claude-weekly-stop' },
+      { when: { sec: ['none'] }, code: 'escalation-sol-first' },
       { when: { sec: ['sol'] }, code: 'escalation-outcome-unverified' }] },
   { order: 380, id: 'RSEC-SOL', when: { class: ['review-security'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Sol', 'xhigh', { model: PI_SOL }),
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },

@@ -52,6 +52,7 @@ CONSUMERS = {
 
 # Canonical files outside plugins/_shared, by vendored name: the repo path of the canonical copy and its consumers.
 EXTERNAL = {
+    "run-pq.mjs": ("skills/orchestration/orchestrate/scripts/run-pq.mjs", ("usage-limit-auto-resume",)),
     "route-inputs.mjs": ("skills/orchestration/orchestrate/scripts/route-inputs.mjs", ("usage-limit-auto-resume",)),
 }
 

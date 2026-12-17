@@ -3,6 +3,7 @@
 // share resolveWorkerRoute, binding every fresh launch to the exact lane, target, and the published route inputs
 // (route-inputs.json, decision 443a), read the same way on every host.
 import { LADDERS } from './route-ladders.mjs';
+import { pqArgv, runPq } from './run-pq.mjs';
 import { nativeBand, selectRung } from './route-meters.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -179,7 +180,6 @@ function parseUnavailable(unavailable, target, now) {
   return { valid: true, byModel };
 }
 
-
 function servedPi(catalog, expected) {
   const rows = Array.isArray(catalog) ? catalog : catalog?.pi;
   const matches = rows?.filter(row => matchesModelId(row?.id, expected.model)) ?? [];
@@ -222,7 +222,7 @@ function ladderEvidence({ isRemote, remote, proof, unavailable, target, catalog,
   return { inputs: { evidence: 'valid', nh, oh, agy: blockedNH && blockedOH ? 'exhausted' : 'open', sol }, modes, next: {} };
 }
 
-const REPLACEMENT_CONTEXT_KEYS = ['task', 'lane', 'proof', 'target', 'unavailable', 'remote', 'fableUnavailable'];
+const REPLACEMENT_CONTEXT_KEYS = ['task', 'lane', 'proof', 'target', 'unavailable', 'remote'];
 const SPECIAL_SOURCES = Object.freeze([...OFF_PACE_SOURCES, DEVIN_FIRST_SOURCE]);  // OFF_PACE_SOURCES includes cursor-overflow
 const ALTERNATION_SOURCES = Object.freeze(['task-default', ...OFF_PACE_SOURCES]);
 
@@ -272,7 +272,7 @@ function decisionEnvelope({ route, reason, provider, host = 'local', nextFallbac
     fast,
     host,
     nextFallback,
-    ...(selection.step ? { relaunchOnly: selection.step.relaunchOnly, snapshotId: selection.step.snapshotId,
+    ...(selection.step ? { relaunchOnly: selection.step.relaunchOnly, snapshotId: selection.step.snapshotId, unmetered: !!selection.step.unmetered,
       mode: selection.step.provider === 'pi' ? null : 'full-access' } : {}),
     proofRequired,
     ...(reviewHeads.has(route) ? {head: reviewHeads.get(route)} : {}), ...stamp,
@@ -329,22 +329,57 @@ function offPaceInputs({ kind, catalog, context, state, pre, now, localSrv }) {
   return { inputs, ev };
 }
 
-function authorFamilies(task, pushingAgent, head) {
+async function inspectPusher(id) {
+  if (!launcherId(id)) return null;
+  const env = { ...process.env };
+  delete env.PASEO_HOST;
+  // The trusted CLI bypasses the Windows wrapper. Match its SSH transport: Win32 OpenSSH
+  // can stall on piped stdio under sshd, before inspect returns any agent evidence.
+  if (process.platform === 'win32' && env.ProgramFiles) {
+    const key = Object.keys(env).find(k => k.toLowerCase() === 'path') ?? 'PATH';
+    env[key] = join(env.ProgramFiles, 'Git', 'usr', 'bin') + ';' + (env[key] ?? '');
+  }
+  const run = async args => {
+    try {
+      const cli = trustedPaseo();
+      const { stdout } = await promisify(execFile)(cli.node ? process.execPath : cli.bin, cli.node ? [cli.bin, ...args] : args,
+        { env, timeout: 10000, windowsHide: true });
+      return JSON.parse(stdout);
+    } catch { return null; } // probe-ok: failed inspection cannot establish authorship, still require trailers or hold; expires 2027-05-22
+  };
+  const inspect = async host => {
+    const agent = await run(['inspect', id, '--json', ...(host ? ['--host', host] : [])]);
+    return (agent?.Id ?? agent?.id)?.startsWith(id) ? agent : null;
+  };
+  const local = await inspect();
+  if (local) return local;
+  const hosts = await run(['host', 'ls', '--json']);
+  if (!Array.isArray(hosts)) return null;
+  const endpoints = hosts.filter(h => h.enabled && h.status === 'online')
+    .map(h => /^(ssh:\/\/[\w.@-]+)(?: |$)/.exec(h.targetDescription)?.[1]).filter(Boolean);
+  const hits = (await Promise.all(endpoints.map(inspect))).filter(Boolean);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+async function authorFamilies(task, pushingAgent, head, cwd) {
   const families = new Set();
   const identify = text => {
     if (/\b(?:anthropic|claude|sonnet|opus|fable)\b/i.test(text)) families.add('claude');
     if (/\b(?:openai|codex|gpt|astra|terra|sol)\b/i.test(text)) families.add('codex');
     if (/\b(?:gemini|neon|grok)\b/i.test(text)) families.add('other');
   };
-  const pusher = pushingAgent ?? task?.pushingAgent;
-  if (pusher) identify([pusher.provider, pusher.model, pusher.Provider, pusher.Model].join(' '));
   for (const entry of Object.values(task?.routes ?? {})) {
     if (canonicalWorkerClass(entry?.route?.kind ?? entry?.class) === 'code') identify([entry.route?.provider, entry.route?.model].join(' '));
+  }
+  if (!families.size) {
+    const ref = pushingAgent ?? task?.pushingAgent;
+    const pusher = typeof ref === 'string' ? await inspectPusher(ref) : ref;
+    if (pusher) identify([pusher.provider, pusher.model, pusher.Provider, pusher.Model].join(' '));
   }
   if (!families.size && (!head || /^[a-f0-9]{7,64}$/i.test(head))) {
     try {
       const trailers = execFileSync('git', ['log', '-1', '--format=%(trailers:only,unfold)', head || 'HEAD', '--'],
-        { cwd: task?.repository?.working_directory, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        { cwd: task?.repository?.working_directory ?? cwd, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
       for (const line of trailers.split('\n')) if (/^(?:co-authored-by|author|agent|model|provider|pushed-by|(?:agent|author|ai)-(?:model|provider)):/i.test(line)) identify(line);
     } catch { throw Error('review author unknown: commit trailers unavailable'); }
   }
@@ -354,47 +389,23 @@ function authorFamilies(task, pushingAgent, head) {
 }
 
 async function readMeters() {
-  const config = join(homedir(), '.config', 'opc', 'routing.json');
-  let argv = ['~/.local/bin/pq', '--json'];
-  try {
-    const { pq } = JSON.parse(readFileSync(config, 'utf8'));
-    if (Array.isArray(pq) && pq.length && pq.every(arg => typeof arg === 'string' && arg)) argv = pq;
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const [file, ...args] = argv;
-  try {
-    const { stdout } = await promisify(execFile)(file.startsWith('~/') ? join(homedir(), file.slice(2)) : file, args,
-      { timeout: 15000, maxBuffer: 16 << 20, windowsHide: true });
-    return JSON.parse(stdout);
-  } catch { throw Error('hold: pq unavailable'); }
+  return (await runPq(pqArgv(), 15000)).document ?? null;
 }
 
 function nativeMeter(doc, pool, now) {
   const key = agyPool(pool === 'gemini' ? REPLACEMENT_RUNTIME.model : OPUS_REPLACEMENT_RUNTIME.model);
   const quota = readRouteInputs(now)?.agy_quota;
   const held = publishedQuotaHolds(now)[key] || (quota && utcTime(quota.as_of) <= now && now < utcTime(quota.expires_at) && quota.available?.[key] === false);
-  const path = join(homedir(), '.config', 'opc', 'ladder-' + pool + '.json');
-  mkdirSync(resolve(path, '..'), { recursive: true, mode: 0o700 });
-  return withFileLock(path, locked => {
-    const read = readOwnerOnlyText(path);
-    if (!read) throw Error('hold: cannot verify native reset record');
-    const debt = read.missing ? null : JSON.parse(read.text);
-    if (debt && (!Number.isSafeInteger(debt.since) || !Number.isSafeInteger(debt.until))) throw Error('hold: invalid native reset record');
-    const meter = nativeBand(doc, pool, now, held, debt);
-    if (meter && !isDeepStrictEqual(debt, meter.debt ?? null)) {
-      if (!locked()) throw Error('native reset lock lost');
-      writePolicy(path, meter.debt ?? null);
-    }
-    return meter;
-  });
+  return nativeBand(doc, pool, now, held);
 }
 
-async function ladderRoute(selection, kind, project, catalog, meters, liveCatalog) {
+async function ladderRoute(selection, kind, project, catalog, meters, liveCatalog, refusedPool) {
   const anchor = selection.rowId === 'PM-MAIN' && ['config', 'personal'].includes(project)
     ? 'PM-MAIN-' + project.toUpperCase() : selection.rowId;
   const doc = meters ?? await readMeters(), now = Date.now();
-  const step = selectRung(anchor, { doc, now, stopped: pool => providerStopped(selection.inputs.weekly, pool) ||
+  const step = selectRung(anchor, { doc, now, stopped: pool => pool === refusedPool || providerStopped(selection.inputs.weekly, pool) ||
       (selection.burn !== 'off' && selection.burn !== (['agy', 'gemini'].includes(pool) ? 'antigravity' : pool)),
-    native: pool => nativeMeter(doc, pool, now) });
+    native: (snapshot, pool) => nativeMeter(snapshot, pool, now) });
   const { provider, model, effort, fastMode, rungId } = step;
   requireBrowserModel(kind, model);
   const rows = Array.isArray(catalog) ? (provider === 'antigravity' || kind === 'opn-browser' && provider !== 'codex' ? null : catalog) : catalog?.[provider];
@@ -402,7 +413,7 @@ async function ladderRoute(selection, kind, project, catalog, meters, liveCatalo
   if (!servesExactEffort(target, provider, model, effort) || provider === 'pi' && !servedPi(target, step)) {
     throw Error('hold: catalog must serve exactly one ' + provider + '/' + model + ' ' + effort);
   }
-  const reason = rungId + ': ' + step.pool + ' ' + step.trigger + ', ' + model + ' ' + effort + ', Fast ' + (fastMode ? 'on' : 'off');
+  const reason = rungId + ': ' + step.pool + ' ' + (step.unmetered ? 'unmetered' : step.trigger) + ', ' + model + ' ' + effort + ', Fast ' + (fastMode ? 'on' : 'off');
   const role = ['main-pm', 'pm'].includes(kind) ? kind : 'worker';
   const route = Object.freeze({ role, source: selection.row.source, model, effort, fastMode, rungId, kind, reason,
     ...(kind === 'opn-browser' ? { policy: kind } : {}) });
@@ -451,6 +462,7 @@ const REFUSALS = Object.freeze({
   'parity-subset': () => 'parity agy turn failed closed: remote agy capability subset does not prove agy unavailable; turn not consumed',
   'forced-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'forced off-pace code route failed closed: invalid evidence or Sol backup unavailable',
   'parity-closed': inputs => inputs.bound === 'none' ? PREVIEW_CLOSED : 'parity agy turn failed closed: invalid evidence or Sol backup unavailable; turn not consumed',
+  'claude-weekly-stop': () => 'published Claude weekly stop: security escalation refused',
   'codex-weekly-stop': () => 'published Codex weekly stop: this fresh default would run Codex, and the catalog serves no Claude row for it or Claude is weekly-stopped too; refusing, no Codex fallback',
   'escalation-sol-first': () => 'a review-security escalation needs a recorded Sol-first review-security lane in this task (decision 332); without one escalation is refused',
   'security-review-status-unverified': () => 'existing Sol-first selection has no verified terminal status; refuse a second security reviewer',
@@ -461,8 +473,6 @@ function refuse(selection, note = '') {
   const { inputsHash, rowId } = selectionStamp(selection);
   throw Error(REFUSALS[selection.refusal](selection.inputs, rowProvider(selection.row)) + note + ' inputsHash=' + inputsHash + ' row=' + rowId);
 }
-// A bare catalog array for opn-browser holds native Codex rows only, so its Codex-stop row can never be served.
-
 
 // The off-pace route a ladder or Devin row selects for a bound lane (with its receipt) or, bare, as a preview (none).
 function offPaceRoute(selection, ev, kind) {
@@ -554,8 +564,6 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 }
 
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
-
-
 function decide({ kind, scope, ownerRoute, catalog, task, context, state = undefined, pre = null, localSrv, now, named = null,
   escalation = false, round = null, authors = null, quotaEligible = false, projectOverride = false }) {
   const burn = ownerRoute || named || projectOverride || round || escalation ? 'off' : publishedBurn(now);
@@ -642,7 +650,7 @@ function persistentRequest(catalog, now) {
 }
 async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
   scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null,
-  meters = null, pushingAgent = null, anchor = null, liveCatalog = false } = {}) {
+  meters = null, pushingAgent = null, cwd, anchor = null, liveCatalog = false, refusedPool = null } = {}) {
   const now = Date.now();
   const kind = routingClass(taskClass, project);
   requireCodeScope(scope, taskClass);
@@ -672,7 +680,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     return replayLane(placementTask.routes[boundLane], boundLane, { class: kind === 'main-pm' ? kind : taskClass, scope, named, escalation, head }, ownerRoute, catalog);
   }
   const boundTask = task ?? replacement?.task ?? null;
-  const authors = Object.hasOwn(primaryRows, kind) ? authorFamilies(boundTask, pushingAgent, head) : null;
+  const authors = Object.hasOwn(primaryRows, kind) ? await authorFamilies(boundTask, pushingAgent, head, cwd) : null;
   if (anchor && !(kind === 'pm' && anchor === 'PM' && !ownerRoute && !named)) throw Error('invalid PM anchor');
   if (ownerRoute?.effort === 'max') throw Error('max effort is not permitted');
   const round = reviewRound(placementTask, boundLane, kind, fallback);
@@ -694,7 +702,7 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
     refuse(selection);
   }
   const ladder = !override && (selection.burn === 'off' || ['PM-MAIN', 'OPNB'].includes(selection.rowId)) && Object.hasOwn(LADDERS, selection.rowId);
-  const built = ladder ? await ladderRoute(selection, kind, project, catalog, meters, liveCatalog)
+  const built = ladder ? await ladderRoute(selection, kind, project, catalog, meters, liveCatalog, refusedPool)
     : selection.refusal ? {} : materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route, step } = built;
   if (authors && (!reviewFamily(route.model) || authors.has(reviewFamily(route.model)))) throw Error('review requires a different family from the author');
@@ -910,7 +918,6 @@ async function readPersistentCatalog(path) {
   return { pi: pi.value, ...native.value };
 }
 
-// In-place opn-browser needs the native Codex catalog for its default and Pi for its stop alternate.
 function readTargetCatalog(path) {
   const doc = readJson(path, 'catalog');
   return Array.isArray(doc) ? catalogRows(doc) : Object.fromEntries(Object.entries(doc).map(([name, rows]) => [name, catalogRows(rows)]));
@@ -973,7 +980,7 @@ function benchReport(rowId) {
   return { lines, bench: result };
 }
 
-async function main(argv) {
+async function main(argv, cwd) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i].startsWith('--') && BOOLEAN_FLAGS.includes(argv[i].slice(2))) { flags[argv[i].slice(2)] = true; continue; }
@@ -996,7 +1003,7 @@ async function main(argv) {
     return { out, summary: 'manual burn input saved; effective after Config publication' };
   }
   const known = ['class', 'project', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
-    'rows', 'inputs', 'anchor', 'pushing-agent', 'head', 'security', 'fallback-of', 'fallback-agent', 'bench'];
+    'rows', 'inputs', 'anchor', 'refused-pool', 'pushing-agent', 'head', 'security', 'fallback-of', 'fallback-agent', 'bench'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
   if (unknown) throw Error(`unknown option --${unknown}; ${usage}`);
   // The table itself, and stated normalized inputs, read nothing from the host and never mint a launchable route.
@@ -1035,16 +1042,9 @@ async function main(argv) {
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  let pushingAgent;
-  if (flags['pushing-agent']) {
-    if (!Object.hasOwn(primaryRows, kind) || !launcherId(flags['pushing-agent'])) throw Error('expected review pushing agent id');
-    const args = ['inspect', flags['pushing-agent'], '--json'];
-    try {
-      const cli = trustedPaseo();
-      pushingAgent = JSON.parse((await promisify(execFile)(cli.node ? process.execPath : cli.bin, cli.node ? [cli.bin, ...args] : args,
-        { timeout: 10000, windowsHide: true })).stdout);
-    } catch { pushingAgent = null; } // A missing agent still permits evidence from the reviewed commit.
-  }
+  const pushingAgent = flags['pushing-agent'], refusedPool = flags['refused-pool'];
+  if (pushingAgent && (!Object.hasOwn(primaryRows, kind) || !launcherId(pushingAgent))) throw Error('expected review pushing agent id');
+  if (refusedPool && !['claude', 'codex'].includes(refusedPool)) throw Error('invalid refused pool');
   const nativePm = kind === 'main-pm' && ownerRoute?.model.startsWith('antigravity/') ||
     !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
   const namedFable = kind === 'main-pm' && [fablePin.model, fablePin.provider].includes(ownerRoute?.model);
@@ -1054,7 +1054,7 @@ async function main(argv) {
     : ownerRoute ? null : { pi: await readCatalog(null, 'pi') };
   const resolved = await resolveWorkerRoute({ taskClass: flags.class ?? null, ownerRoute, catalog, task, lane: flags.lane ?? null,
     fallback, head: flags.head, security: flags.security, scope: flags.scope ?? null, named: flags.named ?? null, escalation: flags.escalation === true,
-    project: flags.project ?? null, anchor: flags.anchor, pushingAgent, liveCatalog: !flags.catalog });
+    project: flags.project ?? null, anchor: flags.anchor, pushingAgent, cwd, refusedPool, liveCatalog: !flags.catalog });
   if (ownerRoute && kind !== 'main-pm') {
     const [provider, ...id] = resolved.provider.split('/');
     requireCatalogId(provider, id.join('/'), (Array.isArray(catalog) ? catalog : catalog?.[provider]) ?? await readCatalog(null, provider));
@@ -1092,7 +1092,7 @@ function splitLaunch(argv) {
     } else rest.push(argv[i]);
   }
   if (launch['brief-file']) launch.prompt = readFileSync(launch['brief-file'], 'utf8');
-  return { launch: launch.prompt ? launch : null, rest };
+  return { launch: launch.prompt ? launch : null, rest, cwd: launch.cwd };
 }
 async function launchAgent(out, launch, flags) {
   if (out.launchable === false || out.proofRequired) throw Error(`route not launchable: ${out.reason}`);
@@ -1131,8 +1131,8 @@ async function launchAgent(out, launch, flags) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    const { launch, rest } = splitLaunch(process.argv.slice(2));
-    const { out, summary } = await main(rest);
+    const { launch, rest, cwd } = splitLaunch(process.argv.slice(2));
+    const { out, summary } = await main(rest, cwd);
     if (launch) { console.error(summary); console.log(await launchAgent(out, launch, rest)); }
     else {
       // Say when the published inputs could not be used, instead of showing class defaults silently.

@@ -831,6 +831,11 @@
   }
  },
  {
+  "name": "security escalation refuses a published Claude stop",
+  "inputs": {"class":"review-security","esc":"yes","sec":"sol","weekly":"claude"},
+  "expect": {"rowId":"RSEC-ESC","refusal":"claude-weekly-stop","preview":false}
+ },
+ {
   "name": "security escalation after Sol-first",
   "inputs": {
    "class": "review-security",

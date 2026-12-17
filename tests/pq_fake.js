@@ -9,7 +9,7 @@ function meters(left = {}, ms = Date.now()) {
       })),
     })),
     quota: ['3p-5h', '3p-weekly', 'gemini-5h', 'gemini-weekly'].map(window => ({
-      provider: 'agy', window, status: 'ok', used_pct: 100 - (left[window.startsWith('3p') ? 'agy' : 'gemini'] ?? 50),
+      provider: 'agy', window, status: 'ok', used_pct: window.endsWith('5h') ? 50 : 100 - (left[window.startsWith('3p') ? 'agy' : 'gemini'] ?? 50),
       observed_at: ms, resets_at: ms + 3600000,
     })),
   };

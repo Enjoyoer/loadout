@@ -1709,7 +1709,6 @@ class OpcDeliveryTest(unittest.TestCase):
             }};
             writeRouteInputs(forcedBundle);
             assert.equal(resolveAll()[0].route.source, 'devin-first'); // the forced bundle itself is honored
-            rmSync(join(opcDir, 'ladder-gemini.json'), {{force:true}});
             for (const [name, apply] of Object.entries(cases)) {{
               apply();
               assert.equal(readRouteInputs(), null, name);
@@ -1834,27 +1833,13 @@ class OpcDeliveryTest(unittest.TestCase):
 
     def test_route_ladder_defaults(self):
         self.security_diff()
-        if sys.platform == "win32":
-            # The native reset record inherits a protected, owner-only OPC directory.
-            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", r"""
-                $ErrorActionPreference = 'Stop'
-                $dir = Join-Path $env:USERPROFILE '.config\opc'
-                $acl = Get-Acl -LiteralPath $dir
-                $acl.SetAccessRuleProtection($true, $false)
-                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-                    $sid, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
-                Set-Acl -LiteralPath $dir -AclObject $acl
-            """], check=True, env={k: v for k, v in os.environ.items() if k.lower() != 'psmodulepath'})
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
             import { buildDelegatedBrief } from '__ROUTING__';
             import { recordWorkerRoute, resolveWorkerRoute } from '__ROUTE__';
             import { readTask } from '__TASK_STATE__';
             import { requireBrowserModel, tableListing } from '__TABLE__';
-            import { readFileSync, writeFileSync, rmSync } from 'node:fs';
-            import { homedir } from 'node:os';
-            import { join } from 'node:path';
+            import { readFileSync, writeFileSync } from 'node:fs';
             const taskPath = __TASK_PATH__;
             const levels = ['low', 'medium', 'high', 'xhigh'].map(id => ({id}));
             const row = (id, label) => ({id, label, thinkingOptions: levels});
@@ -1877,6 +1862,22 @@ class OpcDeliveryTest(unittest.TestCase):
               'PM-MAIN': ['main-pm', {project:'work'}], 'PM-MAIN-CONFIG': ['main-pm', {project:'config'}],
               'PM-MAIN-PERSONAL': ['main-pm', {project:'personal'}],
             };
+            const stale = meters();
+            stale.accounts[0].windows.find(w => w.id === 'seven_day_fable').fresh = false;
+            assert.equal((await resolveWorkerRoute({taskClass:'plan', catalog, meters:stale})).rungId, 'PLAN-1');
+            const work = doc => resolveWorkerRoute({taskClass:'main-pm', project:'work', catalog, meters:doc});
+            const reset = meters();
+            const short = reset.quota.find(w => w.window === 'gemini-5h');
+            short.resets_at = short.observed_at + 5 * 3600000 - 29 * 60000;
+            assert.equal((await work(reset)).rungId, 'PM-MAIN-3');
+            short.resets_at -= 2 * 60000;
+            assert.equal((await work(reset)).rungId, 'PM-MAIN-1');
+            for (const [project, rung] of [['work','PM-MAIN-1'], ['personal','PM-MAIN-PERSONAL-1']]) {
+              const doc = meters();
+              for (const w of doc.quota) w.observed_at -= 901000;
+              const result = await resolveWorkerRoute({taskClass:'main-pm', project, catalog, meters:doc});
+              assert.deepEqual([result.rungId, result.unmetered], [rung, true]);
+            }
             const {ladders} = tableListing();
             assert.deepEqual(Object.keys(cases).sort(), Object.keys(ladders).sort());
             for (const [id, [taskClass, options]] of Object.entries(cases)) {
@@ -1893,8 +1894,6 @@ class OpcDeliveryTest(unittest.TestCase):
                 left[rung.pool] = ['agy', 'gemini'].includes(rung.pool) ? 2 : 0;
               }
               await assert.rejects(resolve, /no eligible pool/, id);
-              // The reserve test latches native pools until reset. Each case starts without that debt.
-              for (const pool of ['gemini', 'agy']) rmSync(join(homedir(), '.config', 'opc', 'ladder-' + pool + '.json'), {force:true});
             }
             for (const kind of ['screen', 'opn-browser']) {
               for (const model of ['gemini-4-neon', 'grok-4.7'])
@@ -2281,7 +2280,6 @@ class OpcDeliveryTest(unittest.TestCase):
 
             // 1. main-pm: one read per decision, every policy value from that one bundle, while A and B alternate.
             for (const [first, second, skips] of [[A, B, skipsA], [B, A, skipsB]]) {{
-              fs.rmSync(join(opcDir, 'ladder-gemini.json'), {{force:true}});
               flip(first, second);
               const decision = await resolveWorkerRoute({{ taskClass: 'main-pm', catalog:{{pi:catalog, antigravity:[{{provider:'antigravity', id:'gemini-4-neon', thinkingOptions:[{{id:'medium'}},{{id:'high'}}]}}]}} }});
               assert.equal(reads, 1, 'one bundle read per main-pm decision');
@@ -3305,7 +3303,6 @@ class OpcDeliveryTest(unittest.TestCase):
             write('agy-quota.json', quota('Gemini Models'), 0o644);
             assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'pi/fleet/gpt-6.2-sol');
-            rmSync(join(opcDir, 'ladder-gemini.json'), {{force:true}});
             write('agy-quota.json', quota('gemini'), 0o644);
             assert.equal(cli('--class', 'code', '--scope', 'preserved', '--catalog', catalogPath).provider, 'pi/fleet/claude-opus-5-5');
             assert.equal(cli('--class', 'main-pm', '--catalog', pmPath).provider, 'antigravity/gemini-4-neon');

@@ -12,7 +12,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { isMainPm, type Profile } from "./fallback.ts";
 import type { AgentSnapshot } from "./model.ts";
-import type { QuotaPool } from "./quota.ts";
+import { agentPool, type QuotaPool } from "./quota.ts";
 import { readRouteInputs, routeInputsPath, utcTime } from "./vendor/route-inputs.mjs";
 
 export type WeeklyStop = "clear" | "blocked" | "unknown";
@@ -45,6 +45,8 @@ export async function routeProfile(agent: AgentSnapshot): Promise<Profile | stri
   const args = routeArgs(agent);
   const kind = args[1];
   if (!kind || !/^[a-z][a-z0-9-]*$/.test(kind) || (args.length > 2 && !/^[a-z0-9_-]+$/.test(args[3] ?? ""))) return "route-invalid-labels";
+  const refused = agentPool(agent.provider, agent.model);
+  if (refused) args.push("--refused-pool", refused);
   const root = process.env.LOADOUT_PI_ROOT || path.join(homedir(), ".local", "share", "loadout-pi-1.0.0");
   const script = path.join(root, "agent", "skills", "orchestrate", "scripts", "route.mjs");
   try {
