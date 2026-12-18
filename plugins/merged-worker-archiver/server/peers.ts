@@ -21,13 +21,11 @@ export const PEER_HOST_PATTERN = /^ssh:\/\/[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 /** One open connection to a peer daemon. Every call takes its own time limit. */
 export interface PeerSession {
   /** Every non-archived agent (pages followed to the end). */
-  listAgents(timeoutMs: number): Promise<AgentView[]>;
+  listAgents(timeoutMs: number, includeBackground?: boolean): Promise<AgentView[]>;
   /** One agent by id, archived included; null when there is none. */
   getAgent(agentId: string, timeoutMs: number): Promise<AgentView | null>;
   /** Prompt an agent with "steer"; the daemon keeps one receipt per (agent, messageId) and delivers it once. */
   send(agentId: string, text: string, messageId: string, timeoutMs: number): Promise<void>;
-  /** The child messaged its parent at or after `since` (worker-notices.ts reported()); throws when unreadable. */
-  reported?(parent: string, child: string, since: number): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -231,13 +229,13 @@ export class PeerDirectory {
 
   /**
    * Live agents on the peers that name `parentId` as parent (`paseo.parent-agent-id`, or `parent` as an id prefix), and
-   * the peers that could not be asked. Peers list agents without background ones.
+   * the peers that could not be asked. Include background children too.
    */
   async liveChildren(parentId: string): Promise<{ children: string[]; unreachable: string[] }> {
     const children: string[] = [];
     const unreachable: string[] = [];
     for (const host of this.hosts) {
-      const live = await this.cached(host, "list", "", (session, ms) => session.listAgents(ms));
+      const live = await this.cached(host, "list", "children", (session, ms) => session.listAgents(ms, true));
       if (isFailure(live)) {
         unreachable.push(host);
         continue;
@@ -256,17 +254,6 @@ export class PeerDirectory {
     const agent = await this.call(host, "state", (session, ms) => session.getAgent(agentId, ms));
     if (isFailure(agent)) throw new Error(agent.failure);
     return agent && agent.id === agentId ? agent : null;
-  }
-
-  /** Whether `child` reported to `parent` on a peer at or after `since`; throws when that cannot be read. */
-  async reported(host: string, parent: string, child: string, since: number): Promise<boolean> {
-    // An unreadable history concerns this PM only: it throws without marking the peer down.
-    const session = await this.session(host, "reported");
-    if (isFailure(session)) throw new Error(session.failure);
-    const ms = this.allowance();
-    if (ms <= 0) throw new Error(this.budgetSpent);
-    if (!session.reported) throw new Error("report check unavailable");
-    return await withTimeout(session.reported(parent, child, since), ms, "reported");
   }
 
   /**
