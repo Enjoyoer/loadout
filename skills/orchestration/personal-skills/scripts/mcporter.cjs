@@ -12,7 +12,10 @@ if(process.argv[2]==='--run'){
     const v=a.slice(i+1);args[a.slice(0,i)]=v==='-'?fs.readFileSync(0,'utf8'):v[0]==='@'?fs.readFileSync(v.slice(1),'utf8'):v}
   // Sends go out in the user's voice: `<cmd> draft...` writes text=<intent> with the sample skill (verbatim=1 keeps the user's own
   // words) and stores the whole call under an id; the send tool takes only draft=<id> (dry=1 previews) and sends exactly it.
+  // Raw server names and wrapper aliases must share the same gate and draft directory.
+  name={'bland-phone':'phone','whatsapp-send':'whatsapp',gmail:'email'}[server]||name;
   const gate={whatsapp:['draft','send_message','text'],phone:['draft_sms','send_sms','message'],email:['draft','send','body']}[name];
+  if(server==='bland-phone'&&tool==='phone_'+gate[1])tool=gate[1];
   const drafts=path.join(os.homedir(),'.cache','send-drafts',name);
   if(gate&&tool===gate[0]){
     if(!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
