@@ -108,8 +108,8 @@ and use the service's own restart procedure only when idle. A different copy is 
   output bytes. Jobs sharing a bundle are grouped by resolved binary; alerts use its path, not the job list. Different majors and same-major versions at least as new as managed Node are logged only. Unknown
   versions still warrant inspection.
 - macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
-  Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown
-  Node versions still trigger alerts.
+  Unreadable or malformed individual plists and unsupported job shapes are logged only. Directory inspection
+  failures and unknown Node versions still trigger alerts.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
   PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. PATH `npm` and `npx`
   bindings are classified by `node` on that same PATH. The npm package version is for logging only.

@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import time
+from xml.parsers.expat import ExpatError
 
 
 def version(value):
@@ -161,6 +162,24 @@ def display_path(path):
     if path.startswith(home):
         path = '~/' + path[len(home):]
     return re.sub(r'[^a-zA-Z0-9_./@+~ ()-]', '_', path)
+
+
+def launchd_binding(data):
+    job = plistlib.loads(data)
+    if not isinstance(job, dict):
+        raise ValueError()
+    args = job.get('ProgramArguments', [])
+    env = job.get('EnvironmentVariables', {})
+    if not isinstance(args, list) or not isinstance(env, dict):
+        raise ValueError()
+    label = job['Label']
+    program = job.get('Program') or args[0]
+    if program == '/usr/bin/env' and len(args) > 1:
+        program = args[1]
+    search = env.get('PATH', '')
+    if not label or not program or not all(isinstance(s, str) and '\0' not in s for s in (label, program, search)):
+        raise ValueError()
+    return label, program, search
 
 
 class Inventory:
@@ -365,11 +384,12 @@ class Inventory:
                     except OSError:
                         print(f'Node: launchd: {name}: plist unreadable, informational', file=self.log)
                         continue
-                    job = plistlib.loads(data)
-                    program = job.get('Program') or job['ProgramArguments'][0]
-                    if program == '/usr/bin/env' and len(job.get('ProgramArguments', [])) > 1:
-                        program = job['ProgramArguments'][1]
-                    self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
+                    try:
+                        binding = launchd_binding(data)
+                    except (KeyError, IndexError, TypeError, ValueError, plistlib.InvalidFileException, ExpatError):
+                        print(f'Node: launchd: {name}: invalid plist or job shape, informational', file=self.log)
+                        continue
+                    self.binding(*binding)
                 except Exception:
                     self.issues.add(f'{name}: inspection incomplete')
 

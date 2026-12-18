@@ -115,6 +115,25 @@ class VendorNode(unittest.TestCase):
             self.assertEqual(list(self.audit.mapping_findings()),
                              ['~/bad_name/node (deleted) (PID 42): stale mapping (deleted Node executable)'])
 
+    def test_launchd_bad_jobs_log_but_directory_failure_alerts(self):
+        root = self.node.parent.parent
+        bad = [b'not a plist', b'<?xml version="1.0"?><plist>', plistlib.dumps([]),
+               plistlib.dumps({'Label': 'empty', 'ProgramArguments': []}),
+               plistlib.dumps({'Program': '/bin/wrapper'}),
+               plistlib.dumps({'Label': 'bad', 'Program': '/bin/wrapper', 'EnvironmentVariables': []})]
+        files = []
+        for i, data in enumerate(bad):
+            file = root / f'job-{i}.plist'
+            file.write_bytes(data)
+            files.append(file)
+        with patch.object(Path, 'iterdir', side_effect=[files + self.jobs, PermissionError(), []]), \
+             patch.object(self.audit, 'binding') as binding:
+            self.audit.launchd()
+        self.assertEqual(self.audit.issues, {'inspection incomplete'})
+        self.assertEqual(self.audit.log.getvalue().splitlines(), [
+            f'Node: launchd: {file.name}: invalid plist or job shape, informational' for file in files])
+        self.assertEqual([call.args[0] for call in binding.call_args_list], ['alpha', 'beta'])
+
     def test_proc_unreadable_by_owner(self):
         root = self.node.parent.parent / 'proc'
         root.mkdir()
