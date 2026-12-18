@@ -1,11 +1,11 @@
 // Router protocol metadata and an explicit, catalog-checked service tier (Fast/Standard/Ultrafast).
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, renameSync, unlinkSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { tmpdir, userInfo } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 export function validateCodemode(pi) {
   const tools = pi.getActiveTools();
   if (pi.getSettings().codemode?.mode !== 'on' || !tools.includes('codemode'))
@@ -2092,6 +2092,98 @@ export function withHistoryHint(messages) {
   });
   return changed ? { messages: out } : undefined;
 }
+// Optional single-recipient wake batching. Only Pi writes the spool; the daemon reads its deadline.
+function batchWakes(pi, record) {
+  const id = process.env.PASEO_AGENT_ID;
+  if (!/^[\da-f-]{36}$/i.test(id)) return;
+  const dir = join(homedir(), '.local/state/pi-wakes'), file = join(dir, id + '.json');
+  function enabled() {
+    try { return readFileSync(join(dir, 'batchAgentId'), 'utf8').trim() === id; }
+    catch { return false; }
+  }
+  if (!existsSync(file) && !enabled()) return;
+  const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { rows: [] };
+  function save(state) {
+    if (!state.rows.length) return unlinkSync(file);
+    state.due = Math.min(...state.rows.map(row => row.retry ?? row.at + 600_000));
+    const tmp = file + '.' + randomUUID();
+    writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx', flush: true });
+    renameSync(tmp, file);
+  }
+  // Read from the right by UTF-16 body length, never by looking inside quoted message text.
+  function frames(text) {
+    const parts = [];
+    while (text) {
+      const end = text.lastIndexOf('\n\n<paseo-message ');
+      const marker = end < 0 ? null : /^<paseo-message kind="agent-message" message-id="([^"<>]+)" source-agent-id="([^"<>]+)"(?: source-server-id="[^"<>]+")?(?: source-agent-title="[^"<>]*")? length="(\d+)"\/>$/.exec(text.slice(end + 2));
+      if (!marker || end < Number(marker[3])) return null;
+      const start = end - Number(marker[3]);
+      if (start && text[start - 1] !== '\n') return null;
+      parts.unshift({ id: marker[1], source: marker[2], body: text.slice(start, end), text: text.slice(start) });
+      text = text.slice(0, start).replace(/\n+$/, '');
+    }
+    return parts.length ? parts : null;
+  }
+  // message_end precedes Pi persistence. Confirm only user entries already appended by SessionManager.
+  function reconcile(ctx) {
+    const state = read();
+    if (state.rows.some(row => row.retry)) {
+      const sent = state.rows.filter(row => row.retry);
+      for (const { message } of ctx.sessionManager.getEntries().reverse()) {
+        if (message?.role !== 'user' || !Array.isArray(message.content)) continue;
+        const text = message.content.find(block => block.type === 'text')?.text;
+        if (!text) continue;
+        for (const row of sent) if (text.startsWith(row.text, row.offset)) row.confirmed = true;
+        if (sent.every(row => row.confirmed)) break;
+      }
+      const pending = state.rows.filter(row => !row.confirmed);
+      if (pending.length !== state.rows.length) save({ ...state, rows: pending });
+      state.rows = pending;
+    }
+    return state;
+  }
+  pi.on('turn_end', (_, ctx) => { if (existsSync(file)) reconcile(ctx); });
+  pi.on('input', (event, ctx) => {
+    const on = enabled();
+    const state = reconcile(ctx), now = Date.now(), parts = frames(event.text);
+    const control = p => p.source === 'pi-wake' && /^[a-f0-9-]{36}$/.test(p.body);
+    const incoming = parts?.filter(p => !control(p));
+    if (parts && !incoming.length && !parts.some(p => p.body === state.nonce)) return { action: 'handled' };
+    const flag = incoming?.map(p => /^@wake=(decision|failure|urgent)\r?$/.exec(p.body.split('\n', 1)[0])?.[1]).find(Boolean);
+    const trigger = !parts ? 'human/mixed' : flag || (!on ? 'off' : state.due <= now ? 'deadline' : null);
+    if (!on && !state.rows.length && incoming?.length) return;
+    for (const part of incoming ?? []) {
+      if (state.rows.some(row => row.id === part.id)) continue;
+      state.rows.push({ id: part.id, text: part.text, at: now, images: part === incoming[0] ? event.images : undefined });
+    }
+    if (!trigger) {
+      state.nonce ??= randomUUID();
+      save(state);
+      return { action: 'handled' };
+    }
+    // A retry of the previous window must not close a newer one early.
+    const release = trigger !== 'deadline' || state.rows.some(row => !row.retry && row.at + 600_000 <= now);
+    const batch = state.rows.filter(row => row.retry ? row.retry <= now : release);
+    if (!batch.length) return parts ? { action: 'handled' } : undefined;
+    let offset = 0;
+    for (const row of batch) {
+      row.retry = now + 60_000;
+      row.offset = offset;
+      offset += row.text.length + 2;
+    }
+    state.nonce = randomUUID();
+    save(state);
+    const texts = batch.map(row => row.text), images = batch.flatMap(row => row.images ?? []);
+    if (!parts) {
+      const body = event.text.trimStart();
+      texts.push(body.includes('\n\n<paseo-message ') ? body : body + '\n\n<paseo-message kind="user-message" message-id="' + randomUUID() + '" length="' + body.length + '"/>');
+      images.push(...event.images ?? []);
+    }
+    record({ kind: 'wake_flush', at: now, count: batch.length, oldestMs: now - batch[0].at, trigger });
+    return { action: 'transform', text: texts.join('\n\n'), images };
+  });
+}
+
 export default function(pi) {
   if (typeof pi.registerTool === 'function') pi.registerTool(historySearchTool);
   pi.on('context', event => withHistoryHint(event?.messages));
@@ -2105,6 +2197,7 @@ export default function(pi) {
   const record = row => {
     try { if(process.env.PI_CODING_AGENT_DIR) appendFileSync(join(process.env.PI_CODING_AGENT_DIR,'route-evidence.jsonl'),JSON.stringify(row)+'\n',{mode:0o600}); } catch {}
   };
+  batchWakes(pi, record);
   const credential = fleetCredential(pi, record);
   const privacy = sessionPrivacy(record);
   const retry = settleRetry(pi);

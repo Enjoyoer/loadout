@@ -1,10 +1,14 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { defineSettings } from "@getpaseo/plugin";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { PaseoApi, PaseoClient } from "@getpaseo/client";
 import type { FetchAgentTimelineResponseMessage } from "@getpaseo/protocol/messages";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import { ConfigSchema, SETTINGS_ID, SETTINGS_VERSION, type Config } from "./server/config.ts";
-import { openDaemonClient, type AgentSettingsPort } from "./server/daemon.ts";
+import { openDaemonClient, resolveDaemonTarget, type AgentSettingsPort } from "./server/daemon.ts";
 import { ReturnStore, type Profile } from "./server/fallback.ts";
 import { readStoredProfiles, readStoredUserMessageAt } from "./server/stored-agent.ts";
 import { daemonRun, sameDaemonRun } from "./server/daemon-run.ts";
@@ -977,8 +981,31 @@ export default function contribute(server: PluginServerContext, openClient: () =
     if (written) log(`resume-${decision.state} agentId=${record.agentId} reason=${decision.reason}`);
   }
 
+  // Re-arm from disk on startup and on the existing sweep. The bundled legacy client
+  // cannot advertise agent steer support, so use the installed CLI for this control message.
+  const wakeDir = join(homedir(), '.local/state/pi-wakes');
+  let wakeTimer: NodeJS.Timeout | undefined, lastWake = 0;
+  function armWake() {
+    clearTimeout(wakeTimer);
+    if (stopped || orphaned() || !existsSync(wakeDir)) return;
+    try {
+      const file = readdirSync(wakeDir).find(name => /^[\da-f-]{36}\.json$/i.test(name));
+      if (!file) return;
+      const id = file.slice(0, -5), flag = join(wakeDir, 'batchAgentId');
+      const { nonce, due, rows } = JSON.parse(readFileSync(join(wakeDir, file), 'utf8'));
+      const drain = (!existsSync(flag) || readFileSync(flag, 'utf8').trim() !== id) && rows.some((row: {retry?: number}) => !row.retry);
+      const delay = Math.max(drain ? 0 : due, lastWake + 30_000) - Date.now();
+      if (delay > 0) { wakeTimer = setTimeout(armWake, delay); return; }
+      lastWake = Date.now();
+      execFile('paseo', ['send', '--host', resolveDaemonTarget(), '--behavior', 'steer', '--no-wait', id, nonce], {
+        env: { ...process.env, PASEO_AGENT_ID: 'pi-wake' }, timeout: 20_000,
+      }, error => { if (error) failed('wake-send-failed', error); });
+    } catch (error) { failed('wake-read-failed', error); }
+  }
+
   async function sweep() {
     if (running || stopped || orphaned()) return;
+    armWake();
     let finish!: () => void;
     running = new Promise<void>((resolve) => { finish = resolve; });
     try {
@@ -1670,6 +1697,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
 
   const cleanup = () => {
     stopped = true;
+    clearTimeout(wakeTimer);
     removeTurnStarted();
     removeTurnEnded();
     removeArchived();
