@@ -80,8 +80,9 @@ requireCodemode(JSON.parse(readFileSync(join(root, 'agent/settings.json'), 'utf8
 // Per-agent overlays: the owner or a PM may write models.overlay.json or settings.overlay.json into agents/<id>/.
 // Every launch rebuilds that agent's models.json and settings.json from the shared agent/ copies and applies the
 // overlay on top, so deleting an overlay restores the shared values. Only this allowlist is accepted; any other key
-// or JSON type refuses the launch. Every object and list needs at least one entry, n is a positive integer, and each
-// model id is a non-empty string and each modelOverrides key has the form "<provider>/<model id>":
+// or JSON type refuses the launch. A top-level {} means no override. Nested objects and lists must be non-empty.
+// n is a positive integer. Each model id is a non-empty string and each modelOverrides key has the form
+// "<provider>/<model id>":
 //   models.overlay.json    {"providers": {"<provider>": {"models": [{"id": "<model id>", "contextWindow"?: n, "maxTokens"?: n}]}}}
 //   settings.overlay.json  {"compaction"?: {"enabled"?: true|false, "reserveTokens"?: n, "keepRecentTokens"?: n,
 //                           "modelOverrides"?: {"<provider>/<model id>": {"reserveTokens"?: n, "keepRecentTokens"?: n}}},
@@ -491,12 +492,12 @@ if (caller && !probe) {
   const files = { ...shared };
   for (const [file, apply] of [['models.json', overlayModels], ['settings.json', overlaySettings]]) {
     const path = join(home, file.replace(/json$/, 'overlay.json'));
-    // Only a missing overlay is absent; an unreadable one refuses the launch.
     const text = readOverlay(path);
     if (text === null) continue;
     let overlay;
     // The parser's message quotes the input, so it never reaches the error.
     try { overlay = JSON.parse(text); } catch { refuse(`${path}: invalid JSON`); }
+    if (isObject(overlay) && Object.keys(overlay).length === 0) continue;
     const sharedFile = JSON.parse(shared[file]), sharedModels = JSON.parse(shared['models.json']);
     try {
       const merged = apply(sharedFile, overlay, sharedModels, home);
