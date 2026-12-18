@@ -200,13 +200,26 @@ function Install-NodeMsi($file) {
   try { Set-Content "$St\node-msi.utc" ([DateTime]::UtcNow.ToFileTimeUtc()) }
   catch { Log 'Node MSI completion time unavailable' }
 }
+function Node-ImageVersion($file) {
+  try {
+    $info = $file.VersionInfo
+    foreach ($value in $info.ProductVersion, $info.FileVersion) {
+      if ($value -match '^v?([0-9]+\.[0-9]+\.[0-9]+)(?:\.0)?$') { return [version]$Matches[1] }
+    }
+  } catch { }
+}
 function Check-NodeRuntime {
   $last = "$St\node-runtime.alert"
   $issues = @(
     try {
-      # Only touch the managed file. A process or task path may point at a share,
-      # device or untrusted image. Never expand, probe or run those paths elevated.
       $disk = Get-Item -LiteralPath $NodeExe
+      $managed = Node-ImageVersion $disk
+      # Only read file metadata on fixed drives. Never run discovered images or resolve task paths.
+      $versions = @{}
+      try {
+        $fixed = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -Property DeviceID -OperationTimeoutSec 10 |
+          Select-Object -ExpandProperty DeviceID)
+      } catch { $fixed = @() }
       $stamp = if ($disk.CreationTimeUtc -gt $disk.LastWriteTimeUtc) { $disk.CreationTimeUtc } else { $disk.LastWriteTimeUtc }
       if (Test-Path "$St\node-msi.utc") {
         $installed = [DateTime]::FromFileTimeUtc([long](Get-Content "$St\node-msi.utc" -Raw))
@@ -217,7 +230,19 @@ function Check-NodeRuntime {
           if (++$count -gt 4096) { throw 'limit' }
           $who = "PID $([int]$_.ProcessId)"
           if (-not $_.ExecutablePath) { "$who mapping unreadable" }
-          elseif ($_.ExecutablePath -ne $NodeExe) { "$who alternate Node path, version unknown" }
+          elseif ($_.ExecutablePath -ne $NodeExe) {
+            $path = $_.ExecutablePath
+            if (-not $versions.ContainsKey($path)) {
+              $versions[$path] = $null
+              if ($managed -and $path -match '^([a-z]:)\\(?:[^:]+\\)?node\.exe$' -and $fixed -contains $Matches[1]) {
+                try { $versions[$path] = Node-ImageVersion (Get-Item -LiteralPath $path -ErrorAction Stop) } catch { }
+              }
+            }
+            $version = $versions[$path]
+            if (-not $version) { "$who alternate Node path, version unknown" }
+            elseif ($version.Major -eq $managed.Major -and $version -lt $managed) { "$who alternate Node $version older than managed $managed" }
+            else { Log "Node: $who alternate Node $version (managed $managed), informational" }
+          }
           elseif (-not $_.CreationDate) { "$who start time unreadable" }
           elseif ($_.CreationDate.ToUniversalTime() -lt $stamp) { "$who potentially stale: started before managed MSI completion, image creation or write" }
         }
