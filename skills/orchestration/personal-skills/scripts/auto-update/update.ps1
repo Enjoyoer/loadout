@@ -2,7 +2,7 @@
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
-# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget. Run elevated (the scheduled task uses RunLevel Highest).
+# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget msys2. Run elevated (the scheduled task uses RunLevel Highest).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
@@ -552,6 +552,48 @@ function Publish-Backup($pending, $destination) {
   (Get-Item -LiteralPath $pending).Delete()
 }
 # WinGet --all cannot exclude IDs. Freeze its list, then target only eligible rows.
+function Msys-Busy {
+  foreach ($p in Get-Process) {
+    if ($p.ProcessName -match '^(msys2|mingw|ucrt64|clang64|pacman)' -or
+        $p.Path -match '\\(msys64|msys32|msys2|mingw32|mingw64|ucrt64|clang64)\\') { return $true }
+  }
+  return $false
+}
+function Msys-Pacman($operation) {
+  $out = "$St\pacman.out"; $err = "$St\pacman.err"
+  $cmd = '--noprofile --norc -c "export PATH=/usr/bin LC_ALL=C; exec /usr/bin/pacman ' + $operation + ' </dev/null"'
+  $p = Start-Process $bash -ArgumentList $cmd -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+  $null = $p.Handle
+  if (-not $p.WaitForExit(600000)) {
+    & "$env:WINDIR\System32\taskkill.exe" /PID $p.Id /T /F | Out-Null
+    throw 'pacman timed out; inspect database and cache'
+  }
+  $p.WaitForExit()
+  if ($p.ExitCode -ne 0) { throw "pacman $operation failed: $(Get-Content $err -Tail 1)" }
+  Get-Content $out
+}
+function Msys-Sweep {
+  $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
+  if (-not (Test-Path -LiteralPath $bash)) { return }
+  if ($Mode -eq 'plan') { 'msys2: pacman -Syu (not the WinGet bootstrap installer)'; return }
+  $stamp = "$St\msys2.check"
+  if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
+  [IO.File]::WriteAllText($stamp, '')
+  if (Msys-Busy) { Log 'msys2 busy'; return }
+  $before = @(Msys-Pacman '-Q')
+  if (-not ($before -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime inventory' }
+  Set-Content -LiteralPath "$St\msys2.prior" -Value $before
+  for ($pass = 1; $pass -le 2; $pass++) {
+    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
+    $result = @(Msys-Pacman '-Syu --noconfirm') + @(Get-Content "$St\pacman.err")
+    $after = @(Msys-Pacman '-Q')
+    if (-not ($after -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime after update' }
+    $moved = @(Compare-Object $before $after | Where-Object SideIndicator -eq '=>').Count
+    Log "msys2 pass=$pass packages changed since start=$moved"
+    if (($before -match '^msys2-runtime ')[0] -eq ($after -match '^msys2-runtime ')[0] -and
+        -not ($result -match 'restart.*(shell|MSYS2)|MSYS2.*(closed|terminated)|close.*MSYS2|terminate.*MSYS2')) { break }
+  }
+}
 function Winget-Rows($lines) {
   $header = $null; $explicit = $false
   foreach ($line in $lines) {
@@ -577,11 +619,9 @@ function Winget-Hold($id) {
     'cliproxy|tunnel|cloudflared|bridge|openssh|tailscale|rustdesk|nodejs|python|(^|\.)(bun|node)($|\.)|paseo\.cli' { return 'guarded runtime or access' }
     'docker|virtualbox|vmware|hyper-v|hyperv|sandbox|\.wsl|subsystemforlinux|qemu|podman|rancherdesktop|virtualization' { return 'virtualization' }
     'amnezia' { return 'separate owner' }
-    '^ClashVergeRev.ClashVergeRev$' { return 'owner uninstalling' }
-    '^Ollama.Ollama$' { return 'owner uninstalling' }
     'roblox|rsilauncher|modrinth|specialk|bettergi|anticheat|gameinput|ubisoft|epicgames|steam|battle.net|riotgames' { return 'game' }
     'icue|ghub|fancontrol|pawnio|openrgb|physx|driver|nvidia|radeon|geforce|powerpanel|hwinfo|presentmon|gpu-z' { return 'hardware' }
-    '(^|\.)(preview|beta|insider|nightly)|^msys2\.' { return 'installer review' }
+    '(^|\.)(preview|beta|insider|nightly)' { return 'installer review' }
   }
 }
 function Winget-Busy($id) {
@@ -654,6 +694,7 @@ function Winget-Sweep {
   $rows = Winget-Rows $lines
   foreach ($row in $rows) {
     $id=$row.Id; $old=$row.Old; $new=$row.New; $hold=Winget-Hold $id
+    if ($id -eq 'MSYS2.MSYS2') { continue }
     if ($row.Explicit -and -not $hold -and $id -ne 'Google.AndroidStudio') { $hold='installer review' }
     if ($id -in $pythonPackages) {
       try { $new = Python-Patch $id $old $new } catch {
@@ -768,10 +809,13 @@ if ($Mode -eq 'run') {
     try { Check-NodeRuntime } catch { Log 'Node runtime alert state unavailable' }
   }
   if (-not $Only.Count -or $Only -contains 'codex') { Check-CodexParity }
-  if ($Only.Count -ne 1 -or $Only[0] -ne 'winget') { Reload-Idle }
+  if (-not $Only.Count -or @($Only | Where-Object { $_ -notin 'winget','msys2' }).Count) { Reload-Idle }
 }
 if ((-not $Only.Count -or $Only -contains 'winget') -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
   try { Winget-Sweep } catch { if ($Mode -eq 'run') { Once 'winget inventory' "WinGet sweep incomplete: $_" } else { throw } }
+}
+if (-not $Only.Count -or $Only -contains 'msys2') {
+  try { Msys-Sweep } catch { if ($Mode -eq 'run') { Once 'msys2 sweep' "MSYS2 sweep incomplete: $_" } else { throw } }
 }
 if ($Mode -eq 'run') { Flush }
 exit 0

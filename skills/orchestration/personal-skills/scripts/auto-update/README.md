@@ -39,7 +39,7 @@ weekdays 08:00 to 09:30 America/New_York.
 
 ### Package sweeps
 
-A full run includes `homebrew` (macOS), `winget` (Windows), or `apt` and `snap` (Linux, if installed).
+A full run includes `homebrew` (macOS), `winget` and `msys2` (Windows), or `apt` and `snap` (Linux, if installed).
 Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`). Plans show candidates,
 not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
 lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
@@ -63,6 +63,11 @@ No application launch, force-quit or automatic reboot. Process matching is best 
   the system SSH client connects via `UPDATE_PM_HOST` (`ssh://alias`); the relay must already trust and
   reach the Windows computer by its machine name. Failed preflight defers; a failed post-check triggers
   the previous-version recovery above.
+- **MSYS2:** skip the WinGet bootstrap installer. For the default `\msys64` installation on the system
+  drive, wait for MSYS2, MinGW, UCRT64 and Clang64 processes to exit. Run `pacman -Syu --noconfirm`
+  through a fresh noninteractive Bash, once more after a runtime change or shell restart request.
+  Each command has a ten-minute timeout. Save `pacman -Q` in `msys2.prior` and log the cumulative
+  changed package count per pass. Recovery uses the pacman cache, not automatic rollback.
 - **apt:** noninteractive, manually installed upgradable packages only. Respect apt holds, simulate an isolated
   upgrade, save the exact old .deb from cache or repository first, then verify dpkg status and version.
   A missing rollback archive blocks installation. **snap:** refresh stable snaps individually, verify the
@@ -75,7 +80,7 @@ Never sweep the following. These exclusions also apply where a tool has a separa
 - Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. AmneziaVPN: VPN owner.
 - Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.
   Games, launchers and anti-cheat (Roblox, RSI, Modrinth, Special K, BetterGI): skip.
-- Sign-in, licence clicks, elevation, restart requirements, MSYS2 and other unapproved explicit-target installers: stage for review
+- Sign-in, licence clicks, elevation, restart requirements and unapproved explicit-target installers: stage for review
   in the deduplicated Config outbox, not unattended interaction. Linux kernel and firmware changes stay
   with system maintenance.
 
