@@ -1923,9 +1923,13 @@ class OpcDeliveryTest(unittest.TestCase):
               for (const model of ['gemini-4-neon', 'grok-4.7'])
                 assert.throws(() => requireBrowserModel(kind, model, 'Terra'), /browser-provider/);
             }
+            const skipped = await resolveWorkerRoute({taskClass:'code', catalog, meters:meters(), refusedPool:'codex'});
+            assert.equal(skipped.rungId, 'CODE-ORD-3');
             // Explicit, named and preserved rows remain outside the ladders.
             const owner = { role: 'worker', source: 'owner-explicit', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false };
             assert.equal((await resolveWorkerRoute({ taskClass: 'research', ownerRoute: owner, catalog: full })).rowId, 'OWNER');
+            await assert.rejects(resolveWorkerRoute({taskClass:'research', ownerRoute:owner, catalog:full, refusedPool:'codex'}), /refused pool codex/);
+            await assert.rejects(resolveWorkerRoute({taskClass:'pm', named:'unstuck', catalog:full, refusedPool:'claude'}), /refused pool claude/);
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', named: 'unstuck', catalog: full })).rowId, 'PM-UNSTUCK');
             assert.equal((await resolveWorkerRoute({ taskClass: 'pm', project: 'local-ai', catalog })).rowId, 'PM-P-LOCAL-AI');
             assert.equal((await resolveWorkerRoute({ taskClass: 'code', scope: 'preserved', catalog: full })).rowId, 'CP');
@@ -2559,6 +2563,9 @@ class OpcDeliveryTest(unittest.TestCase):
             const devinAt = Date.now();
             writeOwner(devinPath, {{ ready: true, as_of: new Date(devinAt - 5_000).toISOString(),
               expires_at: new Date(devinAt + 175_000).toISOString(), retry_at: null }});
+            const refused = runCli(['--class', 'code', '--scope', 'preserved', '--refused-pool', 'claude', '--catalog', catalogPath]);
+            assert.notEqual(refused.status, 0);
+            assert.match(refused.stderr, /refused pool claude/);
             const preload = {json.dumps(str(root / 'fake-platform.mjs'))};
             // As in the Windows bundle-reader check, stand in for the system ACL read so win32 sees the same fixture.
             writeFileSync(preload, `import cp from 'node:child_process';

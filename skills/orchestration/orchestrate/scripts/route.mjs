@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import {
-  reviewFamily, canonicalWorkerClass, CURSOR_OVERFLOW_SOURCE, overflowByModel, overflowByProvider,
+  reviewFamily, isClaudeModel, isGptOrWebRoute, canonicalWorkerClass, CURSOR_OVERFLOW_SOURCE, overflowByModel, overflowByProvider,
   rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, launcherChain, OFF_PACE_CLASSES,
   isOpnBrowserRoute, launchFastMode, legacySolReviewShape, localDaemonId, ladderRule,
@@ -648,7 +648,23 @@ function persistentRequest(catalog, now) {
   return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
     '--json', '-s', 'workspace-write', '-m', model, '-c', 'model_reasoning_effort="' + effort + '"', '-']) });
 }
+function checkRefusedPool({ provider, route }, refusedPool, catalog) {
+  if (refusedPool == null) return;
+  // Native Antigravity has its own quota even when the model is Opus or Sonnet.
+  const surface = provider.split('/')[0];
+  const pool = surface !== 'pi' ? surface : isClaudeModel(route.model) ? 'claude'
+    : isGptOrWebRoute(route, catalog) ? 'codex' : null;
+  if (!pool) throw Error('hold: cannot exclude refused pool ' + refusedPool + ' for ' + provider);
+  if (pool === refusedPool) throw Error('hold: refused pool ' + pool + ' for ' + provider);
+}
+
 async function resolveInScope(options) {
+  const decision = await selectInScope(options);
+  checkRefusedPool(decision, options.refusedPool, options.catalog);
+  return decision;
+}
+
+async function selectInScope(options) {
   let { taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
     scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null,
     meters = null, pushingAgent = null, cwd, anchor = null, liveCatalog = false, refusedPool = null } = options;
@@ -1031,8 +1047,11 @@ async function main(argv, cwd) {
   const task = flags.task && flags.lane ? readTask(resolve(flags.task)) : null;
   const fallback = flags['fallback-of'] || flags['fallback-agent'] ? {of: flags['fallback-of'], agentId: flags['fallback-agent']} : null;
   if (fallback && (!task || !flags['fallback-of'] || !flags['fallback-agent'] || task.routes?.[flags.lane])) throw Error('fallback requires a task, a new lane, --fallback-of and --fallback-agent');
+  const refusedPool = flags['refused-pool'];
+  if (refusedPool && !['claude', 'codex'].includes(refusedPool)) throw Error('invalid refused pool');
   if (task?.routes && Object.hasOwn(task.routes, flags.lane)) {
     const out = replayLane(task.routes[flags.lane], flags.lane, kind === 'main-pm' ? { ...flags, class: kind } : flags, ownerRoute, null);
+    checkRefusedPool(out, refusedPool);
     const note = out.reasonHistorical ? ' (recorded reason; launches Fast off, decision 452)' : '';
     return withBench(flags, { out, summary: humanSummaryLine(flags.lane, out, true) + note });
   }
@@ -1040,9 +1059,8 @@ async function main(argv, cwd) {
   if (flags.task && ['main-pm', 'pm', 'opn-browser'].includes(kind)) {
     throw Error(`${flags.class} is a resolver-only policy and cannot be recorded as a managed Worker lane`);
   }
-  const pushingAgent = flags['pushing-agent'], refusedPool = flags['refused-pool'];
+  const pushingAgent = flags['pushing-agent'];
   if (pushingAgent && (!Object.hasOwn(primaryRows, kind) || !launcherId(pushingAgent))) throw Error('expected review pushing agent id');
-  if (refusedPool && !['claude', 'codex'].includes(refusedPool)) throw Error('invalid refused pool');
   const nativePm = kind === 'main-pm' && ownerRoute?.model.startsWith('antigravity/') ||
     !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
   const namedFable = kind === 'main-pm' && [fablePin.model, fablePin.provider].includes(ownerRoute?.model);
