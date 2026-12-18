@@ -37,20 +37,34 @@ keep() {  # keep PREFIX A B: remove PREFIX* other than PREFIX{A,B} (exactly one 
   local e; for e in "$1"*; do case ${e#"$1"} in "$2"|"$3") ;; *) pgrep -f "$e" >/dev/null || rm -rf "$e" ;; esac; done
 }
 gh_latest() { version_get "https://api.github.com/repos/$1/releases/latest" | json 'j.tag_name.replace(/^v/,"")'; }
+recent() {
+  local m
+  [[ -e $1 ]] || return 1
+  if [[ $OS == Darwin ]]; then m=$(stat -f %m "$1") || return 1
+  else m=$(stat -c %Y "$1") || return 1; fi
+  (( $(date +%s) - m < $2 ))
+}
 # Read one snapshot even when a plan overlaps a run. Never reuse on network errors.
 version_get() (
-  local key cache tmp status validator= headers=()
+  local key cache tmp status validator
   key=$(printf %s "$1" | sha -) || return 1
   cache=$ST/version.$key
-  if [[ -s $cache ]] && exec 3<"$cache" && IFS= read -r validator <&3; then
-    headers=(-H "$validator")
-  fi
   tmp=$(mktemp -d "$ST/request.XXXXXXXX") || return 1
   trap 'rm -rf "$tmp"' EXIT
-  status=$(curl -fsS -m 30 -D "$tmp/head" -o "$tmp/body" -w '%{http_code}' \
-    ${headers[@]+"${headers[@]}"} "$1") || return 1
+  request() { curl -fsS -m 30 -D "$tmp/head" -o "$tmp/body" -w '%{http_code}' "$@"; }
+  if recent "$cache" 21600 && exec 3<"$cache" && IFS= read -r validator <&3 && [[ -n $validator ]]; then
+    status=$(request -H "$validator" "$1") || status=error
+    if [[ $status == 304 ]] && cat <&3 > "$tmp/saved" && [[ -s $tmp/saved ]]; then
+      cat "$tmp/saved"; return
+    fi
+    if [[ $status != 200 || ! -s $tmp/body ]]; then
+      rm -f "$cache" "$tmp/body"
+      status=$(request "$1") || return 1
+    fi
+  else
+    status=$(request "$1") || return 1
+  fi
   case $status in
-    304) [[ -n $validator ]] && cat <&3 ;;
     200)
       [[ -s $tmp/body ]] || return 1
       awk '{sub(/\r$/, "")} /^HTTP\// {tag=date=""}
@@ -93,6 +107,9 @@ update() {
   log "$t installed=$cur latest=${new:-?}"
   if [[ -z $new ]] || ! newer "$new" "$cur" || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
+  local retry
+  retry=$ST/stage-failed.$(printf '%s %s' "$t" "$new" | sha -) || return 1
+  recent "$retry" 21600 && return 0
   if [[ $f == brew && $F == node ]]; then
     # Keep the link journal and health check in the same process as the switch.
     step brew_node_apply "$cur" "$new"; rc=$?
@@ -100,7 +117,7 @@ update() {
     case $rc in
       0) log "$t $cur -> $new ok" ;;
       10|11) echo "$t $new" >> "$ST/failed"; say "$t $new: $result" ;;
-      *) once "stage $t $new" "$t $new not installed: $result" ;;
+      *) touch "$retry"; once "stage $t $new" "$t $new not installed: $result" ;;
     esac
     return 0
   fi
@@ -114,7 +131,7 @@ update() {
     fi
   fi
   step "${f}_stage" "$cur" "$new"; rc=$?
-  if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
+  if [[ $rc != 0 ]]; then touch "$retry"; once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
   step "${f}_apply" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
@@ -550,14 +567,19 @@ if [[ $MODE == run ]]; then
   if ! mkdir "$K" 2>/dev/null; then
     # Missing pid can mean a concurrent start is still publishing it.
     owner=$(cat "$K/pid" 2>/dev/null)
-    [[ -n $owner || -n $(find "$K" -maxdepth 0 -mmin +1 -print) ]] || exit 0
+    if [[ -z $owner ]] && recent "$K" 120; then exit 0; fi
     kill -0 "$owner" 2>/dev/null && exit 0
-    mkdir "$K/reclaim" 2>/dev/null || exit 0
+    if ! mkdir "$K/reclaim" 2>/dev/null; then
+      recent "$K/reclaim" 120 && exit 0
+      rmdir "$K/reclaim" 2>/dev/null && mkdir "$K/reclaim" 2>/dev/null || exit 0
+    fi
     if [[ $(cat "$K/pid" 2>/dev/null) != "$owner" ]]; then rmdir "$K/reclaim"; exit 0; fi
     rm -rf "$K"; mkdir "$K" 2>/dev/null || exit 0
   fi
   trap 'rm -rf "$K"' EXIT; echo $$ > "$K/pid" || exit 1
+  if [[ $# == 0 ]] && recent "$ST/last-check" 300; then exit 0; fi
   sleep $((RANDOM % 6)); stopped && exit 0
+  if [[ $# == 0 ]]; then touch "$ST/last-check"; fi
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 # An explicit formula selects that keg even when it is not in the scheduler list.

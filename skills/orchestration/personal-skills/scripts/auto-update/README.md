@@ -14,7 +14,8 @@ Busy agents, including those with running background jobs, wait for the next run
 
 `plan` prints tool, installed and latest without installing or notifying. Both modes refresh version metadata.
 The scheduler starts `run` every 15 minutes and on startup or reconnect where supported. Overlapping runs skip
-on the host lock. A run waits a random 0 to 5 seconds before checking sources; plans do not wait.
+on the host lock. After locking, a full run skips if the previous full check started less than five minutes
+ago (`last-check`). Explicit tool selections bypass this debounce. A run waits a random 0 to 5 seconds before checking sources; plans do not wait.
 Shared services (`cpa`, `paseo`, `rustdesk`, `tailscale`) restart in the same run. On macOS and Linux they skip
 weekdays 08:00 to 09:30 America/New_York.
 
@@ -57,9 +58,12 @@ State: `${XDG_STATE_HOME:-~/.local/state}/loadout/update/` (`%LOCALAPPDATA%\load
 `backup/`, `stage/`, `failed` (versions never retried), `said`, and `outbox.<project>` for lines not yet delivered.
 Direct HTTP version checks store the validator and response together in `version.<URL hash>`. They send
 `If-None-Match` (or `If-Modified-Since`) when available and reuse the body only on HTTP 304, never on failure.
-Endpoints without validators get a normal GET. npm uses its own registry cache and revalidation. Downloads and
+After six hours the next request is unconditional. A failed conditional check or a 304 without a cached body
+drops the snapshot and retries once without a validator. Endpoints without validators get a normal GET. npm uses its own registry cache and revalidation. Downloads and
 checksum checks still run only for an eligible update. A cached version is compared again, so a deferred
 restart can proceed on the next eligible run without retrying failed versions or repeating alerts.
+A staging failure writes a `stage-failed.*` stamp for that tool and version. Staging can retry after six hours;
+a newer version is eligible immediately. This does not apply to Windows busy-process deferrals.
 
 Stop one host with a `STOP` file there. Stop every host with `auto-update/switch.json` in the fleet directory set to
 anything but `"apply": "allowed"`; the fleet push copies it.
@@ -90,36 +94,30 @@ and use the service's own restart procedure only when idle. A different copy is 
 
 ## Scheduling
 
-Run from this directory. Preserve any site-specific environment variables when replacing an existing job.
-On macOS, watch the system resolver file as a best-effort signal for network changes. A reconnect with no
-resolver rewrite can wait for the timer. Do not use `KeepAlive.NetworkState`: it is not a reconnect trigger.
+Change the existing schedulers in place when the updater is idle. Keep the installed command and environment.
 
-macOS (LaunchAgent; `AbandonProcessGroup` keeps a daemon the run restarted alive after it exits):
+macOS: edit only the timing and trigger keys, preserving `ProgramArguments`, `EnvironmentVariables` and
+`AbandonProcessGroup`. The resolver file is a best-effort network signal; reconnects without a rewrite wait
+for the timer. Do not use `KeepAlive.NetworkState`: it is not a reconnect trigger.
 
 ```sh
-cat > ~/Library/LaunchAgents/com.loadout.auto-update.plist <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>com.loadout.auto-update</string>
-<key>ProgramArguments</key><array><string>/bin/bash</string><string>$PWD/update.sh</string><string>run</string></array>
-<key>EnvironmentVariables</key><dict><key>HOME</key><string>$HOME</string></dict>
-<key>StartInterval</key><integer>900</integer>
-<key>RunAtLoad</key><true/>
-<key>WatchPaths</key><array><string>/var/run/resolv.conf</string></array>
-<key>AbandonProcessGroup</key><true/>
-<key>StandardOutPath</key><string>/dev/null</string><key>StandardErrorPath</key><string>/dev/null</string>
-</dict></plist>
-EOF
-launchctl bootout gui/$(id -u)/com.loadout.auto-update 2>/dev/null
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.loadout.auto-update.plist
+(
+  set -e
+  plist=~/Library/LaunchAgents/com.loadout.auto-update.plist
+  plutil -replace StartInterval -integer 900 "$plist"
+  plutil -insert RunAtLoad -bool YES "$plist" 2>/dev/null || plutil -replace RunAtLoad -bool YES "$plist"
+  plutil -extract WatchPaths xml1 -o - "$plist" >/dev/null 2>&1 || plutil -insert WatchPaths -array "$plist"
+  plutil -extract WatchPaths xml1 -o - "$plist" | grep -Fq '<string>/var/run/resolv.conf</string>' ||
+    plutil -insert WatchPaths.0 -string /var/run/resolv.conf "$plist"
+  plutil -lint "$plist"
+  launchctl bootout gui/$(id -u)/com.loadout.auto-update 2>/dev/null || true
+  launchctl bootstrap gui/$(id -u) "$plist"
+)
 ```
 
-Linux (systemd user timer):
+Linux: replace only the user timer. Leave the existing service, including its `ExecStart` and environment, intact.
 
 ```sh
-mkdir -p ~/.config/systemd/user
-printf '[Service]\nType=oneshot\nKillMode=process\nExecStart=/bin/bash %s/update.sh run\n' "$PWD" > ~/.config/systemd/user/loadout-auto-update.service
 printf '[Timer]\nOnBootSec=1min\nOnUnitActiveSec=15min\nRandomizedDelaySec=30s\nPersistent=false\n[Install]\nWantedBy=timers.target\n' > ~/.config/systemd/user/loadout-auto-update.timer
 systemctl --user daemon-reload && systemctl --user enable loadout-auto-update.timer && systemctl --user restart loadout-auto-update.timer
 ```
@@ -138,11 +136,11 @@ Windows (elevated PowerShell; the interactive task needs a signed-in user, so lo
 The connect trigger uses NetworkProfile event 10000 when its operational log is enabled:
 
 ```powershell
-$a = New-ScheduledTaskAction powershell.exe "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PWD\update.ps1`" run"
+$task = Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\' -ErrorAction Stop
 $t = @(
   New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
   New-ScheduledTaskTrigger -AtStartup
-  New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  New-ScheduledTaskTrigger -AtLogOn -User $task.Principal.UserId
 )
 $channel = 'Microsoft-Windows-NetworkProfile/Operational'
 $logInfo = Get-WinEvent -ListLog $channel -ErrorAction SilentlyContinue
@@ -150,10 +148,10 @@ if ($logInfo -and $logInfo.IsEnabled) {
   $query = "<QueryList><Query Id='0' Path='$channel'><Select Path='$channel'>*[System[EventID=10000]]</Select></Query></QueryList>"
   $t += New-CimInstance -ClientOnly -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_TaskEventTrigger -Property @{ Enabled = $true; Subscription = $query }
 }
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew
-$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
-Register-ScheduledTask loadout-auto-update -Action $a -Trigger $t -Settings $settings -Principal $p -Force
+$settings = $task.Settings
+$settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew).MultipleInstances
+Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Trigger $t -Settings $settings
 ```
 
-Start one run now: `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
+The action and principal stay unchanged. To trigger a check (subject to the five-minute debounce): `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
 `systemctl --user start loadout-auto-update`, or `Start-ScheduledTask loadout-auto-update`.

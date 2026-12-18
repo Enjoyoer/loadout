@@ -28,20 +28,41 @@ Add-Type -AssemblyName System.Net.Http
 $http = [Net.Http.HttpClient]::new()
 $http.Timeout = [TimeSpan]::FromSeconds(30)
 $http.DefaultRequestHeaders.UserAgent.ParseAdd('loadout-updater/1.0')
+function Recent($path, $seconds) {
+  [IO.File]::GetLastWriteTimeUtc($path) -gt [DateTime]::UtcNow.AddSeconds(-$seconds)
+}
 function Version-Get($url) {
   $hash = [Security.Cryptography.SHA256]::Create()
   try { $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($url))) } finally { $hash.Dispose() }
   $file = Join-Path $St "version.$key"
-  $cached = try { Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null }
-  $req = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $url)
+  $cached = $null
+  if (Recent $file 21600) {
+    try {
+      $entry = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($entry.PSObject.Properties['body'] -and $entry.body -is [string] -and $entry.body.Length) { $cached = $entry }
+    } catch { $cached = $null }
+    if (-not $cached) { Remove-Item $file -ErrorAction SilentlyContinue }
+  }
   $res = $null
   try {
-    if ($cached -and $cached.body) { $req.Headers.Add($cached.header, [string]$cached.value) }
-    $res = $http.SendAsync($req).GetAwaiter().GetResult()
-    if ($res.StatusCode -eq 304 -and $cached) { return $cached.body }
-    if ($res.StatusCode -ne 200) { throw "metadata HTTP $($res.StatusCode)" }
-    $body = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-    if (-not $body) { throw 'empty metadata' }
+    # Only a failed conditional fetch gets a second, unconditional attempt.
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+      $req = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $url)
+      try {
+        if ($cached) { $req.Headers.Add($cached.header, [string]$cached.value) }
+        $res = $http.SendAsync($req).GetAwaiter().GetResult()
+        if ($res.StatusCode -eq 304 -and $cached) { return $cached.body }
+        if ($res.StatusCode -ne 200) { throw "metadata HTTP $($res.StatusCode)" }
+        $body = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        if (-not $body) { throw 'empty metadata' }
+        break
+      } catch {
+        if (-not $cached) { throw }
+        if ($res) { $res.Dispose(); $res = $null }
+        $cached = $null
+        Remove-Item $file -ErrorAction SilentlyContinue
+      } finally { $req.Dispose() }
+    }
     if ($res.Headers.ETag) { $header = 'If-None-Match'; $value = $res.Headers.ETag.ToString() }
     elseif ($res.Content.Headers.LastModified) {
       $header = 'If-Modified-Since'; $value = $res.Content.Headers.LastModified.ToString('R')
@@ -50,7 +71,7 @@ function Version-Get($url) {
     [IO.File]::WriteAllText("$file.$PID", $snapshot)
     Move-Item "$file.$PID" $file -Force
     $body
-  } finally { $req.Dispose(); if ($res) { $res.Dispose() } }
+  } finally { if ($res) { $res.Dispose() } }
 }
 function Gh-Get($repo, $tag, $name, $out) {  # a release asset, checked against GitHub's sha256 digest
   $a = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -TimeoutSec 30).assets | Where-Object name -eq $name
@@ -391,8 +412,11 @@ if ($Mode -eq 'run') {
   function Stopped { (Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"') }
   if (Stopped) { Log "stopped by $St\STOP or $sw"; exit 0 }
   try { $lock = [IO.File]::Open("$St\update.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
+  $stamp = Join-Path $St 'last-check'
+  if (-not $Only.Count -and (Recent $stamp 300)) { exit 0 }
   Start-Sleep -Seconds (Get-Random -Maximum 6)
   if (Stopped) { exit 0 }
+  if (-not $Only.Count) { [IO.File]::WriteAllText($stamp, '') }
   if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 5MB) { Move-Item $Log "$Log.1" -Force }
   Get-ChildItem "$S\*.old" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Flush
 } elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
@@ -404,7 +428,16 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 
   if ($Mode -eq 'plan') { '{0,-12} {1,-14} {2}' -f $name, $c, $(if ($n) { $n } else { '?' }); continue }
   Log "$name installed=$c latest=$n"
   if (-not $n -or -not (Newer $n $c) -or (Has "$St\failed" "$name $n")) { continue }
-  try { & $t.stage $c $n } catch { Log "$name stage: $_"; if ("$_" -notlike 'LATER:*') { Once "stage $name $n" "$name $n not installed, staging failed: $_" }; continue }
+  $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
+  if (Recent $retry 21600) { continue }
+  try { & $t.stage $c $n } catch {
+    Log "$name stage: $_"
+    if ("$_" -notlike 'LATER:*') {
+      [IO.File]::WriteAllText($retry, '')
+      Once "stage $name $n" "$name $n not installed, staging failed: $_"
+    }
+    continue
+  }
   try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok"; continue } catch { $why = "$_"; Log "$name failed: $why" }
   Add-Content "$St\failed" "$name $n"
   try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
