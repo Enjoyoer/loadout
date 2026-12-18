@@ -335,8 +335,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-ladders.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4718,
-      "sha256": "c6db30937bdd8bf292f402dbe83ea822cf5d51c68dfc19cacee049b9be2c32f0"
+      "bytes": 5024,
+      "sha256": "3b330bdd4a6fe8a098022fafbe4c836967959991ceb564d5c9b5195d81f5b851"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-meters.mjs",
