@@ -618,6 +618,7 @@ function Msys-Pacman($operation,[bool]$commit=$false) {
 }
 function Sweep-Failure($manager,$failure) {
   $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '( exit -?\d+):[\s\S]*','$1' -replace '[\r\n]+',' '
+  if ($reason -like 'no unique rollback cache for *') { $reason = 'missing rollback cache' }
   Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
 }
 function Msys-Sweep {
@@ -651,7 +652,23 @@ function Msys-Sweep {
       $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
         $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
       })
-      if ($archive.Count -ne 1) { Log "msys2 prior $($old[0]) has no unique cached package; no rollback for it"; continue }
+      if (-not $archive.Count) {
+        # MSYS2 keeps prior builds on its repository; pacman verifies the .sig on rollback.
+        foreach ($arch in 'x86_64','any') {
+          $name = "$package-$version-$arch.pkg.tar.zst"
+          $dest = "$env:SystemDrive\msys64\var\cache\pacman\pkg\$name"
+          try {
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name" -OutFile $dest
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name.sig" -OutFile "$dest.sig"
+            $archive = @(Get-Item -LiteralPath $dest); break
+          } catch { Remove-Item -LiteralPath $dest,"$dest.sig" -Force -ErrorAction SilentlyContinue }
+        }
+      }
+      if ($archive.Count -ne 1) {
+        # The shell, runtime and package manager must stay restorable from inside MSYS2.
+        if ($package -match '^(msys2-runtime|bash|pacman|filesystem|coreutils|libzstd|zstd|libarchive|gnupg)$') { throw "no unique rollback cache for $($old[0])" }
+        Log "msys2 prior $($old[0]) has no unique cached package; no rollback for it"; continue
+      }
       $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
     }
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
