@@ -2,8 +2,10 @@
 
 One script per host, started by the host's scheduler, brings every stack tool to its latest stable release. For each
 tool it compares the installed version with the latest, keeps the replaced version as the one backup, upgrades, checks
-health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
-version, and nothing on success. A version that failed is not tried again; the next release is.
+health, and on a failed check rolls back once. It alerts the owning PM immediately on failed updates, failed rollbacks or lost access.
+Skips, holds and staging deferrals go to the log. At the end of a run, a nonempty sorted set different
+from the last summary goes to the host outbox as one line, at most once per 24 hours. The file
+`skip-summary` stores that set and its modification time records when it was queued. A version that failed is not tried again; the next release is.
 
 Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
@@ -42,21 +44,28 @@ weekdays 08:00 to 09:30 America/New_York.
 A full run includes `homebrew` (macOS), `winget` and `msys2` (Windows), or `apt` and `snap` (Linux, if installed).
 Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`). Plans show candidates,
 not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
-lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
+lock, STOP and fleet switch as the 15-minute run. Below 10% free on the system volume, each manager
+skips its sweep without advancing the stamp and reports the free percentage in the skip summary. Sweeps skip the weekday restart window above. They
 record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
 No application launch for verification, forced exit of pre-existing apps or automatic reboot. Windows
 stops new post-install relaunches as described below. The SSH exception can interrupt sessions.
 Process matching is best effort, not an installer sandbox.
 
 - **Homebrew:** unpinned formulae (including ripgrep and fd) use the previous-keg transaction below,
-  linkage and a same-name binary's `--version` when supported before upgrade. Defer multi-package plans so
-  dependencies get their own checks. Skip version decreases and runtime dependencies recorded in the installed
+  `brew list --versions`, active keg, receipt and `brew linkage --test`, not a guessed executable.
+  Failed steps log their last stderr line, including linkage diagnostics. Defer multi-package plans and bottles
+  whose runtime dependencies need to move back to a published series. A lower formula version is eligible
+  only when Homebrew raised `version_scheme` since the installed receipt and confirms that exact target.
+  After a successful sweep under the lock, run only the cache phase of `brew cleanup --prune=all` and log
+  GiB freed. This clears downloads without cleaning kegs or running autoremove. Skip dependencies in the installed
   receipts of held, pinned or separately managed kegs. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
   latest releases. Only idle single-app bundles with simple artifacts use `--no-quit`; save the app and
   Caskroom metadata and verify bundle version and signature. Complex installers need review.
 - **WinGet:** `upgrade --all` has no exclusion flag. Enumerate the winget source once and run silent,
   noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
-  versions. Skip missing installation directories and defer if a process image or loaded module is under
+  versions. For a missing location, look for one uninstall entry across machine and user registry views
+  by product code or, without a code, exact display name. Use its install directory or an existing local
+  uninstaller's parent. Skip unknown or shared roots and defer if a process image or loaded module is under
   the installation directory. Stage shared runtimes (Visual C++, .NET, Windows App Runtime) and reboot
   results for review. Stop pre-install commands after 90 seconds; alert but never kill an installer after
   ten minutes. Require the exact ID to be installed with no applicable upgrade remaining, not an exact
@@ -96,10 +105,10 @@ Never sweep the following. These exclusions also apply where a tool has a separa
 - CLIProxyAPI, bridges, tunnels, other OpenSSH packages, Chrome Remote Desktop, Tailscale and RustDesk: protect remote access.
   Node, Bun and Python outside the Windows patch paths above: live runtimes. Paseo on Linux: CLI/daemon owner.
 - Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. AmneziaVPN: VPN owner.
-- Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.
+- Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): hold for review.
   Games, launchers and anti-cheat (Roblox, RSI, Modrinth, Special K, BetterGI): skip.
 - Sign-in, licence clicks, elevation, restart requirements and unapproved explicit-target installers: stage for review
-  in the deduplicated Config outbox, not unattended interaction. Linux kernel and firmware changes stay
+  in the daily skip summary, not unattended interaction. Linux kernel and firmware changes stay
   with system maintenance.
 
 ### Guarded updates
@@ -299,7 +308,7 @@ rollback. Stage installers requiring interaction; never retry in interactive mod
 Before upgrade or rollback, inspect the exact WinGet version. Download executable installers for PE
 inspection. Stage console or unrecognized installers and self-installers (TaskSlinger or manifests with
 `--internal-install`) for review. Portable binaries are copied, not run. After an idle package's installer
-exits, stop and report new processes in its installation directory in the updater's interactive session.
+exits, stop and log new processes in its installation directory in the updater's interactive session.
 Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
 and after its existing service delay, preserving pre-existing roles and the server.
 

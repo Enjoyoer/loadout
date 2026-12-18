@@ -15,6 +15,19 @@ function Log($m) { Add-Content $Log ('{0} {1}' -f [DateTime]::UtcNow.ToString('s
 function Say($m, $p = $(if ($env:UPDATE_PM_PROJECT) { $env:UPDATE_PM_PROJECT } else { 'config' })) { Add-Content "$St\outbox.$p" "[auto-update $env:COMPUTERNAME] $m"; Log "say: $m" }
 function Has($f, $line) { (Test-Path $f) -and @(Get-Content $f) -contains $line }
 function Once($k, $m) { if (-not (Has "$St\said" $k)) { Add-Content "$St\said" $k; Say $m } }
+$skips = @{}
+function Skip-Package($package,$reason) {
+  $skips[$package] = "$package ($reason)" -replace '[\r\n]+',' '
+  Log $skips[$package]
+}
+function Send-Skips {
+  $last = "$St\skip-summary"
+  if (-not $skips.Count -or (Recent $last 86400)) { return }
+  $line = ($skips.Values | Sort-Object) -join '; '
+  if ((Test-Path $last) -and [IO.File]::ReadAllText($last) -ceq $line) { return }
+  Say "$($skips.Count) packages not updated: $line"
+  [IO.File]::WriteAllText($last,$line)
+}
 function X {  # X EXE ARGS: a native command; throws on a nonzero exit (PS 5.1 makes native stderr an error under Stop).
   # No named parameters, so an argument such as -e can never bind to one.
   $exe = $args[0]; $rest = @($args | Select-Object -Skip 1); $ErrorActionPreference = 'Continue'; $o = @(& $exe @rest 2>&1 | ForEach-Object { "$_" })
@@ -621,25 +634,32 @@ function Sweep-Failure($manager,$failure) {
   if ($reason -like 'no unique rollback cache for *') { $reason = 'missing rollback cache' }
   Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
 }
+function Sweep-Space($manager) {
+  $volume = [IO.DriveInfo]::new($env:SystemDrive)
+  $pct = [math]::Floor(100.0 * $volume.AvailableFreeSpace / $volume.TotalSize)
+  if ($pct -lt 10) { Skip-Package $manager "low disk $pct% free"; return $false }
+  return $true
+}
 function Msys-Sweep {
   $script:sweepTarget = 'inventory'
   $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
   if (-not (Test-Path -LiteralPath $bash)) { return }
   if ($Mode -eq 'plan') { 'msys2: standard user only, cached rollback required'; return }
+  if (-not (Sweep-Space MSYS2)) { return }
   if (Elevated) {
-    Once 'msys2 elevated' 'MSYS2 skipped: run the msys2 selector as a standard user'; return
+    Skip-Package MSYS2 'run as standard user'; return
   }
   $stamp = "$St\msys2.check"
   if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
   [IO.File]::WriteAllText($stamp, '')
-  if (Msys-Busy) { Log 'msys2 busy'; return }
+  if (Msys-Busy) { Skip-Package MSYS2 'busy'; return }
   $ignore = "--ignore '*python*,*nodejs*,*npm*,bun,*-bun,*openssh*,*tailscale*,*rustdesk*,*paseo*,*proxy*,*bridge*,*tunnel*,*cloudflared*,*docker*,*driver*,*qemu*,*virtualbox*,*amnezia*'"
   $before = @(Msys-Pacman '-Q')
   if (-not ($before -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime inventory' }
   Set-Content -LiteralPath "$St\msys2.prior" -Value $before
   $rollback = @(); $prior = @(); $current = $before
   for ($pass = 1; $pass -le 2; $pass++) {
-    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
+    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Skip-Package MSYS2 'deferred'; return }
     Msys-Pacman "-Syuw --noconfirm $ignore" | Out-Null
     $targets = @(Msys-Pacman "-Sup --print-format '%n' --noconfirm $ignore")
     if (-not $targets.Count) { return }
@@ -655,7 +675,7 @@ function Msys-Sweep {
       if ($archive.Count -ne 1) { throw "no unique rollback cache for $($old[0])" }
       $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
     }
-    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
+    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Skip-Package MSYS2 'deferred'; return }
     try {
       try { $result = @(Msys-Pacman "-Su --noconfirm $ignore" $true) } catch {
         if ("$_" -match 'installer overrun') { throw }
@@ -756,7 +776,7 @@ function Stop-Relaunch($rows,$since,$key) {
       if ($p.StartTime.ToUniversalTime() -lt $since -or $p.Path -ne $row.ExecutablePath -or
           $p.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $p.SessionId -eq 0) { continue }
       $p.Kill()
-      Once "relaunch $key" "$key stopped post-install relaunch: $($row.Name)"
+      Log "$key stopped post-install relaunch: $($row.Name)"
     } catch { Once "relaunch error $key" "$key could not stop post-install relaunch: $_" }
   }
 }
@@ -1029,15 +1049,32 @@ function Verify-SshUpdate {
   Remove-Item -LiteralPath $pending
   if ($task) { Unregister-ScheduledTask -TaskName $sshTask -Confirm:$false }
 }
+function Registry-Location($name,$code) {
+  $roots = foreach ($hive in 'HKLM','HKCU') {
+    foreach ($view in 'Software','Software\WOW6432Node') { "$($hive):\$view\Microsoft\Windows\CurrentVersion\Uninstall" }
+  }
+  $keys = @(Get-ChildItem -Path $roots -ErrorAction SilentlyContinue | Where-Object {
+    if ($code) { $_.PSChildName -eq $code } else { $_.GetValue('DisplayName') -eq $name }
+  })
+  if ($keys.Count -ne 1) { return }
+  $dir = $keys[0].GetValue('InstallLocation')
+  if (-not $dir -and $keys[0].GetValue('UninstallString') -match '^"?([a-z]:\\[^"<>|]+\\(?:uninstall|unins\d+)\.exe)"?(?:\s|$)') {
+    $exe = $Matches[1]
+    if (Test-Path -LiteralPath $exe -PathType Leaf) { $dir = Split-Path -Parent $exe }
+  }
+  if ($dir -match '^[a-z]:\\' -and [IO.Path]::GetFullPath($dir) -eq $dir) { $dir }
+}
 function Winget-Locations($lines) {
   $locations = @{}; $id = $null
   foreach ($line in $lines) {
-    if ($line -match '^\(\d+/\d+\) .+ \[([^\]]+)\]$') {
-      $id = $Matches[1]
+    if ($line -match '^\(\d+/\d+\) (.+) \[([^\]]+)\]$') {
+      $id = $Matches[2]
       if ($locations.ContainsKey($id)) { $locations[$id] = $null; $id = $null }
-      else { $locations[$id] = $null }
+      else { $locations[$id] = @{ Name=$Matches[1]; Code=$null; Dir=$null } }
+    } elseif ($id -and $line -match '^Product Code: (.+)$') {
+      $locations[$id].Code = $Matches[1].Trim()
     } elseif ($id -and $line -match '^Installed Location: ([A-Za-z]:\\.+)$') {
-      $locations[$id] = $Matches[1]
+      $locations[$id].Dir = $Matches[1]
     }
   }
   $locations
@@ -1063,7 +1100,7 @@ function Winget-Sweep {
   $script:sweepTarget = 'inventory'
   $stamp = "$St\winget.check"
   if ($Mode -eq 'run') {
-    if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
+    if ((Stopped) -or (Restart-Window) -or -not (Sweep-Space WinGet) -or (Recent $stamp 21600)) { return }
     [IO.File]::WriteAllText($stamp, '')
   }
   $lines = Winget upgrade --source winget --disable-interactivity
@@ -1076,7 +1113,7 @@ function Winget-Sweep {
     if ($row.Explicit -and -not $hold -and $id -ne 'Google.AndroidStudio') { $hold='installer review' }
     if ($id -in $pythonPackages) {
       try { $new = Python-Patch $id $old $new } catch {
-        if ($Mode -eq 'run') { Once "patch $id $old" "Cannot determine $id patch for $old" }; continue
+        if ($Mode -eq 'run') { Skip-Package "$id $old" 'cannot determine patch' }; continue
       }
       if (-not $new) { continue }
     }
@@ -1084,50 +1121,52 @@ function Winget-Sweep {
     if ((Stopped) -or (Restart-Window)) { return }
     $key = "winget $id $new"
     $script:sweepTarget = "$id $new"
-    if ($hold -in 'hardware','self-installer','installer review','shared runtime (reboot review)') { Once $key "$id $new staged for $hold" }
+    if ($hold) { Skip-Package "$id $new" "staged for $hold" }
     if ($hold -or (Has "$St\failed" $key) -or $old -eq 'Unknown' -or -not $new) { continue }
     if ($id -eq $sshPackage) {
       try { Start-SshUpdate $old $new } catch {
-        if (-not (Test-Path "$sshRoot\pending.json")) { Once "stage $key" "OpenSSH staging: $_" }
+        if (-not (Test-Path "$sshRoot\pending.json")) { Skip-Package "$id $new" "OpenSSH staging: $_" }
       }
       return
     }
     try {
-      $dir = $locations[$id]
+      $entry = $locations[$id]
+      $dir = if ($entry) { $entry.Dir }
       if (-not $dir -and $id -in $pythonPackages) { $dir = Python-Location $id }
+      if (-not $dir -and $entry -and $id -notin $pythonPackages) { $dir = Registry-Location $entry.Name $entry.Code }
       $busy = (Winget-Busy $id) -or ($dir -and (In-Use $dir))
-    } catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
+    } catch { Skip-Package "$id $new" "busy check failed: $_"; continue }
     if ($id -in $pythonPackages) {
       $counter = "$St\$id.busy"
       if ($busy) {
         Add-Content $counter $new
         if (@(Get-Content $counter -Tail 4 | Where-Object { $_ -eq $new }).Count -eq 4) {
-          Once "busy $key" "$id $new deferred for four sweeps; schedule an idle patch window"
+          Skip-Package "$id $new" 'deferred for four sweeps'; continue
         }
       } else { Remove-Item $counter -ErrorAction SilentlyContinue }
     }
     $type = if ($id -eq 'Python.Launcher' -and $dir -like '*\py.exe') { 'Leaf' } else { 'Container' }
     if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType $type)) {
-      Once "location $key" "$id $new skipped: unknown InstallLocation"; continue
+      Skip-Package "$id $new" 'unknown InstallLocation'; continue
     }
-    if ($busy) { Log "$id busy"; continue }
+    if ($busy) { Skip-Package "$id $new" 'busy'; continue }
     if ($id -eq 'Paseo.Paseo') {
-      try { $old = Paseo-DesktopVersion } catch { Once $key 'Cannot read Paseo desktop version'; continue }
+      try { $old = Paseo-DesktopVersion } catch { Skip-Package "$id $new" 'cannot read Paseo desktop version'; continue }
       if (-not (Newer $new $old)) { continue }
     }
     if ($new -match '(alpha|beta|preview|nightly|insider|[-.]rc\d*)') { continue }
-    if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Once $key "$id $new needs version review"; continue }
+    if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Skip-Package "$id $new" 'needs version review'; continue }
     # Never use a shared installation root as a process termination boundary.
     if ($dir.TrimEnd('\') -in @($env:WINDIR,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:USERPROFILE,$LA,"$LA\Programs",$env:APPDATA,$env:ProgramData) -or $dir -match '^[a-z]:\\+$') {
-      Once "location $key" "$id $new skipped: shared InstallLocation"; continue
+      Skip-Package "$id $new" 'shared InstallLocation'; continue
     }
     try { $review = Winget-Review $id $new }
-    catch { Once "inspect installer $key" "$key staged: $_"; continue }
-    if ($review) { Once $key "$key staged: $review"; continue }
+    catch { Skip-Package "$id $new" "staged: $_"; continue }
+    if ($review) { Skip-Package "$id $new" "staged: $review"; continue }
     $options = @('--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
     if ((Stopped) -or (Restart-Window)) { return }
-    try { if ((Winget-Busy $id) -or (In-Use $dir)) { continue } }
-    catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
+    try { if ((Winget-Busy $id) -or (In-Use $dir)) { Skip-Package "$id $new" 'busy'; continue } }
+    catch { Skip-Package "$id $new" "busy check failed: $_"; continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
       Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key
@@ -1150,8 +1189,8 @@ function Winget-Sweep {
           Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key
           Winget-Check $id $old $dir $true
         }
-        Once $key "$id $new failed; verified prior $old"
-      } catch { if ("$_" -match 'installer overrun') { throw }; Once $key "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
+        Once "failed $key" "$id $new failed; verified prior $old"
+      } catch { if ("$_" -match 'installer overrun') { throw }; Once "rollback $key" "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
     }
   }
 }
@@ -1185,7 +1224,7 @@ function Update-One {
     Log "$name stage: $_"
     if ("$_" -notlike 'LATER:*') {
       [IO.File]::WriteAllText($retry, '')
-      Once "stage $name $n" "$name $n not installed, staging failed: $_"
+      Skip-Package "$name $n" 'staging failed'
     }
     if ($pending) { foreach ($dir in $pending,$work) { if (Test-Path -LiteralPath $dir) { Remove-Tree $dir } } }
     return
@@ -1238,5 +1277,5 @@ if ((-not $Only.Count -or $Only -contains 'winget') -and (Get-Command winget.exe
 if (-not $Only.Count -or $Only -contains 'msys2') {
   try { Msys-Sweep } catch { if ($Mode -eq 'run') { Sweep-Failure MSYS2 $_ } else { throw } }
 }
-if ($Mode -eq 'run') { Flush }
+if ($Mode -eq 'run') { Send-Skips; Flush }
 exit 0
