@@ -709,8 +709,12 @@ function Winget-Busy($id) {
     'auth-desktop' { 'ente' }
   }
   foreach ($p in Get-Process) {
-    if ($id -in $pythonPackages -and $p.ProcessName -match '^(pyw?|pythonw?([0-9._-].*)?)$') { return $true }
-    if ($id -in $pythonPackages -and ($p.ProcessName -eq 'pythonservice' -or ($p.Modules | Where-Object ModuleName -match '^python\d+.*\.dll$'))) { return $true }
+    if ($id -in $pythonPackages) {
+      if ($p.ProcessName -match '^(pyw?|pythonservice|pythonw?([0-9._-].*)?)$') { return $true }
+      foreach ($module in $p.Modules) {
+        if ($module -and $module.ModuleName -match '^python\d+.*\.dll$') { return $true }
+      }
+    }
     if ($p.ProcessName -in $names -or ($p.ProcessName -replace '(32|64)$') -in $names) { return $true }
   }
   return $false
@@ -1004,9 +1008,11 @@ function Winget-Sweep {
       }
       return
     }
-    $dir = $locations[$id]
-    if (-not $dir -and $id -in $pythonPackages) { $dir = Python-Location $id }
-    $busy = (Winget-Busy $id) -or ($dir -and (In-Use $dir))
+    try {
+      $dir = $locations[$id]
+      if (-not $dir -and $id -in $pythonPackages) { $dir = Python-Location $id }
+      $busy = (Winget-Busy $id) -or ($dir -and (In-Use $dir))
+    } catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
     if ($id -in $pythonPackages) {
       $counter = "$St\$id.busy"
       if ($busy) {
@@ -1029,7 +1035,8 @@ function Winget-Sweep {
     if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Once $key "$id $new needs version review"; continue }
     $options = @('--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
     if ((Stopped) -or (Restart-Window)) { return }
-    if ((Winget-Busy $id) -or (In-Use $dir)) { continue }
+    try { if ((Winget-Busy $id) -or (In-Use $dir)) { continue } }
+    catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
       Winget upgrade @options --version $new | Out-Null
