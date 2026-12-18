@@ -96,6 +96,9 @@ and use the service's own restart procedure only when idle. A different copy is 
   images, macOS compares the first `lsof` text device/inode and Linux the `/proc` executable against managed
   Node. The inventory groups PIDs by mapped device and inode, displays sanitized paths with home as `~`,
   and drops exited or reused PIDs after the version checks (macOS `ps` start time, Linux `/proc` start ticks).
+  On Linux, an unreadable Node executable owned by another effective UID is logged with UID and username
+  instead of alerting. An unreadable executable with the same or unknown owner still alerts. A path from
+  the first word of `ps -o args=` is a display hint only, never used to verify or run a binary.
   A replaced managed inode or deleted executable confirms a stale mapping, not its version. For alternate
   Node mappings and bindings, Linux checks ownership and version of Debian's packaged Node and macOS reads
   the resolved Homebrew Cellar version. Without that metadata, macOS probes a resolved node or nodejs only
@@ -105,8 +108,8 @@ and use the service's own restart procedure only when idle. A different copy is 
   output bytes. Jobs sharing a bundle are grouped by resolved binary; alerts use its path, not the job list. Different majors and same-major versions at least as new as managed Node are logged only. Unknown
   versions still warrant inspection.
 - macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
-  Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown
-  Node versions still trigger alerts.
+  Unreadable or malformed individual plists and unsupported job shapes are logged only. Directory inspection
+  failures and unknown Node versions still trigger alerts.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
   PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. PATH `npm` and `npx`
   bindings are classified by `node` on that same PATH. The npm package version is for logging only.

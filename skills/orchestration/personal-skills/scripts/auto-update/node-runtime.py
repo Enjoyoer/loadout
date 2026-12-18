@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import time
+from xml.parsers.expat import ExpatError
 
 
 def version(value):
@@ -133,6 +134,27 @@ def proc_start(pid):
         return UNREADABLE
 
 
+def proc_owner(directory):
+    # Non-dumpable processes can have root-owned proc entries despite a different effective UID.
+    try:
+        for line in (directory / 'status').read_bytes().splitlines():
+            if line.startswith(b'Uid:'):
+                return int(line.split()[2])
+    except (OSError, ValueError, IndexError):
+        return None  # probe-ok: unknown owner is treated as own user and still alerts; expires 2027-06-18
+
+
+def proc_node_hint(pid):
+    # argv is untrusted. Display only an absolute Node argv[0], never inspect or execute it.
+    try:
+        args = query('/bin/ps', '-ww', '-p', pid, '-o', 'args=', limit=65536).split(None, 1)
+        if args and args[0].startswith(b'/') and is_node(os.fsdecode(args[0])):
+            return os.fsdecode(args[0])
+    except (OSError, ValueError):  # probe-ok: display-only path hint, unknown still alerts; expires 2027-06-18
+        pass
+    return ''
+
+
 def display_path(path):
     if not path:
         return '[unreadable]'
@@ -140,6 +162,24 @@ def display_path(path):
     if path.startswith(home):
         path = '~/' + path[len(home):]
     return re.sub(r'[^a-zA-Z0-9_./@+~ ()-]', '_', path)
+
+
+def launchd_binding(data):
+    job = plistlib.loads(data)
+    if not isinstance(job, dict):
+        raise ValueError()
+    args = job.get('ProgramArguments', [])
+    env = job.get('EnvironmentVariables', {})
+    if not isinstance(args, list) or not isinstance(env, dict):
+        raise ValueError()
+    label = job['Label']
+    program = job.get('Program') or args[0]
+    if program == '/usr/bin/env' and len(args) > 1:
+        program = args[1]
+    search = env.get('PATH', '')
+    if not label or not program or not all(isinstance(s, str) and '\0' not in s for s in (label, program, search)):
+        raise ValueError()
+    return label, program, search
 
 
 class Inventory:
@@ -185,16 +225,16 @@ class Inventory:
         print(f'Node: {who}: alternate Node {number}, informational', file=self.log)
         return None
 
-    def live(self, pid, path, identity, start):
+    def live(self, pid, path, identity, start, uid=None):
         if identity == (self.current.st_dev, self.current.st_ino) or start is None:
             return
-        key = (identity, None if identity else path)
+        key = (identity, None if identity else path, uid)
         _, starts = self.mappings.setdefault(key, (path, {}))
         starts[int(pid)] = start
 
     def mapping_findings(self):
         pending = []
-        for (identity, _), (path, starts) in self.mappings.items():
+        for (identity, _, uid), (path, starts) in self.mappings.items():
             other = None
             reason = None
             if not path or not identity:
@@ -205,11 +245,11 @@ class Inventory:
                 reason = 'stale mapping (managed Node inode replaced)'
             else:
                 other = self.alternate_version(Path(path), identity)
-            pending.append((display_path(path), reason, other, starts))
+            pending.append((display_path(path), reason, other, starts, uid))
 
         # Snapshot again only after all potentially slow version probes.
         current = mac_starts() if pending and sys.platform == 'darwin' else None
-        for image, reason, other, starts in pending:
+        for image, reason, other, starts, uid in pending:
             pids = []
             for pid, before in sorted(starts.items()):
                 after = current.get(pid) if current is not None else proc_start(pid)
@@ -218,6 +258,14 @@ class Inventory:
             if not pids:
                 continue
             who = f'{image} (PID {", ".join(pids)})'
+            if uid is not None and uid != os.geteuid():
+                import pwd
+                try:
+                    user = re.sub(r'[^a-zA-Z0-9_.-]', '_', pwd.getpwuid(uid).pw_name)
+                except (KeyError, OSError):
+                    user = 'unknown'
+                print(f'Node: {who}: {reason}, uid={uid} user={user}, informational', file=self.log)
+                continue
             if not reason:
                 detail = self.classify(who, other)
                 if not detail:
@@ -260,7 +308,8 @@ class Inventory:
                 except PermissionError:
                     try:
                         if exe.with_name('comm').read_text().strip() in ('node', 'nodejs'):
-                            self.live(entry.name, '', None, start)
+                            uid = proc_owner(exe.parent)
+                            self.live(entry.name, proc_node_hint(entry.name), None, start, uid)
                     except FileNotFoundError:
                         continue
                     except PermissionError:
@@ -335,11 +384,12 @@ class Inventory:
                     except OSError:
                         print(f'Node: launchd: {name}: plist unreadable, informational', file=self.log)
                         continue
-                    job = plistlib.loads(data)
-                    program = job.get('Program') or job['ProgramArguments'][0]
-                    if program == '/usr/bin/env' and len(job.get('ProgramArguments', [])) > 1:
-                        program = job['ProgramArguments'][1]
-                    self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
+                    try:
+                        binding = launchd_binding(data)
+                    except (KeyError, IndexError, TypeError, ValueError, plistlib.InvalidFileException, ExpatError):
+                        print(f'Node: launchd: {name}: invalid plist or job shape, informational', file=self.log)
+                        continue
+                    self.binding(*binding)
                 except Exception:
                     self.issues.add(f'{name}: inspection incomplete')
 
