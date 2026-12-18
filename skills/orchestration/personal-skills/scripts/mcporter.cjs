@@ -2,6 +2,10 @@
 'use strict';
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 const {spawnSync}=require('node:child_process');
+function exists(file){
+  try{fs.statSync(file);return true}
+  catch(e){if(e.code==='ENOENT'||e.code==='ENOTDIR')return false;throw e}
+}
 // Native form: email|phone|ebay|whatsapp <tool> [key=value|key=@file|key=-]...; prints the JSON result.
 if(process.argv[2]==='--run'){
   let [name,tool='',...pairs]=process.argv.slice(3), args={};
@@ -40,14 +44,14 @@ if(process.argv[2]==='--run'){
   if(gate&&tool==='discard'){  // drop an unsent draft: deletes only that draft file
     if(Object.keys(args).some(k=>k!=='draft')||!/^[0-9a-f]{12}$/.test(args.draft||'')){console.error(`${name} discard takes only draft=<id> from \`${name} ${gate[0]}\``);process.exit(2)}
     const f=path.join(drafts,args.draft+'.json');
-    if(!fs.existsSync(f)){console.error('no such draft (sent or discarded already, or drafted on another host)');process.exit(2)}
+    if(!exists(f)){console.error('no such draft (sent or discarded already, or drafted on another host)');process.exit(2)}
     fs.unlinkSync(f);console.log(JSON.stringify({discarded:args.draft}));return;
   }
   let sent=null;
   if(gate&&tool===gate[1]){
     if(Object.keys(args).some(k=>!['draft','dry'].includes(k))||!/^[0-9a-f]{12}$/.test(args.draft||'')){console.error(`${name} ${gate[1]} takes only draft=<id> from \`${name} ${gate[0]}\` (and dry=1); show the user the draft first`);process.exit(2)}
     sent=path.join(drafts,args.draft+'.json');
-    if(!fs.existsSync(sent)){console.error('no such draft (sent already, or drafted on another host)');process.exit(2)}
+    if(!exists(sent)){console.error('no such draft (sent already, or drafted on another host)');process.exit(2)}
     const d=JSON.parse(fs.readFileSync(sent,'utf8'));
     delete d._draftProject;
     if(args.dry==='1'){console.log(JSON.stringify({dry:true,would_send:d}));return}
@@ -67,7 +71,7 @@ if(process.argv[2]==='--run'){
       const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>k.toLowerCase()!=='psmodulepath'));
       r=spawnSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'secret-run.ps1'),'--',cmd],{cwd:dir,encoding:'utf8',env});
       const file=path.join(dir,'result.json');
-      if(fs.existsSync(file))out=fs.readFileSync(file,'utf8');
+      if(exists(file))out=fs.readFileSync(file,'utf8');
     }else{
       r=spawnSync('secret-run',['--',cmd],{cwd:__dirname,input,encoding:'utf8',stdio:['pipe','pipe','pipe','pipe'],maxBuffer:67108864});
       out=r.output?.[3];
@@ -82,7 +86,7 @@ if(process.argv[2]==='--run'){
 function voice(name,call,text){
   const H=os.homedir(), skill=path.join(H,'.codex','skills','sample'), refs=path.join(skill,'references');
   const email=name==='email'?[path.join(H,'.codex','skills','email','SKILL.md')]:[];
-  const rules=[path.join(skill,'SKILL.md'),...(fs.existsSync(refs)?fs.readdirSync(refs).sort().map(f=>path.join(refs,f)):[]),...email].map(f=>fs.readFileSync(f,'utf8')).join('\n\n');
+  const rules=[path.join(skill,'SKILL.md'),...(exists(refs)?fs.readdirSync(refs).sort().map(f=>path.join(refs,f)):[]),...email].map(f=>fs.readFileSync(f,'utf8')).join('\n\n');
   const root=process.platform==='win32'?path.join(process.env.LOCALAPPDATA,'loadout','pi-1.0.0'):path.join(H,'.local','share','loadout-pi-1.0.0');
   const rt=JSON.parse(fs.readFileSync(path.join(root,'runtime.json'),'utf8'));
   const key=spawnSync(rt.python,[path.join(root,'credential.py'),path.join(root,'runtime.json')],{encoding:'utf8'}).stdout.trim();
