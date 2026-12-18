@@ -78,7 +78,9 @@ function Gh-Get($repo, $tag, $name, $out) {  # a release asset, checked against 
   if (-not (Test-Path $out)) { Get-File "https://github.com/$repo/releases/download/$tag/$name" $out ($a.digest -replace '^sha256:') }
 }
 function Msi($verb, $f) {  # /i or /x, silent; Restart Manager off so running Node or Paseo processes are not closed
-  $p = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList $verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable' -Wait -PassThru
+  $flags = @($verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable')
+  if ($f -like '*\tailscale-setup-*.msi') { $flags += 'TS_NOLAUNCH=1' }
+  $p = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList $flags -Wait -PassThru
   if ($p.ExitCode -notin 0, 3010) { throw "msiexec $verb $f exit $($p.ExitCode)" }
 }
 function Swap($live, $saved) {  # put $saved at $live; a running exe can be renamed but not overwritten
@@ -375,7 +377,29 @@ $paseo = @{
 # RustDesk from its GitHub releases (silent installer); the replaced version's installer is the backup.
 function Rd-Ver { $k = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'RustDesk' } | Select-Object -First 1; if ($k) { ($k.DisplayVersion -split '\.')[0..2] -join '.' } }
-function Rd-Install($f) { $p = Start-Process $f -WindowStyle Hidden -ArgumentList '--silent-install' -Wait -PassThru; if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }; Start-Sleep 20 }
+function Rd-UI {
+  # The server also runs in the interactive session. Track main UI and tray separately.
+  foreach ($row in Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'") {
+    if ($row.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId -and
+        $row.CommandLine -match '^(?:"[^"]+"|[^"]+\.exe)(?:\s+(--tray))?\s*$') {
+      $role = if ($Matches[1]) { 'tray' } else { 'main' }
+      $row | Add-Member -NotePropertyName Role -NotePropertyValue $role -PassThru
+    }
+  }
+}
+function Rd-Install($f) {
+  $running = @(Rd-UI | Select-Object -ExpandProperty Role)
+  $since = [datetime]::UtcNow
+  $p = Start-Process $f -WindowStyle Hidden -ArgumentList '--silent-install' -PassThru
+  $null = $p.Handle
+  $p.WaitForExit() # Do not wait for the lifetime of a relaunched UI.
+  foreach ($delay in 0,20) {
+    if ($delay) { Start-Sleep $delay }
+    $rows = Rd-UI | Where-Object { $_.Role -notin $running }
+    Stop-Relaunch $rows $since (Split-Path $f -Leaf)
+    if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }
+  }
+}
 $rustdesk = @{
   cur = { Rd-Ver }
   new = { Gh-Latest rustdesk/rustdesk }
@@ -682,6 +706,7 @@ $sshTask = 'loadout-openssh-install'
 $pythonPackages = 'Python.Python.3.13','Python.Python.3.14','Python.Launcher'
 function Winget-Hold($id) {
   if ($id -eq $sshPackage -or $id -in $pythonPackages) { return }
+  if ($id -eq 'TaskSlinger.TaskSlinger') { return 'self-installer' }
   switch -Regex ($id) {
     'vcredist|dotnet\.(desktopruntime|runtime|aspnetcore|hostingbundle)|windowsappruntime|windowsappsdk|vclibs|webview2runtime' { return 'shared runtime (reboot review)' }
     'chromeremotedesktophost|cliproxy|tunnel|cloudflared|bridge|openssh|tailscale|rustdesk|nodejs|python|(^|\.)(bun|node)($|\.)|paseo\.cli' { return 'guarded runtime or access' }
@@ -691,6 +716,65 @@ function Winget-Hold($id) {
     'afterburner|signalrgb|razer\.synapse|logi(tech)?\.(logi)?optionsplus|icue|ghub|fancontrol|pawnio|openrgb|physx|driver|nvidia|radeon|geforce|powerpanel|hwinfo|presentmon|gpu-z' { return 'hardware' }
     '(^|\.)(preview|beta|insider|nightly)' { return 'installer review' }
   }
+}
+function Winget-Review($id,$version) {
+  $query = @('--id',$id,'--exact','--version',$version,'--source','winget','--disable-interactivity')
+  $info = @(Winget show @query)
+  $types = @($info -match '^\s*Installer Type:')
+  if ($types.Count -ne 1) { throw 'unknown installer type' }
+  $kind = ($types[0] -replace '^\s*Installer Type:\s*','').Trim()
+  if ($kind -match '^(portable|msix|appx|wix|msi)( \(zip\))?$') { return }
+  if ($kind -notin 'exe','inno','nullsoft','burn') { return "unverified installer type $kind" }
+  $stage = Join-Path $S ([guid]::NewGuid().ToString())
+  New-Item -ItemType Directory -Path $stage | Out-Null
+  try {
+    Winget download @query --download-directory $stage --skip-dependencies --accept-package-agreements --accept-source-agreements | Out-Null
+    $files = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.exe')
+    if ($files.Count -ne 1) { throw 'expected one executable installer' }
+    if (Get-ChildItem -LiteralPath $stage -File -Filter '*.yaml' | Select-String -SimpleMatch '--internal-install' -Quiet) { return 'self-installer' }
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($files[0].FullName))
+    try {
+      if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'invalid DOS header' }
+      $reader.BaseStream.Position = 0x3c
+      $pe = $reader.ReadUInt32()
+      $reader.BaseStream.Position = $pe
+      if ($reader.ReadUInt32() -ne 0x4550) { throw 'invalid PE header' }
+      # Subsystem is 68 bytes into both PE32 and PE32+ optional headers.
+      $reader.BaseStream.Position = $pe + 24 + 68
+      $subsystem = $reader.ReadUInt16()
+      if ($subsystem -eq 3) { return 'console installer' }
+      if ($subsystem -ne 2) { return "unverified PE subsystem $subsystem" }
+    } finally { $reader.Dispose() }
+  } finally { Remove-Tree $stage }
+}
+function Stop-Relaunch($rows,$since,$key) {
+  foreach ($row in $rows) {
+    try {
+      $p = Get-Process -Id $row.ProcessId -ErrorAction SilentlyContinue
+      if (-not $p) { continue }
+      $null = $p.Handle
+      if ($p.StartTime.ToUniversalTime() -lt $since -or $p.Path -ne $row.ExecutablePath -or
+          $p.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $p.SessionId -eq 0) { continue }
+      $p.Kill()
+      Once "relaunch $key" "$key stopped post-install relaunch: $($row.Name)"
+    } catch { Once "relaunch error $key" "$key could not stop post-install relaunch: $_" }
+  }
+}
+function Winget-Apply($options,$dir,$key) {
+  $prefix = $dir.TrimEnd('\') + '\'
+  $since = [datetime]::UtcNow
+  $failure = $null
+  try { Winget @options | Out-Null } catch {
+    if ("$_" -match 'installer overrun') { throw }
+    $failure = $_
+  }
+  try {
+    $rows = Get-CimInstance Win32_Process | Where-Object {
+      $_.ExecutablePath -and ($_.ExecutablePath.StartsWith($prefix,'OrdinalIgnoreCase') -or $_.ExecutablePath -eq $dir)
+    }
+    Stop-Relaunch $rows $since $key
+  } catch { Once "relaunch error $key" "$key cannot check post-install relaunch: $_" }
+  if ($failure) { throw $failure }
 }
 function Winget-Busy($id) {
   $app = ($id -replace '\.EXE$' -split '\.')[-1]
@@ -1000,7 +1084,7 @@ function Winget-Sweep {
     if ((Stopped) -or (Restart-Window)) { return }
     $key = "winget $id $new"
     $script:sweepTarget = "$id $new"
-    if ($hold -in 'hardware','installer review','shared runtime (reboot review)') { Once $key "$id $new staged for $hold" }
+    if ($hold -in 'hardware','self-installer','installer review','shared runtime (reboot review)') { Once $key "$id $new staged for $hold" }
     if ($hold -or (Has "$St\failed" $key) -or $old -eq 'Unknown' -or -not $new) { continue }
     if ($id -eq $sshPackage) {
       try { Start-SshUpdate $old $new } catch {
@@ -1033,13 +1117,20 @@ function Winget-Sweep {
     }
     if ($new -match '(alpha|beta|preview|nightly|insider|[-.]rc\d*)') { continue }
     if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Once $key "$id $new needs version review"; continue }
+    # Never use a shared installation root as a process termination boundary.
+    if ($dir.TrimEnd('\') -in @($env:WINDIR,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:USERPROFILE,$LA,"$LA\Programs",$env:APPDATA,$env:ProgramData) -or $dir -match '^[a-z]:\\+$') {
+      Once "location $key" "$id $new skipped: shared InstallLocation"; continue
+    }
+    try { $review = Winget-Review $id $new }
+    catch { Once "inspect installer $key" "$key staged: $_"; continue }
+    if ($review) { Once $key "$key staged: $review"; continue }
     $options = @('--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
     if ((Stopped) -or (Restart-Window)) { return }
     try { if ((Winget-Busy $id) -or (In-Use $dir)) { continue } }
     catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
-      Winget upgrade @options --version $new | Out-Null
+      Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key
       Winget-Check $id $new $dir; Log "$id $old -> $new ok"
     } catch {
       Log "$key failed: $_"
@@ -1053,7 +1144,10 @@ function Winget-Sweep {
         if ((Winget-Busy $id) -or (In-Use $dir)) { throw 'busy' }
         try { Winget-Check $id $old $dir $true } catch {
           if ("$_" -match 'timed out') { throw }
-          Winget install @options --version $old --force | Out-Null
+          $review = Winget-Review $id $old
+          if ($review) { throw "rollback staged: $review" }
+          if ((Winget-Busy $id) -or (In-Use $dir)) { throw 'busy' }
+          Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key
           Winget-Check $id $old $dir $true
         }
         Once $key "$id $new failed; verified prior $old"

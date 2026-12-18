@@ -44,7 +44,9 @@ Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`)
 not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
 lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
 record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
-No application launch, force-quit or automatic reboot. The SSH exception below can interrupt sessions. Process matching is best effort, not an installer sandbox.
+No application launch for verification, forced exit of pre-existing apps or automatic reboot. Windows
+stops new post-install relaunches as described below. The SSH exception can interrupt sessions.
+Process matching is best effort, not an installer sandbox.
 
 - **Homebrew:** unpinned formulae (including ripgrep and fd) use the previous-keg transaction below,
   linkage and a same-name binary's `--version` when supported before upgrade. Defer multi-package plans so
@@ -294,7 +296,15 @@ Native CLI calls inherit the headless console. WinGet, MSYS2 bash and batch-mode
 `--silent-install` respectively. WinGet requests `--silent --disable-interactivity` on both upgrade and
 rollback. Stage installers requiring interaction; never retry in interactive mode.
 
-Headless consoles cannot suppress independent GUI windows. Check vendor installers that ignore silent
+Before upgrade or rollback, inspect the exact WinGet version. Download executable installers for PE
+inspection. Stage console or unrecognized installers and self-installers (TaskSlinger or manifests with
+`--internal-install`) for review. Portable binaries are copied, not run. After an idle package's installer
+exits, stop and report new processes in its installation directory in the updater's interactive session.
+Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
+and after its existing service delay, preserving pre-existing roles and the server.
+
+Cleanup cannot prevent an initial flash or distinguish a manual launch during installation. It can miss
+late launches or processes outside the installation directory. Check vendor installers that ignore silent
 flags, start apps or trigger OS prompts, Cursor's downloaded script, CLI self-updates, npm and pacman
 hooks, and `UPDATE_PASEO_HOOK`. The separately scheduled `paseo-daemon` must also start headlessly;
 it does not inherit the updater console.
