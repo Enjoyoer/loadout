@@ -237,8 +237,8 @@
       "path": "skills/orchestration/orchestrate/references/lane-operation.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 3154,
-      "sha256": "b9e25113cb114b48392ee93a9fdc14ee45e4923df08a34caea17051cf2f7c7b4"
+      "bytes": 3213,
+      "sha256": "41e4edd2a6896f95d5b220bf808083c3bfcb56a57885031865dafd510eb75969"
     },
     {
       "path": "skills/orchestration/orchestrate/references/pr-evidence.md",
@@ -706,8 +706,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 157453,
-      "sha256": "df04745c46d1ef5802458ec284c679ab929640b10c72e6d436764e386ae6b639"
+      "bytes": 160711,
+      "sha256": "6e247a986acca8c221f8c791e65d324cb1dafa5718347bc92dd369d724805a28"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
@@ -902,8 +902,8 @@
       "path": "skills/research-docs/find-docs/SKILL.md",
       "category": "research-docs",
       "skill": "find-docs",
-      "bytes": 6107,
-      "sha256": "82c3458853062f88a508242c911afd5ebae6e5153d6820016688df1cea29cfc5"
+      "bytes": 6136,
+      "sha256": "a01c77039adad1be585e510a59c79dc5cf2882f493ae1b9d1f39d2f65ff80c9f"
     },
     {
       "path": "skills/research-docs/find-docs/agents/openai.yaml",
