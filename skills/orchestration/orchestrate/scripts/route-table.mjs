@@ -97,14 +97,14 @@ const ROWS = [
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   // Owner 2026-12-08 ("Routing down: browser Terra high", all browser work): Terra high, superseding 412a's Sol medium.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
-    output: Object.freeze({ provider: 'codex', model: current.Terra, effort: 'high', fastMode: false, modeId: 'full-access' }) },
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }) },
   { order: 90.4, id: 'CODE-PERSISTENT-PI', when: { class: ['code'], named: ['persistent'], astra: ['served'] }, resolverOnly: true,
     source: 'policy-default', provider: 'pi', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'pi', model: ASTRA_MEDIUM.model, effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it' },
   { order: 90.5, id: 'CODE-PERSISTENT', when: { class: ['code'], named: ['persistent'] }, resolverOnly: true,
     source: 'policy-default', provider: 'codex', refuses: CODEX_STOPPED,
-    output: Object.freeze({ provider: 'codex', model: current.Astra, effort: 'persistent', fastMode: false }),
+    output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.4 events carry no marker)' },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code'], devin: ['ready'], opus: ['served'],
@@ -162,7 +162,7 @@ const BURN = {
   'call-coach': { claude: 'BURN-CC', codex: 'CC-TERRA' },
 };
 export const mainPmProjects = new Set(['config', 'work', 'personal']);
-const nativeOpus = current.Opus + '[1m]';
+const nativeOpus = 'claude-opus-5-5[1m]';
 const pmPins = ['fleet/' + current.Fable, PI_OPUS].map(model => ({ provider: 'pi/' + model, model }));
 export const mainPmProviders = new Map([...pmPins.map(step => [step.provider, step.model]),
   ['claude/' + nativeOpus, nativeOpus], ...[CURSOR_NEON, NEON_HIGH, AGY_OPUS_HIGH].map(r => [r.provider + '/' + r.model, r.model])]);

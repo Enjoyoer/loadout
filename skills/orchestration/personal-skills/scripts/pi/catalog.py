@@ -38,7 +38,7 @@ def codex_context_windows():
     return {m['slug']: m['context_window'] for m in models if type(m.get('context_window')) is int}
 
 
-def derive(providers, pi):
+def derive(providers, pi, rollons=None):
     sources = pi.get('catalogSources', ['claude', 'codex'])
     runtime = copy.deepcopy(pi['runtime'])
     if 'models' in runtime:
@@ -155,6 +155,22 @@ def derive(providers, pi):
             replacement['thinkingOptions'].append({'id': 'persistent', 'label': 'Persistent', 'isDefault': False})
         if settings['defaultModel'] == model['id']:
             settings['defaultThinkingLevel'] = 'medium'
+    # Overlay subscription IDs only after building native, API-key and direct picker entries.
+    for label,(active,previous) in (rollons or {}).items():
+        if namespace!='fleet' or pi.get('catalogOnly') or label not in CANONICAL:continue
+        base=next((m for m in models if m['name']==label),None)
+        if not base:continue
+        original=base['id']
+        pattern=(r'claude-'+label.lower()+r'-[1-9]\d?(?:-\d{1,2})?' if base['api']=='anthropic-messages'
+                 else r'gpt-[1-9]\d?(?:\.\d{1,2})?-'+label.lower())
+        if active==previous or not all(re.fullmatch(pattern,k) for k in (original,active,previous)):
+            raise ValueError('invalid subscription binding')
+        picker=next(r for r in rows if r['id']=='fleet/'+original)
+        models.append(dict(base,id=previous,isSelectable=False))
+        rows.append(dict(picker,id='fleet/'+previous,isDefault=False,isSelectable=False))
+        base['id']=active;picker['id']='fleet/'+active
+        if base['api']=='openai-responses':base['contextWindow']=min(base['contextWindow'],openai_context_window(active))
+        if settings['defaultModel']==original:settings['defaultModel']=active
     runtime['models']=models
     return {'provider':{'enabled':True,'command':list(PI_COMMAND),'models':rows},
             'root':pi['root'],'runtime':runtime,'catalog_model_id':row['id']}

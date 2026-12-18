@@ -7,7 +7,7 @@ import {
   isArmedServer, isCursorHostServer, isMappedServer, remoteOverflowStep, verifiedRemote,
 } from './remote-target.mjs';
 import { publishedRouting, withRouteInputs } from './route-inputs.mjs';
-import { FORMER_REVIEW_RUNGS, LADDERS } from './route-ladders.mjs';
+import { FORMER_REVIEW_RUNGS, LADDERS, predecessor } from './route-ladders.mjs';
 import { INPUTS, isRowId, requireBrowserModel, RETIRED_ROWS, rowById, rowOutput, selectRow, ROUTE_ROWS, LABEL_POOLS } from './route-table.mjs';
 export { LABEL_POOLS };
 
@@ -60,7 +60,7 @@ const exactClaudeModel = (model, rule) => /^fleet\/claude-[^/\s]+$/.test(model ?
 // selection, materialization and every fresh managed or in-place launch of a stop route use it.
 export function exactClaudeRow(rows, rule) {
   const list = Array.isArray(rows) ? rows : [];
-  const labelled = list.filter(row => row?.label === rule.label);
+  const labelled = list.filter(row => row?.label === rule.label && row.isSelectable !== false);
   const row = labelled.length === 1 ? labelled[0] : null;
   return row && row.isSelectable !== false && typeof row.id === 'string' && exactClaudeModel(row.id, rule) &&
     list.filter(other => typeof other?.id === 'string' && nativeModelId(other.id) === nativeModelId(row.id)).length === 1 &&
@@ -141,7 +141,8 @@ export function ladderRule(route) {
   const [, id, number] = /^([A-Z-]+)-([1-9])$/.exec(route.rungId) ?? [];
   const current = LADDERS[id]?.[number - 1];
   const former = FORMER_REVIEW_RUNGS[route.rungId];
-  const step = former && route.model === former.model && route.effort === former.effort ? former : current;
+  const replay = step => step?.provider === 'pi' && route.model && route.model === predecessor[step.label] ? { ...step, model: route.model } : step;
+  const step = former && route.model === replay(former).model && route.effort === former.effort ? replay(former) : replay(current);
   const base = rowById(id);
   if (!step || !base?.when.class.includes(route.kind) || base.source !== route.source ||
       route.model !== step.model || route.effort !== step.effort || route.fastMode !== step.fastMode) {
@@ -289,6 +290,7 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   taskClass = canonicalWorkerClass(taskClass);
   requireBrowserModel(taskClass, route.model);
   if ((route.source === 'task-default' || route.source === 'burn') && canonicalWorkerClass(route.kind) !== taskClass) return `it is a ${route.kind} route`;
+  if (!recorded && Object.values(predecessor).includes(route.model)) return 'previous Pi model is resume-only';
   if (route.source === 'burn' || ladderRule(route)) return null;
   if (offPaceRoute(route)) {
     if (route.kind !== taskClass) return `it is a ${route.kind} route`;
@@ -371,7 +373,7 @@ function requireNativeAuthorization(provider, nativeAuthorization, reason) {
 }
 
 export function resolveCatalogLabel(catalog, label) {
-  const matches = catalog?.filter(row => row.label === label) || [];
+  const matches = catalog?.filter(row => row.label === label && row.isSelectable !== false) || [];
   if (matches.length !== 1) throw Error(`catalog label ${label} must have exactly one row (found ${matches.length})`);
   return matches[0];
 }
@@ -789,6 +791,7 @@ export function validateRecordedWorkerRoute(route) {
 function validateWorkerRoute(route) {
   requireWorkerModel(route?.model);
   const valid = validateRecordedWorkerRoute(route);
+  if (Object.values(predecessor).includes(route.model)) throw Error('previous Pi model is resume-only');
   requireFableRule(route);
   if (offPaceRoute(route)) {
     if (unapprovedOffPace(route)) throw Error(`a new ${route.source} route must be exactly its approved runtime`);
@@ -855,11 +858,13 @@ function validateRebuild(route, taskClass, rows) {
 function recordedFormerDefault(route, taskClass, rows) {
   const kind = canonicalWorkerClass(taskClass);
   return route?.source === 'task-default' && canonicalWorkerClass(route.kind) === kind &&
+    (predecessor[ladderRule(route)?.label] === route.model && (!rows || rows.some(r => r.id === route.model &&
+      r.isSelectable === false && r.label === ladderRule(route).label && r.thinkingOptions?.some(o => o.id === route.effort))) ||
     formerClassRoutes(route, kind, rows).some(former => route.effort === former.effort &&
       (!former.model || (route.model === former.model && route.fastMode === former.fastMode)) &&
       (route.fastMode === former.fastMode || (route.fastMode === true && GPT_WEB_LABELS.includes(former.label))) &&
       (!rows || rows.some(row => row.label === former.label && namesRow(row, route.model) &&
-        row.thinkingOptions?.some(option => option.id === route.effort))));
+        row.thinkingOptions?.some(option => option.id === route.effort)))));
 }
 
 // The Worker route a brief or request is built from, bound to its destination task (as readTask returns it), lane, and

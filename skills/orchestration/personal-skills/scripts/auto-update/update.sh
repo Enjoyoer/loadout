@@ -559,7 +559,7 @@ bridge_http() {
 model_probe() {
   local id=$1 body endpoint
   if [[ -n ${2:-} ]]; then
-    id=$(json "j.models.filter(m=>m.name==='$2').map(m=>m.id).join(',')" < "$PIR/runtime.json") || return 1
+    id=$(json "j.models.filter(m=>m.isSelectable!==false&&m.name==='$2').map(m=>m.id).join(',')" < "$PIR/runtime.json") || return 1
     [[ $id == "$1" ]] || return 1
   fi
   if [[ $id == claude-* ]]; then
@@ -567,7 +567,7 @@ model_probe() {
     body="{\"model\":\"$id\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Reply OK\"}]}"
   else
     endpoint=responses
-    body="{\"model\":\"$id\",\"store\":false,\"stream\":true,\"instructions\":\"Reply OK\",\"input\":[{\"role\":\"user\",\"content\":\"OK?\"}]}"
+    body="{\"model\":\"$id\",\"store\":false,\"max_output_tokens\":16,\"stream\":true,\"instructions\":\"Reply OK\",\"input\":[{\"role\":\"user\",\"content\":\"OK?\"}]}"
   fi
   bridge_http "$endpoint" -H 'Content-Type: application/json' -H 'anthropic-version: 2023-06-01' -d "$body" |
     node -e 'const s=require("fs").readFileSync(0,"utf8");
@@ -577,18 +577,30 @@ model_probe() {
       if(result?.error || (result?.model && result.model!==process.argv[1]) || !content?.some(c=>c.text?.trim()))process.exit(1)' "$id" 2>>"$LOG"
 }
 model_swap() {
-  node - "$fleet/paseo-providers.json" "$label" "$1" "$2" <<'JS'
-const fs = require('node:fs'), [path, label, old, id] = process.argv.slice(2);
+  node - "$fleet/paseo-providers.json" "$label" "$1" "$2" "$ST/previous.$label" <<'JS'
+const fs = require('node:fs'), [path, label, old, id, backup] = process.argv.slice(2);
 const before = fs.readFileSync(path, 'utf8'), doc = JSON.parse(before);
-const rows = Object.values(doc.providers).flatMap(p => p.models ?? []).filter(r => r.label === label);
-const row = rows[0];
-if (rows.length !== 1 || (row.apiModelId ?? row.id) !== old || ![old, old+'[1m]'].includes(row.id)) throw Error('Catalog changed');
-row.id = row.id.replace(old, id);
-if (row.apiModelId) row.apiModelId = id;
+const rows = ['claude','codex'].flatMap(p => doc.providers[p]?.models ?? []).filter(r => r.label === label);
+const native = rows[0]?.apiModelId ?? rows[0]?.id, bindings = doc.piRollons ??= {};
+const [active, prior] = bindings[label] ?? [native];
+if (rows.length !== 1 || !native) throw Error('Catalog changed');
+if (id) {
+  if (active !== old) throw Error('Concurrent binding edit');
+  bindings[label] = [id, old];
+} else {
+  if (active === old) process.exit(0);
+  if (prior !== old) throw Error('Unknown pending binding');
+  if (old === native) delete bindings[label];
+  else bindings[label] = [old, fs.readFileSync(backup,'utf8').trim()];
+  if (!Object.keys(bindings).length) delete doc.piRollons;
+}
 const temp = path + '.roll-' + process.pid;
-fs.writeFileSync(temp, JSON.stringify(doc, null, 2)+'\n', {flag:'wx', mode:0o600});
-if (fs.readFileSync(path, 'utf8') !== before) throw Error('Concurrent catalog edit');
-fs.renameSync(temp, path);
+const fd = fs.openSync(temp, 'wx', 0o600);
+try {
+  fs.writeFileSync(fd, JSON.stringify(doc, null, 2)+'\n');
+  if (fs.readFileSync(path, 'utf8') !== before) throw Error('Concurrent catalog edit');
+  fs.renameSync(temp, path);
+} finally { fs.closeSync(fd); fs.rmSync(temp, {force:true}); }
 JS
 }
 model_sync() {
@@ -597,44 +609,64 @@ model_sync() {
 model_switch() {
   local label=$1 old=$2 id=$3 host drift= result
   grep -qxF "model $id" "$ST/failed" 2>/dev/null && return 0
-  if ! model_probe "$id" || ! echo "$old" > "$ST/previous.$label.new" || ! model_swap "$old" "$id"; then
+  local pending=$ST/previous.$label.new retry=$ST/retry.$id
+  if ! model_probe "$id"; then
     result='preflight failed; unchanged'
-  elif ! model_sync "$source" || ! model_probe "$id" "$label"; then
-    result="rollback FAILED; check $LOG"
-    model_swap "$id" "$old" && model_sync "$source" && result="health failed; restored $old"
+  elif ! echo "$old" > "$pending.tmp" || ! mv "$pending.tmp" "$pending" || ! model_swap "$old" "$id"; then
+    result='catalog write failed; unchanged'
+  elif ! model_sync "$source" || ! model_probe "$id" "$label" || ! mv -f "$pending" "$ST/previous.$label"; then
+    if ! model_swap "$old" '' || ! model_sync "$source"; then
+      say "$label rollback FAILED; check $LOG" config; return 1
+    fi
+    result="health failed; restored $old"
   else
-    mv -f "$ST/previous.$label.new" "$ST/previous.$label" || drift+=" backup"
+    rm -f "$retry"
     while read -r host; do
       [[ $host == "$source" ]] || model_sync "$host" || drift+=" $host"
     done <<< "$hosts"
-    say "$label $old -> $id $(date -u +%FT%TZ)${drift:+; provider drift:$drift}" config
+    say "$label $old -> $id $(date -u +%FT%TZ); native picker and routes pinned, owner action required${drift:+; provider drift:$drift}" config
     say "Add real prices for $id. Watch weekly points per token for 24h; alert Config if >25% above $old. No automatic revert." paceline
     return 0
   fi
-  rm -f "$ST/previous.$label.new"
-  echo "model $id" >> "$ST/failed"
+  rm -f "$pending"
+  if [[ -e $retry ]]; then
+    echo "model $id" >> "$ST/failed" && rm -f "$retry"
+    result+="; quarantined"
+  else touch "$retry"; result+="; retry next run"; fi
   say "$label $old -> $id: $result" config
 }
 model_releases() {
   [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" models "* ) && -n ${UPDATE_LOADOUT:-} ]] || return 0
   local fleet=${SW%/auto-update/*} line checkout source hosts label old id
   checkout=$(json 'j.hosts.find(h=>h.name===j.source_host).checkout' < "$fleet/hosts.json" 2>/dev/null) || return 1
-  [[ $checkout == "$UPDATE_LOADOUT" ]] || return 0
+  [[ $checkout == "$UPDATE_LOADOUT" && ${UPDATE_MODEL_SOURCE:-} == 1 ]] || return 0
   source=$(json 'j.source_host' < "$fleet/hosts.json") || return 1
   hosts=$(json 'j.hosts.map(h=>h.name).join("\n")' < "$fleet/hosts.json") || return 1
+  local pending stale
+  for stale in "$fleet"/paseo-providers.json.roll-*; do
+    [[ ${stale##*.roll-} =~ ^[0-9]+$ ]] && rm -f "$stale"
+  done
+  for pending in "$ST"/previous.*.new; do
+    [[ -f $pending ]] || continue
+    label=${pending##*/previous.}; label=${label%.new}
+    read -r old < "$pending" && model_swap "$old" '' && model_sync "$source" && rm -f "$pending" || return 1
+    say "$label interrupted switch: restored $old and synced $source" config
+    return 0
+  done
   node --input-type=module - "$fleet/paseo-providers.json" "$ST/model-seen.json" "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
-    "$UPDATE_LOADOUT/skills/orchestration/orchestrate/scripts/route-ladders.mjs" \
+    "$UPDATE_LOADOUT/skills/orchestration/orchestrate/scripts/route-ladders.mjs" "$PIR/runtime.json" \
     3< <(bridge_http models 2>/dev/null) 4< <(cpa_http /v1/models 2>/dev/null) 2>>"$LOG" <<'JS' | while IFS= read -r line; do
 import fs from 'node:fs';
-const [catalog, journal, cache, policy] = process.argv.slice(2);
+const [catalog, journal, cache, policy, runtime] = process.argv.slice(2);
 const { successor, current } = await import(policy);
 function read(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch { throw Error('Unreadable model discovery input: ' + file); }
 }
-const {claude, codex} = read(catalog).providers;
+const bridge = read(runtime);
+const {providers:{claude, codex}, piRollons = {}} = read(catalog);
 const rows = [claude, codex].flatMap(p => p?.models ?? []), lists = [];
-const known = new Set(rows.flatMap(r => [r.id, r.apiModelId]));
+const known = new Set([...rows.flatMap(r => [r.id, r.apiModelId]), ...Object.values(piRollons).flat()]);
 const prior = fs.existsSync(journal) ? read(journal) : [];
 if (!Array.isArray(prior)) throw Error('Invalid model journal');
 const seeded = new Set(prior.flatMap(([, times]) => Object.keys(times)));
@@ -649,7 +681,8 @@ for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
     available = true;
     for (const [id] of entries) {
       if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:\/@+-]{0,127}$/.test(id)) { dropped++; continue; }
-      if (seeded.has(source) && !previous.has(id) && !known.has(id)) fresh.add(id);
+      const retry = fs.existsSync(journal.replace(/model-seen[.]json$/, 'retry.'+id));
+      if (seeded.has(source) && (!previous.has(id) || retry) && !known.has(id)) fresh.add(id);
       const times = seen.get(id) ?? {};
       if (times[source]) continue;
       seen.set(id, { ...times, [source]: now }); changed = true;
@@ -683,8 +716,11 @@ if (changed) {
   fs.renameSync(journal + '.new', journal);
 }
 for (const row of rows) {
-  const old = row.apiModelId ?? row.id;
+  const old = piRollons[row.label]?.[0] ?? row.apiModelId ?? row.id;
   if (!Object.hasOwn(current, row.label) || current[row.label] !== old) continue;
+  const api = old.startsWith('claude-') ? 'anthropic-messages' : 'openai-responses';
+  const served = bridge.models.filter(m => m.name === row.label && m.isSelectable !== false);
+  if ((bridge.modelProvider ?? 'fleet') !== 'fleet' || served.length !== 1 || served[0].id !== old || served[0].api !== api) continue;
   let best = old;
   for (const id of fresh) if (successor(best, id) && !blocked(id, old)) best = id;
   if (best !== old) {

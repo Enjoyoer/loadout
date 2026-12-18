@@ -24,22 +24,31 @@ const models = {
 // target catalog and effort checks still run separately. Other subscriptions keep their pins.
 const picker = join(homedir(), '.paseo', 'config.json');
 let rows = [];
-try { rows = JSON.parse(readFileSync(picker, 'utf8')).agents?.providers?.pi?.models ?? []; }
-catch (error) { if (error.code !== 'ENOENT') throw Error('Cannot read published Pi picker'); }
+try {
+  const list = JSON.parse(readFileSync(picker, 'utf8')).agents?.providers?.pi?.models;
+  if (!Array.isArray(list) || list.some(r => typeof r?.id !== 'string' || typeof r.label !== 'string')) throw Error();
+  rows = list.filter(r => r.id.startsWith('fleet/'));
+} catch { console.error('Cannot read published Pi picker; using static route table'); }
+export const predecessor = {};
 export const current = { ...models };
 export const unscored = [];
 for (const [label, old] of Object.entries(models)) {
-  const matches = rows.filter(r => r.label === label && r.id?.startsWith('fleet/'));
+  const matches = rows.filter(r => r.label === label && r.isSelectable !== false);
   const id = matches.length === 1 && matches[0].id.slice(6);
-  if (id && successor(old, id)) { current[label] = id; unscored.push(id); }
+  if (id && successor(old, id)) {
+    current[label] = id; unscored.push(id);
+    const hidden = rows.filter(r => r.label === label && r.isSelectable === false && successor(r.id.slice(6), id));
+    if (hidden.length === 1) predecessor[label] = hidden[0].id;
+  }
 }
+Object.freeze(predecessor);
 Object.freeze(current);
 Object.freeze(unscored);
 function ladder(...pairs) {
   return Object.freeze(pairs.flatMap(([pool, normal, low = normal], index) => [normal, low].map((profile, band) => {
     const [label, effort] = profile.split(' ');
     const provider = ['agy', 'gemini'].includes(pool) ? 'antigravity' : pool === 'native' ? 'codex' : 'pi';
-    const model = (provider === 'pi' ? 'fleet/' : '') + (provider === 'antigravity' ? models : current)[label];
+    const model = (provider === 'pi' ? 'fleet/' : '') + (provider === 'pi' ? current : models)[label];
     return Object.freeze({ pool: pool === 'native' ? 'codex' : pool, provider, label, model, effort,
       fastMode: label === 'Luna', trigger: band ? 'low' : 'normal',
       relaunchOnly: provider === 'antigravity' || (index !== 0 && pairs[0][0] !== 'codex' && pairs[0][0] !== 'claude') });
