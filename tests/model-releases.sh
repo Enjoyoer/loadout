@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+script=skills/orchestration/personal-skills/scripts/auto-update/update.sh
+eval "$(awk '/^json\(\)/{print} /^model_releases\(\)/,/^JS$/{print; if ($0=="JS") print "}"}' "$script")"
+ST=$(mktemp -d "${TMPDIR:-/tmp}/models.XXXXXXXX"); trap 'rm -rf "$ST"' EXIT
+SW=$ST/auto-update/switch.json LOG=$ST/log CODEX_HOME=$ST UPDATE_LOADOUT=/repo MODE=run ONLY=' models '
+echo '{"source_host":"src","hosts":[{"name":"src","checkout":"/repo"}]}' > "$ST/hosts.json"
+echo '{"providers":{"codex":{"models":[{"id":"gpt-6.3-astra","label":"Astra"}]}}}' > "$ST/paseo-providers.json"
+echo '{"models":[{"slug":"gpt-6.3-astra"}]}' > "$ST/models_cache.json"
+bridge_models() { echo '{"data":[{"id":"gpt-6.4-astra"}]}'; }
+cpa_http() { bridge_models; }
+say() { echo "$2 $1" >> "$ST/alerts"; }
+model_releases
+grep -Eq '^config Model gpt-6\.4-astra via bridge, cpa first seen .*Z gpt-astra after Astra$' "$ST/alerts"
+cp "$ST/model-seen.json" "$ST/before"
+model_releases
+rm "$ST/models_cache.json"
+model_releases
+cmp "$ST/before" "$ST/model-seen.json"
+[[ $(wc -l < "$ST/alerts") -eq 1 ]]
