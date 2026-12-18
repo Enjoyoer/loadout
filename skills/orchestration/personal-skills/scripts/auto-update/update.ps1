@@ -664,10 +664,15 @@ function Msys-Sweep {
       $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
         $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
       })
-      $path = if ($archive.Count -eq 1) { "/var/cache/pacman/pkg/$($archive[0].Name)" }
+      $path = $null
+      # pacman -U --print accepts a missing signature, so require the .sig before asking it.
+      if ($archive.Count -eq 1 -and (Test-Path -LiteralPath "$($archive[0].FullName).sig")) {
+        try { Msys-Pacman "-U --print --noconfirm '/var/cache/pacman/pkg/$($archive[0].Name)'" | Out-Null; $path = "/var/cache/pacman/pkg/$($archive[0].Name)" }
+        catch { Log "msys2 cached $($archive[0].Name) failed signature check" }
+      }
       if (-not $path) {
         # MSYS2 keeps prior builds on its repository. Stage outside the pacman cache;
-        # pacman -U --print rejects a missing or mismatched detached signature here.
+        # with the .sig present, pacman -U --print rejects a mismatched signature.
         foreach ($arch in 'x86_64','any') {
           $name = "$package-$version-$arch.pkg.tar.zst"
           try {
@@ -701,7 +706,7 @@ function Msys-Sweep {
     } catch {
       if ("$_" -match 'installer overrun' -or (Msys-Busy)) { throw }
       $failure = $_
-      if ($rollback.Count) { Msys-Pacman "-U --noconfirm $($rollback -join ' ')" $true | Out-Null }
+      if ($rollback.Count) { Msys-Pacman "-U --noconfirm $(($rollback | ForEach-Object { "'$_'" }) -join ' ')" $true | Out-Null }
       $restored = @(Msys-Pacman '-Q')
       if (@($prior | Where-Object { $_ -notin $restored }).Count) { throw 'MSYS2 rollback unverified' }
       $residual = @($uncovered | Where-Object { $_ -notin $restored })
