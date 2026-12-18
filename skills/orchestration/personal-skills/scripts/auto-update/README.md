@@ -84,9 +84,10 @@ and use the service's own restart procedure only when idle. A different copy is 
   A replaced managed inode or deleted executable confirms a stale mapping, not its version. For alternate
   Node mappings and bindings, Linux checks ownership and version of Debian's packaged Node and macOS reads
   the resolved Homebrew Cellar version. Without that metadata, macOS probes a resolved node or nodejs only
-  after strict Developer ID Application signature verification with a Team ID. It runs only `--version` with
-  an empty environment, closed input and a five-second timeout. Jobs sharing a bundle are grouped by resolved
-  binary. Different majors and same-major versions at least as new as managed Node are logged only. Unknown
+  after strict Developer ID Application signature verification with a Team ID. The image and all ancestors
+  must belong to root or the effective user and deny group and other writes. The probe rechecks device and
+  inode, runs only `--version` with an empty environment and closed input, and stops at five seconds or 64
+  output bytes. Jobs sharing a bundle are grouped by resolved binary; alerts use its path, not the job list. Different majors and same-major versions at least as new as managed Node are logged only. Unknown
   versions still warrant inspection.
 - macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
   Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown

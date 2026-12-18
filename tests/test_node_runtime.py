@@ -35,6 +35,22 @@ class VendorNode(unittest.TestCase):
                                                 EnvironmentVariables={'PATH': f'{first}:{managed.parent}'})))
             self.jobs.append(job)
         self.audit = runtime.Inventory(managed, '26.2.0', io.StringIO())
+        # Model trusted ancestors above the fixture even on shared temp volumes.
+        lstat = Path.lstat
+        self.start_patch(Path, 'lstat', new=lambda path: lstat(root if path in root.parents else path))
+        self.start_patch(Path, 'home', return_value=root)
+        self.start_patch(runtime.select, 'select', side_effect=lambda readers, *_: (readers, [], []))
+        self.popen = self.start_patch(subprocess, 'Popen')
+        self.child = self.popen.return_value.__enter__.return_value
+        self.child.stdout = io.BytesIO(b'v24.22.3\n')
+        self.child.wait.return_value = 0
+        self.verified = (subprocess.CompletedProcess([], 0),
+                         subprocess.CompletedProcess([], 0, stderr=b'TeamIdentifier=ABCDEFGHIJ\n'))
+
+    def start_patch(self, obj, name, **kwargs):
+        patcher = patch.object(obj, name, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
 
     def scan(self, *responses):
         with patch.object(runtime.sys, 'platform', 'darwin'), \
@@ -44,17 +60,19 @@ class VendorNode(unittest.TestCase):
         return run.call_args_list
 
     def test_signed_bundle_and_later_npm_share_one_probe_and_report(self):
-        calls = self.scan(subprocess.CompletedProcess([], 0, stderr=b'TeamIdentifier=ABCDEFGHIJ\n'),
-                          subprocess.CompletedProcess([], 0),
-                          subprocess.CompletedProcess([], 0, stdout=b'v24.22.3\n'))
-        display, verify, probe = calls
+        verify, display = self.scan(*self.verified)
         self.assertEqual(display.args[0], ['/usr/bin/codesign', '-dv', str(self.node)])
-        self.assertEqual(verify.args[0][:3], ['/usr/bin/codesign', '--verify', '--strict'])
+        self.assertEqual(verify.args[0], ['/usr/bin/codesign', '--verify', '--strict', '-R',
+                         '=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists '
+                         'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists', str(self.node)])
+        self.assertEqual(verify.kwargs['timeout'], 15)
+        self.popen.assert_called_once()
+        probe = self.popen.call_args
         self.assertTrue(verify.kwargs['check'])
         self.assertEqual(probe.args[0], [str(self.node), '--version'])
         self.assertEqual(probe.kwargs['env'], {})
         self.assertEqual(probe.kwargs['stdin'], subprocess.DEVNULL)
-        self.assertEqual(probe.kwargs['timeout'], 5)
+        self.assertLessEqual(self.child.wait.call_args.kwargs['timeout'], 5)
         self.assertFalse(probe.kwargs.get('shell'))
         self.assertFalse(self.audit.issues)
         self.assertEqual(self.audit.log.getvalue(), 'Node: alpha, beta: alternate Node 24.22.3, informational\n')
@@ -75,9 +93,7 @@ class VendorNode(unittest.TestCase):
             return findings
 
     def test_live_signed_mapping_groups_survivors(self):
-        findings = self.mac_mappings(subprocess.CompletedProcess([], 0, stderr=b'TeamIdentifier=ABCDEFGHIJ\n'),
-                                     subprocess.CompletedProcess([], 0),
-                                     subprocess.CompletedProcess([], 0, stdout=b'v24.22.3\n'))
+        findings = self.mac_mappings(*self.verified)
         self.assertFalse(findings)
         self.assertEqual(self.audit.log.getvalue(),
                          'Node: ~/vendor/node (PID 11, 14): alternate Node 24.22.3, informational\n')
@@ -103,16 +119,41 @@ class VendorNode(unittest.TestCase):
         calls = self.scan(subprocess.CalledProcessError(1, 'codesign'))
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].args[0][0], '/usr/bin/codesign')
-        self.assertEqual(self.audit.issues, {'alpha, beta: potential PATH node binding (alternate copy, version unknown)'})
+        self.popen.assert_not_called()
+        self.assertEqual(self.audit.issues, {'~/vendor/node: potential PATH node binding (alternate copy, version unknown)'})
 
     def test_ad_hoc(self):
-        calls = self.scan(subprocess.CompletedProcess([], 0, stderr=b'Signature=adhoc\nTeamIdentifier=not set\n'))
-        self.assertEqual(len(calls), 1)
+        self.scan(self.verified[0], subprocess.CompletedProcess([], 0, stderr=b'Signature=adhoc\nTeamIdentifier=not set\n'))
+        self.popen.assert_not_called()
         self.assertIn('version unknown', self.audit.issues.pop())
 
     def test_invalid_signature(self):
-        calls = self.scan(subprocess.CompletedProcess([], 0, stderr=b'TeamIdentifier=ABCDEFGHIJ\n'),
-                          subprocess.CalledProcessError(1, 'codesign'))
-        self.assertEqual(len(calls), 2)
-        self.assertTrue(all(call.args[0][0] == '/usr/bin/codesign' for call in calls))
+        self.scan(subprocess.CalledProcessError(3, 'codesign'))
+        self.popen.assert_not_called()
+        self.assertIn('version unknown', self.audit.issues.pop())
+
+    def test_writable_ancestor(self):
+        self.node.parent.chmod(0o775)
+        self.assertFalse(self.scan())
+        self.popen.assert_not_called()
+        self.assertIn('version unknown', self.audit.issues.pop())
+
+    def test_replaced_after_verification(self):
+        def replace(args, **kwargs):
+            if '-dv' in args:
+                self.node.rename(self.node.with_name('old'))
+                self.node.touch(mode=0o755)
+                return self.verified[1]
+            return self.verified[0]
+
+        with patch.object(subprocess, 'run', side_effect=replace):
+            self.assertIsNone(runtime.signed_version(self.node, runtime.trusted_identity(self.node)))
+        self.popen.assert_not_called()
+
+    def test_bounded_output(self):
+        self.child.stdout = io.BytesIO(b'x' * 1024)
+        self.child.poll.return_value = None
+        self.scan(*self.verified)
+        self.assertEqual(self.child.stdout.tell(), 64)
+        self.child.kill.assert_called_once()
         self.assertIn('version unknown', self.audit.issues.pop())

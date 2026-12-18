@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import select
 import shlex
 import stat
 import subprocess
 import sys
+import time
 
 
 def version(value):
@@ -39,25 +41,65 @@ def package_version(path):
         return UNREADABLE
 
 
+def trusted_identity(image):
+    owners = (0, os.geteuid())
+    for path in (*reversed(image.parents), image):
+        info = path.lstat()
+        if info.st_uid not in owners or info.st_mode & 0o022:
+            return None
+        expected = stat.S_ISREG if path == image else stat.S_ISDIR
+        if not expected(info.st_mode):
+            return None
+    return info.st_dev, info.st_ino
+
+
+def probe_version(image):
+    deadline = time.monotonic() + 5
+    with subprocess.Popen([str(image), '--version'], env={}, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
+        data = bytearray()
+        try:
+            while len(data) < 64:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([child.stdout], [], [], remaining)[0]:
+                    return None
+                chunk = child.stdout.read1(64 - len(data))
+                if not chunk:
+                    if child.wait(timeout=max(0, deadline - time.monotonic())):
+                        return None
+                    match = re.fullmatch(rb'v([0-9]+\.[0-9]+\.[0-9]+)\n?', data)
+                    return version(match[1].decode()) if match else None
+                data.extend(chunk)
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
 @lru_cache(maxsize=None)
-def signed_version(image):
-    # Require an Apple-issued Developer ID Application signature, not just a
-    # TeamIdentifier string in the display output.
-    if not image.is_absolute() or image.name not in ('node', 'nodejs'):
-        return None
-    codesign = '/usr/bin/codesign'
-    options = dict(check=True, timeout=5, env={}, stdin=subprocess.DEVNULL)
+def verified_version(image, identity):
+    requirement = ('=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists '
+                   'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists')
+    options = dict(check=True, timeout=15, env={}, stdin=subprocess.DEVNULL, capture_output=True)
     try:
-        display = subprocess.run([codesign, '-dv', str(image)], capture_output=True, **options)
+        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement, str(image)], **options)
+        display = subprocess.run(['/usr/bin/codesign', '-dv', str(image)], **options)
         if not re.search(rb'^TeamIdentifier=[A-Z0-9]{10}$', display.stderr, re.M):
             return None
-        requirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
-        subprocess.run([codesign, '--verify', '--strict', '-R', requirement, str(image)],
-                       capture_output=True, **options)
-        result = subprocess.run([str(image), '--version'], stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, **options)
-        match = re.fullmatch(rb'v([0-9]+\.[0-9]+\.[0-9]+)\n?', result.stdout)
-        return version(match[1].decode()) if match else None
+        if trusted_identity(image) == identity:
+            return probe_version(image)
+    except subprocess.SubprocessError:
+        return None
+
+
+def signed_version(image, expected=None):
+    if not image.is_absolute() or image.name not in ('node', 'nodejs') or '\n' in str(image):
+        return None
+    try:
+        identity = trusted_identity(image)
+        if identity and (expected is None or identity == expected):
+            result = verified_version(image, identity)
+            if trusted_identity(image) == identity:
+                return result
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -126,7 +168,7 @@ class Inventory:
             if binding:
                 self.bundles.setdefault(image, set()).add(binding)
                 return None
-            return signed_version(image) or UNREADABLE
+            return signed_version(image, identity) or UNREADABLE
         return other or UNREADABLE
 
     def alternate_reason(self, who, path, binding):
@@ -306,10 +348,12 @@ class Inventory:
             who = ', '.join(jobs[:3])
             if len(jobs) > 3:
                 who += f' and {len(jobs) - 3} more'
-            source = '/'.join(sorted({kind for _, kind in bindings}, reverse=True))
+            source = 'direct' if any(kind == 'direct' for _, kind in bindings) else 'PATH'
             reason = self.classify(who, signed_version(image))
             if reason:
-                self.issues.add(f'{who}: potential {source} node binding (alternate copy, {reason})')
+                label = display_path(str(image))
+                print(f'Node: {label}: {who}: {reason}', file=self.log)
+                self.issues.add(f'{label}: potential {source} node binding (alternate copy, {reason})')
 
     def systemd(self, *scope):
         data = query('/usr/bin/systemctl', *scope, '--no-pager', 'show', '*.service',
