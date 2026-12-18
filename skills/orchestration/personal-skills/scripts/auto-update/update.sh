@@ -88,7 +88,9 @@ step() { log "step $*"; ( set -e; "$@" ) >> "$LOG" 2>&1; }
 # (keychain and privacy grants follow it).
 sign() {
   [[ $OS == Darwin ]] || return 0; local d=(); [[ $1 == *.app || $1 == *.app.new ]] && d=(--deep)
-  if codesign -dv "$1" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]' && codesign --verify --strict ${d[@]+"${d[@]}"} "$1"; then return 0; fi
+  local details
+  if details=$(codesign -dv "$1" 2>&1) && grep -q '^TeamIdentifier=[A-Z0-9]' <<< "$details" &&
+     codesign --verify --strict ${d[@]+"${d[@]}"} "$1"; then return 0; fi
   local id; id=$(basename "${1%.new}"); id=${id%.app}
   if [[ -w $1 ]]; then codesign --force ${d[@]+"${d[@]}"} -i "$id" -s - "$1"; else sudo -n codesign --force ${d[@]+"${d[@]}"} -i "$id" -s - "$1"; fi
   codesign --verify --strict ${d[@]+"${d[@]}"} "$1"
@@ -334,7 +336,7 @@ node_back() { node_put "$B/node/node" "$B/node/npm"; }
 # CLIProxyAPI fork (UPDATE_CPA_PATCH): each upstream release is built from its tag plus the fork patch, swapped in
 # for the binary the service runs, restarted, and the local catalog rows the old version served are put back.
 CPA=$HOME/.local/bin/cliproxyapi; CPAP=${UPDATE_CPA_PATCH:-}; CPAC=$(brew --prefix 2>/dev/null)/etc/cliproxyapi.conf
-cpa_ver() { { "$CPA" --help 2>&1 || true; } | sed -n "s/^CLIProxyAPI Version: \([0-9.]*\)\(+*[^,]*\),.*/${1:-\\1}/p" | head -1; }
+cpa_ver() { { "$CPA" --help 2>&1 || true; } | sed -n "s/^CLIProxyAPI Version: \([0-9.]*\)\(+*[^,]*\),.*/${1:-\\1}/p" | sed -n '1p'; }
 cpa_cur() { [[ -f $CPAP && -x $CPA ]] && cpa_ver; }
 cpa_new() { gh_latest router-for-me/CLIProxyAPI; }
 cpa_stage() {
@@ -370,7 +372,7 @@ cpa_ok() {
   for i in 1 2 3 4 5 6 7 8 9; do cpa_ids > "$S/cpa-ids" || true; [[ -z $(LC_ALL=C comm -23 "$B/cpa/ids" "$S/cpa-ids") ]] && break; sleep 10; done
   [[ -z $(LC_ALL=C comm -23 "$B/cpa/ids" "$S/cpa-ids") ]]
   cpa_http /v1/chat/completions "{\"model\":\"${UPDATE_CPA_MODEL:-claude-opus-5-5}\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}" |
-    json 'j.choices[0].message.content' | grep -qi ok
+    json 'j.choices[0].message.content' | grep -i ok >/dev/null
 }
 cpa_back() { cp -p "$B/cpa/cliproxyapi" "$CPA.new"; sign "$CPA.new"; mv -f "$CPA.new" "$CPA"; cp -p "$B"/cpa/*.json "${CPAC%/*}/cliproxyapi-catalog/"; cpa_restart; }
 
@@ -513,7 +515,7 @@ genui() {
   cur=$(git -C "$r" show origin/main:plugins/genui/package.json | json 'j.version'); new=$(npm view paseo-plugin-genui version)
   # No newer npm release: follow upstream main when its HEAD is not the vendored commit.
   if ! newer "$new" "$cur"; then c=$(git ls-remote https://github.com/anh-chu/paseo-plugin-genui HEAD | cut -c1-40)
-    git -C "$r" show origin/main:plugins/genui/VENDORING.md | grep -q "$c" && c= || new=$cur-${c:0:12}; fi
+    git -C "$r" show origin/main:plugins/genui/VENDORING.md | grep "$c" >/dev/null && c= || new=$cur-${c:0:12}; fi
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' genui "$cur" "${new:-?}"; return 0; fi
   [[ -n $new ]] && { newer "$new" "$cur" || [[ -n $c ]]; } && ! grep -qxF "genui $new" "$ST/said" 2>/dev/null || return 0
   w=$S/genui-$new; step genui_pr "$r" "$w" "$new" "$c"
