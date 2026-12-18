@@ -1834,11 +1834,15 @@ class OpcDeliveryTest(unittest.TestCase):
 
     def test_route_ladder_defaults(self):
         self.security_diff()
-        (Path.home() / '.config' / 'opc').mkdir(mode=0o700, parents=True, exist_ok=True)
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
             import { buildDelegatedBrief, ladderRule, reviewFamily, validateLaneClass } from '__ROUTING__';
             import { buildRouteInputs, writeRouteInputs } from '__PUBLISHER__';
+            import { routeInputsPath, systemPowerShell } from '__INPUTS__';
+            import cp from 'node:child_process';
+            import { syncBuiltinESMExports } from 'node:module';
+            import { dirname } from 'node:path';
+            import { mkdirSync, unlinkSync } from 'node:fs';
             import { recordWorkerRoute, resolveWorkerRoute } from '__ROUTE__';
             import { readTask } from '__TASK_STATE__';
             import { requireBrowserModel, tableListing } from '__TABLE__';
@@ -1927,6 +1931,15 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal((await resolveWorkerRoute({ taskClass: 'code', scope: 'preserved', catalog: full })).rowId, 'CP');
 
             const fresh = (taskClass, lane, left) => resolveWorkerRoute({taskClass, catalog:full, task:readTask(taskPath), lane, meters:meters(left)});
+            const bundlePath = routeInputsPath();
+            mkdirSync(dirname(bundlePath), {recursive:true, mode:0o700});
+            // The temporary Windows profile inherits ACLs. Stub only the publisher ACL check for this bundle.
+            const exec = cp.execFileSync;
+            if (process.platform === 'win32') {
+              cp.execFileSync = (cmd, args, options) => cmd === systemPowerShell() && options?.env?.OPC_ROUTE_INPUT_FILE === bundlePath
+                ? 'ok' : exec(cmd, args, options);
+              syncBuiltinESMExports();
+            }
             for (const [provider, writer, rowId, model, effort] of [
               ['codex', 'Opus', 'REV-SOL', 'fleet/gpt-6.3-astra', 'low'],
               ['claude', 'Astra', 'REV', 'fleet/claude-sonnet-5-5', 'xhigh'],
@@ -1942,7 +1955,9 @@ class OpcDeliveryTest(unittest.TestCase):
               validateLaneClass(entry.route, taskClass, full);
               assert.ok(buildDelegatedBrief({role:'worker', route:entry.route, brief:'Review', task, lane, taskClass, catalog:full}).includes('Review'));
             }
-            writeRouteInputs(buildRouteInputs());
+            unlinkSync(bundlePath);
+            cp.execFileSync = exec;
+            syncBuiltinESMExports();
 
             const codeStop = await fresh('code', 'code-rec', {codex:0});
             recordWorkerRoute(taskPath, {lane:'code-rec', ...codeStop, taskClass:'code', catalog:full});
@@ -1964,7 +1979,7 @@ class OpcDeliveryTest(unittest.TestCase):
             }
 
         """
-        for key, value in {"__PUBLISHER__": FAKE_PUBLISHER.as_uri(),
+        for key, value in {"__PUBLISHER__": FAKE_PUBLISHER.as_uri(), "__INPUTS__": (SCRIPTS / 'route-inputs.mjs').as_uri(),
                            "__ROUTING__": (SCRIPTS / 'agent-routing.mjs').as_uri(), "__ROUTE__": (SCRIPTS / 'route.mjs').as_uri(),
                            "__TASK_STATE__": (SCRIPTS / 'task-state.mjs').as_uri(), "__TABLE__": (SCRIPTS / 'route-table.mjs').as_uri(),
                            "__HEAD__": self.candidate, "__TASK_PATH__": json.dumps(self.task)}.items():
