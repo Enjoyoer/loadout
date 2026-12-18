@@ -96,6 +96,9 @@ and use the service's own restart procedure only when idle. A different copy is 
   images, macOS compares the first `lsof` text device/inode and Linux the `/proc` executable against managed
   Node. The inventory groups PIDs by mapped device and inode, displays sanitized paths with home as `~`,
   and drops exited or reused PIDs after the version checks (macOS `ps` start time, Linux `/proc` start ticks).
+  On Linux, an unreadable Node executable owned by another effective UID is logged with UID and username
+  instead of alerting. An unreadable executable with the same or unknown owner still alerts. A path from
+  the first word of `ps -o args=` is a display hint only, never used to verify or run a binary.
   A replaced managed inode or deleted executable confirms a stale mapping, not its version. For alternate
   Node mappings and bindings, Linux checks ownership and version of Debian's packaged Node and macOS reads
   the resolved Homebrew Cellar version. Without that metadata, macOS probes a resolved node or nodejs only

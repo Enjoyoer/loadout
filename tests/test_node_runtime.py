@@ -115,6 +115,50 @@ class VendorNode(unittest.TestCase):
             self.assertEqual(list(self.audit.mapping_findings()),
                              ['~/bad_name/node (deleted) (PID 42): stale mapping (deleted Node executable)'])
 
+    def test_proc_unreadable_by_owner(self):
+        root = self.node.parent.parent / 'proc'
+        root.mkdir()
+        # Same argv for both owners must not merge an own-user alert into an info group.
+        for pid, uid in [(31, 101), (32, 102), (33, 102), (34, 102), (35, 102), (36, None)]:
+            directory = root / str(pid)
+            directory.mkdir()
+            (directory / 'comm').write_text('node\n')
+            if uid:
+                (directory / 'status').write_text(f'Uid:\t0\t{uid}\t{uid}\t{uid}\n')
+
+        seen = set()
+
+        def start(pid):
+            pid = int(pid)
+            if pid in seen:
+                return {33: None, 34: b'changed'}.get(pid, b'original')
+            seen.add(pid)
+            return b'original'
+
+        def ps(*args, **kwargs):
+            self.assertEqual(args[:3], ('/bin/ps', '-ww', '-p'))
+            self.assertEqual(args[4:], ('-o', 'args='))
+            if args[3] == '35':
+                raise ValueError()
+            return b'/opt/tool/bin/node --private never-log\n'
+
+        with patch.object(runtime.sys, 'platform', 'linux'), \
+             patch.object(os, 'scandir', return_value=os.scandir(root)), \
+             patch.object(os, 'readlink', side_effect=PermissionError()), \
+             patch.object(os, 'geteuid', return_value=101), \
+             patch('pwd.getpwuid') as account, \
+             patch.object(runtime, 'proc_start', side_effect=start), \
+             patch.object(runtime, 'query', side_effect=ps):
+            account.return_value.pw_name = 'runner'
+            self.audit.linux()
+            findings = list(self.audit.mapping_findings())
+        self.assertCountEqual(findings, ['/opt/tool/bin/node (PID 31): Node mapping unreadable',
+                                         '/opt/tool/bin/node (PID 36): Node mapping unreadable'])
+        self.assertCountEqual(self.audit.log.getvalue().splitlines(), [
+            'Node: /opt/tool/bin/node (PID 32): Node mapping unreadable, uid=102 user=runner, informational',
+            'Node: [unreadable] (PID 35): Node mapping unreadable, uid=102 user=runner, informational'])
+        self.popen.assert_not_called()
+
     def test_unsigned(self):
         calls = self.scan(subprocess.CalledProcessError(1, 'codesign'))
         self.assertEqual(len(calls), 1)
