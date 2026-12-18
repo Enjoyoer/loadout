@@ -5,7 +5,7 @@ tool it compares the installed version with the latest, keeps the replaced versi
 health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
 version, and nothing on success. A version that failed is not tried again; the next release is.
 
-Except for a single Homebrew selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
+Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
 Busy agents, including those with running background jobs, wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
@@ -28,7 +28,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | mcporter | npm | private npm prefixes in `~/.local/share/loadout/mcporter/v<version>`, switch `current` (plain version text) after staging | `--version` |
 | Bitwarden CLI (macOS, npm global) | npm | package directory and CLI link | `--version` |
 | uv (Linux, pipx default location) | PyPI | pipx environment | uv and uvx versions |
-| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
+| Homebrew formulae (`UPDATE_BREW`, default `bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
@@ -36,6 +36,45 @@ weekdays 08:00 to 09:30 America/New_York.
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
+
+### Package sweeps
+
+A full run includes `homebrew` (macOS), `winget` (Windows), or `apt` and `snap` (Linux, if installed).
+Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`). Plans show candidates,
+not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
+lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
+record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
+No application launch, force-quit or automatic reboot. Process matching is best effort, not an installer sandbox.
+
+- **Homebrew:** unpinned formulae (including ripgrep and fd) use the previous-keg transaction below,
+  linkage and a same-name binary's `--version` when supported before upgrade. Defer multi-package plans so
+  dependencies get their own checks. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
+  latest releases. Only idle single-app bundles with simple artifacts use `--no-quit`; save the app and
+  Caskroom metadata and verify bundle version and signature. Complex installers need review.
+- **WinGet:** `upgrade --all` has no exclusion flag. Enumerate the winget source once and run silent,
+  noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
+  versions. Check the installed version, not just installer exit. Paseo desktop waits for exit, uses the
+  EXE version even if registration is stale, relies on WinGet's installer hash and verifies both versions
+  without launching it. If changed and unhealthy, try one direct install of the previous `--version`;
+  report the pin if unavailable or unverified. This does not update the Paseo daemon.
+- **apt:** noninteractive, manually installed upgradable packages only. Respect apt holds, simulate an isolated
+  upgrade, save the exact old .deb from cache or repository first, then verify dpkg status and version.
+  A missing rollback archive blocks installation. **snap:** refresh stable snaps individually, verify the
+  revision and revert to the recorded revision on failure. These selectors do not alter OS update timers.
+
+Never sweep the following. These exclusions also apply where a tool has a separate guarded path:
+
+- CLIProxyAPI, bridges, tunnels, OpenSSH, Tailscale and RustDesk: protect traffic and remote access.
+  Node, Python and Bun: live agent runtimes. Paseo on Linux: existing CLI/daemon owner.
+- Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. Ollama on Windows:
+  local AI owner. AmneziaVPN and Clash Verge: VPN owner.
+- Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.
+  Games, launchers and anti-cheat (Roblox, RSI, Modrinth, Special K, BetterGI): skip.
+- Sign-in, licence clicks, elevation, restart requirements and explicit-target installers: stage for review
+  in the deduplicated Config outbox, not unattended interaction. Linux kernel and firmware changes stay
+  with system maintenance.
+
+### Guarded updates
 
 Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
 skips Homebrew kegs. Keep `brew.rb` beside `update.sh`: it runs with Homebrew's Ruby and requires the signed packages API.

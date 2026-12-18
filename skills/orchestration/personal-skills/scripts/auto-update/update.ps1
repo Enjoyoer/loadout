@@ -2,7 +2,7 @@
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
-# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
+# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget. Run elevated (the scheduled task uses RunLevel Highest).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
@@ -413,9 +413,12 @@ function Flush {  # one message per PM; what could not be delivered waits for th
 
 # Idle agents still on a replaced CLI: reload each one whose provider's CLI changed after the agent last started
 # (daemon start, agent creation, or this script's last reload of it). Busy ones wait for the next run.
-function Reload-Idle {
+function Restart-Window {
   $et = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Eastern Standard Time')
-  if ($et.DayOfWeek -ge 1 -and $et.DayOfWeek -le 5 -and $et.TimeOfDay -ge '08:00' -and $et.TimeOfDay -lt '09:30') { return }
+  $et.DayOfWeek -ge 1 -and $et.DayOfWeek -le 5 -and $et.TimeOfDay -ge '08:00' -and $et.TimeOfDay -lt '09:30'
+}
+function Reload-Idle {
+  if (Restart-Window) { return }
   $d = try { [DateTime](Get-Content "$env:USERPROFILE\.paseo\paseo.pid" -Raw | ConvertFrom-Json).startedAt } catch { [DateTime]::MinValue }
   $last = @{}; if (Test-Path "$St\reloaded") { Get-Content "$St\reloaded" | ForEach-Object { $i, $x = $_ -split ' '; $last[$i] = [DateTime]$x } }
   $agents = try { X paseo.cmd ls -g --json | Out-String | ConvertFrom-Json } catch { Log "reload: $_"; return }
@@ -548,6 +551,109 @@ function Publish-Backup($pending, $destination) {
   }
   (Get-Item -LiteralPath $pending).Delete()
 }
+# WinGet --all cannot exclude IDs. Freeze its list, then target only eligible rows.
+function Winget-Rows($lines) {
+  $header = $null; $explicit = $false
+  foreach ($line in $lines) {
+    if ($line -match 'require explicit targeting') { $explicit = $true; continue }
+    if ($line -match '^Name\s+Id\s+Version(\s+Available)?(\s+Source)?\s*$') {
+      $header = $line; $start = $line.IndexOf('Id'); $v = $line.IndexOf('Version')
+      $a = $line.IndexOf('Available'); $end = $line.IndexOf('Source'); continue
+    }
+    if (-not $header -or $line.Length -le $v) { continue }
+    $id = $line.Substring($start,$v-$start).Trim()
+    if ($id -notmatch '^[a-z0-9][a-z0-9_+.-]*\.[a-z0-9_+-]+$') { continue }
+    $last = if ($end -gt 0 -and $end -lt $line.Length) { $end } else { $line.Length }
+    $split = if ($a -gt 0 -and $a -lt $last) { $a } else { $last }
+    [pscustomobject]@{ Id=$id; Explicit=$explicit; Old=$line.Substring($v,$split-$v).Trim(); New=$line.Substring($split,$last-$split).Trim() }
+  }
+  if (-not $header) { throw 'No readable WinGet table' }
+}
+function Winget-Hold($id) {
+  switch -Regex ($id) {
+    'cliproxy|tunnel|cloudflared|bridge|openssh|tailscale|rustdesk|nodejs|python|(^|\.)(bun|node)($|\.)|paseo\.cli' { return 'guarded runtime or access' }
+    'docker|virtualbox|vmware|hyper-v|hyperv|sandbox|\.wsl|subsystemforlinux|qemu|podman|rancherdesktop|virtualization' { return 'virtualization' }
+    'ollama|amnezia|clashverge' { return 'separate owner' }
+    'roblox|rsilauncher|modrinth|specialk|bettergi|anticheat|gameinput|ubisoft|epicgames|steam|battle.net|riotgames' { return 'game' }
+    'icue|ghub|fancontrol|pawnio|openrgb|physx|driver|nvidia|radeon|geforce|powerpanel|hwinfo|presentmon|gpu-z' { return 'hardware' }
+    '(^|\.)(preview|beta|insider|nightly)|autodesk\.fusion|oracle\.jdk' { return 'installer review' }
+  }
+}
+function Winget-Busy($id) {
+  $app = ($id -replace '\.EXE$' -split '\.')[-1]
+  $names = @($app, ($app -replace '(Desktop|Studio)$'))
+  $names += switch -Regex ($id) {
+    '^Microsoft.Edge$' { 'msedge' }
+    '^Microsoft.Teams$' { 'ms-teams' }
+    'AndroidCLI' { 'adb' }
+    'GitHub.cli' { 'gh' }
+    'ripgrep' { 'rg' }
+    '7zip' { '7z'; '7zFM' }
+    'VisualStudio' { 'devenv'; 'msbuild' }
+    'Temurin' { 'java'; 'javaw' }
+    'auth-desktop' { 'ente' }
+  }
+  foreach ($p in Get-Process) {
+    if ($p.ProcessName -in $names -or ($p.ProcessName -replace '(32|64)$') -in $names) { return $true }
+  }
+  return $false
+}
+function Winget-Check($id,$version) {
+  $rows = @(Winget-Rows (X winget.exe list --id $id --exact --source winget --disable-interactivity))
+  if ($rows.Count -ne 1 -or $rows[0].Id -ne $id -or $rows[0].Old -ne $version) { throw "cannot verify $id $version" }
+  if ($id -eq 'Paseo.Paseo' -and (Paseo-DesktopVersion) -ne $version) { throw 'Paseo executable version mismatch' }
+}
+function Paseo-DesktopVersion {
+  $files = @(Get-Item -LiteralPath "$LA\Programs\Paseo\Paseo.exe","$env:ProgramFiles\Paseo\Paseo.exe" -ErrorAction SilentlyContinue)
+  if ($files.Count -ne 1 -or $files[0].VersionInfo.ProductVersion -notmatch '^(\d+\.\d+\.\d+)(?:\.0)?$') { throw 'ambiguous Paseo install' }
+  $Matches[1]
+}
+function Winget-Sweep {
+  $stamp = "$St\winget.check"
+  if ($Mode -eq 'run') {
+    if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
+    [IO.File]::WriteAllText($stamp, '')
+  }
+  $lines = X winget.exe upgrade --source winget --disable-interactivity
+  if ($lines -match '^No (available upgrade|applicable update)') { return }
+  $rows = Winget-Rows $lines
+  foreach ($row in $rows) {
+    $id=$row.Id; $old=$row.Old; $new=$row.New; $hold=Winget-Hold $id
+    if ($row.Explicit -and -not $hold) { $hold='installer review' }
+    if ($Mode -eq 'plan') { "$id $old -> $new $hold"; continue }
+    if ((Stopped) -or (Restart-Window)) { return }
+    $key = "winget $id $new"
+    if ($hold -in 'hardware','installer review') { Once $key "$id $new staged for $hold" }
+    if ($hold -or (Has "$St\failed" $key) -or $old -eq 'Unknown' -or -not $new) { continue }
+    if (Winget-Busy $id) { Log "$id busy"; continue }
+    if ($id -eq 'Paseo.Paseo') {
+      try { $old = Paseo-DesktopVersion } catch { Once $key 'Cannot read Paseo desktop version'; continue }
+      if (-not (Newer $new $old)) { continue }
+    }
+    if ($new -match '(alpha|beta|preview|nightly|insider|[-.]rc\d*)') { continue }
+    if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Once $key "$id $new needs version review"; continue }
+    $options = @('--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
+    Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
+    try {
+      X winget.exe upgrade @options --version $new | Out-Null
+      Winget-Check $id $new; Log "$id $old -> $new ok"
+    } catch {
+      Log "$key failed: $_"; Add-Content "$St\failed" $key
+      if ("$_" -match 'reboot|restart required|3010\b|sign.in|licen[cs]e|elevation|UAC|interactive install') {
+        Once $key "$id $new needs installer review: $_ (prior --version $old)"; continue
+      }
+      try {
+        if (Winget-Busy $id) { throw 'busy' }
+        try { Winget-Check $id $old } catch {
+          X winget.exe install @options --version $old --force | Out-Null
+          Winget-Check $id $old
+        }
+        Once $key "$id $new failed; verified prior $old"
+      } catch { Once $key "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
+    }
+  }
+}
+
 function Update-One {
   $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
   if (Recent $retry 21600) { return }
@@ -616,6 +722,10 @@ if ($Mode -eq 'run') {
     try { Check-NodeRuntime } catch { Log 'Node runtime alert state unavailable' }
   }
   if (-not $Only.Count -or $Only -contains 'codex') { Check-CodexParity }
-  Reload-Idle; Flush
+  if ($Only.Count -ne 1 -or $Only[0] -ne 'winget') { Reload-Idle }
 }
+if ((-not $Only.Count -or $Only -contains 'winget') -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+  try { Winget-Sweep } catch { if ($Mode -eq 'run') { Once 'winget inventory' "WinGet sweep incomplete: $_" } else { throw } }
+}
+if ($Mode -eq 'run') { Flush }
 exit 0
