@@ -27,7 +27,7 @@ export type PoolQuota =
     earliestReset: { at: number; window: QuotaWindow } | null;
     // Every account in the pool is out for the week.
     weekly: boolean;
-    // Accounts with fresh five_hour AND seven_day readings that both show quota left. A missing window is no evidence.
+    // Fresh quota left in every required window. Only Claude can explicitly waive five_hour.
     capacity: number;
     // Per model-scoped window id (seven_day_fable): `capacity` counts accounts that are capacity above and whose fresh
     // reading of this window shows quota left too; `out` counts accounts where this window is out (0% left or blocking,
@@ -47,6 +47,13 @@ export function agentPool(provider: string, model: string | null | undefined): Q
 }
 
 const num = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+// A waiver covers only an absent five_hour, never bad evidence in a reported base window.
+function hasWeeklyProof(account: Record<string, unknown>, windows: Record<string, unknown>[]): boolean {
+  return account.fresh === true &&
+    windows.some((window) => window.id === "seven_day") &&
+    windows.every((window) => window.fresh === true && window.state !== "blocking" && num(window.leftPct) && window.leftPct > 0);
+}
 
 /**
  * One pool's quota from a parsed pq document. A window is out while its leftPct is 0 (or pq marks it blocking) and its
@@ -85,7 +92,10 @@ export function poolQuota(document: unknown, pool: QuotaPool | null, now = Date.
       if (out.some((window) => window.id === "seven_day")) weeklyOut++;
     } else if (account.fresh === true && windows.length > 0 && windows.every((window) => window.fresh !== false && num(window.leftPct) && window.leftPct > 0)) {
       available++;
-      if (WINDOWS.every((id) => windows.some((window) => window.id === id))) {
+      const proven = pool === "claude" && account.fiveHourLimit === false
+        ? hasWeeklyProof(account, windows)
+        : WINDOWS.every((id) => windows.some((window) => window.id === id));
+      if (proven) {
         capacity++;
         for (const window of all) if (window.fresh !== false && num(window.leftPct) && window.leftPct > 0) scoped[window.id as string]!.capacity++;
       }

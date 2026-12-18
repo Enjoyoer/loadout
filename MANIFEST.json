@@ -4217,8 +4217,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/fallback.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 30099,
-      "sha256": "0f1d4b6beb50e3dde1b8d0eaf9d102b4c43086ec4701fd678041746b568f782f"
+      "bytes": 30084,
+      "sha256": "f3700780eceef6377f8d32df3a3d554ae9c21b41f24af96e4622376b2e142510"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/grok-usage.ts",
@@ -4241,8 +4241,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/quota.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 24625,
-      "sha256": "092dd8ae24945e9636f8f07441d595bccfc6835977fb22847360d16f4ede4205"
+      "bytes": 25157,
+      "sha256": "182c0a2c53471019d93ffe0ca93a342d38448441e930703993a3c717a7cf5678"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/store.ts",
@@ -4325,8 +4325,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/test/model.test.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 58968,
-      "sha256": "83bf7831e676e21f1b199103d62607133e3f39c8df8e3e7cd261983d65686e93"
+      "bytes": 60818,
+      "sha256": "388266ac11e37416cf269e94b77fde119345ea7131823354be51fa199182b334"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/pm-fallback.test.ts",
