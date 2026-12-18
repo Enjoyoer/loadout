@@ -70,26 +70,18 @@ class Inventory:
         # even when the wrapper itself isn't Node; do not open the wrapper.
         who = re.sub(r'[^a-zA-Z0-9_.@-]', '_', label)[:120]
         direct = Path(program).name
+        warnings = {}
         for name in ('node', 'nodejs', 'npm', 'npx'):
             if name != direct and (not search or name not in ('node', 'npm')):
                 continue
-            source = 'PATH'
-            found = None
-            if name == direct and program.startswith('/'):
-                found, source = Path(program), 'direct'
-            elif search:
-                for directory in limited(search.split(':'), 128):
-                    if not directory.startswith('/'):
-                        break
-                    candidate = Path(directory) / name
-                    if candidate.is_file() and os.access(candidate, os.X_OK):
-                        found = candidate
-                        break
-            if found is None and name != direct:
-                continue
+            pinned = name == direct and program.startswith('/')
+            source = 'direct' if pinned else 'PATH'
             expected = self.node if name.startswith('node') else self.node.with_name(name)
             try:
-                if not found or not found.is_file() or not os.access(found, os.X_OK):
+                found = Path(program) if pinned else lookup(name, search)
+                if not found and name != direct:
+                    continue
+                if not found or not executable(found):
                     reason = 'unresolved'
                 elif found.samefile(expected):
                     continue
@@ -97,13 +89,20 @@ class Inventory:
                     reason = 'alternate copy, version unknown'
             except OSError:
                 reason = 'unreadable'
-            self.issues.add(f'{who}: potential {source} {name} binding ({reason})')
+            warnings.setdefault((source, reason), []).append(name)
+        for (source, reason), names in warnings.items():
+            self.issues.add(f'{who}: potential {source} {"/".join(names)} binding ({reason})')
 
     def launchd(self):
         for root in (Path.home() / 'Library/LaunchAgents', Path('/Library/LaunchAgents'), Path('/Library/LaunchDaemons')):
-            if not root.exists():
+            try:
+                files = list(limited(root.iterdir(), 2048))
+            except FileNotFoundError:
                 continue
-            for file in limited(root.iterdir(), 2048):
+            except OSError:
+                self.issues.add('inspection incomplete')
+                continue
+            for file in files:
                 if file.suffix != '.plist':
                     continue
                 try:
@@ -117,7 +116,7 @@ class Inventory:
                     self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
                 except Exception:
                     name = re.sub(r'[^a-zA-Z0-9_.-]', '_', file.name)[:120]
-                    self.issues.add(f'launchd {name}: inspection incomplete')
+                    self.issues.add(f'{name}: inspection incomplete')
 
     def systemd(self, *scope):
         data = query('/usr/bin/systemctl', *scope, '--no-pager', 'show', '*.service',
@@ -135,6 +134,24 @@ class Inventory:
                     if match:
                         path = match[1]
                 self.binding(fields['Id'], path, search)
+
+
+def executable(path):
+    try:
+        return stat.S_ISREG(path.stat().st_mode) and os.access(path, os.X_OK)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def lookup(name, search):
+    if search:
+        for directory in limited(search.split(':'), 128):
+            if not directory.startswith('/'):
+                break
+            candidate = Path(directory) / name
+            if executable(candidate):
+                return candidate
+    return None
 
 
 def is_node(path):
@@ -164,21 +181,37 @@ def query(*args):
         return data
 
 
+def priority(issue):
+    if ': stale mapping' in issue:
+        return 0, issue
+    if ': potential direct ' in issue:
+        return 1, issue
+    if ': potential PATH ' in issue:
+        return 3, issue
+    return 2, issue
+
+
 if __name__ == '__main__':
     audit = Inventory(Path(sys.argv[1]))
     checks = {'lsof': audit.mac, 'launchd': audit.launchd} if sys.platform == 'darwin' else {
         'proc': audit.linux, 'systemd user': lambda: audit.systemd('--user'), 'systemd system': audit.systemd}
     previous = Path(sys.argv[2])
-    old = previous.read_text().splitlines() if previous.exists() else []
+    try:
+        old = previous.read_text().splitlines()
+    except (FileNotFoundError, NotADirectoryError):
+        old = []
+    findings = set()
     for source, check in checks.items():
         audit.issues.clear()
         try:
             check()
         except Exception:
-            # A failed scope isn't evidence that an earlier finding cleared.
             audit.issues.add('inspection incomplete')
+        if 'inspection incomplete' in audit.issues:
+            # A failed scope isn't evidence that an earlier finding cleared.
             for line in old:
                 if line.startswith(source + ': '):
                     audit.issues.add(line.split(': ', 1)[1])
-        for issue in sorted(audit.issues):
-            print(f'{source}: {issue}')
+        findings.update(f'{source}: {issue}' for issue in audit.issues)
+    for issue in sorted(findings, key=priority):
+        print(issue)

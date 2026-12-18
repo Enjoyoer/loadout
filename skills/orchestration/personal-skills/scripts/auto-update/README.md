@@ -64,8 +64,9 @@ and use the service's own restart procedure only when idle. A different copy is 
   timestamps can hide replacements, and timestamp changes can flag an unchanged image. Enabled Task Scheduler
   Exec actions are compared literally; bare names and variables need owner verification. No task path is probed.
 - Hidden processes, renamed or embedded runtimes, other users' private jobs and jobs outside these sources can
-  be missed. Alerts summarize new findings; see the local alert file for overflow. No process arguments or
-  environment values are reported.
+  be missed. Unix alerts group matching PATH hints by job and show up to five new findings, prioritizing stale
+  mappings and direct bindings. The alert gives the local file path for overflow. An unreadable inventory is
+  preserved for retry. No process arguments or environment values are reported.
 
 ## Scheduling
 

@@ -476,17 +476,19 @@ for F in ${UPDATE_BREW:-ripgrep fd bun python@3.14}; do update brew "brew.$F"; d
 update node
 if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; then
   last=$ST/node-runtime.alert
-  if ! timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" > "$last.new" 2>/dev/null; then
-    grep -v '^Unix runtime:' "$last" > "$last.new" 2>/dev/null
-    echo 'Unix runtime: inspection incomplete' >> "$last.new"
-  fi
   previous=$last; [[ -f $previous ]] || previous=/dev/null
-  issues=$(awk '
-    FILENAME==ARGV[1] {old[$0]; next}
-    !($0 in old) {if (++n<=48) printf "%s; ", $0; else {printf "additional findings in node-runtime.alert; "; exit}}
-  ' "$previous" "$last.new")
-  [[ -z $issues ]] || say "Node: ${issues}owner: verify mappings and job PATH against managed Node; correct pins and use owner-approved idle restarts only." config
-  mv -f "$last.new" "$last"
+  if timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" > "$last.new" 2>/dev/null &&
+    issues=$(awk -v path="$last" '
+      FILENAME==ARGV[1] {old[$0]; next}
+      !($0 in old) {if (++n<=5) printf "%s; ", $0}
+      END {if (n>5) printf "%d more in %s; ", n-5, path}
+    ' "$previous" "$last.new"); then
+    [[ -z $issues ]] || say "Node: ${issues}owner: verify images and bindings, fix pins, restart only when idle and approved." config
+    mv -f "$last.new" "$last" && rm -f "$last.failed"
+  else
+    # A failed read must not replace the last known inventory with an empty one.
+    [[ -e $last.failed ]] || { say "Node inspection incomplete. Owner: check scan access and $last before retrying." config; touch "$last.failed"; }
+  fi
 fi
 genui
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
