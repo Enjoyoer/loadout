@@ -4,7 +4,7 @@
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   update.sh cleanup-plan    list legacy removals and rollback records to seed; cleanup applies them
 #   update.sh plan            tool, installed, latest; only refreshes metadata
-#   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
+#   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter uv brew node genui cpa
 #                             paseo tailscale rustdesk models)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
@@ -178,7 +178,7 @@ commit_stage() {
       name=${file##*/}
       [[ ! -L $saved/$name ]] || return 1
       if [[ -d $saved/$name ]]; then
-        case $name in bw|uv|node|cpa|tailscale|RustDesk.app) rm -rf "${saved:?}/$name" ;; *) return 1 ;; esac
+        case $name in uv|node|cpa|tailscale|RustDesk.app) rm -rf "${saved:?}/$name" ;; *) return 1 ;; esac
       fi
       mv -f "$file" "$saved/$name"
     done
@@ -295,7 +295,7 @@ update() {
   fi
   local saved='' work='' B=$B S=$S
   case $f in
-    agy|bw|uv|node|cpa|rustdesk|tailscale) saved=$B; B=$B/$f.pending ;;
+    agy|uv|node|cpa|rustdesk|tailscale) saved=$B; B=$B/$f.pending ;;
   esac
   case $f in node|cpa|rustdesk) work=$S/$f.work; S=$work ;; esac
   if [[ -n $saved && ( -e $B || -L $B ) || -n $work && ( -e $work || -L $work ) ]]; then
@@ -403,14 +403,6 @@ mp_point() { printf '%s\n' "$1" > "$MP/current.new"; mv -f "$MP/current.new" "$M
 mcporter_apply() { mp_point "$2"; }
 mcporter_ok() { [[ $(mcporter_cur) == "$1" ]] || return 1; [[ $("$MP/v$1/node_modules/.bin/mcporter" --version) == "$1" ]] || return 1; }
 mcporter_back() { mp_point "$1"; }
-
-# Read package metadata, never vault state. Only manage the global npm install.
-bw_cur() { [[ $OS == Darwin && -f $BWPKG/package.json ]] && json 'j.version' < "$BWPKG/package.json"; }
-bw_new() { npm view @bitwarden/cli version; }
-bw_stage() { cp -pR "$BWPKG" "$B/bw"; }
-bw_apply() { npm install -g --ignore-scripts --no-audit --no-fund "@bitwarden/cli@$2"; }
-bw_ok() { [[ $(bw_cur) == "$1" ]] || return 1; [[ $(bw --version) == "$1" ]] || return 1; }
-bw_back() { rm -rf "$BWPKG"; cp -pR "$B/bw" "$BWPKG"; relink ../lib/node_modules/@bitwarden/cli/build/bw.js "$(npm prefix -g)/bin/bw"; }
 
 # Only pipx-managed uv on Linux. Keep the whole environment, including uvx and pipx metadata.
 UVENV=$HOME/.local/share/pipx/venvs/uv
@@ -906,9 +898,6 @@ if [[ $# == 1 && ( $1 == brew || $1 == brew.* ) ]]; then
 fi
 update claude; update codex; update pi; update agy
 update mcporter; update uv; update cursor
-if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_modules ]]; then
-  BWPKG=$BWROOT/@bitwarden/cli; update bw
-fi
 for F in $BREW_FORMULAE; do update brew "brew.$F"; done
 NODE_VERSION=
 update node
