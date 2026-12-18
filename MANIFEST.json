@@ -419,8 +419,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 86405,
-      "sha256": "6358f385f9cb59c52fcd589076ff61b75151fe7db4355a90e15821a2ac868452"
+      "bytes": 86542,
+      "sha256": "ecd7a0c2a12b8b00902a811ccaa913f9cb9a2a7a193cbc2125d1bb918e3e6fad"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
@@ -489,29 +489,22 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 8489,
-      "sha256": "ac628eedeee78bba6e9ff0548060253f17a9320e870e50cb56f29ab6c5cdefe8"
-    },
-    {
-      "path": "skills/orchestration/personal-skills/scripts/auto-update/node-runtime.py",
-      "category": "orchestration",
-      "skill": "personal-skills",
-      "bytes": 8725,
-      "sha256": "7c4ce7954b5eb6d185a6c6fea974499c9044802b944c965c46d23e2f16bf2fa7"
+      "bytes": 6404,
+      "sha256": "a55dedb3e270c26b71cd3ec85c273fda4b2d395f097a82458b949f5ace219fa9"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 28288,
-      "sha256": "d8e8fe21337a3e647845b77ae3c558e238fe28892df83a4d476feec1d201db84"
+      "bytes": 27117,
+      "sha256": "0452e6d1aad150fc0312cb225ac943be41a44f3298047227e0466e81017966f5"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 36325,
-      "sha256": "9fbc76db9ab3fbfc213d9e3051ceb48238abe9a42871c7d7e476d4ef07b1af66"
+      "bytes": 35386,
+      "sha256": "37c7657f8d23738a8b17561a46c33d8f47de3acf87e3ef3a3136778e1394f535"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
@@ -699,8 +692,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 43029,
-      "sha256": "bb431703e3b7fc0588b83cc12b734734ab9019453b0e971b6a9436776290a2c2"
+      "bytes": 43053,
+      "sha256": "0ac0603bf11ebfc20ed60bc0ea6b8ffd78109983291cf91a9ef254203a3ff574"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/persistent.mjs",
@@ -783,8 +776,8 @@
       "path": "skills/orchestration/reassign-pm/SKILL.md",
       "category": "orchestration",
       "skill": "reassign-pm",
-      "bytes": 16741,
-      "sha256": "7ea8757fb2c7dfc3d2f20184878a012efd44df8dd96412747cc5a9a84f7653c2"
+      "bytes": 16797,
+      "sha256": "30d24da0d8fbe00c823ed7a5b0236766d68a4772c6fea746aa43a1e3bcac1c38"
     },
     {
       "path": "skills/orchestration/reassign-pm/agents/openai.yaml",
