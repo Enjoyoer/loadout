@@ -15,6 +15,9 @@ def version(value):
         return tuple(map(int, value.split('.')))
 
 
+UNREADABLE = object()
+
+
 @lru_cache(maxsize=64)
 def package_version(path):
     if sys.platform == 'darwin':
@@ -32,7 +35,7 @@ def package_version(path):
         match = re.fullmatch(r'installed (?:[0-9]+:)?([0-9.]+)(?:[+-][^~\s]+)?', data)
         return version(match[1]) if match else None
     except (OSError, ValueError):
-        return None
+        return UNREADABLE
 
 
 class Inventory:
@@ -45,7 +48,7 @@ class Inventory:
 
     def alternate_reason(self, who, path, identity=None):
         unknown = 'version unknown'
-        if not self.managed:
+        if self.managed is UNREADABLE or not self.managed:
             return unknown
         try:
             image = path.resolve(strict=True)
@@ -56,7 +59,7 @@ class Inventory:
         except (OSError, RuntimeError):
             return unknown
         other = package_version(image)
-        if not other:
+        if other is UNREADABLE or not other:
             return unknown
         number = '.'.join(map(str, other))
         if other[0] == self.managed[0] and other < self.managed:
