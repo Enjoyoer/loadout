@@ -61,7 +61,10 @@ Process matching is best effort, not an installer sandbox.
   receipts of held, pinned or separately managed kegs. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
   latest releases. Only idle single-app bundles with simple artifacts use `--no-quit`; save the app and
   Caskroom metadata and verify bundle version and signature. Complex installers need review.
-- **WinGet:** `upgrade --all` has no exclusion flag. Enumerate the winget source once and run silent,
+- **WinGet:** `upgrade --all` has no exclusion flag. Use Installed Scope from the detailed inventory: the
+  elevated task handles machine installs and the Limited task handles user installs, with independent
+  six-hour stamps. Bind upgrade, verification and rollback to that scope. Defer ambiguous scope and
+  hold self-updating Edge, Chrome, Zoom and Fusion. Run silent,
   noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
   versions. For a missing location, look for one uninstall entry across machine and user registry views
   by product code or, without a code, exact display name. Use its install directory or an existing local
@@ -75,7 +78,7 @@ Process matching is best effort, not an installer sandbox.
   report the pin if unavailable or unverified. This does not update the Paseo daemon.
   Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
   When WinGet omits the directory, use an unambiguous PythonCore InstallPath from HKLM/HKCU or the
-  installed `py.exe` launcher path. Alert once after four consecutive busy sweeps; smoke-test interpreters
+  installed `py.exe` launcher path. Summarize after four consecutive busy sweeps; smoke-test interpreters
   with `import ssl, sqlite3`.
   Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
 - **Microsoft.OpenSSH.Preview:** automatic exception to the idle and rollback rules. Live sessions and
@@ -276,10 +279,11 @@ $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances I
 Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $action -Trigger $t -Settings $settings
 ```
 
-Keep the main principal, working directory, script arguments and environment assignments. On MSYS2 hosts the operator also registers a separate
+Keep the main principal, working directory, script arguments and environment assignments. On hosts with user-scope WinGet packages or MSYS2, also register a separate
 **standard-user** task from the installed updater directory. Use the same interactive account and user
 environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
-the standard task still respects the six-hour stamp and requires cached prior versions.
+the standard task's existing `run msys2` action includes user-scope WinGet even without MSYS2 installed.
+Pacman still requires cached prior versions.
 
 ```powershell
 $script = (Resolve-Path -LiteralPath .\update.ps1).Path
