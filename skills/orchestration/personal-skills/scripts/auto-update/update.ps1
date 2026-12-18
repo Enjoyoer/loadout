@@ -63,7 +63,7 @@ $codex = @{
   apply = { param($c, $n)
     X npm.cmd install -g --no-audit --no-fund "@openai/codex@$n" | Out-Null }
   ok = { param($v) if ("$(X codex.cmd --version)" -ne "codex-cli $v") { throw "codex --version is not $v" }; X codex.cmd exec --help | Out-Null }
-  back = { param($c, $n) Remove-Item $CXD -Recurse -Force; Copy-Item "$B\codex" $CXD -Recurse }
+  back = { param($c, $n) Remove-Tree $CXD; Copy-Item "$B\codex" $CXD -Recurse }
 }
 
 # Outside CLI health/rollback: replacing a managed package can interrupt work even after an idle check.
@@ -109,10 +109,10 @@ $mcporter = @{
   cur = { if (Test-Path "$MP\current") { (Get-Content "$MP\current" -Raw).Trim() } }
   new = { X npm.cmd view mcporter version }
   stage = { param($c, $n)
-    if (Test-Path "$MP\stage") { Remove-Item "$MP\stage" -Recurse -Force }
+    if (Test-Path "$MP\stage") { Remove-Tree "$MP\stage" }
     X npm.cmd install --prefix "$MP\stage" --ignore-scripts --no-audit --no-fund "mcporter@$n" | Out-Null
     if ("$(X "$MP\stage\node_modules\.bin\mcporter.cmd" --version)" -ne $n) { throw 'staged mcporter version mismatch' }
-    if (Test-Path "$MP\v$n") { Later 'mcporter destination already exists' }
+    if (Test-Path "$MP\v$n") { throw 'mcporter destination already exists' }
     Move-Item "$MP\stage" "$MP\v$n"
   }
   apply = { param($c, $n) Set-MpVersion $n }
@@ -138,7 +138,7 @@ $pi = @{
   new = { X npm.cmd view '@earendil-works/pi-coding-agent' version }
   stage = { param($c, $n) $a = "$PIR\app-$n"
     if (-not (Test-Path $a)) {
-      if (Test-Path "$a.stage") { Remove-Item "$a.stage" -Recurse -Force }; New-Item -ItemType Directory "$a.stage" | Out-Null
+      if (Test-Path "$a.stage") { Remove-Tree "$a.stage" }; New-Item -ItemType Directory "$a.stage" | Out-Null
       [IO.File]::WriteAllText("$a.stage\package.json", "{`"name`":`"loadout-pi-app`",`"version`":`"$n`",`"private`":true,`"dependencies`":{`"@earendil-works/pi-coding-agent`":`"$n`"}}")
       Push-Location "$a.stage"; try { X npm.cmd install --ignore-scripts --no-audit --no-fund | Out-Null } finally { Pop-Location }; Move-Item "$a.stage" $a
     }
@@ -161,11 +161,11 @@ $cursor = @{
   stage = { param($c, $n) if (Busy 'cursor-agent[\\/]versions') { Later 'cursor-agent running' } }
   apply = { param($c, $n) Invoke-Expression (Invoke-RestMethod 'https://cursor.com/install?win32=true' -TimeoutSec 60) }
   ok = { param($v) if ((& $cursor.cur) -ne $v) { throw "cursor-agent is not $v" } }
-  back = { param($c, $n) $failed = Cursor-Version
-    if ($failed -match $cursorPattern -and $failed.StartsWith("$n-") -and $failed -ne $priorCursor) {
-      $dir = "$CU\versions\$failed"
-      if ((In-Use $dir) -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Cursor install busy or linked' }
-      Remove-Item -LiteralPath $dir -Recurse -Force
+  back = { param($c, $n)
+    foreach ($item in Get-ChildItem -LiteralPath "$CU\versions" -Directory -Force) {
+      if ($item.Name -cnotmatch $cursorPattern -or !$item.Name.StartsWith("$n-") -or $item.Name -in $cursorBefore) { continue }
+      if (In-Use $item.FullName) { throw 'Cursor install busy' }
+      Remove-Tree $item.FullName
     } }
 }
 
@@ -283,7 +283,7 @@ $paseo = @{
   new = { X npm.cmd view '@getpaseo/cli' version }
   stage = { param($c, $n) $r = "$LA\paseo-$n\release"
     if (-not (Test-Path "$r\node_modules\@getpaseo\cli\bin\paseo")) {
-      if (Test-Path "$r.stage") { Remove-Item "$r.stage" -Recurse -Force }; New-Item -ItemType Directory "$r.stage" | Out-Null
+      if (Test-Path "$r.stage") { Remove-Tree "$r.stage" }; New-Item -ItemType Directory "$r.stage" | Out-Null
       [IO.File]::WriteAllText("$r.stage\package.json", "{`"private`":true,`"dependencies`":{`"@getpaseo/cli`":`"$n`"}}")
       Push-Location "$r.stage"; try { X npm.cmd install --no-audit --no-fund | Out-Null } finally { Pop-Location }; Move-Item "$r.stage" $r
     }
@@ -376,6 +376,31 @@ function In-Use($dir) {
   }
   return $false
 }
+# Windows PowerShell 5.1 follows nested junctions on recursive deletion.
+function Assert-Tree($dir) {
+  if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "linked tree: $dir" }
+  foreach ($child in Get-ChildItem -LiteralPath $dir -Force) {
+    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "linked child: $($child.FullName)" }
+    if ($child.PSIsContainer) { Assert-Tree $child.FullName }
+  }
+}
+function Remove-Tree($dir) {
+  Assert-Tree $dir
+  Remove-Item -LiteralPath $dir -Recurse -Force
+}
+function Remove-Install($dir) {
+  if (In-Use $dir) { throw "busy install: $dir" }
+  if ($name -eq 'paseo') {
+    if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked Paseo install' }
+    $release = Join-Path $dir 'release'
+    if (!(Test-Path -LiteralPath $release -PathType Container)) { return }
+    if (!(Test-Path -LiteralPath "$release\node_modules\@getpaseo\cli\bin\paseo" -PathType Leaf)) { return }
+    Remove-Tree $release
+    if (Get-ChildItem -LiteralPath $dir -Force) { return }
+  }
+  Remove-Tree $dir
+}
+function Install-Version($leaf) { [version](($leaf -replace '^(app-|v|paseo-)', '') -split '-')[0] }
 function Keep-Install($root, $previous, $current, $pattern) {
   if ($previous -notmatch $pattern -or $current -notmatch $pattern) { throw 'unexpected install name' }
   $old = Get-Item -LiteralPath (Join-Path $root $previous)
@@ -384,24 +409,30 @@ function Keep-Install($root, $previous, $current, $pattern) {
   $record = "$B\$name.previous"
   $keep = @("$previous $($old.CreationTimeUtc.Ticks)")
   if (Test-Path -LiteralPath $record) {
-    foreach ($line in Get-Content -LiteralPath $record) {
-      $leaf, $ticks = $line -split ' ', 2
-      if ($leaf -notmatch $pattern -or $leaf -in $previous, $current) { continue }
-      $dir = Join-Path $root $leaf
-      if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
-      $item = Get-Item -LiteralPath $dir
-      if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint -or $item.CreationTimeUtc.Ticks -ne $ticks) { continue }
-      if (In-Use $dir) { $keep += $line; continue }
-      if ($name -eq 'paseo') {
-        $release = Join-Path $dir 'release'
-        if ((Get-Item -LiteralPath $release).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-        if (!(Test-Path -LiteralPath "$release\node_modules\@getpaseo\cli\bin\paseo" -PathType Leaf)) { continue }
-        Remove-Item -LiteralPath $release -Recurse -Force
-        if (Get-ChildItem -LiteralPath $dir -Force) { continue }
-      }
-      Remove-Item -LiteralPath $dir -Recurse -Force
+    $entries = Get-Content -LiteralPath $record
+  } else {
+    $marker = switch ($name) {
+      pi { "$PIP\package.json" }
+      mcporter { 'node_modules\.bin\mcporter.cmd' }
+      paseo { 'release\node_modules\@getpaseo\cli\bin\paseo' }
     }
+    $seed = Get-ChildItem -LiteralPath $root -Directory | Where-Object {
+      $_.Name -cmatch $pattern -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        (Install-Version $_.Name) -lt (Install-Version $previous) -and
+        (!$marker -or (Test-Path -LiteralPath (Join-Path $_.FullName $marker) -PathType Leaf))
+    } | Sort-Object { Install-Version $_.Name } -Descending | Select-Object -First 1
+    $entries = if ($seed) { "$($seed.Name) $($seed.CreationTimeUtc.Ticks)" }
   }
+  foreach ($line in $entries) {
+    $leaf, $ticks = $line -split ' ', 2
+    if ($leaf -cnotmatch $pattern -or $leaf -in $previous, $current) { continue }
+    $dir = Join-Path $root $leaf
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+    $item = Get-Item -LiteralPath $dir
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint -or $item.CreationTimeUtc.Ticks -ne $ticks) { continue }
+    try { Remove-Install $dir } catch { Log "retained $dir : $_"; $keep += $line }
+  }
+  if (Test-Path -LiteralPath "$record.new") { throw 'unresolved install record' }
   Set-Content -LiteralPath "$record.new" -Value $keep
   Move-Item -LiteralPath "$record.new" -Destination $record -Force
 }
@@ -426,7 +457,7 @@ function Publish-Backup($pending, $destination) {
     $target = Join-Path $destination $item.Name
     if (Test-Path -LiteralPath $target -PathType Container) {
       if ($item.Name -ne 'codex' -or ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unexpected backup directory' }
-      Remove-Item -LiteralPath $target -Recurse -Force
+      Remove-Tree $target
     }
     Move-Item -LiteralPath $item.FullName -Destination $target -Force
   }
@@ -435,22 +466,34 @@ function Publish-Backup($pending, $destination) {
       $_.Name -cmatch $pattern -and $_.Name -notin $items.Name -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
     } | Remove-Item
   }
-  Remove-Item -LiteralPath $pending
+  (Get-Item -LiteralPath $pending).Delete()
 }
 function Update-One {
   $saved = $B; $work = $null; $pending = $null
   if ($name -in 'claude','agy','codex','node','rustdesk','tailscale') {
     $pending = "$B\$name.pending"; $B = $pending
     $work = "$S\$name.work"; $S = $work
-    if ((Test-Path $pending) -or (Test-Path $work)) { Say "$name unresolved staging or rollback; inspect $pending and $work"; return }
+    if ((Test-Path $pending) -or (Test-Path $work)) { Once "pending $name $n" "$name unresolved staging or rollback; inspect $pending and $work"; return }
   }
   try {
     if ($pending) { New-Item -ItemType Directory $pending, $work | Out-Null }
-    if ($name -eq 'cursor') { $priorCursor = Cursor-Version }
+    $candidate = $null; $created = $null
+    if ($name -eq 'cursor') {
+      $priorCursor = Cursor-Version
+      $cursorBefore = @(Get-ChildItem -LiteralPath "$CU\versions" -Directory -Force | ForEach-Object Name)
+    } elseif ($n -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+      $candidate = switch ($name) {
+        pi { "$PIR\app-$n" }
+        mcporter { "$MP\v$n" }
+        paseo { "$LA\paseo-$n" }
+      }
+      if ($candidate -and (Test-Path -LiteralPath $candidate)) { $candidate = $null }
+    }
     & $t.stage $c $n
+    if ($candidate) { $created = (Get-Item -LiteralPath $candidate).CreationTimeUtc.Ticks }
   } catch {
     Log "$name stage: $_"; if ("$_" -notlike 'LATER:*') { Once "stage $name $n" "$name $n not installed, staging failed: $_" }
-    if ($pending) { Remove-Item -LiteralPath $pending, $work -Force -Recurse -ErrorAction SilentlyContinue }
+    if ($pending) { foreach ($dir in $pending,$work) { if (Test-Path -LiteralPath $dir) { Remove-Tree $dir } } }
     return
   }
   try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok" }
@@ -458,11 +501,17 @@ function Update-One {
     $why = "$_"; Log "$name failed: $why"; Add-Content "$St\failed" "$name $n"
     try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
     catch { Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person"; return }
-    if ($pending) { Remove-Item -LiteralPath $pending, $work -Force -Recurse -ErrorAction SilentlyContinue }
+    try {
+      if ($pending) { Remove-Tree $pending; Remove-Tree $work }
+      if ($created -and (Test-Path -LiteralPath $candidate) -and (Get-Item -LiteralPath $candidate).CreationTimeUtc.Ticks -eq $created) {
+        if ($name -eq 'paseo' -and (Paseo-Root) -ne "$LA\paseo-$c\release") { throw 'unexpected Paseo rollback target' }
+        Remove-Install $candidate
+      }
+    } catch { Say "$name failed install retained: $_" }
     return
   }
   try {
-    if ($pending) { Publish-Backup $pending $saved; Remove-Item -LiteralPath $work -Recurse -Force }
+    if ($pending) { Publish-Backup $pending $saved; Remove-Tree $work }
     Finish-Install
   } catch { Say "$name updated but retention failed: $_" }
 }

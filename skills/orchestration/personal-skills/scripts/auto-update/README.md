@@ -58,7 +58,16 @@ Backups replace the previous copy after health passes. A failed rollback leaves 
 inspect it before retrying. Versioned installs keep the current and immediately preceding targets. The updater
 records the previous target's identity rather than sweeping a vendor directory. A still-running version stays
 until a subsequent successful switch can retire it. Homebrew cleanup is limited to the recorded, unlinked keg;
-other formulae, pinned kegs and split links are not cleanup candidates.
+other formulae, pinned kegs and split links are not cleanup candidates. On first switch without a record,
+the updater adopts only the newest matching install older than the one being replaced. After a verified
+rollback it can retire a failed candidate created by this run, never a preexisting version.
+
+For the Unix transition run `update.sh cleanup-plan` first. Review its listing, then run `update.sh cleanup`.
+Both take the updater lock and honor STOP. Cleanup records, but never deletes, the newest earlier Claude,
+Pi and configured Homebrew formula installs (excluding Node). It removes only idle legacy CPA source trees,
+Node distributions, RustDesk disk images and GenUI packages in stage. Existing records, pending backups,
+work directories and symlinks are not cleanup targets. Neither command checks for or installs updates.
+
 Stop one host with a `STOP` file there. Stop every host with `auto-update/switch.json` in the fleet directory set to
 anything but `"apply": "allowed"`; the fleet push copies it.
 
