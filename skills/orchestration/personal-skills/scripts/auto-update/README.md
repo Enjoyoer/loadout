@@ -26,7 +26,6 @@ weekdays 08:00 to 09:30 America/New_York.
 | Pi | npm | `app-<v>` folder beside, `pi-app` pointer; the new Pi answers RPC before the pointer moves | the launcher answers RPC |
 | Antigravity CLI | its updater's stable version | binary copy, `agy update` | `--version` |
 | mcporter | npm | private npm prefixes in `~/.local/share/loadout/mcporter/v<version>`, switch `current` (plain version text) after staging | `--version` |
-| Bitwarden CLI (macOS, npm global) | npm | package directory and CLI link | `--version` |
 | uv (Linux, pipx default location) | PyPI | pipx environment | uv and uvx versions |
 | Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |

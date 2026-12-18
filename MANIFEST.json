@@ -76,8 +76,8 @@
       "path": "skills/operations-integrations/bw-login/SKILL.md",
       "category": "operations-integrations",
       "skill": "bw-login",
-      "bytes": 33829,
-      "sha256": "a53ede8860d1534daee0732e59c761d734cd90876b71b8204d6c333c48cdaeea"
+      "bytes": 34176,
+      "sha256": "e2fb4d0b44fe041fa997c1c2c938126286e1e6dd22b322b2d70f38e2fdfed192"
     },
     {
       "path": "skills/operations-integrations/bw-login/agents/openai.yaml",
@@ -489,8 +489,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 15842,
-      "sha256": "74a51889c43fcaea744d45744842008b92af05aa6ee932575bed5645c98dc847"
+      "bytes": 15751,
+      "sha256": "280fad598a5f36d678892526aba7a6c6f380d9c5576b0e452fc163d3f48a6b57"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/brew.rb",
@@ -517,8 +517,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 56638,
-      "sha256": "96d8a55ebc01c2a63e5af2f28a892f4262ae594cdce106b6c19751276e546ef1"
+      "bytes": 55901,
+      "sha256": "b584445ef5897a4400e6835b8ca0e4cd60ccb83d377607512ccbd7249ff32fff"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
