@@ -63,6 +63,7 @@ update() {
   local f=$1 t=${2:-$1} cur new rc
   [[ $ONLY == "  " || $ONLY == *" $f "* || $ONLY == *" $t "* ]] || return 0
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
+  if [[ $f == node ]]; then NODE_VERSION=$cur; fi
   new=$("${f}_new" 2>/dev/null)
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
   log "$t installed=$cur latest=${new:-?}"
@@ -91,6 +92,7 @@ update() {
   step "${f}_stage" "$cur" "$new"; rc=$?
   if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
+  if [[ $f == node ]]; then NODE_VERSION=$new; fi
   step "${f}_apply" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
   if [[ $rc == 0 ]]; then log "$t $cur -> $new ok"; [[ $f == tailscale ]] && ts_running alert; return 0; fi
@@ -100,6 +102,7 @@ update() {
   elif [[ $f == tailscale && $OS == Darwin ]] && ! ts_running; then
     step ts_restart  # restore failed before the health check; preserve the failure status
   fi
+  if [[ $f == node ]]; then NODE_VERSION=; [[ $rc == 0 ]] && NODE_VERSION=$cur; fi
   if [[ $rc == 0 ]]; then say "$t $new failed ($why); rolled back to $cur"
   else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
   if [[ $f == tailscale ]]; then ts_running alert; fi
@@ -539,11 +542,12 @@ if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_mod
   BWPKG=$BWROOT/@bitwarden/cli; update bw
 fi
 for F in $BREW_FORMULAE; do update brew "brew.$F"; done
+NODE_VERSION=
 update node
 if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; then
   last=$ST/node-runtime.alert
   previous=$last; [[ -f $previous ]] || previous=/dev/null
-  if timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" > "$last.new" 2>/dev/null &&
+  if timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" "$NODE_VERSION" 3>>"$LOG" > "$last.new" 2>/dev/null &&
     issues=$(awk -v path="$last" '
       FILENAME==ARGV[1] {old[$0]; next}
       !($0 in old) {if (++n<=5) printf "%s; ", $0}
