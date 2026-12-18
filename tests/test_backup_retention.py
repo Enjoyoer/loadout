@@ -16,6 +16,34 @@ class BackupRetention(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     @unittest.skipIf(os.name == 'nt', 'Unix updater')
+    def test_paseo_desktop(self):
+        sh = (UPDATE / 'update.sh').read_text()
+        functions = sh[sh.index('log() {'):sh.index('# Claude Code:')]
+        functions += sh[sh.index('desktop_version()'):sh.index('# Tailscale: Linux')]
+        self.fixture(['/bin/bash', '-c'], functions + r'''
+set -uo pipefail
+ST=$PWD; B=$ST/backup; S=$ST/stage; LOG=$ST/log; HOST=fixture; PD=$ST/Paseo.app
+OS=Darwin; MODE=run; ONLY=' paseo-desktop '; next=2.0.0; running=yes
+mkdir "$B" "$S" "$PD"; echo 1.0.0 > "$PD/version"
+window() { return 1; }; stopped() { return 1; }; pgrep() { [[ $running == yes ]]; }
+desktop_version() { cat "$1/version"; }; stat() { echo 1; }
+gh_latest() { echo "$next"; }; gh_get() { echo "$next" > "$4"; }
+ditto() { mkdir "$4/Paseo.app"; cp "$3" "$4/Paseo.app/version"; }
+codesign() { [[ $(desktop_version "$5") != 4.0.0 ]]; }
+spctl() { echo 'source=Notarized Developer ID'; }
+timeout() { [[ $ELECTRON_RUN_AS_NODE == 1 && $(desktop_cur) != 3.0.0 ]]; }
+check() { update desktop paseo-desktop 1; }
+check; check
+[[ $(desktop_cur) == 1.0.0 && ! -e $ST/said && ! -e $ST/outbox.config && ! -e $ST/failed ]] || exit 1
+running=no; check
+[[ $(desktop_cur) == 2.0.0 && $(desktop_version "$B/Paseo.app") == 1.0.0 ]] || exit 1
+next=3.0.0; check
+[[ $(desktop_cur) == 2.0.0 && $(grep -c 'rolled back' "$ST/outbox.config") == 1 ]] || exit 1
+next=4.0.0; check; check
+[[ $(desktop_cur) == 2.0.0 && $(grep -c 'staging failed' "$ST/outbox.config") == 1 && $(grep -c 'step desktop_apply' "$LOG") == 2 ]]
+''')
+
+    @unittest.skipIf(os.name == 'nt', 'Unix updater')
     def test_unix_install_and_snapshot(self):
         sh = (UPDATE / 'update.sh').read_text()
         functions = sh[sh.index('log() {'):sh.index('# Claude Code:')]

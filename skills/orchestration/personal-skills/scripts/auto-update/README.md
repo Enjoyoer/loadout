@@ -32,10 +32,18 @@ weekdays 08:00 to 09:30 America/New_York.
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
+| Paseo Desktop (`paseo-desktop`) | getpaseo/paseo stable GitHub release, asset SHA256 | macOS bundle rename or standalone Debian amd64 package; keep the old bundle or verified prior package | version, notarized Developer ID and bundle identity or dpkg verification, headless Electron startup |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
+
+Paseo Desktop is separate from the daemon. Its in-app updater installs through quit, so the scheduled
+check uses the same release source without requesting a quit. It checks for running processes before and
+after staging, defers silently while busy and observes the shared restart window. The smoke launches the
+executable in Electron's Node mode, not the UI. If someone launches during a failed switch, recovery leaves
+the pending backup for inspection rather than replacing a running app. Linux skips APT-sourced packages;
+Windows belongs to the WinGet sweep, not this selector.
 
 Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
 skips Homebrew kegs. Keep `brew.rb` beside `update.sh`: it runs with Homebrew's Ruby and requires the signed packages API.
