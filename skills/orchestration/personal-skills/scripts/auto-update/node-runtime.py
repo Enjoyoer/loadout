@@ -101,7 +101,7 @@ def signed_version(image, expected=None):
             if trusted_identity(image) == identity:
                 return result
     except (OSError, subprocess.SubprocessError):
-        return None
+        return None  # probe-ok: no version means unknown, which still alerts; expires 2027-06-18
 
 
 def npm_version(entry):
