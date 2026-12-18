@@ -332,7 +332,7 @@ function read(file) {
 }
 const rows = Object.values(read(catalog).providers).flatMap(p => p.models ?? []);
 const known = new Set(rows.flatMap(r => [r.id, r.apiModelId]));
-const seen = new Map(fs.existsSync(journal) ? read(journal) : []);
+const baseline = !fs.existsSync(journal), seen = new Map(baseline ? [] : read(journal));
 const now = new Date().toISOString(), fresh = new Set();
 let changed = false;
 for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
@@ -340,12 +340,10 @@ for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
     const ids = source === 'codex' ? read(file).models.map(m => m.slug) : read(file).data.map(m => m.id);
     for (const id of ids) {
       if (typeof id !== 'string' || !id || /[\x00-\x1f\x7f]/.test(id)) continue;
-      if (!seen.has(id)) {
-        seen.set(id, {});
-        if (!known.has(id)) fresh.add(id);
-      }
-      const times = seen.get(id);
-      if (!times[source]) { times[source] = now; changed = true; }
+      if (!baseline && !seen.has(id) && !known.has(id)) fresh.add(id);
+      const times = seen.get(id) ?? {};
+      if (times[source]) continue;
+      seen.set(id, { ...times, [source]: now }); changed = true;
     }
   } catch { console.error('Model list unavailable:', source); }
 }
