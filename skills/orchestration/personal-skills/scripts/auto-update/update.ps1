@@ -64,6 +64,40 @@ $codex = @{
   back = { param($c, $n) Remove-Item $CXD -Recurse -Force; Copy-Item "$B\codex" $CXD -Recurse }
 }
 
+# Outside CLI health/rollback: replacing a managed package can interrupt work even after an idle check.
+function Check-CodexParity {
+  $last = "$St\codex-parity.alert"
+  $issue = $null
+  try {
+    $root = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
+    # A stopped server also fails the version probe. Skip only when both installation and state are absent.
+    $present = $false
+    foreach ($dir in 'packages\app-server-daemon', 'app-server-daemon') {
+      try { Get-Item -LiteralPath "$root\$dir" -Force -ErrorAction Stop | Out-Null; $present = $true; break }
+      catch [System.Management.Automation.ItemNotFoundException] { continue }
+    }
+    if ($present) {
+      if ("$(X codex.cmd --version)" -cnotmatch '\Acodex-cli (\d+\.\d+\.\d+)\z') { throw 'unknown CLI' }
+      $installed = $Matches[1]
+      $d = ((X codex.cmd app-server daemon version) -join "`n") | ConvertFrom-Json
+      $versions = @($installed, $d.cliVersion, $d.managedCodexVersion, $d.appServerVersion)
+      foreach ($v in $versions) {
+        if ($v -isnot [string] -or $v -cnotmatch '\A\d+\.\d+\.\d+\z') { throw 'unknown version' }
+      }
+      if ($d.status -isnot [string] -or $d.status -cne 'running' -or $d.backend -isnot [string] -or $d.backend -cne 'pid') { throw 'unconfirmed managed server' }
+      $summary = "status=running installed=$installed cliVersion=$($d.cliVersion) managedCodexVersion=$($d.managedCodexVersion) appServerVersion=$($d.appServerVersion)"
+      Log "codex daemon $summary"
+      if (@($versions -cne $installed).Count) { $issue = "version drift: $summary" }
+    }
+  } catch { $issue = 'parity unknown (stopped, unmanaged or unreadable)' }
+  if (-not $issue) {
+    if (Test-Path $last) { Remove-Item $last }
+  } elseif (-not (Has $last $issue)) {
+    Say "codex daemon $issue; inspect 'codex app-server daemon version' as the non-elevated owner. Leave stopped servers stopped; obtain approval before repair." 'config'
+    Set-Content $last $issue
+  }
+}
+
 # Private npm prefix; switch the version pointer only after the staged CLI runs.
 $MP = "$env:USERPROFILE\.local\share\loadout\mcporter"
 function Set-MpVersion($v) {
@@ -160,16 +194,73 @@ function Daemon-Heal {  # any installer may stop node.exe: the daemon must answe
 function Node-Msi($v, $dir) { $f = "node-v$v-x64.msi"; if (-not (Test-Path "$dir\$f")) {
     $sum = ((Invoke-RestMethod "https://nodejs.org/dist/v$v/SHASUMS256.txt" -TimeoutSec 30) -split "`n" | Where-Object { $_ -match " $f$" }) -split ' ' | Select-Object -First 1
     Get-File "https://nodejs.org/dist/v$v/$f" "$dir\$f" $sum }; "$dir\$f" }
+function Install-NodeMsi($file) {
+  Msi '/i' $file
+  # MSI may preserve both image timestamps. Record completion before restarting the daemon.
+  try { Set-Content "$St\node-msi.utc" ([DateTime]::UtcNow.ToFileTimeUtc()) }
+  catch { Log 'Node MSI completion time unavailable' }
+}
+function Check-NodeRuntime {
+  $last = "$St\node-runtime.alert"
+  $issues = @(
+    try {
+      # Only touch the managed file. A process or task path may point at a share,
+      # device or untrusted image. Never expand, probe or run those paths elevated.
+      $disk = Get-Item -LiteralPath $NodeExe
+      $stamp = if ($disk.CreationTimeUtc -gt $disk.LastWriteTimeUtc) { $disk.CreationTimeUtc } else { $disk.LastWriteTimeUtc }
+      if (Test-Path "$St\node-msi.utc") {
+        $installed = [DateTime]::FromFileTimeUtc([long](Get-Content "$St\node-msi.utc" -Raw))
+        if ($installed -gt $stamp) { $stamp = $installed }
+      }
+      Get-CimInstance Win32_Process -Filter "Name='node.exe'" -Property ProcessId,ExecutablePath,CreationDate -OperationTimeoutSec 10 |
+        Select-Object -First 4097 | ForEach-Object -Begin { $count = 0 } -Process {
+          if (++$count -gt 4096) { throw 'limit' }
+          $who = "PID $([int]$_.ProcessId)"
+          if (-not $_.ExecutablePath) { "$who mapping unreadable" }
+          elseif ($_.ExecutablePath -ne $NodeExe) { "$who alternate Node path, version unknown" }
+          elseif (-not $_.CreationDate) { "$who start time unreadable" }
+          elseif ($_.CreationDate.ToUniversalTime() -lt $stamp) { "$who potentially stale: started before managed MSI completion, image creation or write" }
+        }
+    } catch { 'process inspection incomplete' }
+    try {
+      Get-CimInstance -Namespace Root\Microsoft\Windows\TaskScheduler -ClassName MSFT_ScheduledTask -Filter "State <> 1" -Property TaskPath,TaskName,Actions -OperationTimeoutSec 10 |
+        Select-Object -First 4097 | ForEach-Object -Begin { $count = 0 } -Process {
+          if (++$count -gt 4096) { throw 'limit' }
+          $task = ("$($_.TaskPath)$($_.TaskName)" -replace '[^a-zA-Z0-9_.\\-]', '_') -replace '^(.{160}).+$', '$1'
+          foreach ($action in $_.Actions) {
+            if (-not $action.PSObject.Properties['Execute']) { continue }
+            $exe = ([string]$action.Execute).Trim('"')
+            if ($exe -notmatch '(?:^|[\\/])(node|npm|npx)(?:\.exe|\.cmd|\.ps1)?$') { continue }
+            $tool = $Matches[1].ToLowerInvariant()
+            if ($exe -eq $NodeExe -or ($tool -ne 'node' -and $exe -eq "$(Split-Path $NodeExe)\$tool.cmd")) { continue }
+            if ($exe -match '^[a-z]:[\\/]') { "task $task potential alternate $tool binding" }
+            else { "task $task unresolved $tool binding; check task account PATH" }
+          }
+        }
+    } catch { 'task inspection incomplete' }
+  )
+  $previous = @(if (Test-Path $last) { Get-Content $last })
+  $issues = @($issues | Sort-Object -Unique)
+  $fresh = @($issues | Where-Object { $previous -notcontains $_ })
+  if ($fresh.Count) {
+    $summary = ($fresh | Select-Object -First 16) -join '; '
+    if ($fresh.Count -gt 16) { $summary += '; additional findings in node-runtime.alert' }
+    Say "Node: $summary. Owner: verify images and task bindings against managed Node; correct pins and use owner-approved idle restarts only." 'config'
+  }
+  if ($issues -contains 'process inspection incomplete') { $issues += @($previous -match '^PID ') }
+  if ($issues -contains 'task inspection incomplete') { $issues += @($previous -match '^task \\') }
+  Set-Content $last @($issues | Sort-Object -Unique)
+}
 $node = @{
   cur = { if ($NodeExe) { "$(X $NodeExe --version)".TrimStart('v') } }
   new = { ((Invoke-RestMethod https://nodejs.org/dist/index.json -TimeoutSec 30) | Where-Object { $_.lts -and $_.version -notmatch '-' } | Select-Object -First 1).version.TrimStart('v') }
   stage = { param($c, $n) Get-ChildItem "$B\node-v*.msi" | Where-Object Name -ne "node-v$c-x64.msi" | Remove-Item; Node-Msi $c $B | Out-Null; Node-Msi $n $S | Out-Null }
-  apply = { param($c, $n) Daemon-Stop; try { Msi '/i' "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
+  apply = { param($c, $n) Daemon-Stop; try { Install-NodeMsi "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
   ok = { param($v) if ("$(X $NodeExe --version)" -ne "v$v") { throw "node is not $v" }; X npm.cmd --version | Out-Null
     $r = Paseo-Root; if ($r) { Get-ChildItem $r -Recurse -Filter *.node | ForEach-Object { $_.FullName -replace '^(.*\\node_modules\\(@[^\\]+\\)?[^\\]+)\\.*$', '$1' } |
         Sort-Object -Unique | ForEach-Object { X $NodeExe -e 'require(process.argv[1])' $_ | Out-Null } }
     if ($PIR) { Rpc $NodeExe "$PIR\launch.mjs" }; Daemon-Ok }
-  back = { param($c, $n) Daemon-Stop; try { Msi '/x' "$S\node-v$n-x64.msi"; Msi '/i' "$B\node-v$c-x64.msi" } finally { Daemon-Start } }
+  back = { param($c, $n) Daemon-Stop; try { Msi '/x' "$S\node-v$n-x64.msi"; Install-NodeMsi "$B\node-v$c-x64.msi" } finally { Daemon-Start } }
 }
 
 # Paseo: an npm install per version in %LOCALAPPDATA%\paseo-<v>\release; the paseo-daemon task's arguments and the npm
@@ -288,5 +379,11 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 
   try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
   catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person" }
 }
-if ($Mode -eq 'run') { Reload-Idle; Flush }
+if ($Mode -eq 'run') {
+  if ($NodeExe -and (-not $Only.Count -or $Only -contains 'node')) {
+    try { Check-NodeRuntime } catch { Log 'Node runtime alert state unavailable' }
+  }
+  if (-not $Only.Count -or $Only -contains 'codex') { Check-CodexParity }
+  Reload-Idle; Flush
+}
 exit 0
