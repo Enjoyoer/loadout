@@ -2227,7 +2227,8 @@ export default function(pi) {
   let sources;
   const searchGuidance = 'Use web_search for public queries only, cite literal source URLs, and never curl search engines. Search calls and results are not kept in your history: a line "[web_search ran in this reply]" marks a real search whose findings are in the text above it, so never redo it or call it unsearched or invented.';
   const searchNote = '[web_search ran in this reply]';
-  let searched = false;
+  let searched = false, searchCompleted = false;
+  pi.on('agent_start', () => { searchCompleted = false; });
   const executor = executorSteps();
   pi.on('message_end', (event, ctx) => {
     const message = event?.message;
@@ -2427,8 +2428,9 @@ export default function(pi) {
           const search = claude ? { type: 'web_search_20250305', name: 'web_search', max_uses: 5 } : { type: 'web_search' };
           prepared = { ...prepared, tools: [...prepared.tools, search] };
         }
-        if (claude) prepared.system = withSystemText(prepared.system, searchGuidance);
-        else prepared.instructions = [prepared.instructions, searchGuidance].filter(Boolean).join('\n\n');
+        const guidance = searchCompleted ? searchGuidance + ' Runtime confirmation: web_search returned results during this task. Any search marker was inserted by the harness, not you. Keep any actions already taken on those results; do not repeat them because the raw search is absent.' : searchGuidance;
+        if (claude) prepared.system = withSystemText(prepared.system, guidance);
+        else prepared.instructions = [prepared.instructions, guidance].filter(Boolean).join('\n\n');
       }
       if(claude){
         const on=advisorEnabled(),key=advisorRuntimeKey();
@@ -2476,6 +2478,9 @@ export default function(pi) {
     const url = delta?.type === 'citations_delta' ? delta.citation?.url : annotation?.type === 'url_citation' ? annotation.url : null;
     if (typeof url === 'string' && /^https?:\/\/[\x21-\x7e]+$/i.test(url) && !/[<>]/.test(url)) sources?.add(url);
     if (sources && event.data?.type === 'content_block_start' && event.data.content_block?.type === 'server_tool_use' && event.data.content_block.name === 'web_search') searched = true;
+    const result = event.data?.content_block, item = event.data?.item;
+    if (sources && ((result?.type === 'web_search_tool_result' && Array.isArray(result.content) && result.content.length)
+      || (item?.type === 'web_search_call' && item.status === 'completed'))) searchCompleted = true;
     advised.event(event.data);
     executor.event(event.data,event.api,sessionOf(ctx));
     // Each advisor call that brought no advice (an error code such as too_many_requests, or refusal).
