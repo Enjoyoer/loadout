@@ -510,8 +510,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 49873,
-      "sha256": "50fcf00d96e032fa42134323204601a81bd8430e7e502dbde643117a3fc2f531"
+      "bytes": 49995,
+      "sha256": "4d4fd5f78cf274893489bd9427394cc8a4cfa1e29c2870328a8ef9dccb7408b2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
