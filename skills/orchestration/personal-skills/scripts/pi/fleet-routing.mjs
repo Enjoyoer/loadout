@@ -1329,7 +1329,7 @@ function windowBudget(pi, ctx) {
   const tail = messages.slice(measured + 1);
   const metered = Math.max(messages[measured]?.usage.totalTokens ?? 0, requestSize(prefix, 3.5));
   const tokens = Math.max(usage?.tokens ?? 0, metered + (tail.length ? requestSize(tail) : 0),
-    fixed + requestSize(messages.filter(m => m.role !== 'system'), 3.5));
+    Math.ceil(fixed / 3.5) + requestSize(messages.filter(m => m.role !== 'system'), 3.5));
   return { window, room, fixed, entries, tokens, measured };
 }
 
@@ -1376,6 +1376,7 @@ function summaryStream(registry, defaults, window) {
       const result = await response.result();
       if (result.stopReason === 'length' || result.usage?.output >= maxTokens)
         throw Error('generation hit the token cap and the summary is incomplete');
+      if (result.stopReason === 'error') return result;
       if (result.stopReason !== 'stop' || result.errorMessage || !result.content.some(b => b.type === 'text' && b.text.trim()))
         throw checkpointError();
       return result;
@@ -1425,12 +1426,14 @@ async function checkpoint(pi, ctx, event, budget, summaryHeaders) {
   const summaryLimit = Math.min(32768, Math.floor(window / 5));
   const limit = window - WINDOW_MARGIN - maxTokens - summaryLimit - bytes(focus) - 8192;
   let summary = '', usage, chunks = 0;
-  const stream = summaryStream(registry, { ...requestDefaults(pi.getSettings()), maxRetries: 0 }, window);
+  const settings = pi.getSettings();
+  // Retry whole fragments through Pi, not independently at the transport layer.
+  const stream = summaryStream(registry, { ...requestDefaults(settings), maxRetries: 0 }, window);
   for (const fragment of checkpointChunks(checkpointText(prefix), limit)) {
     signal?.throwIfAborted();
     const part = await mod.generateSummaryWithUsage([{ role: 'user', content: fragment, timestamp: Date.now() }],
       target, undefined, auth.apiKey, { ...auth.headers, ...summaryHeaders(model) }, signal, focus, summary, thinking,
-      stream, auth.env, { maxRetries: 0 });
+      stream, auth.env, retryPolicy(settings));
     if (!part.text?.trim() || bytes(part.text) > summaryLimit) throw checkpointError();
     summary = part.text;
     usage = part.usage;
@@ -2094,25 +2097,29 @@ export default function(pi) {
     try { ctx.ui.notify(reason === 'no-prefix' ? 'No compactable prefix. Stop and inspect the retained session before resuming.'
       : checkpointError().message, 'error'); } catch {}
   };
-  async function preflight(ctx, extra = 0) {
+  async function preflight(ctx, extra = 0, modelSelected = false) {
     try {
       if (pending) await pending;
-      if (!guarded(ctx.model) || blocked || !ctx.isIdle()) return;
+      if (!guarded(ctx.model) || !ctx.isIdle() || (blocked && !modelSelected)) return;
       const budget = windowBudget(pi, ctx);
-      if (budget.tokens + extra <= budget.room) return;
+      if (budget.tokens + extra <= budget.room) {
+        blocked = false;
+        return;
+      }
+      if (blocked) return;
       incoming = extra;
       pending = new Promise((onComplete, onError) => ctx.compact({ onComplete, onError }));
       try { await pending; } finally { pending = undefined; incoming = 0; }
     } catch (error) { refuse(ctx, error); }
   }
-  pi.on('model_select', (_event, ctx) => preflight(ctx));
+  pi.on('model_select', (_event, ctx) => preflight(ctx, 0, true));
   pi.on('input', (event, ctx) => {
     limit.input(event?.text);
     if (guarded(ctx?.model)) return preflight(ctx, requestSize([event.text, event.images]));
   });
   pi.on('turn_end', async (event, ctx) => {
     privacy.turnEnd(ctx);
-    if (!event.toolResults?.length || !guarded(ctx.model) || blocked) return;
+    if (!guarded(ctx.model) || blocked || (!event.toolResults?.length && !ctx.hasPendingMessages?.())) return;
     try {
       const budget = windowBudget(pi, ctx);
       if (budget.tokens <= budget.room) return;
@@ -2123,7 +2130,7 @@ export default function(pi) {
   });
   pi.on('session_before_compact', async (event, ctx) => {
     try {
-      if (blocked && event.reason !== 'manual') return { cancel: true };
+      if (guarded(ctx.model) && blocked && event.reason !== 'manual') return { cancel: true };
       await credential.compactionStart(event, ctx);
       if (guarded(ctx.model)) {
         const budget = windowBudget(pi, ctx);
@@ -2144,6 +2151,7 @@ export default function(pi) {
       used.set(event?.reason, done.thinking);
       return { compaction: done.compaction };
     } catch (error) {
+      if (!guarded(ctx.model)) return undefined;
       refuse(ctx, error);
       return { cancel: true };
     }
