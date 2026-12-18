@@ -802,7 +802,7 @@ if [[ $MODE == run || $MODE == cleanup-plan || $MODE == cleanup ]]; then
   if [[ $MODE != run ]]; then
     mkdir "$K" || exit 1
     trap 'rm -f "$K/pid"; rmdir "$K"' EXIT
-    echo $ > "$K/pid" || exit 1
+    echo $$ > "$K/pid" || exit 1
     cleanup_legacy; exit $?
   fi
   if ! mkdir "$K" 2>/dev/null; then
