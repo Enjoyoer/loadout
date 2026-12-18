@@ -618,14 +618,14 @@ function Msys-Pacman($operation,[bool]$commit=$false) {
 }
 function Sweep-Failure($manager,$failure) {
   $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '( exit -?\d+):[\s\S]*','$1' -replace '[\r\n]+',' '
-  if ($reason -like 'no unique rollback cache for *') { $reason = 'missing rollback cache' }
+  if ($reason -like 'no rollback archive for *') { $reason = 'missing rollback archive' }
   Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
 }
 function Msys-Sweep {
   $script:sweepTarget = 'inventory'
   $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
   if (-not (Test-Path -LiteralPath $bash)) { return }
-  if ($Mode -eq 'plan') { 'msys2: standard user only, cached rollback required'; return }
+  if ($Mode -eq 'plan') { 'msys2: standard user only, signed rollback required for pacman and its dependencies'; return }
   if (Elevated) {
     Once 'msys2 elevated' 'MSYS2 skipped: run the msys2 selector as a standard user'; return
   }
@@ -637,7 +637,19 @@ function Msys-Sweep {
   $before = @(Msys-Pacman '-Q')
   if (-not ($before -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime inventory' }
   Set-Content -LiteralPath "$St\msys2.prior" -Value $before
-  $rollback = @(); $prior = @(); $current = $before
+  $rollback = @(); $prior = @(); $uncovered = @(); $current = $before
+  # pacman needs these to restore anything, so they never update without a rollback archive.
+  $core = @('pacman','bash','msys2-runtime','gnupg'); $seen = @()
+  while ($next = @($core | Where-Object { $_ -notin $seen })) {
+    $seen += $next
+    $deps = @(Msys-Pacman "-Qi $($next -join ' ')") -match '^Depends On\s*:' -replace '^Depends On\s*:\s*','' -split '\s+' |
+      ForEach-Object { $_ -replace '[<>=].*$','' } | Where-Object { $n = $_; $n -and @($before | Where-Object { $_.StartsWith("$n ") }).Count }
+    $core = @($core + $deps | Sort-Object -Unique)
+  }
+  $fetch = "$S\msys2-prior"
+  Remove-Tree $fetch
+  New-Item -ItemType Directory -Path $fetch -Force | Out-Null
+  $msysFetch = '/' + $fetch.Substring(0,1).ToLower() + ($fetch.Substring(2) -replace '\\','/')
   for ($pass = 1; $pass -le 2; $pass++) {
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
     Msys-Pacman "-Syuw --noconfirm $ignore" | Out-Null
@@ -652,24 +664,26 @@ function Msys-Sweep {
       $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
         $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
       })
-      if (-not $archive.Count) {
-        # MSYS2 keeps prior builds on its repository; pacman verifies the .sig on rollback.
+      $path = if ($archive.Count -eq 1) { "/var/cache/pacman/pkg/$($archive[0].Name)" }
+      if (-not $path) {
+        # MSYS2 keeps prior builds on its repository. Stage outside the pacman cache;
+        # pacman -U --print rejects a missing or mismatched detached signature here.
         foreach ($arch in 'x86_64','any') {
           $name = "$package-$version-$arch.pkg.tar.zst"
-          $dest = "$env:SystemDrive\msys64\var\cache\pacman\pkg\$name"
           try {
-            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name" -OutFile $dest
-            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name.sig" -OutFile "$dest.sig"
-            $archive = @(Get-Item -LiteralPath $dest); break
-          } catch { Remove-Item -LiteralPath $dest,"$dest.sig" -Force -ErrorAction SilentlyContinue }
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name" -OutFile "$fetch\$name"
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name.sig" -OutFile "$fetch\$name.sig"
+            Msys-Pacman "-U --print --noconfirm '$msysFetch/$name'" | Out-Null
+            $path = "$msysFetch/$name"; break
+          } catch { Remove-Item -LiteralPath "$fetch\$name","$fetch\$name.sig" -Force -ErrorAction SilentlyContinue }
         }
       }
-      if ($archive.Count -ne 1) {
-        # The shell, runtime and package manager must stay restorable from inside MSYS2.
-        if ($package -match '^(msys2-runtime|bash|pacman|filesystem|coreutils|libzstd|zstd|libarchive|gnupg)$') { throw "no unique rollback cache for $($old[0])" }
-        Log "msys2 prior $($old[0]) has no unique cached package; no rollback for it"; continue
+      if (-not $path) {
+        if ($package -in $core) { throw "no rollback archive for $($old[0])" }
+        Log "msys2 prior $($old[0]) has no rollback archive; updating without one"
+        $uncovered += $old[0]; continue
       }
-      $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
+      $rollback += $path; $prior += $old[0]
     }
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
     try {
@@ -687,11 +701,13 @@ function Msys-Sweep {
     } catch {
       if ("$_" -match 'installer overrun' -or (Msys-Busy)) { throw }
       $failure = $_
-      if (-not $rollback.Count) { throw "MSYS2 update failed with no cached prior packages: $failure" }
-      Msys-Pacman "-U --noconfirm $($rollback -join ' ')" $true | Out-Null
+      if ($rollback.Count) { Msys-Pacman "-U --noconfirm $($rollback -join ' ')" $true | Out-Null }
       $restored = @(Msys-Pacman '-Q')
       if (@($prior | Where-Object { $_ -notin $restored }).Count) { throw 'MSYS2 rollback unverified' }
-      throw "MSYS2 restored prior packages: $failure"
+      $residual = @($uncovered | Where-Object { $_ -notin $restored })
+      try { Msys-Pacman '-Dk' | Out-Null; $db = 'healthy' } catch { $db = 'UNHEALTHY' }
+      if ($residual.Count) { throw "MSYS2 partial rollback, still changed: $($residual -join ', '); database $db; $failure" }
+      throw "MSYS2 restored prior packages (database $db): $failure"
     }
     $moved = @(Compare-Object $before $after | Where-Object SideIndicator -eq '=>').Count
     Log "msys2 pass=$pass packages changed since start=$moved"

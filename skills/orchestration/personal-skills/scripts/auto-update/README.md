@@ -270,7 +270,7 @@ Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $act
 Keep the main principal, working directory, script arguments and environment assignments. On MSYS2 hosts the operator also registers a separate
 **standard-user** task from the installed updater directory. Use the same interactive account and user
 environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
-the standard task still respects the six-hour stamp; a missing prior archive is fetched with its signature from repo.msys2.org; if still missing, non-core packages update without rollback (alert only on failure) and core packages (runtime, bash, pacman and their archive tools) wait with one alert.
+the standard task still respects the six-hour stamp; a missing prior archive is fetched with its signature from repo.msys2.org; if still missing, non-core packages update without rollback (alert only on failure) and pacman, bash, msys2-runtime, gnupg and their dependencies wait with one alert. A failed update rolls back what it can and alerts with any packages still changed.
 
 ```powershell
 $script = (Resolve-Path -LiteralPath .\update.ps1).Path
