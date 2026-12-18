@@ -23,7 +23,56 @@ function X {  # X EXE ARGS: a native command; throws on a nonzero exit (PS 5.1 m
 function Newer($a, $b) { try { [version]$a -gt [version]$b } catch { $false } }
 function Sha($f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
 function Get-File($url, $out, $sum) { X curl.exe -fsSL --max-time 900 -o $out $url | Out-Null; if ($sum -and (Sha $out) -ne $sum.ToLower()) { Remove-Item $out; throw "checksum mismatch $url" } }
-function Gh-Latest($repo) { (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -TimeoutSec 30).tag_name -replace '^v' }
+function Gh-Latest($repo) { (Version-Get "https://api.github.com/repos/$repo/releases/latest" | ConvertFrom-Json).tag_name -replace '^v' }
+Add-Type -AssemblyName System.Net.Http
+$http = [Net.Http.HttpClient]::new()
+$http.Timeout = [TimeSpan]::FromSeconds(30)
+$http.DefaultRequestHeaders.UserAgent.ParseAdd('loadout-updater/1.0')
+function Recent($path, $seconds) {
+  [IO.File]::GetLastWriteTimeUtc($path) -gt [DateTime]::UtcNow.AddSeconds(-$seconds)
+}
+function Version-Get($url) {
+  $hash = [Security.Cryptography.SHA256]::Create()
+  try { $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($url))) } finally { $hash.Dispose() }
+  $file = Join-Path $St "version.$key"
+  $cached = $null
+  if (Recent $file 21600) {
+    try {
+      $entry = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($entry.PSObject.Properties['body'] -and $entry.body -is [string] -and $entry.body.Length) { $cached = $entry }
+    } catch { $cached = $null }
+    if (-not $cached) { Remove-Item $file -ErrorAction SilentlyContinue }
+  }
+  $res = $null
+  try {
+    # Only a failed conditional fetch gets a second, unconditional attempt.
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+      $req = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $url)
+      try {
+        if ($cached) { $req.Headers.Add($cached.header, [string]$cached.value) }
+        $res = $http.SendAsync($req).GetAwaiter().GetResult()
+        if ($res.StatusCode -eq 304 -and $cached) { return $cached.body }
+        if ($res.StatusCode -ne 200) { throw "metadata HTTP $($res.StatusCode)" }
+        $body = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        if (-not $body) { throw 'empty metadata' }
+        break
+      } catch {
+        if (-not $cached) { throw }
+        if ($res) { $res.Dispose(); $res = $null }
+        $cached = $null
+        Remove-Item $file -ErrorAction SilentlyContinue
+      } finally { $req.Dispose() }
+    }
+    if ($res.Headers.ETag) { $header = 'If-None-Match'; $value = $res.Headers.ETag.ToString() }
+    elseif ($res.Content.Headers.LastModified) {
+      $header = 'If-Modified-Since'; $value = $res.Content.Headers.LastModified.ToString('R')
+    } else { Remove-Item $file -ErrorAction SilentlyContinue; return $body }
+    $snapshot = @{ header = $header; value = $value; body = $body } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText("$file.$PID", $snapshot)
+    Move-Item "$file.$PID" $file -Force
+    $body
+  } finally { if ($res) { $res.Dispose() } }
+}
 function Gh-Get($repo, $tag, $name, $out) {  # a release asset, checked against GitHub's sha256 digest
   $a = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -TimeoutSec 30).assets | Where-Object name -eq $name
   if (-not (Test-Path $out)) { Get-File "https://github.com/$repo/releases/download/$tag/$name" $out ($a.digest -replace '^sha256:') }
@@ -46,7 +95,7 @@ $NodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
 $CL = "$env:USERPROFILE\.local\bin\claude.exe"; $CLU = 'https://downloads.claude.ai/claude-code-releases'
 $claude = @{
   cur = { if (Test-Path $CL) { ((X $CL --version) -split ' ')[0] } }
-  new = { "$(Invoke-RestMethod "$CLU/latest" -TimeoutSec 30)".Trim() }
+  new = { "$(Version-Get "$CLU/latest")".Trim() }
   stage = { param($c, $n) $m = Invoke-RestMethod "$CLU/$n/manifest.json" -TimeoutSec 30; if ($m.version -ne $n) { throw 'manifest is for another version' }
     Remove-Item "$S\claude.exe" -ErrorAction SilentlyContinue; Get-File "$CLU/$n/win32-x64/claude.exe" "$S\claude.exe" $m.platforms.'win32-x64'.checksum; Copy-Item $CL "$B\claude.exe" }
   apply = { param($c, $n) Swap $CL "$S\claude.exe" }
@@ -157,7 +206,7 @@ $cursorPattern = '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]+$'
 function Cursor-Version { "$(X "$CU\cursor-agent.cmd" --version)".Trim() }
 $cursor = @{
   cur = { if (Test-Path "$CU\cursor-agent.cmd") { ((Cursor-Version) -split '-')[0] } }
-  new = { if ((Invoke-RestMethod 'https://cursor.com/install?win32=true' -TimeoutSec 30) -match "\`$version = '([\d.]+)-") { $Matches[1] } }
+  new = { if ((Version-Get 'https://cursor.com/install?win32=true') -match "\`$version = '([\d.]+)-") { $Matches[1] } }
   stage = { param($c, $n) if (Busy 'cursor-agent[\\/]versions') { Later 'cursor-agent running' } }
   apply = { param($c, $n) Invoke-Expression (Invoke-RestMethod 'https://cursor.com/install?win32=true' -TimeoutSec 60) }
   ok = { param($v) if ((& $cursor.cur) -ne $v) { throw "cursor-agent is not $v" } }
@@ -171,7 +220,7 @@ $cursor = @{
 
 $agy = @{
   cur = { if (Test-Path $AG) { ("$(X $AG --version)" -split ' ')[0] } }
-  new = { if ("$(Invoke-RestMethod https://antigravity-cli-auto-updater-974169037036.us-central1.run.app -TimeoutSec 30)" -match 'Stable Version: (\d[\d.]*\d)') { $Matches[1] } }
+  new = { if ("$(Version-Get https://antigravity-cli-auto-updater-974169037036.us-central1.run.app)" -match 'Stable Version: (\d[\d.]*\d)') { $Matches[1] } }
   stage = { param($c, $n) Copy-Item $AG "$B\agy.exe" }
   apply = { param($c, $n) X $AG update | Out-Null }
   ok = { param($v) if ((& $agy.cur) -ne $v) { throw "agy is not $v" } }
@@ -201,13 +250,26 @@ function Install-NodeMsi($file) {
   try { Set-Content "$St\node-msi.utc" ([DateTime]::UtcNow.ToFileTimeUtc()) }
   catch { Log 'Node MSI completion time unavailable' }
 }
+function Node-ImageVersion($file) {
+  try {
+    $info = $file.VersionInfo
+    foreach ($value in $info.ProductVersion, $info.FileVersion) {
+      if ($value -match '^v?([0-9]+\.[0-9]+\.[0-9]+)(?:\.0)?$') { return [version]$Matches[1] }
+    }
+  } catch { }
+}
 function Check-NodeRuntime {
   $last = "$St\node-runtime.alert"
   $issues = @(
     try {
-      # Only touch the managed file. A process or task path may point at a share,
-      # device or untrusted image. Never expand, probe or run those paths elevated.
       $disk = Get-Item -LiteralPath $NodeExe
+      $managed = Node-ImageVersion $disk
+      # Only read file metadata on fixed drives. Never run discovered images or resolve task paths.
+      $versions = @{}
+      try {
+        $fixed = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -Property DeviceID -OperationTimeoutSec 10 |
+          Select-Object -ExpandProperty DeviceID)
+      } catch { $fixed = @() }
       $stamp = if ($disk.CreationTimeUtc -gt $disk.LastWriteTimeUtc) { $disk.CreationTimeUtc } else { $disk.LastWriteTimeUtc }
       if (Test-Path "$St\node-msi.utc") {
         $installed = [DateTime]::FromFileTimeUtc([long](Get-Content "$St\node-msi.utc" -Raw))
@@ -218,7 +280,19 @@ function Check-NodeRuntime {
           if (++$count -gt 4096) { throw 'limit' }
           $who = "PID $([int]$_.ProcessId)"
           if (-not $_.ExecutablePath) { "$who mapping unreadable" }
-          elseif ($_.ExecutablePath -ne $NodeExe) { "$who alternate Node path, version unknown" }
+          elseif ($_.ExecutablePath -ne $NodeExe) {
+            $path = $_.ExecutablePath
+            if (-not $versions.ContainsKey($path)) {
+              $versions[$path] = $null
+              if ($managed -and $path -match '^([a-z]:)\\(?:[^:]+\\)?node\.exe$' -and $fixed -contains $Matches[1]) {
+                try { $versions[$path] = Node-ImageVersion (Get-Item -LiteralPath $path -ErrorAction Stop) } catch { }
+              }
+            }
+            $version = $versions[$path]
+            if (-not $version) { "$who alternate Node path, version unknown" }
+            elseif ($version.Major -eq $managed.Major -and $version -lt $managed) { "$who alternate Node $version older than managed $managed" }
+            else { Log "Node: $who alternate Node $version (managed $managed), informational" }
+          }
           elseif (-not $_.CreationDate) { "$who start time unreadable" }
           elseif ($_.CreationDate.ToUniversalTime() -lt $stamp) { "$who potentially stale: started before managed MSI completion, image creation or write" }
         }
@@ -254,7 +328,7 @@ function Check-NodeRuntime {
 }
 $node = @{
   cur = { if ($NodeExe) { "$(X $NodeExe --version)".TrimStart('v') } }
-  new = { ((Invoke-RestMethod https://nodejs.org/dist/index.json -TimeoutSec 30) | Where-Object { $_.lts -and $_.version -notmatch '-' } | Select-Object -First 1).version.TrimStart('v') }
+  new = { ((Version-Get https://nodejs.org/dist/index.json | ConvertFrom-Json) | Where-Object { $_.lts -and $_.version -notmatch '-' } | Select-Object -First 1).version.TrimStart('v') }
   stage = { param($c, $n) Node-Msi $c $B | Out-Null; Node-Msi $n $S | Out-Null }
   apply = { param($c, $n) Daemon-Stop; try { Install-NodeMsi "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
   ok = { param($v) if ("$(X $NodeExe --version)" -ne "v$v") { throw "node is not $v" }; X npm.cmd --version | Out-Null
@@ -318,7 +392,7 @@ function Ts-Msi($v, $dir) { $f = "tailscale-setup-$v-amd64.msi"; $u = "https://p
   if (-not (Test-Path "$dir\$f")) { Get-File $u "$dir\$f" "$(Invoke-RestMethod "$u.sha256" -TimeoutSec 30)".Trim() }; "$dir\$f" }
 $tailscale = @{
   cur = { if (Get-Command tailscale.exe -ErrorAction SilentlyContinue) { ((Ts) -split ' ')[0] } }
-  new = { (Invoke-RestMethod 'https://pkgs.tailscale.com/stable/?mode=json' -TimeoutSec 30).MSIsVersion }
+  new = { (Version-Get 'https://pkgs.tailscale.com/stable/?mode=json' | ConvertFrom-Json).MSIsVersion }
   stage = { param($c, $n)
     Ts-Msi $c $B | Out-Null; Ts-Msi $n $S | Out-Null; ((Ts) -split ' ')[1] | Set-Content "$B\ts-ips"; X tailscale.exe serve status --json | Set-Content "$B\ts-serve.json" }
   apply = { param($c, $n) Msi '/i' "$S\tailscale-setup-$n-amd64.msi" }
@@ -359,8 +433,14 @@ function Reload-Idle {
 
 if ($Mode -eq 'run') {
   $sw = if ($env:LOADOUT_FLEET) { "$env:LOADOUT_FLEET\auto-update\switch.json" } else { "$env:APPDATA\loadout\fleet\auto-update\switch.json" }
-  if ((Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"')) { Log "stopped by $St\STOP or $sw"; exit 0 }
+  function Stopped { (Test-Path "$St\STOP") -or ((Test-Path $sw) -and (Get-Content $sw -Raw) -notmatch '"apply":\s*"allowed"') }
+  if (Stopped) { Log "stopped by $St\STOP or $sw"; exit 0 }
   try { $lock = [IO.File]::Open("$St\update.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
+  $stamp = Join-Path $St 'last-check'
+  if (-not $Only.Count -and (Recent $stamp 300)) { exit 0 }
+  Start-Sleep -Seconds (Get-Random -Maximum 6)
+  if (Stopped) { exit 0 }
+  if (-not $Only.Count) { [IO.File]::WriteAllText($stamp, '') }
   if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 5MB) { Move-Item $Log "$Log.1" -Force }
   Get-ChildItem -LiteralPath $S -File | Where-Object { $_.Name -cmatch '^(claude|agy)\.exe\.[0-9]{18}\.old$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Remove-Item -ErrorAction SilentlyContinue
   Flush
@@ -469,6 +549,8 @@ function Publish-Backup($pending, $destination) {
   (Get-Item -LiteralPath $pending).Delete()
 }
 function Update-One {
+  $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
+  if (Recent $retry 21600) { return }
   $saved = $B; $work = $null; $pending = $null
   if ($name -in 'claude','agy','codex','node','rustdesk','tailscale') {
     $pending = "$B\$name.pending"; $B = $pending
@@ -492,7 +574,11 @@ function Update-One {
     & $t.stage $c $n
     if ($candidate) { $created = (Get-Item -LiteralPath $candidate).CreationTimeUtc.Ticks }
   } catch {
-    Log "$name stage: $_"; if ("$_" -notlike 'LATER:*') { Once "stage $name $n" "$name $n not installed, staging failed: $_" }
+    Log "$name stage: $_"
+    if ("$_" -notlike 'LATER:*') {
+      [IO.File]::WriteAllText($retry, '')
+      Once "stage $name $n" "$name $n not installed, staging failed: $_"
+    }
     if ($pending) { foreach ($dir in $pending,$work) { if (Test-Path -LiteralPath $dir) { Remove-Tree $dir } } }
     return
   }
@@ -500,7 +586,7 @@ function Update-One {
   catch {
     $why = "$_"; Log "$name failed: $why"; Add-Content "$St\failed" "$name $n"
     try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
-    catch { Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person"; return }
+    catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person"; return }
     try {
       if ($pending) { Remove-Tree $pending; Remove-Tree $work }
       if ($created -and (Test-Path -LiteralPath $candidate) -and (Get-Item -LiteralPath $candidate).CreationTimeUtc.Ticks -eq $created) {

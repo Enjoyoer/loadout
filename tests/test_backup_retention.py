@@ -39,6 +39,9 @@ set -e
 [[ ! -e $CLV/4.0.0 && ! -e $CLV/0.9.0 ]] || exit 1
 [[ -f $CLV/0.1.0 && ! -e $CLV/1.0.0 && -f $CLV/2.0.0 && -f $CLV/3.0.0 ]] || exit 1
 [[ $(cat "$AG") == 3.0.0 && $(cat "$B/agy") == 2.0.0 && ! -e $B/agy.pending ]] || exit 1
+agy_stage() { echo attempt >> "$ST/attempts"; return 1; }
+next=5.0.0; set +e; update agy; update agy; set -e
+[[ $(cat "$ST/attempts") == attempt && ! -e $B/agy.pending && $(cat "$B/agy") == 2.0.0 ]] || exit 1
 f=claude; t=claude; busy=$CLV/2.0.0
 touch "$CLV/4.0.0"; finish_install 3.0.0 4.0.0
 [[ -f $busy && -f $CLV/3.0.0 ]] || exit 1
@@ -148,6 +151,7 @@ end
     def test_windows_installer_and_install(self):
         ps = (UPDATE / 'update.ps1').read_text()
         functions = ps[ps.index('function In-Use'):ps.index("foreach ($name in 'claude'")]
+        functions += ps[ps.index('function Recent('):ps.index('function Version-Get(')]
         functions += ps[ps.index('$cursorPattern ='):ps.index('$agy = @{')]
         self.fixture(['pwsh', '-NoProfile', '-NonInteractive', '-Command'], functions + r'''
 Set-StrictMode -Version Latest

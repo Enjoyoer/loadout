@@ -3,7 +3,7 @@
 # release automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   update.sh cleanup-plan    list legacy stage removals and rollback records to seed; cleanup applies them
-#   update.sh plan            tool, installed, latest; changes nothing
+#   update.sh plan            tool, installed, latest; only refreshes metadata
 #   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
 #                             paseo tailscale rustdesk)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
@@ -196,7 +196,48 @@ commit_stage() {
   if [[ -n $work ]]; then rm -rf "$work"; fi
   finish_install "$1" "$2"
 }
-gh_latest() { curl -fsS -m 30 "https://api.github.com/repos/$1/releases/latest" | json 'j.tag_name.replace(/^v/,"")'; }
+gh_latest() { version_get "https://api.github.com/repos/$1/releases/latest" | json 'j.tag_name.replace(/^v/,"")'; }
+recent() {
+  local m
+  [[ -e $1 ]] || return 1
+  if [[ $OS == Darwin ]]; then m=$(stat -f %m "$1") || return 1
+  else m=$(stat -c %Y "$1") || return 1; fi
+  (( $(date +%s) - m < $2 ))
+}
+# Read one snapshot even when a plan overlaps a run. Never reuse on network errors.
+version_get() (
+  local key cache tmp status validator
+  key=$(printf %s "$1" | sha -) || return 1
+  cache=$ST/version.$key
+  tmp=$(mktemp -d "$ST/request.XXXXXXXX") || return 1
+  trap 'rm -rf "$tmp"' EXIT
+  request() { curl -fsS -m 30 -D "$tmp/head" -o "$tmp/body" -w '%{http_code}' "$@"; }
+  if recent "$cache" 21600 && exec 3<"$cache" && IFS= read -r validator <&3 && [[ -n $validator ]]; then
+    status=$(request -H "$validator" "$1") || status=error
+    if [[ $status == 304 ]] && cat <&3 > "$tmp/saved" && [[ -s $tmp/saved ]]; then
+      cat "$tmp/saved"; return
+    fi
+    if [[ $status != 200 || ! -s $tmp/body ]]; then
+      rm -f "$cache" "$tmp/body"
+      status=$(request "$1") || return 1
+    fi
+  else
+    status=$(request "$1") || return 1
+  fi
+  case $status in
+    200)
+      [[ -s $tmp/body ]] || return 1
+      awk '{sub(/\r$/, "")} /^HTTP\// {tag=date=""}
+           tolower($1)=="etag:" {tag=$2}
+           tolower($1)=="last-modified:" {sub(/^[^:]+: */, ""); date=$0}
+           END {if(tag) print "If-None-Match: " tag; else if(date) print "If-Modified-Since: " date}' "$tmp/head" > "$tmp/cache" || return 1
+      if [[ -s $tmp/cache ]]; then
+        cat "$tmp/body" >> "$tmp/cache" && mv -f "$tmp/cache" "$cache" || return 1
+      else rm -f "$cache"; fi
+      cat "$tmp/body" ;;
+    *) return 1 ;;
+  esac
+)
 gh_get() {  # gh_get REPO TAG ASSET OUT: download a release asset and check GitHub's sha256 digest
   local d; d=$(curl -fsS -m 30 "https://api.github.com/repos/$1/releases/tags/$2" | json "j.assets.find(a=>a.name==='$3').digest")
   curl -fsSL -m 900 -o "$4" "https://github.com/$1/releases/download/$2/$3"; [[ $d == "sha256:$(sha "$4")" ]]
@@ -223,11 +264,15 @@ update() {
   local f=$1 t=${2:-$1} cur new rc
   [[ $ONLY == "  " || $ONLY == *" $f "* || $ONLY == *" $t "* ]] || return 0
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
+  if [[ $f == node ]]; then NODE_VERSION=$cur; fi
   new=$("${f}_new" 2>/dev/null)
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
   log "$t installed=$cur latest=${new:-?}"
   if [[ -z $new ]] || ! newer "$new" "$cur" || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
+  local retry
+  retry=$ST/stage-failed.$(printf '%s %s' "$t" "$new" | sha -) || return 1
+  recent "$retry" 21600 && return 0
   if [[ $f == brew && $F == node ]]; then
     # Keep the link journal and health check in the same process as the switch.
     step brew_node_apply "$cur" "$new"; rc=$?
@@ -235,7 +280,7 @@ update() {
     case $rc in
       0) step finish_install "$cur" "$new"; if [[ $? != 0 ]]; then say "$t updated but retention failed"; fi; log "$t $cur -> $new ok" ;;
       10|11) echo "$t $new" >> "$ST/failed"; say "$t $new: $result" ;;
-      *) once "stage $t $new" "$t $new not installed: $result" ;;
+      *) touch "$retry"; once "stage $t $new" "$t $new not installed: $result" ;;
     esac
     return 0
   fi
@@ -259,8 +304,9 @@ update() {
   local prefix old active pattern candidate='' candidate_id=''
   if install_layout "$cur" "$new" && [[ $old != "$active" && ! -e $prefix$active && ! -L $prefix$active ]]; then candidate=$prefix$active; fi
   step prepare "$cur" "$new"; rc=$?
-  if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; discard_stage; return 0; fi
+  if [[ $rc != 0 ]]; then touch "$retry"; once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; discard_stage; return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; discard_stage; return 0; fi  # a long build
+  if [[ $f == node ]]; then NODE_VERSION=$new; fi
   step "${f}_apply" "$cur" "$new"; rc=$?
   if [[ -n $candidate && -e $candidate && ! -L $candidate ]]; then candidate_id=$(identity "$candidate") || candidate_id=; fi
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
@@ -275,6 +321,7 @@ update() {
   elif [[ $f == tailscale && $OS == Darwin ]] && ! ts_running; then
     step ts_restart  # restore failed before the health check; preserve the failure status
   fi
+  if [[ $f == node ]]; then NODE_VERSION=; [[ $rc == 0 ]] && NODE_VERSION=$cur; fi
   if [[ $rc == 0 ]]; then
     discard_stage
     step retire_candidate; if [[ $? != 0 ]]; then say "$t: failed install retained: $candidate"; fi
@@ -286,7 +333,7 @@ update() {
 # Claude Code: one native binary per version in ~/.local/share/claude/versions; ~/.local/bin/claude links to one.
 CL=$HOME/.local/bin/claude; CLV=$HOME/.local/share/claude/versions; CLU=https://downloads.claude.ai/claude-code-releases
 claude_cur() { [[ -L $CL ]] && "$CL" --version | awk '{print $1}'; }
-claude_new() { curl -fsS -m 30 "$CLU/latest"; }
+claude_new() { version_get "$CLU/latest"; }
 claude_stage() {
   [[ -x $CLV/$2 ]] && return 0
   local p; case "$OS-$(uname -m)" in Darwin-arm64) p=darwin-arm64 ;; Darwin-x86_64) p=darwin-x64 ;; Linux-aarch64) p=linux-arm64 ;; *) p=linux-x64 ;; esac
@@ -336,7 +383,7 @@ pi_back() { if [[ -d $PIR/app-$1 ]]; then echo "app-$1" > "$PIR/pi-app.new"; mv 
 # Antigravity CLI: one binary that updates itself; the copy kept beside the state is the backup.
 AG=$(command -v agy 2>/dev/null)
 agy_cur() { [[ -n $AG ]] && "$AG" --version | head -1 | awk '{print $1}'; }
-agy_new() { curl -fsS -m 30 https://antigravity-cli-auto-updater-974169037036.us-central1.run.app | sed -n 's/.*Stable Version: \([0-9][0-9.]*[0-9]\).*/\1/p'; }
+agy_new() { version_get https://antigravity-cli-auto-updater-974169037036.us-central1.run.app | sed -n 's/.*Stable Version: \([0-9][0-9.]*[0-9]\).*/\1/p'; }
 agy_stage() { :; }
 agy_apply() { timeout 900 "$AG" update < /dev/null; }
 agy_ok() { [[ $(agy_cur) == "$1" ]]; }
@@ -368,7 +415,7 @@ bw_back() { rm -rf "$BWPKG"; cp -pR "$B/bw" "$BWPKG"; relink ../lib/node_modules
 # Only pipx-managed uv on Linux. Keep the whole environment, including uvx and pipx metadata.
 UVENV=$HOME/.local/share/pipx/venvs/uv
 uv_cur() { [[ $OS == Linux && -x $UVENV/bin/uv ]] && "$UVENV/bin/uv" --version | awk '{print $2}'; }
-uv_new() { curl -fsS -m 30 https://pypi.org/pypi/uv/json | json 'j.info.version'; }
+uv_new() { version_get https://pypi.org/pypi/uv/json | json 'j.info.version'; }
 uv_stage() { cp -pR "$UVENV" "$B/uv"; }
 uv_apply() { pipx install --force "uv==$2"; }
 uv_ok() { [[ $(uv_cur) == "$1" ]] || return 1; [[ $(uv --version | awk '{print $2}') == "$1" ]] || return 1; uvx --version >/dev/null; }
@@ -383,10 +430,10 @@ brew_cur() {
 }
 brew_new() {
   if [[ $F != node ]]; then
-    curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; return
+    version_get "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; return
   fi
   # The public version is a freshness check, not the authority for the bottle.
-  curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" |
+  version_get "https://formulae.brew.sh/api/formula/$F.json" |
     HOMEBREW_DEVELOPER=1 brew ruby -e 'j=JSON.parse(STDIN.read); puts j.fetch("versions").fetch("stable") + (j.fetch("revision").zero? ? "" : "_#{j["revision"]}")'
 }
 brew_node_apply() {
@@ -429,7 +476,7 @@ brew_back() {
 # agent to it; the previous version stays there as the backup.
 CA=$HOME/.local/bin/cursor-agent; CAV=$HOME/.local/share/cursor-agent/versions
 cursor_cur() { [[ -L $CA ]] && basename "$(dirname "$(readlink "$CA")")"; }
-cursor_new() { curl -fsS -m 30 https://cursor.com/install | sed -n 's|^FINAL_DIR=.*/versions/\([^"]*\)"$|\1|p'; }
+cursor_new() { version_get https://cursor.com/install | sed -n 's|^FINAL_DIR=.*/versions/\([^"]*\)"$|\1|p'; }
 cursor_stage() { curl -fsS -m 30 -o "$S/cursor-install" https://cursor.com/install && grep -q "versions/$2\"" "$S/cursor-install"; }
 cursor_apply() { bash "$S/cursor-install"; }
 cursor_ok() { [[ $(cursor_cur) == "$1" ]] || return 1; "$CA" --version >/dev/null; }
@@ -445,7 +492,7 @@ node_cur() {
   local dir
   [[ -n $NODE ]] && dir=$(cd -P "${NODE%/*}" && pwd -P) && [[ $dir != */Cellar/* ]] && "$NODE" --version | tr -d v
 }
-node_new() { curl -fsS -m 30 https://nodejs.org/dist/index.json | json 'j.find(r=>r.lts&&!r.version.includes("-")).version.slice(1)'; }
+node_new() { version_get https://nodejs.org/dist/index.json | json 'j.find(r=>r.lts&&!r.version.includes("-")).version.slice(1)'; }
 node_stage() {
   local f; f=node-v$2-$(nplat); [[ -d $S/$f ]] && return 0
   curl -fsS -m 900 -o "$S/$f.tar.xz" "https://nodejs.org/dist/v$2/$f.tar.xz"
@@ -562,7 +609,7 @@ paseo_back() { pswitch "$(proot "$2" "$1")" "$PSR"; }
 # installed into /usr/local/bin for the system launchd daemon (the replaced binaries are the backup).
 ts() { tailscale status --json | json 'j.BackendState==="Running"&&j.Version.split("-")[0]+" "+j.Self.TailscaleIPs.join()'; }
 tailscale_cur() { command -v tailscale >/dev/null && { [[ $OS == Linux ]] || [[ -x /usr/local/bin/tailscaled ]]; } && ts | awk '{print $1}'; }
-tailscale_new() { if [[ $OS == Darwin ]]; then curl -fsS -m 30 https://formulae.brew.sh/api/formula/tailscale.json | json 'j.versions.stable'; else curl -fsS -m 30 'https://pkgs.tailscale.com/stable/?mode=json' | json 'j.TarballsVersion'; fi; }
+tailscale_new() { if [[ $OS == Darwin ]]; then version_get https://formulae.brew.sh/api/formula/tailscale.json | json 'j.versions.stable'; else version_get 'https://pkgs.tailscale.com/stable/?mode=json' | json 'j.TarballsVersion'; fi; }
 tailscale_stage() {
   if [[ $OS == Darwin ]]; then brewup; brew upgrade --formula tailscale || true; [[ -x $(brew --prefix)/Cellar/tailscale/$2/bin/tailscaled ]]
   else sudo -n apt-get update -qq; [[ $(apt-cache policy tailscale | awk '/Candidate:/{print $2}') == "$2" ]] || return 1; (cd "$B" && apt-get download "tailscale=$1"); fi
@@ -749,21 +796,31 @@ cleanup_legacy() {
 BREW_FORMULAE=${UPDATE_BREW:-ripgrep fd bun python@3.14}
 if [[ $MODE == run || $MODE == cleanup-plan || $MODE == cleanup ]]; then
   SW=${LOADOUT_FLEET:-${XDG_CONFIG_HOME:-$HOME/.config}/loadout/fleet}/auto-update/switch.json
-  if [[ -e $ST/STOP ]] || { [[ -e $SW ]] && ! grep -q '"apply": *"allowed"' "$SW"; }; then log "stopped by $ST/STOP or $SW"; exit 0; fi
+  stopped() { [[ -e $ST/STOP ]] || { [[ -e $SW ]] && ! grep -q '"apply": *"allowed"' "$SW"; }; }
+  if stopped; then log "stopped by $ST/STOP or $SW"; exit 0; fi
   K=$ST/update.lock
   if [[ $MODE != run ]]; then
     mkdir "$K" || exit 1
     trap 'rm -f "$K/pid"; rmdir "$K"' EXIT
-    echo $$ > "$K/pid" || exit 1
+    echo $ > "$K/pid" || exit 1
     cleanup_legacy; exit $?
   fi
   if ! mkdir "$K" 2>/dev/null; then
-    owner=$(cat "$K/pid" 2>/dev/null) || exit 0
-    [[ $owner =~ ^[0-9]+$ ]] || exit 0
+    # Missing pid can mean a concurrent start is still publishing it.
+    owner=$(cat "$K/pid" 2>/dev/null)
+    if [[ -z $owner ]] && recent "$K" 120; then exit 0; fi
     kill -0 "$owner" 2>/dev/null && exit 0
-    rm -f "$K/pid" && rmdir "$K" && mkdir "$K" || exit 1
+    if ! mkdir "$K/reclaim" 2>/dev/null; then
+      recent "$K/reclaim" 120 && exit 0
+      rmdir "$K/reclaim" 2>/dev/null && mkdir "$K/reclaim" 2>/dev/null || exit 0
+    fi
+    if [[ $(cat "$K/pid" 2>/dev/null) != "$owner" ]]; then rmdir "$K/reclaim"; exit 0; fi
+    rm -rf "$K"; mkdir "$K" 2>/dev/null || exit 0
   fi
-  echo $$ > "$K/pid" || exit 1; trap 'rm -f "$K/pid"; rmdir "$K"' EXIT
+  trap 'rm -rf "$K"' EXIT; echo $$ > "$K/pid" || exit 1
+  if [[ $# == 0 ]] && recent "$ST/last-check" 300; then exit 0; fi
+  sleep $((RANDOM % 6)); stopped && exit 0
+  if [[ $# == 0 ]]; then touch "$ST/last-check"; fi
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 # An explicit formula selects that keg even when it is not in the scheduler list.
@@ -780,11 +837,12 @@ if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_mod
   BWPKG=$BWROOT/@bitwarden/cli; update bw
 fi
 for F in $BREW_FORMULAE; do update brew "brew.$F"; done
+NODE_VERSION=
 update node
 if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; then
   last=$ST/node-runtime.alert
   previous=$last; [[ -f $previous ]] || previous=/dev/null
-  if timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" > "$last.new" 2>/dev/null &&
+  if timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" "$NODE_VERSION" 3>>"$LOG" > "$last.new" 2>/dev/null &&
     issues=$(awk -v path="$last" '
       FILENAME==ARGV[1] {old[$0]; next}
       !($0 in old) {if (++n<=5) printf "%s; ", $0}
