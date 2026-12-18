@@ -78,14 +78,22 @@ and use the service's own restart procedure only when idle. A different copy is 
 
 - Keep `node-runtime.py` beside `update.sh` (Python 3, `timeout`, 30-second scan). For visible `node`/`nodejs`
   images, macOS compares the first `lsof` text device/inode and Linux the `/proc` executable against managed
-  Node. A replaced managed inode or deleted executable confirms a stale mapping, not its version.
+  Node. A replaced managed inode or deleted executable confirms a stale mapping, not its version. For alternate
+  Node mappings and bindings, Linux checks ownership and version of Debian's packaged Node and macOS reads
+  the resolved Homebrew Cellar version. Different majors and same-major versions at least as new as managed
+  Node are logged only. Missing or ambiguous metadata still warrants inspection. No discovered program runs.
 - macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
+  Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown
+  Node versions still trigger alerts.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
   PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
   use. Inherited environments, environment files, shell expansion and wrapper contents are not inspected.
 - Windows compares `node.exe` start time with the last recorded Node MSI install or rollback completion and
   image creation/write times. This is only a hint: out-of-band replacements can preserve timestamps, and
-  processes started during installation may already use the new image. Enabled Task Scheduler
+  processes started during installation may already use the new image. For alternate process images on fixed
+  drives, Windows reads ProductVersion or FileVersion without running the image. Different majors and versions
+  at least as new on the managed major are logged only. Older same-major or unknown versions still alert.
+  Enabled Task Scheduler
   Exec actions are compared literally; bare names and variables need owner verification. No task path is probed.
 - Hidden processes, renamed or embedded runtimes, other users' private jobs and jobs outside these sources can
   be missed. Unix alerts group matching PATH hints by job and show up to five new findings, prioritizing stale

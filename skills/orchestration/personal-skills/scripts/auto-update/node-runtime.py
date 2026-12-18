@@ -1,4 +1,5 @@
 """Read-only Unix Node inventory. Emit identifiers and fixed reasons, never job data."""
+from functools import lru_cache
 import os
 from pathlib import Path
 import plistlib
@@ -9,11 +10,62 @@ import subprocess
 import sys
 
 
+def version(value):
+    if re.fullmatch(r'[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}', value):
+        return tuple(map(int, value.split('.')))
+
+
+UNREADABLE = object()
+
+
+@lru_cache(maxsize=64)
+def package_version(path):
+    if sys.platform == 'darwin':
+        match = re.fullmatch(r'.*/Cellar/node(?:@[0-9]+)?/([0-9.]+)(?:_[0-9]+)?/bin/node', str(path))
+        return version(match[1]) if match else None
+    # Only query literal package paths, never a dpkg search pattern from a job.
+    if str(path) not in ('/usr/bin/node', '/usr/bin/nodejs'):
+        return None
+    dpkg = '/usr/bin/dpkg-query'
+    try:
+        owner = query(dpkg, '-S', str(path), limit=4096).decode().strip()
+        if not re.fullmatch(r'nodejs(?::[a-z0-9-]+)?: ' + re.escape(str(path)), owner):
+            return None
+        data = query(dpkg, '-W', '-f=${db:Status-Status} ${Version}', owner.split(': ')[0], limit=4096).decode()
+        match = re.fullmatch(r'installed (?:[0-9]+:)?([0-9.]+)(?:[+-][^~\s]+)?', data)
+        return version(match[1]) if match else None
+    except (OSError, ValueError):
+        return UNREADABLE
+
+
 class Inventory:
-    def __init__(self, node):
+    def __init__(self, node, managed, log):
         self.node = node.resolve()
         self.current = self.node.stat()
         self.issues = set()
+        self.managed = version(managed) or package_version(self.node)
+        self.log = log
+
+    def alternate_reason(self, who, path, identity=None):
+        unknown = 'version unknown'
+        if self.managed is UNREADABLE or not self.managed:
+            return unknown
+        try:
+            image = path.resolve(strict=True)
+            if identity:
+                info = image.stat()
+                if identity != (info.st_dev, info.st_ino):
+                    return unknown
+        except (OSError, RuntimeError):
+            return unknown
+        other = package_version(image)
+        if other is UNREADABLE or not other:
+            return unknown
+        number = '.'.join(map(str, other))
+        if other[0] == self.managed[0] and other < self.managed:
+            return f'{number} older than managed Node'
+        print(f'Node: {who}: alternate Node {number}, informational', file=self.log)
+        return None
 
     def live(self, pid, path, identity):
         who = f'PID {int(pid)}'
@@ -26,7 +78,9 @@ class Inventory:
         elif Path(path) == self.node:
             self.issues.add(f'{who}: stale mapping (managed Node inode replaced)')
         else:
-            self.issues.add(f'{who}: alternate Node mapping, version unknown')
+            reason = self.alternate_reason(who, Path(path), identity)
+            if reason:
+                self.issues.add(f'{who}: alternate Node mapping, {reason}')
 
     def mac(self):
         # The first txt file is the executable, not a subsequently mapped library.
@@ -88,7 +142,10 @@ class Inventory:
                 elif found.samefile(expected):
                     continue
                 else:
-                    reason = 'alternate copy, version unknown'
+                    detail = self.alternate_reason(f'{who}: {source}', found) if name.startswith('node') else 'version unknown'
+                    if not detail:
+                        continue
+                    reason = f'alternate copy, {detail}'
             except OSError:
                 reason = 'unreadable'
             warnings.setdefault((source, reason), []).append(name)
@@ -107,17 +164,22 @@ class Inventory:
             for file in files:
                 if file.suffix != '.plist':
                     continue
+                name = re.sub(r'[^a-zA-Z0-9_.-]', '_', file.name)[:120]
                 try:
-                    with open(file, 'rb', opener=no_links) as stream:
-                        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                            raise ValueError()
-                        job = plistlib.loads(stream.read(524288))
+                    try:
+                        with open(file, 'rb', opener=no_links) as stream:
+                            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                                raise ValueError()
+                            data = stream.read(524288)
+                    except OSError:
+                        print(f'Node: launchd: {name}: plist unreadable, informational', file=self.log)
+                        continue
+                    job = plistlib.loads(data)
                     program = job.get('Program') or job['ProgramArguments'][0]
                     if program == '/usr/bin/env' and len(job.get('ProgramArguments', [])) > 1:
                         program = job['ProgramArguments'][1]
                     self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
                 except Exception:
-                    name = re.sub(r'[^a-zA-Z0-9_.-]', '_', file.name)[:120]
                     self.issues.add(f'{name}: inspection incomplete')
 
     def systemd(self, *scope):
@@ -171,11 +233,11 @@ def limited(items, count):
         yield item
 
 
-def query(*args):
+def query(*args, limit=16 << 20):
     # The updater bounds total wall time, including filesystem calls.
     with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
-        data = child.stdout.read(16 << 20)
-        if len(data) == 16 << 20:
+        data = child.stdout.read(limit)
+        if len(data) == limit:
             child.kill()
             raise ValueError()
         if child.wait():
@@ -194,7 +256,7 @@ def priority(issue):
 
 
 if __name__ == '__main__':
-    audit = Inventory(Path(sys.argv[1]))
+    audit = Inventory(Path(sys.argv[1]), sys.argv[3], os.fdopen(3, 'w'))
     checks = {'lsof': audit.mac, 'launchd': audit.launchd} if sys.platform == 'darwin' else {
         'proc': audit.linux, 'systemd user': lambda: audit.systemd('--user'), 'systemd system': audit.systemd}
     previous = Path(sys.argv[2])
