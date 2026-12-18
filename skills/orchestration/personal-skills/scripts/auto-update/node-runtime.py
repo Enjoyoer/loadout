@@ -150,7 +150,7 @@ def proc_node_hint(pid):
         args = query('/bin/ps', '-ww', '-p', pid, '-o', 'args=', limit=65536).split(None, 1)
         if args and args[0].startswith(b'/') and is_node(os.fsdecode(args[0])):
             return os.fsdecode(args[0])
-    except (OSError, ValueError):  # probe-ok: display-only path hint; unknown still alerts; expires 2027-06-18
+    except (OSError, ValueError):  # probe-ok: display-only path hint, unknown still alerts; expires 2027-06-18
         pass
     return ''
 
