@@ -1,5 +1,4 @@
-// Each pair is one subscription, normal then low. A repeated profile is the cheapest
-// measured option above 80% of the anchor on both bands. No eligible pair means hold.
+// Each pair is one subscription, normal then low. No eligible pair means hold.
 const models = {
   Astra: 'gpt-6.3-astra', Sol: 'gpt-6.2-sol', Terra: 'gpt-6.1-terra', Luna: 'gpt-6-luna',
   Neon: 'gemini-4-neon', Fable: 'claude-fable-5-2', Sonnet: 'claude-sonnet-5-5', Opus: 'claude-opus-5-5',

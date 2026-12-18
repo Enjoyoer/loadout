@@ -123,12 +123,19 @@ export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
   canonicalWorkerClass(route.kind) === 'code' && (!!ladderRule(route) || matchesModelId(route.model, ORDINARY_CODE_MODEL) || formerOrdinaryCodeRule(route.model) != null ||
     matchesModelId(route.model, ORDINARY_OPUS_ROUTE.model) && route.fastMode === false && (route.effort === STOP_XH.effort ? [STOP_XH_REASON, burnReason('claude')]
       : route.effort === ORDINARY_OPUS_ROUTE.effort ? [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON, QUOTA_OPUS_REASON, burnReason('claude')] : []).includes(route.reason));
-// A review task default on exactly its class's Sol row model (decision 448) is checked against that row.
-export const solReviewRoute = route => route?.source === 'task-default' &&
-  Object.hasOwn(SOL_REVIEW_ROUTES, canonicalWorkerClass(route.kind) ?? '') &&
-  matchesModelId(route.model, SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)].model) &&
-  (route.reason === burnReason('codex') || (route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
-    [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(canonicalWorkerClass(route.kind), SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)])));
+// Published Codex burns use the current REV-SOL output; recorded Sol routes retain their original rule.
+const burnReview = rowOutput('REV-SOL');
+function reviewRule(route) {
+  if (route?.source !== 'task-default') return null;
+  const kind = canonicalWorkerClass(route.kind);
+  if (kind === 'review' && route.reason === burnReason('codex') && matchesModelId(route.model, burnReview.model)) return burnReview;
+  if (!Object.hasOwn(SOL_REVIEW_ROUTES, kind)) return null;
+  const rule = SOL_REVIEW_ROUTES[kind];
+  return matchesModelId(route.model, rule.model) &&
+    (route.reason === burnReason('codex') || (route.kind === 'review' && route.reason === QUOTA_REVIEW_REASON) ||
+      [solReviewReason, weeklyReviewReason, fallbackReviewReason].some(reason => route.reason === reason(kind, rule))) ? rule : null;
+}
+export const solReviewRoute = route => reviewRule(route) != null;
 export function ladderRule(route) {
   if (route?.rungId == null) return null;
   const [, id, number] = /^([A-Z-]+)-([1-9])$/.exec(route.rungId) ?? [];
@@ -145,8 +152,7 @@ export function ladderRule(route) {
 const defaultRule = route => ladderRule(route) ?? legacyRule(route);
 const legacyRule = route => ordinaryCodeRoute(route) ? (matchesModelId(route.model, ORDINARY_CODE_MODEL) ? ORDINARY_CODE_ROUTE
   : formerOrdinaryCodeRule(route.model) ?? (route.effort === STOP_XH.effort ? STOP_XH : ORDINARY_OPUS_ROUTE))
-  : codexStopRoute(route) ? codexStopRule(route) : solReviewRoute(route) ? SOL_REVIEW_ROUTES[canonicalWorkerClass(route.kind)]
-    : nativeStopRule(route) ?? workerRule(route?.kind);
+  : codexStopRule(route) ?? reviewRule(route) ?? nativeStopRule(route) ?? workerRule(route?.kind);
 // A rule's catalog row: for a row with an exact model (ordinary code, Sol review) the one row whose id is exactly that
 // model and whose label is the row's, for any other rule the one row with its label.
 function ruleRow(rows, rule, exact = false) {
@@ -273,8 +279,7 @@ function classFastProblem(route, taskClass, rows = null) {
 const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 // A class's floor below its default: review-security ran only non-GPT routes at high or above before decision 332 (an
 // Opus, Sonnet or Fable lane), and those recorded non-GPT lanes still rebuild (gpt: false, fresh: false); review keeps
-// its high floor for any model, fresh or recorded, under the owner's 2026-12-08 Opus xhigh default, so recorded Opus or
-// Sol high lanes and owner-named high review routes stay as they were.
+// a high floor for owner-named and historical reviews. Current ladders and published burns use their selected rows.
 // screen ran Sol medium before the owner's 2026-12-08 Terra high default: recorded lanes still rebuild, and an owner-named
 // screen route at medium stays valid fresh too.
 const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
@@ -298,8 +303,7 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   if (ownerRule) return ownerRule;
   // Ordinary code uses its selected row's minimum.
   const ordinary = taskClass === 'code' && ordinaryCodeRoute(route);
-  // A Sol review row (decision 448, quota preference, weekly switch) keeps its own high level under the Opus xhigh default,
-  // and a Codex-stop row its own level under its class default.
+  // Review and Codex-stop rows use their own effort under the class default.
   const rule = ordinary || ((solReviewRoute(route) || codexStopRoute(route) || nativeStopRule(route)) && canonicalWorkerClass(route.kind) === taskClass)
     ? defaultRule(route) : WORKER_DEFAULT_ROUTES[taskClass];
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
@@ -971,9 +975,9 @@ export function deriveRowId(route, reason = route?.reason) {
       if (kind === 'code') return reason === PARITY_OPUS_REASON ? 'CP-P-OPUS' : 'CP';
       if (kind === 'review-security' && reason === RSEC_ESCALATION_REASON) return 'RSEC-ESC';
       if (codexStopRoute(route)) return CODEX_STOP_ROW_IDS[kind];
-      const sol = SOL_REVIEW_ROUTES[kind];
-      if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode &&
-          (kind !== 'review' || solReviewRoute(route))) return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
+      const sol = kind === 'review' ? reviewRule(route) : SOL_REVIEW_ROUTES[kind];
+      if (sol && model === sol.model && route.effort === sol.effort && route.fastMode === sol.fastMode)
+        return kind === 'review' ? 'REV-SOL' : 'RSEC-SOL';
       const retired = RETIRED_ROWS.find(row => row.class === kind && labelModel(model, row.output.label, null) &&
         row.output.effort === route.effort && row.output.fastMode === route.fastMode);
       if (retired) return retired.id;

@@ -1834,9 +1834,11 @@ class OpcDeliveryTest(unittest.TestCase):
 
     def test_route_ladder_defaults(self):
         self.security_diff()
+        (Path.home() / '.config' / 'opc').mkdir(mode=0o700, parents=True, exist_ok=True)
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
-            import { buildDelegatedBrief, ladderRule, reviewFamily } from '__ROUTING__';
+            import { buildDelegatedBrief, ladderRule, reviewFamily, validateLaneClass } from '__ROUTING__';
+            import { buildRouteInputs, writeRouteInputs } from '__PUBLISHER__';
             import { recordWorkerRoute, resolveWorkerRoute } from '__ROUTE__';
             import { readTask } from '__TASK_STATE__';
             import { requireBrowserModel, tableListing } from '__TABLE__';
@@ -1925,6 +1927,23 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal((await resolveWorkerRoute({ taskClass: 'code', scope: 'preserved', catalog: full })).rowId, 'CP');
 
             const fresh = (taskClass, lane, left) => resolveWorkerRoute({taskClass, catalog:full, task:readTask(taskPath), lane, meters:meters(left)});
+            for (const [provider, writer, rowId, model, effort] of [
+              ['codex', 'Opus', 'REV-SOL', 'fleet/gpt-6.3-astra', 'low'],
+              ['claude', 'Astra', 'REV', 'fleet/claude-sonnet-5-5', 'xhigh'],
+            ]) {
+              writeRouteInputs({...buildRouteInputs(), burn:{provider}});
+              const lane = 'burn-' + provider, taskClass = 'review';
+              const result = await resolveWorkerRoute({taskClass, catalog:full, task:author(writer), lane});
+              assert.deepEqual([result.rowId, result.route.model, result.effort, result.reason],
+                [rowId, model, effort, 'published burn: ' + provider]);
+              recordWorkerRoute(taskPath, {lane, ...result, taskClass, catalog:full});
+              const task = readTask(taskPath), entry = task.routes[lane];
+              assert.equal(entry.rowId, rowId);
+              validateLaneClass(entry.route, taskClass, full);
+              assert.ok(buildDelegatedBrief({role:'worker', route:entry.route, brief:'Review', task, lane, taskClass, catalog:full}).includes('Review'));
+            }
+            writeRouteInputs(buildRouteInputs());
+
             const codeStop = await fresh('code', 'code-rec', {codex:0});
             recordWorkerRoute(taskPath, {lane:'code-rec', ...codeStop, taskClass:'code', catalog:full});
             const codeReplay = await fresh('code', 'code-rec');
@@ -1945,7 +1964,8 @@ class OpcDeliveryTest(unittest.TestCase):
             }
 
         """
-        for key, value in {"__ROUTING__": (SCRIPTS / 'agent-routing.mjs').as_uri(), "__ROUTE__": (SCRIPTS / 'route.mjs').as_uri(),
+        for key, value in {"__PUBLISHER__": FAKE_PUBLISHER.as_uri(),
+                           "__ROUTING__": (SCRIPTS / 'agent-routing.mjs').as_uri(), "__ROUTE__": (SCRIPTS / 'route.mjs').as_uri(),
                            "__TASK_STATE__": (SCRIPTS / 'task-state.mjs').as_uri(), "__TABLE__": (SCRIPTS / 'route-table.mjs').as_uri(),
                            "__HEAD__": self.candidate, "__TASK_PATH__": json.dumps(self.task)}.items():
             script = script.replace(key, value)
