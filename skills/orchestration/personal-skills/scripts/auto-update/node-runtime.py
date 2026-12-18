@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import select
 import shlex
 import stat
 import subprocess
 import sys
+import time
 
 
 def version(value):
@@ -39,6 +41,69 @@ def package_version(path):
         return UNREADABLE
 
 
+def trusted_identity(image):
+    owners = (0, os.geteuid())
+    for path in (*reversed(image.parents), image):
+        info = path.lstat()
+        if info.st_uid not in owners or info.st_mode & 0o022:
+            return None
+        expected = stat.S_ISREG if path == image else stat.S_ISDIR
+        if not expected(info.st_mode):
+            return None
+    return info.st_dev, info.st_ino
+
+
+def probe_version(image):
+    deadline = time.monotonic() + 5
+    with subprocess.Popen([str(image), '--version'], env={}, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
+        data = bytearray()
+        try:
+            while len(data) < 64:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([child.stdout], [], [], remaining)[0]:
+                    return None
+                chunk = child.stdout.read1(64 - len(data))
+                if not chunk:
+                    if child.wait(timeout=max(0, deadline - time.monotonic())):
+                        return None
+                    match = re.fullmatch(rb'v([0-9]+\.[0-9]+\.[0-9]+)\n?', data)
+                    return version(match[1].decode()) if match else None
+                data.extend(chunk)
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
+@lru_cache(maxsize=None)
+def verified_version(image, identity):
+    requirement = ('=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists '
+                   'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists')
+    options = dict(check=True, timeout=15, env={}, stdin=subprocess.DEVNULL, capture_output=True)
+    try:
+        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R', requirement, str(image)], **options)
+        display = subprocess.run(['/usr/bin/codesign', '-dv', str(image)], **options)
+        if not re.search(rb'^TeamIdentifier=[A-Z0-9]{10}$', display.stderr, re.M):
+            return None
+        if trusted_identity(image) == identity:
+            return probe_version(image)
+    except subprocess.SubprocessError:
+        return None
+
+
+def signed_version(image, expected=None):
+    if not image.is_absolute() or image.name not in ('node', 'nodejs') or '\n' in str(image):
+        return None
+    try:
+        identity = trusted_identity(image)
+        if identity and (expected is None or identity == expected):
+            result = verified_version(image, identity)
+            if trusted_identity(image) == identity:
+                return result
+    except (OSError, subprocess.SubprocessError):
+        return None  # probe-ok: no version means unknown, which still alerts; expires 2027-06-18
+
+
 def npm_version(entry):
     try:
         package = entry.resolve(strict=True).parent.parent / 'package.json'
@@ -53,6 +118,30 @@ def npm_version(entry):
     return 'unknown'
 
 
+def mac_starts():
+    rows = query('/bin/ps', '-axo', 'pid=,lstart=').splitlines()
+    return {int(pid): start for pid, start in (row.split(None, 1) for row in rows)}
+
+
+def proc_start(pid):
+    try:
+        # comm (field 2) can contain spaces and closing parentheses.
+        return Path(f'/proc/{pid}/stat').read_bytes().rsplit(b')', 1)[1].split()[19]
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    except (OSError, IndexError):
+        return UNREADABLE
+
+
+def display_path(path):
+    if not path:
+        return '[unreadable]'
+    home = str(Path.home()) + '/'
+    if path.startswith(home):
+        path = '~/' + path[len(home):]
+    return re.sub(r'[^a-zA-Z0-9_./@+~ ()-]', '_', path)
+
+
 class Inventory:
     def __init__(self, node, managed, log):
         self.node = node.resolve()
@@ -60,44 +149,84 @@ class Inventory:
         self.issues = set()
         self.managed = version(managed) or package_version(self.node)
         self.log = log
+        self.bundles = {}
+        self.mappings = {}
 
-    def alternate_reason(self, who, path, identity=None):
-        unknown = 'version unknown'
+    def alternate_version(self, path, identity=None, binding=None):
         if self.managed is UNREADABLE or not self.managed:
-            return unknown
+            return UNREADABLE
         try:
             image = path.resolve(strict=True)
             if identity:
                 info = image.stat()
                 if identity != (info.st_dev, info.st_ino):
-                    return unknown
+                    return UNREADABLE
         except (OSError, RuntimeError):
-            return unknown
+            return UNREADABLE
         other = package_version(image)
+        if sys.platform == 'darwin' and other is None:
+            if binding:
+                self.bundles.setdefault(image, set()).add(binding)
+                return None
+            return signed_version(image, identity) or UNREADABLE
+        return other or UNREADABLE
+
+    def alternate_reason(self, who, path, binding):
+        other = self.alternate_version(path, binding=binding)
+        if other is not None:  # Bundled job versions are classified together after launchd enumeration.
+            return self.classify(who, other)
+
+    def classify(self, who, other):
         if other is UNREADABLE or not other:
-            return unknown
+            return 'version unknown'
         number = '.'.join(map(str, other))
         if other[0] == self.managed[0] and other < self.managed:
             return f'{number} older than managed Node'
         print(f'Node: {who}: alternate Node {number}, informational', file=self.log)
         return None
 
-    def live(self, pid, path, identity):
-        who = f'PID {int(pid)}'
-        if identity == (self.current.st_dev, self.current.st_ino):
+    def live(self, pid, path, identity, start):
+        if identity == (self.current.st_dev, self.current.st_ino) or start is None:
             return
-        if not path or not identity:
-            self.issues.add(f'{who}: Node mapping unreadable')
-        elif path.endswith(' (deleted)'):
-            self.issues.add(f'{who}: stale mapping (deleted Node executable)')
-        elif Path(path) == self.node:
-            self.issues.add(f'{who}: stale mapping (managed Node inode replaced)')
-        else:
-            reason = self.alternate_reason(who, Path(path), identity)
-            if reason:
-                self.issues.add(f'{who}: alternate Node mapping, {reason}')
+        key = (identity, None if identity else path)
+        _, starts = self.mappings.setdefault(key, (path, {}))
+        starts[int(pid)] = start
+
+    def mapping_findings(self):
+        pending = []
+        for (identity, _), (path, starts) in self.mappings.items():
+            other = None
+            reason = None
+            if not path or not identity:
+                reason = 'Node mapping unreadable'
+            elif path.endswith(' (deleted)'):
+                reason = 'stale mapping (deleted Node executable)'
+            elif Path(path) == self.node:
+                reason = 'stale mapping (managed Node inode replaced)'
+            else:
+                other = self.alternate_version(Path(path), identity)
+            pending.append((display_path(path), reason, other, starts))
+
+        # Snapshot again only after all potentially slow version probes.
+        current = mac_starts() if pending and sys.platform == 'darwin' else None
+        for image, reason, other, starts in pending:
+            pids = []
+            for pid, before in sorted(starts.items()):
+                after = current.get(pid) if current is not None else proc_start(pid)
+                if after is not None and (before == after or UNREADABLE in (before, after)):
+                    pids.append(str(pid))
+            if not pids:
+                continue
+            who = f'{image} (PID {", ".join(pids)})'
+            if not reason:
+                detail = self.classify(who, other)
+                if not detail:
+                    continue
+                reason = f'alternate Node mapping, {detail}'
+            yield f'{who}: {reason}'
 
     def mac(self):
+        starts = mac_starts()
         # The first txt file is the executable, not a subsequently mapped library.
         data = query('/usr/sbin/lsof', '-nP', '-d', 'txt', '-F0pcfDin')
         pid = None
@@ -109,9 +238,9 @@ class Inventory:
                 path = fields.get(b'n', '')
                 if is_node(path):
                     key = (int(fields[b'D'], 16), int(fields[b'i'])) if b'D' in fields and b'i' in fields else None
-                    self.live(pid, path, key)
+                    self.live(pid, path, key, starts.get(int(pid), UNREADABLE))
                 elif command == 'node' and not path.startswith('/'):
-                    self.live(pid, '', None)
+                    self.live(pid, '', None, starts.get(int(pid), UNREADABLE))
                 pid = None
 
     def linux(self):
@@ -121,16 +250,17 @@ class Inventory:
                     continue
                 exe = Path(entry.path) / 'exe'
                 try:
+                    start = proc_start(entry.name)
                     path = os.readlink(exe)
                     if is_node(path):
                         info = exe.stat()
-                        self.live(entry.name, path, (info.st_dev, info.st_ino))
+                        self.live(entry.name, path, (info.st_dev, info.st_ino), start)
                 except FileNotFoundError:
                     continue
                 except PermissionError:
                     try:
                         if exe.with_name('comm').read_text().strip() in ('node', 'nodejs'):
-                            self.live(entry.name, '', None)
+                            self.live(entry.name, '', None, start)
                     except FileNotFoundError:
                         continue
                     except PermissionError:
@@ -144,7 +274,7 @@ class Inventory:
         if node.samefile(self.node):
             print(f'Node: {label}: managed Node, informational', file=self.log)
             return None
-        return self.alternate_reason(label, node)
+        return self.alternate_reason(label, node, binding=(who, 'PATH'))
 
     def binding(self, label, program, search):
         # A wrapper (including Python) can spawn either tool. Inspect explicit PATH
@@ -171,7 +301,9 @@ class Inventory:
                 elif found.samefile(expected):
                     continue
                 else:
-                    detail = self.alternate_reason(f'{who}: {source}', found) if name.startswith('node') else 'version unknown'
+                    detail = 'version unknown'
+                    if name.startswith('node'):
+                        detail = self.alternate_reason(f'{who}: {source}', found, binding=(who, source))
                     if not detail:
                         continue
                     reason = f'alternate copy, {detail}'
@@ -210,6 +342,18 @@ class Inventory:
                     self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
                 except Exception:
                     self.issues.add(f'{name}: inspection incomplete')
+
+        for image, bindings in self.bundles.items():
+            jobs = sorted({job for job, _ in bindings})
+            who = ', '.join(jobs[:3])
+            if len(jobs) > 3:
+                who += f' and {len(jobs) - 3} more'
+            source = 'direct' if any(kind == 'direct' for _, kind in bindings) else 'PATH'
+            reason = self.classify(who, signed_version(image))
+            if reason:
+                label = display_path(str(image))
+                print(f'Node: {label}: {who}: {reason}', file=self.log)
+                self.issues.add(f'{label}: potential {source} node binding (alternate copy, {reason})')
 
     def systemd(self, *scope):
         data = query('/usr/bin/systemctl', *scope, '--no-pager', 'show', '*.service',
@@ -306,5 +450,7 @@ if __name__ == '__main__':
                 if line.startswith(source + ': '):
                     audit.issues.add(line.split(': ', 1)[1])
         findings.update(f'{source}: {issue}' for issue in audit.issues)
+    source = 'lsof' if sys.platform == 'darwin' else 'proc'
+    findings.update(f'{source}: {issue}' for issue in audit.mapping_findings())
     for issue in sorted(findings, key=priority):
         print(issue)
