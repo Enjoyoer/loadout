@@ -5,7 +5,7 @@
 #   update.sh cleanup-plan    list legacy removals and rollback records to seed; cleanup applies them
 #   update.sh plan            tool, installed, latest; only refreshes metadata
 #   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
-#                             paseo tailscale rustdesk models homebrew apt snap)
+#                             paseo paseo-desktop tailscale rustdesk models homebrew apt snap)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
 # (formulae, default "bun python@3.14"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
@@ -178,7 +178,7 @@ commit_stage() {
       name=${file##*/}
       [[ ! -L $saved/$name ]] || return 1
       if [[ -d $saved/$name ]]; then
-        case $name in files|bw|uv|node|cpa|tailscale|RustDesk.app) rm -rf "${saved:?}/$name" ;; *) return 1 ;; esac
+        case $name in files|bw|uv|node|cpa|tailscale|RustDesk.app|Paseo.app) rm -rf "${saved:?}/$name" ;; *) return 1 ;; esac
       fi
       mv -f "$file" "$saved/$name"
     done
@@ -263,6 +263,14 @@ brewup() { [[ -e $S/brew-updated ]] || { brew update -q && touch "$S/brew-update
 update() {
   local f=$1 t=${2:-$1} cur new rc
   [[ $ONLY == "  " || $ONLY == *" $f "* || $ONLY == *" $t "* ]] || return 0
+  if [[ $f == desktop && $OS == Darwin && $MODE == run && ! -e $PD && -d $B/desktop.pending ]]; then
+    if ! stopped && ! window && desktop_idle; then
+      step desktop_restore; rc=$?
+      if [[ $rc == 0 ]]; then once "restore $t" "$t: restored missing app from interrupted switch"
+      else once "restore failed $t" "$t: recovery failed; inspect $B/desktop.pending and $S/desktop.work"; fi
+    fi
+    return 0
+  fi
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
   if [[ $f == node ]]; then NODE_VERSION=$cur; fi
   if [[ -n ${sweeping:-} ]]; then new=$target; else new=$("${f}_new" 2>/dev/null); fi
@@ -273,6 +281,7 @@ update() {
   log "$t installed=$cur latest=${new:-?}"
   if [[ -z $new ]] || [[ $new == "$cur" ]] || { [[ -z ${sweeping:-} ]] && ! newer "$new" "$cur"; } || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
+  if [[ $f == desktop ]] && ! desktop_idle; then log "$t: running, deferred"; return 0; fi
   local retry
   retry=$ST/stage-failed.$(printf '%s %s' "$t" "$new" | sha -) || return 1
   recent "$retry" 21600 && return 0
@@ -300,9 +309,9 @@ update() {
   local saved='' work='' B=$B S=$S
   case $f in
     apt|cask) saved=$B/$t; mkdir -p "$saved" || return 1; B=$saved.pending ;;
-    agy|bw|uv|node|cpa|rustdesk|tailscale) saved=$B; B=$B/$f.pending ;;
+    agy|bw|uv|node|cpa|rustdesk|desktop|tailscale) saved=$B; B=$B/$f.pending ;;
   esac
-  case $f in node|cpa|rustdesk) work=$S/$f.work; S=$work ;; esac
+  case $f in node|cpa|rustdesk|desktop) work=$S/$f.work; S=$work ;; esac
   if [[ -n $saved && ( -e $B || -L $B ) || -n $work && ( -e $work || -L $work ) ]]; then
     once "pending $t $new" "$t: unresolved staging or rollback; inspect $B and $S"; return 0
   fi
@@ -312,6 +321,9 @@ update() {
   if [[ $rc == 75 && -n ${sweeping:-} ]]; then log "$t deferred for dependency updates"; discard_stage; return 0; fi
   if [[ $rc != 0 ]]; then touch "$retry"; once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; discard_stage; return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; discard_stage; return 0; fi  # a long build
+  if [[ $f == desktop ]] && { stopped || ! desktop_idle || [[ $(desktop_cur) != "$cur" ]]; }; then
+    log "$t: deferred after staging"; discard_stage; return 0
+  fi
   if [[ -n ${sweeping:-} ]]; then
     if ! sweep_ready || ! package_idle || [[ $("${f}_cur") != "$cur" ]]; then discard_stage; return 0; fi
     printf '%s\n' "$cur" > "$ST/$t.prior" || { discard_stage; return 1; }
@@ -689,6 +701,84 @@ paseo_ok() {
   [[ $(P "$r" plugin ls --json | json 'j.filter(p=>p.status==="running").length') -ge $(cat "$B/paseo-plugins") ]]
 }
 paseo_back() { pswitch "$(proot "$2" "$1")" "$PSR"; }
+
+# Desktop shares neither the daemon's version nor its restart path.
+PD=/Applications/Paseo.app
+[[ $OS == Linux ]] && PD=/opt/Paseo
+desktop_version() { plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist"; }
+desktop_cur() {
+  [[ -d $PD && ! -L $PD ]] || return 1
+  if [[ $OS == Darwin ]]; then desktop_version "$PD"
+  elif [[ -x $PD/Paseo ]]; then
+    local sources; sources=$(apt-cache madison paseo) && [[ -z $sources ]] || return 1
+    dpkg-query -W -f '${Status} ${Version}' paseo | awk '/^install ok installed /{print $4}'
+  fi
+}
+desktop_new() { gh_latest getpaseo/paseo | grep -Ex '[0-9]+[.][0-9]+[.][0-9]+'; }
+desktop_idle() {
+  local rc=0
+  pgrep -x 'Paseo([.]bin| Helper.*)?' >/dev/null || rc=$?
+  [[ $rc == 1 ]] && idle_path "$PD"
+}
+desktop_restore() {
+  local pending=$B/desktop.pending version
+  [[ ! -L $pending && ! -L $pending/Paseo.app && ! -L $PD ]]
+  version=$(desktop_version "$pending/Paseo.app")
+  desktop_signed "$pending/Paseo.app" "$version"
+  [[ ! -e $PD ]] && desktop_idle || return 1
+  mv "$pending/Paseo.app" "$PD"
+  desktop_ok "$version"
+  rmdir "$pending"
+  rm -rf "$S/desktop.work"
+}
+desktop_signed() {
+  [[ $(desktop_version "$1") == "$2" ]] || return 1
+  codesign --verify --strict --deep -R='anchor apple generic and identifier "sh.paseo.desktop" and certificate leaf[subject.OU] = "99ZMJMKU9Y"' "$1" || return 1
+  spctl -a -vv -t exec "$1" 2>&1 | grep -Fx 'source=Notarized Developer ID'
+}
+desktop_deb() {
+  gh_get getpaseo/paseo "v$1" "Paseo-$1-amd64.deb" "$2"
+  [[ $(dpkg-deb -f "$2" Package) == paseo && $(dpkg-deb -f "$2" Version) == "$1" && $(dpkg-deb -f "$2" Architecture) == amd64 ]]
+}
+desktop_stage() {
+  [[ $1 =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+  if [[ $OS == Darwin ]]; then
+    local arch=arm64; [[ $(uname -m) == x86_64 ]] && arch=x64
+    desktop_signed "$PD" "$1"
+    [[ $(stat -f %d "$PD") == "$(stat -f %d "$B")" && $(stat -f %d "$PD") == "$(stat -f %d "$S")" ]]
+    gh_get getpaseo/paseo "v$2" "Paseo-$2-$arch.zip" "$S/app.zip"
+    ditto -x -k "$S/app.zip" "$S"
+    desktop_signed "$S/Paseo.app" "$2"
+  else
+    [[ $(dpkg --print-architecture) == amd64 ]]
+    if ! gh attestation verify --help >/dev/null 2>&1; then echo 'needs newer gh for attestation'; return 1; fi
+    desktop_deb "$1" "$B/paseo-desktop.deb"
+    desktop_deb "$2" "$S/paseo-desktop.deb"
+    gh attestation verify "$S/paseo-desktop.deb" --repo getpaseo/paseo
+  fi
+}
+desktop_apply() {
+  if [[ $OS == Darwin ]]; then
+    mv "$PD" "$B/Paseo.app"
+    mv "$S/Paseo.app" "$PD"
+  else sudo -n dpkg -i "$S/paseo-desktop.deb"; fi
+}
+desktop_ok() {
+  local exe=$PD/Paseo verify
+  [[ $(desktop_cur) == "$1" ]] || return 1
+  if [[ $OS == Darwin ]]; then desktop_signed "$PD" "$1" || return 1; exe=$PD/Contents/MacOS/Paseo
+  else verify=$(dpkg -V paseo) && [[ -z $verify ]] || return 1; fi
+  if desktop_idle; then ELECTRON_RUN_AS_NODE=1 timeout 30 "$exe" -e 'if (!process.versions.electron) process.exit(1)'; fi
+}
+desktop_back() {
+  desktop_idle
+  if [[ $OS == Darwin ]]; then
+    if [[ -d $B/Paseo.app ]]; then
+      if [[ -e $PD ]]; then mv "$PD" "$S/failed.app"; fi
+      mv "$B/Paseo.app" "$PD"
+    fi
+  else sudo -n dpkg -i "$B/paseo-desktop.deb"; fi
+}
 
 # Tailscale: Linux from the vendor apt repo (the replaced .deb is the backup); macOS the Homebrew formula's binaries
 # installed into /usr/local/bin for the system launchd daemon (the replaced binaries are the backup).
@@ -1118,7 +1208,7 @@ if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; t
 fi
 genui
 model_releases || once "model discovery failed" "Model discovery failed; check $LOG" config
-update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
+update cpa cpa 1; update paseo paseo 1; update desktop paseo-desktop 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
 [[ $MODE == run ]] && flush
 exit 0
