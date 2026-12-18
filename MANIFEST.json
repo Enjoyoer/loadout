@@ -237,8 +237,8 @@
       "path": "skills/orchestration/orchestrate/references/lane-operation.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 3213,
-      "sha256": "41e4edd2a6896f95d5b220bf808083c3bfcb56a57885031865dafd510eb75969"
+      "bytes": 3251,
+      "sha256": "a22b006efe2c0fb473cea81e911f37656b9881f6d1f057e15606372f967b4427"
     },
     {
       "path": "skills/orchestration/orchestrate/references/pr-evidence.md",
@@ -706,8 +706,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 160711,
-      "sha256": "6e247a986acca8c221f8c791e65d324cb1dafa5718347bc92dd369d724805a28"
+      "bytes": 158876,
+      "sha256": "3a81fd88b12a43264274dc40aecc810acaa9bcfe574b400e14135e6489e78f4d"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
