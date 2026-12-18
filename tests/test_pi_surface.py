@@ -1473,13 +1473,13 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
         report = configure(spec,root,dry_run)
         return report, agent, seeded, sorted(p.name for p in agent.glob('settings.json.bak-*'))
 
-    def test_runtime_keeps_the_newest_five_backups_by_stamp(self):
+    def test_runtime_keeps_one_previous_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
             report, agent, seeded, backups = self.pruned_runtime(tmp)
             self.assertEqual(report['prune_errors'],[])
             new = [n for n in backups if n not in seeded]
             self.assertEqual(len(new),1)
-            self.assertEqual(backups, sorted(seeded[3:]+new))
+            self.assertEqual(backups, new)
 
     def test_runtime_prune_ignores_hand_made_backups_other_suffixes_and_symlinks(self):
         extra = ['settings.json.before-edit','settings.json.bak-pr12','settings.json.bak-20250101T000000Z',
@@ -1492,7 +1492,7 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
             self.assertEqual(report['prune_errors'],[])
             for name in extra: self.assertEqual((agent/name).read_text(),'hand-made')
             self.assertTrue((agent/link).is_symlink()); self.assertEqual(target.read_text(),'keep me')
-            self.assertEqual([n for n in backups if n in seeded], seeded[3:])
+            self.assertEqual([n for n in backups if n in seeded], [])
 
     def test_runtime_prune_ignores_another_files_backups_in_the_same_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1508,7 +1508,7 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
         with tempfile.TemporaryDirectory() as tmp, patch.object(Path,'unlink',refuse):
             report, agent, seeded, backups = self.pruned_runtime(tmp)
             self.assertEqual(json.loads((agent/'settings.json').read_text())['defaultThinkingLevel'],'low')
-            self.assertEqual(len(report['prune_errors']),3)
+            self.assertEqual(len(report['prune_errors']),7)
             self.assertTrue(all(e.startswith('backup prune failed, kept: ') for e in report['prune_errors']))
             self.assertEqual(len(backups),8)
 
@@ -1518,11 +1518,11 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
         with tempfile.TemporaryDirectory() as tmp:
             report, agent, seeded, backups = self.pruned_runtime(tmp, extra=[mixed])
             self.assertEqual((agent/mixed).read_text(),'hand-made')
-            self.assertEqual([n for n in backups if n in seeded], seeded[3:])
+            self.assertEqual([n for n in backups if n in seeded], [])
             from backups import prune_backups
-            self.assertEqual(prune_backups(agent/'settings.json', 'none', r'\.bak-(?P<stamp>\d{8}T\d{12}Z)', '%Y%m%dT%H%M%S%fZ', keep=1), [])
+            self.assertTrue(prune_backups(agent/'settings.json', 'none', r'\.bak-(?P<stamp>\d{8}T\d{12}Z)', '%Y%m%dT%H%M%S%fZ'))
             self.assertEqual((agent/mixed).read_text(),'hand-made')
-            self.assertEqual(list(agent.glob('settings.json.bak-[0-9]*')), [])
+            self.assertEqual(len(list(agent.glob('settings.json.bak-[0-9]*'))), 1)
 
     def test_runtime_dry_run_prunes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1539,6 +1539,26 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
             (root/'agent').symlink_to(elsewhere,target_is_directory=True)
             with self.assertRaisesRegex(ValueError,'symlink'):
                 safe_target(root,root/'agent/settings.json')
+
+    def test_acl_keeps_one_previous_backup(self):
+        sys.path.insert(0, str(PI))
+        import configure
+        with tempfile.TemporaryDirectory() as tmp:
+            def save(root):
+                path = root / ('acl-before-2026010%dT000000000000Z.txt' % revision)
+                path.write_text(str(revision))
+                return path
+            revision = 1
+            with patch.object(configure, 'secure_windows_user', save):
+                _, agent, _, _ = self.pruned_runtime(tmp)
+                root = agent.parent
+                with patch.object(configure, 'runtime_contents', return_value={}):
+                    for revision in (2, 3):
+                        configure.configure({}, root)
+                        self.assertEqual([f.read_text() for f in root.glob('acl-before-*')], [str(revision)])
+                    with patch.object(configure, 'secure_windows_user', side_effect=OSError('save failed')):
+                        with self.assertRaises(OSError): configure.configure({}, root)
+                    self.assertEqual([f.read_text() for f in root.glob('acl-before-*')], ['3'])
 
     def test_windows_runtime_grants_the_user_sid_after_acl_backup(self):
         sys.path.insert(0,str(PI))
@@ -1620,6 +1640,20 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
             self.assertEqual((home/'config.json').read_bytes(),original)
             self.assertFalse((root/'agent/settings.json').exists())
 
+            # Two more applies supersede both generated snapshots, not the caller's state files.
+            for i in (1, 2):
+                state = base / f'state-{i}.json'
+                prior = json.dumps({'step':i}).encode()
+                (home/'config.json').write_bytes(prior)
+                with patch.object(deploy,'version_gate',return_value=status), patch.object(sys,'argv',['deploy','apply','--spec',str(spec),'--state',str(state)]):
+                    deploy.main()
+                record = json.loads(state.read_text())
+                self.assertEqual(Path(record['backup']).read_bytes(), prior)
+                self.assertEqual(set(home.glob('config.json.before-pi-*')), {Path(record[k]) for k in ('backup','runtime_backup')})
+            with patch.object(deploy,'version_gate',return_value=status), patch.object(deploy,'configure',side_effect=[{},ValueError('failed')]), patch.object(sys,'argv',['deploy','apply','--spec',str(spec),'--state',str(base/'failed.json')]):
+                with self.assertRaisesRegex(ValueError,'failed'): deploy.main()
+            self.assertEqual(Path(record['backup']).read_bytes(), prior)
+            self.assertTrue(Path(record['runtime_backup']).is_file())
     def test_deploy_rollback_refuses_runtime_edits_before_changing_anything(self):
         sys.path.insert(0,str(PI))
         import deploy

@@ -197,7 +197,7 @@ class RemotePreflightTest(unittest.TestCase):
         record = json.loads((self.home / ".config/loadout/global-sync.json").read_text())
         self.assertEqual(record, {str(target): sha(b"g2")})
 
-    def test_managed_settings_keeps_the_newest_five_backups_by_stamp(self):
+    def test_managed_settings_keeps_one_previous_backup(self):
         target = self.home / "managed/managed-settings.json"
         target.parent.mkdir()
         target.write_text('{"theme": "x"}\n')
@@ -211,8 +211,8 @@ class RemotePreflightTest(unittest.TestCase):
         self.assertEqual((got["status"], got["prune_errors"]), ("updated", []), got)
         self.assertEqual(json.loads(target.read_text()), {"theme": "x", "claudeMd": "g1"})
         backups = sorted(p.name for p in target.parent.glob("managed-settings.json.bak-*"))
-        self.assertEqual(len(backups), 5)
-        self.assertEqual([n for n in backups if n in seeded], seeded[3:])
+        self.assertEqual(len(backups), 1)
+        self.assertEqual([n for n in backups if n in seeded], [])
         self.assertEqual((target.parent / "managed-settings.json.before-edit").read_text(), "hand-made")
 
     def test_global_target_shared_by_two_clients(self):

@@ -195,8 +195,10 @@ def secure_windows_user(root):
     backup = root / ('acl-before-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.txt')
     subprocess.run(['icacls', str(root), '/save', str(backup), '/T', '/Q'],
                    capture_output=True, text=True, check=True)
+
     subprocess.run(['icacls', str(root), '/grant', '*' + sid + ':(OI)(CI)F', '/T', '/Q'],
                    capture_output=True, text=True, check=True)
+    return backup
 
 
 def runtime_contents(spec, root):
@@ -224,9 +226,12 @@ def configure(spec, root, dry_run=False):
             safe_target(root, temp)
             temp.write_bytes(contents[name]); temp.chmod(0o600); temp.replace(target)
             if target.read_bytes() != contents[name]: raise ValueError("Pi write verification failed")
-        secure_windows_user(root)
+        acl = secure_windows_user(root)
         validate_settings(json.loads((root / 'agent/settings.json').read_text()))
-        # Only once every write and check passed, keep each backed-up file's newest 5 backups by this step:
+        if acl and acl.is_file() and acl.stat().st_size:
+            pruned += prune_backups(root / 'acl-before-', acl, r'(?P<stamp>[0-9]{8}T[0-9]{12}Z)\.txt',
+                                    '%Y%m%dT%H%M%S%fZ')
+        # Only once every write and check passed, keep each backed-up file's single backup by this step:
         # <file>.bak-<UTC %Y%m%dT%H%M%S%fZ>.
         for name in backed:
             target = root / name

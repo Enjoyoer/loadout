@@ -380,14 +380,14 @@ Claude Code and Pi started by hand outside Paseo read the same user config, so t
 
 ## Backup retention
 
-Each sync writer that backs a file up beside itself keeps only that file's newest 5 backups of its own naming pattern, counting the one it just wrote, and deletes older ones after the write succeeds. Age is the stamp in the name, not the file time. The patterns are:
+Each sync writer that backs a file up beside itself keeps only that file's single backup just written and removes older matching files only after verification. The patterns are:
 
 - client-config step (`client_config_merge.js`), each changed client file: `<file>.bak-loadout-<YYYYMMDD-HHMMSS>-<8 hex>`.
 - providers step (`paseo_providers_merge.js`): `config.json.bak-loadout-<YYYYMMDD-HHMMSS>-<8 hex>`, and for the MCP env files `<file>.bak-loadout-<YYYYMMDD-HHMMSS>-<16 hex>`.
 - Pi runtime files (`pi/configure.py`, run by the providers step and by `pi/deploy.py` apply): `<file>.bak-<YYYYMMDDTHHMMSSffffffZ>` (UTC, microseconds).
 - skills step, managed-settings `claudeMd` (`skills_sync_remote.js`): `<file>.bak-<YYYYMMDDTHHMMSSZ>` (UTC), removed through `sudo -n` when the write needed it.
 
-A dry run prunes nothing. A failed prune never fails the write: the host reports a `backup prune failed, kept: ...` line and the files stay. `pi/deploy.py` apply's own daemon config backups (`.before-pi-*`) are rollback state and are not pruned; its rollback restores from the state record, not from `.bak-*` files.
+A dry run prunes nothing. A failed prune never fails the write: the host reports a `backup prune failed, kept: ...` line and the files stay. Windows ACL saves (`acl-before-<YYYYMMDDTHHMMSSffffffZ>.txt`) and `pi/deploy.py` config and runtime snapshots (`.before-pi-<YYYYMMDDTHHMMSSffffffZ>` and its `.runtime` companion) also keep one each. Only the latest successful deployment's state can roll back; caller-specified state paths are not scanned or deleted.
 
 ## CLI discoverability
 
