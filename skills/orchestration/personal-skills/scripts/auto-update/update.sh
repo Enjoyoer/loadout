@@ -20,17 +20,24 @@ LOG=$ST/update.log; OS=$(uname -s); HOST=$(hostname -s)
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$LOG"; }
 say() { printf '%s\n' "[auto-update $HOST] $1" >> "$ST/outbox.${2:-${UPDATE_PM_PROJECT:-config}}"; log "say: $1"; }
 once() { grep -qxF "$1" "$ST/said" 2>/dev/null || { echo "$1" >> "$ST/said"; say "$2" "${3:-}"; }; }
-skip() { log "$1 ($2)"; printf '%s (%s)\n' "$1" "$2" >> "$K/skips"; }
+skip() {
+  log "$1 ($2)"
+  printf '%s (%s)\n' "${1%% *}" "${3:-$2}" >> "$K/skips.${skip_source:-run}"
+}
+save_skips() {
+  mkdir -p "$ST/skips.d" && touch "$K/skips.$1" && mv -f "$K/skips.$1" "$ST/skips.d/$1"
+}
 summarize_skips() {
   local last=$ST/skip-summary line
-  [[ -s $K/skips ]] && ! recent "$last" 86400 || return 0
-  LC_ALL=C sort -u "$K/skips" > "$K/sorted" || return 1
+  [[ -d $ST/skips.d ]] && ! recent "$last" 86400 || return 0
+  LC_ALL=C sort -u "$ST/skips.d/"* > "$K/sorted" || return 1
+  [[ -s $K/sorted ]] || return 0
   if [[ -f $last ]] && cmp -s "$K/sorted" "$last"; then return 0; fi
   line=$(awk '{s=s sep $0; sep="; "} END {print NR " packages not updated: " s}' "$K/sorted") || return 1
   say "$line" && mv -f "$K/sorted" "$last"
 }
 flush() {  # one message per PM; what could not be delivered waits for the next run
-  summarize_skips
+  if [[ ${1:-} != startup ]]; then summarize_skips; fi
   local f p id h=(); [[ -n ${UPDATE_PM_HOST:-} ]] && h=(--host "$UPDATE_PM_HOST")
   for f in "$ST"/outbox.*; do
     [[ -s $f ]] || continue; p=${f##*.}
@@ -296,13 +303,13 @@ update() {
   if [[ $f == brew && $F != node ]]; then
     local reason
     reason=$(brew_dependency_hold 2>>"$LOG") || { skip "$t $new" 'cannot check runtime dependencies'; return 0; }
-    if [[ -n $reason ]]; then skip "$t $new" "$reason"; return 0; fi
+    if [[ -n $reason ]]; then skip "$t $new" "$reason" 'requires dependency change'; return 0; fi
   fi
   if grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then skip "$t $new" "restart window"; return 0; fi
   local retry
   retry=$ST/stage-failed.$(printf '%s %s' "$t" "$new" | sha -) || return 1
-  recent "$retry" 21600 && return 0
+  if recent "$retry" 21600; then skip "$t $new" 'staging failed'; return 0; fi
   if [[ $f == brew && $F == node ]]; then
     # Keep the link journal and health check in the same process as the switch.
     step brew_node_apply "$cur" "$new"; rc=$?
@@ -310,7 +317,11 @@ update() {
     case $rc in
       0) step finish_install "$cur" "$new"; if [[ $? != 0 ]]; then say "$t updated but retention failed"; fi; log "$t $cur -> $new ok" ;;
       10|11) echo "$t $new" >> "$ST/failed"; say "$t $new: $result" ;;
-      *) touch "$retry"; skip "$t $new" "staging: $result" ;;
+      *) if [[ $(brew_cur) == "$cur" ]]; then
+           touch "$retry"; skip "$t $new" "staging: $result" 'staging failed'
+         else
+           echo "$t $new" >> "$ST/failed"; say "$t $new switch or backup incomplete: $result"
+         fi ;;
     esac
     return 0
   fi
@@ -370,8 +381,8 @@ update() {
   if [[ $rc == 0 ]]; then
     discard_stage
     step retire_candidate; if [[ $? != 0 ]]; then say "$t: failed install retained: $candidate"; fi
-    once "failed $t $new" "$t $new failed ($why); rolled back to $cur"
-  else once "rollback $t $new" "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
+    say "$t $new failed ($why); rolled back to $cur"
+  else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
   if [[ $f == tailscale ]]; then ts_running alert; fi
 }
 
@@ -982,7 +993,7 @@ sweep_space() {
   local pct
   pct=$(df -Pk / | awk 'NR==2 && $2>0 {print int(100*$4/$2)}') || return 1
   [[ $pct =~ ^[0-9]+$ ]] || return 1
-  if (( pct < 10 )); then skip "$1" "low disk $pct% free"; return 2; fi
+  if (( pct < 10 )); then skip "$1" "low disk $pct% free" 'low disk'; return 2; fi
 }
 # Only the cache phase of brew cleanup --prune=all. Never visit the Cellar or autoremove.
 brew_cleanup() {
@@ -996,7 +1007,7 @@ brew_cleanup() {
 }
 sweep_ready() { ! stopped && ! window; }
 sweep() {
-  local manager=$1 inventory=$S/$1.list.$$ kind F prior target extra sweeping=1 ONLY='  '
+  local manager=$1 skip_source=$1 inventory=$S/$1.list.$$ kind F prior target extra sweeping=1 ONLY='  '
   local -x LC_ALL=C
   local app room held manual hold_reason sweep_failed= space_rc
   local -x HOMEBREW_NO_COLOR=1
@@ -1005,7 +1016,7 @@ sweep() {
     sweep_ready || return 0
     sweep_phase='disk check'
     sweep_space "$manager"; space_rc=$?
-    if [[ $space_rc == 2 ]]; then return 0; fi
+    if [[ $space_rc == 2 ]]; then save_skips "$manager"; return; fi
     [[ $space_rc == 0 ]] || return 1
     recent "$ST/$manager.check" 21600 && return 0
     touch "$ST/$manager.check" || return 1
@@ -1034,7 +1045,7 @@ sweep() {
       snap refresh --list | awk 'NR>1 && $3 ~ /^[0-9]+$/ {print "snap",$1,$2,$3,($NF ~ /held/ ? "held" : "")}' > "$inventory" || return 1 ;;
   esac
   while read -r kind F prior target extra; do
-    [[ $MODE == plan ]] || sweep_ready || break
+    [[ $MODE == plan ]] || sweep_ready || { rm -f "$inventory"; return 0; }
     case $manager:$kind in homebrew:brew|homebrew:cask|apt:apt|snap:snap) ;; *) continue ;; esac
     if [[ $kind == snap && $extra == held ]]; then
       if [[ $MODE == run ]]; then skip "$kind.$F $target" 'held'; fi
@@ -1079,6 +1090,7 @@ sweep() {
   if [[ $MODE == run && $manager == homebrew && -z $sweep_failed ]] && sweep_ready; then
     brew_cleanup || log 'Homebrew cache cleanup failed'
   fi
+  if [[ $MODE == run ]]; then save_skips "$manager" || return 1; fi
   return 0
 }
 package_idle() {
@@ -1157,7 +1169,7 @@ if [[ $MODE == run || $MODE == cleanup-plan || $MODE == cleanup ]]; then
   if [[ $# == 0 ]] && recent "$ST/last-check" 300; then exit 0; fi
   sleep $((RANDOM % 6)); stopped && exit 0
   if [[ $# == 0 ]]; then touch "$ST/last-check"; fi
-  [[ $(wc -c 2>/dev/null < "$LOG" || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
+  [[ $(wc -c 2>/dev/null < "$LOG" || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush startup
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 for manager in homebrew apt snap; do
   [[ $ONLY == '  ' || $ONLY == *" $manager "* ]] || continue
@@ -1216,5 +1228,6 @@ genui
 model_releases || once "model discovery failed" "Model discovery failed; check $LOG" config
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
+if [[ $MODE == run && $# == 0 ]] && ! stopped; then save_skips run; fi
 [[ $MODE == run ]] && flush
 exit 0

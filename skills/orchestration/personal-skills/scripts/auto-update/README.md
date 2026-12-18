@@ -3,8 +3,10 @@
 One script per host, started by the host's scheduler, brings every stack tool to its latest stable release. For each
 tool it compares the installed version with the latest, keeps the replaced version as the one backup, upgrades, checks
 health, and on a failed check rolls back once. It alerts the owning PM immediately on failed updates, failed rollbacks or lost access.
-Skips, holds and staging deferrals go to the log. At the end of a run, a nonempty sorted set different
-from the last summary goes to the host outbox as one line, at most once per 24 hours. The file
+Skips, holds and staging deferrals go to the log with versions and diagnostics. Each completed sweep
+replaces its own list in `skips.d`, separate from the full tool run and split by scope for WinGet.
+At the end of a run, the sorted union of package IDs and reasons goes to the host outbox as one line
+only if nonempty and different from the last summary, at most once per 24 hours. The file
 `skip-summary` stores that set and its modification time records when it was queued. A version that failed is not tried again; the next release is.
 
 Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
@@ -45,7 +47,7 @@ A full run includes `homebrew` (macOS), `winget` and `msys2` (Windows), or `apt`
 Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`). Plans show candidates,
 not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
 lock, STOP and fleet switch as the 15-minute run. Below 10% free on the system volume, each manager
-skips its sweep without advancing the stamp and reports the free percentage in the skip summary. Sweeps skip the weekday restart window above. They
+skips its sweep without advancing the stamp and logs the free percentage and summarizes the low-disk hold. Sweeps skip the weekday restart window above. They
 record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
 No application launch for verification, forced exit of pre-existing apps or automatic reboot. Windows
 stops new post-install relaunches as described below. The SSH exception can interrupt sessions.

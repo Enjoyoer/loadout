@@ -16,16 +16,27 @@ function Say($m, $p = $(if ($env:UPDATE_PM_PROJECT) { $env:UPDATE_PM_PROJECT } e
 function Has($f, $line) { (Test-Path $f) -and @(Get-Content $f) -contains $line }
 function Once($k, $m) { if (-not (Has "$St\said" $k)) { Add-Content "$St\said" $k; Say $m } }
 $skips = @{}
-function Skip-Package($package,$reason) {
-  $skips[$package] = "$package ($reason)" -replace '[\r\n]+',' '
-  Log $skips[$package]
+function Skip-Package($package,$reason,$key=$reason) {
+  Log ("$package ($reason)" -replace '[\r\n]+',' ')
+  $id = ($package -split ' ',2)[0]
+  $skips["$id ($key)"] = $true
+}
+function Save-Skips($source) {
+  $dir = [IO.Directory]::CreateDirectory("$St\skips.d").FullName
+  [IO.File]::WriteAllLines("$dir\$source",[string[]]@($skips.Keys))
 }
 function Send-Skips {
   $last = "$St\skip-summary"
-  if (-not $skips.Count -or (Recent $last 86400)) { return }
-  $line = ($skips.Values | Sort-Object) -join '; '
+  if (Recent $last 86400) { return }
+  $union = @(foreach ($source in 'run','winget.machine','winget.user','msys2') {
+    $path = "$St\skips.d\$source"
+    if (Test-Path $path) { [IO.File]::ReadAllLines($path) }
+  })
+  $items = @($union | Sort-Object -Unique)
+  if (-not $items.Count) { return }
+  $line = $items -join '; '
   if ((Test-Path $last) -and [IO.File]::ReadAllText($last) -ceq $line) { return }
-  Say "$($skips.Count) packages not updated: $line"
+  Say "$($items.Count) packages not updated: $line"
   [IO.File]::WriteAllText($last,$line)
 }
 function X {  # X EXE ARGS: a native command; throws on a nonzero exit (PS 5.1 makes native stderr an error under Stop).
@@ -636,7 +647,7 @@ function Sweep-Failure($manager,$failure) {
 function Sweep-Space($manager) {
   $volume = [IO.DriveInfo]::new($env:SystemDrive)
   $pct = [math]::Floor(100.0 * $volume.AvailableFreeSpace / $volume.TotalSize)
-  if ($pct -lt 10) { Skip-Package $manager "low disk $pct% free"; return $false }
+  if ($pct -lt 10) { Skip-Package $manager "low disk $pct% free" 'low disk'; return $false }
   return $true
 }
 function Msys-Sweep {
@@ -644,13 +655,16 @@ function Msys-Sweep {
   $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
   if (-not (Test-Path -LiteralPath $bash)) { return }
   if ($Mode -eq 'plan') { 'msys2: standard user only, cached rollback required'; return }
-  if (-not (Sweep-Space MSYS2)) { return }
-  if (Elevated) {
-    Skip-Package MSYS2 'run as standard user'; return
-  }
+  if (Elevated) { Log 'MSYS2 (run as standard user)'; return }
+  $skips = @{}
+  if (-not (Sweep-Space MSYS2)) { Save-Skips msys2; return }
   $stamp = "$St\msys2.check"
   if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
   [IO.File]::WriteAllText($stamp, '')
+  Msys-Update
+  Save-Skips msys2
+}
+function Msys-Update {
   if (Msys-Busy) { Skip-Package MSYS2 'busy'; return }
   $ignore = "--ignore '*python*,*nodejs*,*npm*,bun,*-bun,*openssh*,*tailscale*,*rustdesk*,*paseo*,*proxy*,*bridge*,*tunnel*,*cloudflared*,*docker*,*driver*,*qemu*,*virtualbox*,*amnezia*'"
   $before = @(Msys-Pacman '-Q')
@@ -671,7 +685,7 @@ function Msys-Sweep {
       $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
         $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
       })
-      if ($archive.Count -ne 1) { Skip-Package MSYS2 "no unique rollback cache for $($old[0])"; return }
+      if ($archive.Count -ne 1) { Skip-Package MSYS2 "no unique rollback cache for $($old[0])" "no unique rollback cache for $package"; return }
       $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
     }
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Skip-Package MSYS2 'deferred'; return }
@@ -725,7 +739,7 @@ $sshTask = 'loadout-openssh-install'
 $pythonPackages = 'Python.Python.3.13','Python.Python.3.14','Python.Launcher'
 function Winget-Hold($id) {
   if ($id -eq $sshPackage -or $id -in $pythonPackages) { return }
-  if ($id -in 'Microsoft.Edge','Google.Chrome','Zoom.Zoom','Autodesk.Fusion') { return 'self-updater' }
+  if ($id -in 'Microsoft.Edge','Google.Chrome','Google.Chrome.EXE','Zoom.Zoom','Zoom.Zoom.EXE','Autodesk.Fusion') { return 'self-updater' }
   if ($id -eq 'TaskSlinger.TaskSlinger') { return 'self-installer' }
   switch -Regex ($id) {
     'vcredist|dotnet\.(desktopruntime|runtime|aspnetcore|hostingbundle)|windowsappruntime|windowsappsdk|vclibs|webview2runtime' { return 'shared runtime (reboot review)' }
@@ -1103,11 +1117,17 @@ function Winget-Sweep {
   $scope = if (Elevated) { 'machine' } else { 'user' }
   $stamp = "$St\winget.$scope.check"
   if ($Mode -eq 'run') {
-    if ((Stopped) -or (Restart-Window) -or -not (Sweep-Space WinGet) -or (Recent $stamp 21600)) { return }
+    if ((Stopped) -or (Restart-Window)) { return }
+    $skips = @{}
+    if (-not (Sweep-Space WinGet)) { Save-Skips "winget.$scope"; return }
+    if (Recent $stamp 21600) { return }
     [IO.File]::WriteAllText($stamp, '')
   }
   $lines = Winget upgrade --source winget --disable-interactivity
-  if ($lines -match '^No (available upgrade|applicable update)') { return }
+  if ($lines -match '^No (available upgrade|applicable update)') {
+    if ($Mode -eq 'run') { Save-Skips "winget.$scope" }
+    return
+  }
   $rows = Winget-Rows $lines
   if ($Mode -eq 'run') { $locations = Winget-Locations (Winget list --upgrade-available --details --source winget --disable-interactivity) }
   foreach ($row in ($rows | Sort-Object { $_.Id -eq $sshPackage })) {
@@ -1133,16 +1153,16 @@ function Winget-Sweep {
     if ((Has "$St\failed" $key) -or $old -eq 'Unknown' -or -not $new) { continue }
     if ($id -eq $sshPackage) {
       try { Start-SshUpdate $old $new } catch {
-        if (-not (Test-Path "$sshRoot\pending.json")) { Skip-Package "$id $new" "OpenSSH staging: $_" }
+        if (-not (Test-Path "$sshRoot\pending.json")) { Skip-Package "$id $new" "OpenSSH staging: $_" 'OpenSSH staging' }
       }
-      return
+      break
     }
     try {
       $dir = $entry.Dir
       if (-not $dir -and $id -in $pythonPackages) { $dir = Python-Location $id }
       if (-not $dir -and $entry -and $id -notin $pythonPackages) { $dir = Registry-Location $entry.Name $entry.Code }
       $busy = (Winget-Busy $id) -or ($dir -and (In-Use $dir))
-    } catch { Skip-Package "$id $new" "busy check failed: $_"; continue }
+    } catch { Skip-Package "$id $new" "busy check failed: $_" 'busy check failed'; continue }
     if ($id -in $pythonPackages) {
       $counter = "$St\$id.busy"
       if ($busy) {
@@ -1168,12 +1188,12 @@ function Winget-Sweep {
       Skip-Package "$id $new" 'shared InstallLocation'; continue
     }
     try { $review = Winget-Review $id $new }
-    catch { Skip-Package "$id $new" "staged: $_"; continue }
-    if ($review) { Skip-Package "$id $new" "staged: $review"; continue }
+    catch { Skip-Package "$id $new" "staged: $_" 'installer review'; continue }
+    if ($review) { Skip-Package "$id $new" "staged: $review" 'installer review'; continue }
     $options = @('--id',$id,'--exact','--scope',$scope,'--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
     if ((Stopped) -or (Restart-Window)) { return }
     try { if ((Winget-Busy $id) -or (In-Use $dir)) { Skip-Package "$id $new" 'busy'; continue } }
-    catch { Skip-Package "$id $new" "busy check failed: $_"; continue }
+    catch { Skip-Package "$id $new" "busy check failed: $_" 'busy check failed'; continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
       Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key
@@ -1200,11 +1220,12 @@ function Winget-Sweep {
       } catch { if ("$_" -match 'installer overrun') { throw }; Once "rollback $key" "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
     }
   }
+  if ($Mode -eq 'run') { Save-Skips "winget.$scope" }
 }
 
 function Update-One {
   $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
-  if (Recent $retry 21600) { return }
+  if (Recent $retry 21600) { Skip-Package "$name $n" 'staging failed'; return }
   $saved = $B; $work = $null; $pending = $null
   if ($name -in 'claude','agy','codex','node','rustdesk','tailscale') {
     $pending = "$B\$name.pending"; $B = $pending
@@ -1272,6 +1293,7 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 
   Update-One
 }
 if ($Mode -eq 'run') {
+  if (-not $Only.Count -and -not (Stopped)) { Save-Skips run }
   if ($NodeExe -and (-not $Only.Count -or $Only -contains 'node')) {
     try { Check-NodeRuntime } catch { Log 'Node runtime alert state unavailable' }
   }

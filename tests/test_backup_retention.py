@@ -28,7 +28,7 @@ rd_file() { echo "rustdesk-$1-x86_64.deb"; }
 set -uo pipefail
 ST=$PWD; B=$ST/backup; S=$ST/stage; LOG=$ST/log; HOME=$ST; HOST=fixture
 OS=$(uname -s); ONLY='  '; MODE=run; CLV=$ST/versions; CL=$ST/claude; AG=$ST/agy
-mkdir "$B" "$S" "$CLV"; touch "$CLV/1.0.0" "$CLV/0.1.0" "$CLV/0.9.0"; chmod +x "$CLV/0.9.0"; echo 1.0.0 > "$AG"
+K=$ST/lock; mkdir "$B" "$S" "$CLV" "$K"; touch "$CLV/1.0.0" "$CLV/0.1.0" "$CLV/0.9.0"; chmod +x "$CLV/0.9.0"; echo 1.0.0 > "$AG"
 idle_path() { [[ $1 != "$busy" ]]; }; busy=
 claude_cur() { echo "$current"; }; claude_new() { echo "$next"; }
 claude_stage() { touch "$CLV/$2"; }; claude_apply() { :; }; claude_back() { :; }
@@ -83,7 +83,7 @@ set -uo pipefail
 ST=$PWD; S=$ST/stage; B=$ST/backup; LOG=$ST/log; HOME=$ST; OS=$(uname -s)
 CLV=$ST/versions; CL=$ST/claude; PIR=; BREW_FORMULAE=; NP=$ST/node; NM=$NP/npm; NODE=$NP/bin/node
 MP=$ST/mp; CPA=$ST/cliproxyapi; RDA=$ST/RustDesk.app; MODE=cleanup-plan
-mkdir -p "$B" "$S" "$CLV" "$NP/bin" "$NM/npm.old" "$RDA.old" "$MP/v2.0.0" || exit 1
+K=$ST/lock; mkdir -p "$B" "$S" "$K" "$CLV" "$NP/bin" "$NM/npm.old" "$RDA.old" "$MP/v2.0.0" || exit 1
 printf live > "$NODE"; printf replacement > candidate
 sudo() { touch unexpected; return 1; }; sign() { :; }; npm() { return 0; }
 step node_put candidate missing; [[ $? != 0 && $(cat "$NODE") == live ]] || exit 1
