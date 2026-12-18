@@ -39,6 +39,29 @@ def package_version(path):
         return UNREADABLE
 
 
+@lru_cache(maxsize=None)
+def signed_version(image):
+    # Require an Apple-issued Developer ID Application signature, not just a
+    # TeamIdentifier string in the display output.
+    if not image.is_absolute() or image.name not in ('node', 'nodejs'):
+        return None
+    codesign = '/usr/bin/codesign'
+    options = dict(check=True, timeout=5, env={}, stdin=subprocess.DEVNULL)
+    try:
+        display = subprocess.run([codesign, '-dv', str(image)], capture_output=True, **options)
+        if not re.search(rb'^TeamIdentifier=[A-Z0-9]{10}$', display.stderr, re.M):
+            return None
+        requirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+        subprocess.run([codesign, '--verify', '--strict', '-R', requirement, str(image)],
+                       capture_output=True, **options)
+        result = subprocess.run([str(image), '--version'], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, **options)
+        match = re.fullmatch(rb'v([0-9]+\.[0-9]+\.[0-9]+)\n?', result.stdout)
+        return version(match[1].decode()) if match else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def npm_version(entry):
     try:
         package = entry.resolve(strict=True).parent.parent / 'package.json'
@@ -60,8 +83,9 @@ class Inventory:
         self.issues = set()
         self.managed = version(managed) or package_version(self.node)
         self.log = log
+        self.bundles = {}
 
-    def alternate_reason(self, who, path, identity=None):
+    def alternate_reason(self, who, path, identity=None, binding=None):
         unknown = 'version unknown'
         if self.managed is UNREADABLE or not self.managed:
             return unknown
@@ -74,8 +98,16 @@ class Inventory:
         except (OSError, RuntimeError):
             return unknown
         other = package_version(image)
+        if sys.platform == 'darwin' and other is None:
+            if binding:
+                self.bundles.setdefault(image, set()).add(binding)
+                return None
+            other = signed_version(image)
+        return self.classify(who, other)
+
+    def classify(self, who, other):
         if other is UNREADABLE or not other:
-            return unknown
+            return 'version unknown'
         number = '.'.join(map(str, other))
         if other[0] == self.managed[0] and other < self.managed:
             return f'{number} older than managed Node'
@@ -144,7 +176,7 @@ class Inventory:
         if node.samefile(self.node):
             print(f'Node: {label}: managed Node, informational', file=self.log)
             return None
-        return self.alternate_reason(label, node)
+        return self.alternate_reason(label, node, binding=(who, 'PATH'))
 
     def binding(self, label, program, search):
         # A wrapper (including Python) can spawn either tool. Inspect explicit PATH
@@ -171,7 +203,9 @@ class Inventory:
                 elif found.samefile(expected):
                     continue
                 else:
-                    detail = self.alternate_reason(f'{who}: {source}', found) if name.startswith('node') else 'version unknown'
+                    detail = 'version unknown'
+                    if name.startswith('node'):
+                        detail = self.alternate_reason(f'{who}: {source}', found, binding=(who, source))
                     if not detail:
                         continue
                     reason = f'alternate copy, {detail}'
@@ -210,6 +244,16 @@ class Inventory:
                     self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
                 except Exception:
                     self.issues.add(f'{name}: inspection incomplete')
+
+        for image, bindings in self.bundles.items():
+            jobs = sorted({job for job, _ in bindings})
+            who = ', '.join(jobs[:3])
+            if len(jobs) > 3:
+                who += f' and {len(jobs) - 3} more'
+            source = '/'.join(sorted({kind for _, kind in bindings}, reverse=True))
+            reason = self.classify(who, signed_version(image))
+            if reason:
+                self.issues.add(f'{who}: potential {source} node binding (alternate copy, {reason})')
 
     def systemd(self, *scope):
         data = query('/usr/bin/systemctl', *scope, '--no-pager', 'show', '*.service',
