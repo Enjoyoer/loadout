@@ -6,7 +6,7 @@
 |---|---|
 | `code` | implementation, edits, CI fixes, automation, smoke checks, canaries and UI work |
 | `plan` | read-only root cause, specs, implementation plans |
-| `research` | read-only research and investigation returned as findings with sources; anything that writes, builds or changes a system is `code` |
+| `research` | read-only investigation with cited sources (`web_search` for public queries); anything that writes, builds or changes a system is `code` |
 | `review` | read-only simplifier review of the exact PR head |
 | `review-security` | read-only correctness review of a diff touching auth, secrets or credentials, permissions or sandboxing, firewall or network exposure, backups, or deletion and archive paths |
 | `screen` | browser and computer use: websites, data entry, browser automation, desktop applications, OS settings and dialogs, remote GUI sessions; `opn-browser` is its in-place mode in the PM's workspace |
@@ -25,7 +25,7 @@ Use `code` for UI work. The owner names the model for designs. Build with `--sco
 
 ## Research
 
-A `research` lane is read-only. Its brief tells the Worker to return findings with sources and to ask the advisor through `$ask-fable` (`python3 ~/.local/bin/fable-ask <question-file>`) for a judgment call. Research lanes recorded before the split carry `kind: plan`; replay them with no route flags or `--class plan`.
+A `research` lane is read-only. Its brief tells the Worker to cite source URLs for web findings (use `web_search` or ask the PM for `$browser`) and to ask the advisor through `$ask-fable` (`python3 ~/.local/bin/fable-ask <question-file>`) for a judgment call. Research lanes recorded before the split carry `kind: plan`; replay them with no route flags or `--class plan`.
 
 
 ## Launch and recovery
