@@ -473,7 +473,22 @@ if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_mod
   BWPKG=$BWROOT/@bitwarden/cli; update bw
 fi
 for F in ${UPDATE_BREW:-ripgrep fd bun python@3.14}; do update brew "brew.$F"; done
-update node; genui
+update node
+if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; then
+  last=$ST/node-runtime.alert
+  if ! timeout -k 2 30 python3 -I -B "$(dirname "$0")/node-runtime.py" "$NODE" "$last" > "$last.new" 2>/dev/null; then
+    grep -v '^Unix runtime:' "$last" > "$last.new" 2>/dev/null
+    echo 'Unix runtime: inspection incomplete' >> "$last.new"
+  fi
+  previous=$last; [[ -f $previous ]] || previous=/dev/null
+  issues=$(awk '
+    FILENAME==ARGV[1] {old[$0]; next}
+    !($0 in old) {if (++n<=48) printf "%s; ", $0; else {printf "additional findings in node-runtime.alert; "; exit}}
+  ' "$previous" "$last.new")
+  [[ -z $issues ]] || say "Node: ${issues}owner: verify mappings and job PATH against managed Node; correct pins and use owner-approved idle restarts only." config
+  mv -f "$last.new" "$last"
+fi
+genui
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
 [[ $MODE == run ]] && flush
