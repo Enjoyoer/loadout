@@ -577,6 +577,8 @@ function Winget-Hold($id) {
     'cliproxy|tunnel|cloudflared|bridge|openssh|tailscale|rustdesk|nodejs|python|(^|\.)(bun|node)($|\.)|paseo\.cli' { return 'guarded runtime or access' }
     'docker|virtualbox|vmware|hyper-v|hyperv|sandbox|\.wsl|subsystemforlinux|qemu|podman|rancherdesktop|virtualization' { return 'virtualization' }
     'amnezia' { return 'separate owner' }
+    '^ClashVergeRev.ClashVergeRev$' { return 'owner uninstalling' }
+    '^Ollama.Ollama$' { return 'owner uninstalling' }
     'roblox|rsilauncher|modrinth|specialk|bettergi|anticheat|gameinput|ubisoft|epicgames|steam|battle.net|riotgames' { return 'game' }
     'icue|ghub|fancontrol|pawnio|openrgb|physx|driver|nvidia|radeon|geforce|powerpanel|hwinfo|presentmon|gpu-z' { return 'hardware' }
     '(^|\.)(preview|beta|insider|nightly)|^msys2\.' { return 'installer review' }
