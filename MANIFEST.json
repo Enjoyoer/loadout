@@ -419,8 +419,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 87339,
-      "sha256": "c6073d55e7e28c744b63e6a28c2d3bf71fe978ad9b2cc2d2c6764a74be59a4d4"
+      "bytes": 87991,
+      "sha256": "b81ff92fb36e6d3678b5672fa961f8cc97e7d7441115c94ed571c2394d4a6b8c"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
@@ -489,8 +489,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 16719,
-      "sha256": "93abc5898c3fce1bada27ee200de9bdf114fe05fe67781ac3bacf345a8517e18"
+      "bytes": 25579,
+      "sha256": "05090b20834c301cbc4574ca9c834e1cb724543c6b85bcf358b116e5dc4e545a"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/brew.rb",
@@ -510,15 +510,15 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 41184,
-      "sha256": "655be0cfe8ecb8b7a2638a32a93c1546299e553c5f53c0561131dc0bf433c6eb"
+      "bytes": 75090,
+      "sha256": "09fba8e4d4532bf5770fc09137d18f95cfdc33760b3cdf54892246dac5fb42b2"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 59573,
-      "sha256": "8eedb6a92a46b0051cf1dd452c0b6bcb1dfb440c8fd2f419d9b0e011c69070cb"
+      "bytes": 66137,
+      "sha256": "3f4244054c8956fe5d6c6a9440f55dbc07663f037ef8cc182abcc811799b6faa"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
@@ -617,6 +617,13 @@
       "skill": "personal-skills",
       "bytes": 32554,
       "sha256": "f81b382b3508eb09cf74be5750fe11ffae11cfa5cf75ab416e2a3477de0bfe89"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/mcporter.cjs",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 11037,
+      "sha256": "dedc7e5801d52c7c1e26961eb61681b843a887ae689f528ebe8568cdc897f763"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/new_token_file.ps1",

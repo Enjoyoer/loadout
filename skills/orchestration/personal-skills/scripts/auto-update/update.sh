@@ -5,10 +5,10 @@
 #   update.sh cleanup-plan    list legacy removals and rollback records to seed; cleanup applies them
 #   update.sh plan            tool, installed, latest; only refreshes metadata
 #   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
-#                             paseo paseo-desktop tailscale rustdesk models)
+#                             paseo paseo-desktop tailscale rustdesk models homebrew apt snap)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
-# (formulae, default "ripgrep fd bun python@3.14"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
+# (formulae, default "bun python@3.14"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
 # (CLIProxyAPI fork patch; without it CPA is skipped), UPDATE_CPA_MODEL (smoke model, default claude-opus-5-5).
 set -uo pipefail
 umask 077
@@ -59,7 +59,7 @@ install_layout() {
     brew|tailscale) [[ $OS == Darwin ]] || return 1
       cellar=$(brew --prefix) || return 1
       if [[ $f == brew ]]; then prefix=$cellar/Cellar/$F/; else prefix=$cellar/Cellar/tailscale/; fi
-      pattern='^[0-9]+(\.[0-9]+)*(_[0-9]+)?$' ;;
+      pattern='^[0-9][0-9a-zA-Z._+-]*$' ;;
     *) return 1 ;;
   esac
   [[ $old =~ $pattern && $active =~ $pattern ]] || return 1
@@ -178,7 +178,7 @@ commit_stage() {
       name=${file##*/}
       [[ ! -L $saved/$name ]] || return 1
       if [[ -d $saved/$name ]]; then
-        case $name in bw|uv|node|cpa|tailscale|RustDesk.app|Paseo.app) rm -rf "${saved:?}/$name" ;; *) return 1 ;; esac
+        case $name in files|bw|uv|node|cpa|tailscale|RustDesk.app|Paseo.app) rm -rf "${saved:?}/$name" ;; *) return 1 ;; esac
       fi
       mv -f "$file" "$saved/$name"
     done
@@ -273,10 +273,13 @@ update() {
   fi
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
   if [[ $f == node ]]; then NODE_VERSION=$cur; fi
-  new=$("${f}_new" 2>/dev/null)
+  if [[ -n ${sweeping:-} ]]; then new=$target; else new=$("${f}_new" 2>/dev/null); fi
+  if [[ $f == brew || $f == cask ]]; then
+    [[ $F != rbw ]] && newer "${new%%,*}" "${cur%%,*}" || return 0
+  fi
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
   log "$t installed=$cur latest=${new:-?}"
-  if [[ -z $new ]] || ! newer "$new" "$cur" || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
+  if [[ -z $new ]] || [[ $new == "$cur" ]] || { [[ -z ${sweeping:-} ]] && ! newer "$new" "$cur"; } || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
   if [[ $f == desktop ]] && ! desktop_idle; then log "$t: running, deferred"; return 0; fi
   local retry
@@ -294,6 +297,7 @@ update() {
     return 0
   fi
   if [[ $f == brew ]]; then
+    local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} rbw"
     local protected
     protected=$(brew_protected 2>>"$LOG") || { once "protect $t $new" "$t: cannot determine pinned Node dependencies"; return 0; }
     if [[ -n $protected ]]; then
@@ -304,6 +308,7 @@ update() {
   fi
   local saved='' work='' B=$B S=$S
   case $f in
+    apt|cask) saved=$B/$t; mkdir -p "$saved" || return 1; B=$saved.pending ;;
     agy|bw|uv|node|cpa|rustdesk|desktop|tailscale) saved=$B; B=$B/$f.pending ;;
   esac
   case $f in node|cpa|rustdesk|desktop) work=$S/$f.work; S=$work ;; esac
@@ -313,10 +318,15 @@ update() {
   local prefix old active pattern candidate='' candidate_id=''
   if install_layout "$cur" "$new" && [[ $old != "$active" && ! -e $prefix$active && ! -L $prefix$active ]]; then candidate=$prefix$active; fi
   step prepare "$cur" "$new"; rc=$?
+  if [[ $rc == 75 && -n ${sweeping:-} ]]; then log "$t deferred for dependency updates"; discard_stage; return 0; fi
   if [[ $rc != 0 ]]; then touch "$retry"; once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; discard_stage; return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; discard_stage; return 0; fi  # a long build
   if [[ $f == desktop ]] && { stopped || ! desktop_idle || [[ $(desktop_cur) != "$cur" ]]; }; then
     log "$t: deferred after staging"; discard_stage; return 0
+  fi
+  if [[ -n ${sweeping:-} ]]; then
+    if ! sweep_ready || ! package_idle || [[ $("${f}_cur") != "$cur" ]]; then discard_stage; return 0; fi
+    printf '%s\n' "$cur" > "$ST/$t.prior" || { discard_stage; return 1; }
   fi
   if [[ $f == node ]]; then NODE_VERSION=$new; fi
   step "${f}_apply" "$cur" "$new"; rc=$?
@@ -462,13 +472,21 @@ brew_protected() {
     deps = kegs.flat_map { |k| JSON.parse((k/"INSTALL_RECEIPT.json").read).fetch("runtime_dependencies") }
     puts (["node"] + deps.map { |d| File.basename(d.fetch("full_name")) }).uniq.join(" ")'
 }
-brew_stage() { brewup; }
+brew_stage() {
+  brewup
+  if [[ -n ${sweeping:-} ]]; then
+    local plan; plan=$(brew upgrade --dry-run --formula "$F" 2>&1)
+    # Never let a dependency bypass its own hold, backup or health check.
+    [[ $plan != *'Would install '* && $(awk '/ -> / {for (i=2; i<NF; i++) if ($i=="->") print $1, $(i+1)}' <<< "$plan") == "$F $2" ]] || return 75
+  fi
+}
 brew_apply() { brew upgrade --formula "$F"; }
 # Also the Python the Pi runtime runs its fleet credential with (runtime.json "python"); relink once before failing.
 pi_cred() { local r=$HOME/.local/share/loadout-pi-1.0.0 p; [[ -f $r/runtime.json ]] || return 0
   p=$(json 'j.python' < "$r/runtime.json"); [[ -x $p ]] && "$p" "$r/credential.py" "$r/runtime.json" >/dev/null 2>&1; }
 brew_ok() {
   [[ $(brew_cur) == "$1" ]] || return 1; brew linkage --test "$F" >/dev/null
+  if [[ -n ${executable:-} ]]; then timeout 10 "$executable" --version </dev/null >/dev/null; fi
   if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
   pi_cred || { if [[ -n $protected ]]; then brew link "$F"; else brew link --overwrite "$F"; fi >/dev/null; pi_cred; }
 }
@@ -480,8 +498,9 @@ brew_back() {
   HOMEBREW_DEVELOPER=1 brew ruby -e '
     old, current = ARGV.map { |path| Keg.new(Pathname(path)) }
     abort unless current.optlinked? && old.directory?
+    linked = current.linked?
     current.unlink
-    old.link' -- "$(brew --prefix)/Cellar/$F/$1" "$(brew --prefix)/Cellar/$F/$2"
+    linked ? old.link : old.optlink' -- "$(brew --prefix)/Cellar/$F/$1" "$(brew --prefix)/Cellar/$F/$2"
 }
 
 # Cursor CLI (vm): its installer puts each version in ~/.local/share/cursor-agent/versions and links cursor-agent and
@@ -956,7 +975,156 @@ cleanup_legacy() {
   return "$rc"
 }
 
-BREW_FORMULAE=${UPDATE_BREW:-ripgrep fd bun python@3.14}
+# Manager inventories are authoritative (including epochs, revisions and backports).
+sweep_hold() {
+  case $1 in
+    rbw) return 0 ;; # patched fork, guarded install
+    cliproxyapi*|cloudflared|*tunnel*|*bridge*|*proxy*|tailscale*|rustdesk*|*openssh*|ssh|paseo*|node|node@*|nodejs*|libnode*|npm|*python*|bun|docker-desktop|amnezia*|roblox*|modrinth*|bettergi*|special-k|rsi-launcher) return 0 ;;
+    linux-image*|linux-headers*|*firmware*|*driver*|systemd*|libc6*|snapd|core[0-9]*|core|grub*) once "system $1 $target" "$1 $target staged for reboot/driver review"; return 0 ;;
+  esac
+  return 1
+}
+# Protect the graph recorded at installation, not the latest formula's dependencies.
+sweep_dependencies() {
+  local prefix cellar keg name
+  local -a receipts=()
+  prefix=$(brew --prefix) || return 1
+  for cellar in "$prefix"/Cellar/*; do
+    [[ -d $cellar ]] || continue
+    name=${cellar##*/}
+    [[ -L $prefix/var/homebrew/pinned/$name || " $BREW_FORMULAE " == *" $name "* ]] || sweep_hold "$name" || continue
+    for keg in "$cellar"/*; do
+      [[ -d $keg ]] || continue
+      receipts+=("$keg/INSTALL_RECEIPT.json")
+    done
+  done
+  [[ ${#receipts[@]} == 0 ]] || node -e '
+    const names = new Set();
+    for (const file of process.argv.slice(1)) {
+      for (const dep of JSON.parse(require("fs").readFileSync(file)).runtime_dependencies)
+        names.add(require("path").basename(dep.full_name));
+    }
+    console.log([...names].join(" "))' "${receipts[@]}"
+}
+sweep_ready() { ! stopped && ! window; }
+sweep() {
+  local manager=$1 inventory=$S/$1.list.$$ kind F prior target extra sweeping=1 ONLY='  '
+  local -x LC_ALL=C
+  local app room executable held manual
+  local -x HOMEBREW_NO_COLOR=1
+  local -x NONINTERACTIVE=1
+  if [[ $MODE == run ]]; then
+    sweep_ready && ! recent "$ST/$manager.check" 21600 || return 0
+    touch "$ST/$manager.check" || return 1
+  fi
+  case $manager in
+    homebrew)
+      local -x HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_AUTOREMOVE=1
+      sweep_phase=refresh
+      if [[ $MODE == run ]]; then brewup >> "$LOG" 2>&1 || return 1; fi
+      sweep_phase=dependencies
+      held=$(sweep_dependencies) || return 1
+      local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} rbw $held"
+      sweep_phase=outdated
+      brew outdated --greedy-auto-updates --json=v2 | json '
+        [...j.formulae.map(x=>["brew",x]), ...j.casks.map(x=>["cask",x])]
+          .filter(([,x])=>!x.pinned)
+          .map(([k,x])=>[k,x.name,x.installed_versions[0],x.current_version].join(" ")).join("\n")+"\n"' > "$inventory" || return 1 ;;
+    apt)
+      sweep_phase=refresh
+      if [[ $MODE == run ]]; then sudo -n apt-get -q update >> "$LOG" 2>&1 || return 1; fi
+      sweep_phase=selection
+      held=$(apt-mark showhold) && manual=$(apt-mark showmanual) || return 1
+      sweep_phase=outdated
+      LC_ALL=C apt list --upgradable 2>> "$LOG" | awk '/\[upgradable from:/ {sub(/\/.*/,"",$1); sub(/]$/,"",$NF); print "apt",$1,$NF,$2}' > "$inventory" || return 1 ;;
+    snap)
+      snap refresh --list | awk 'NR>1 && $3 ~ /^[0-9]+$/ && $NF !~ /held/ {print "snap",$1,$2,$3}' > "$inventory" || return 1 ;;
+  esac
+  while read -r kind F prior target extra; do
+    [[ $MODE == plan ]] || sweep_ready || break
+    case $manager:$kind in homebrew:brew|homebrew:cask|apt:apt|snap:snap) ;; *) continue ;; esac
+    [[ $F =~ ^[a-z0-9][a-z0-9@+_.-]*$ && $target =~ ^[a-zA-Z0-9][a-zA-Z0-9:~+,_.-]*$ && -z $extra ]] || continue
+    if [[ $manager == homebrew ]]; then
+      [[ $F != rbw && " $held " != *" $F "* ]] && newer "${target%%,*}" "${prior%%,*}" || continue
+    fi
+    if [[ $MODE == plan ]]; then printf '%s.%s %s -> %s\n' "$kind" "$F" "$prior" "$target"; continue; fi
+    sweep_hold "$F" && continue
+    case $kind in
+      brew)
+        [[ " $BREW_FORMULAE " != *" $F "* ]] || continue
+        executable=$(brew --prefix)/opt/$F/bin/${F%@*} ;;
+      cask)
+        app=$(brew info --json=v2 --cask "$F" | json '(()=>{
+          const artifacts=j.casks[0].artifacts, apps=artifacts.filter(x=>x.app);
+          const simple=x=>x.app || x.command_wrapper || x.zap ||
+            x.uninstall?.every(u=>Object.keys(u).every(k=>["quit","login_item"].includes(k)));
+          return apps.length===1 && artifacts.every(simple) ? apps[0].target : "";
+        })()')
+        room=$(brew --caskroom)/$F || continue
+        if [[ ! $app =~ ^/Applications/[^/]+\.app$ || ! -d $app || -L $app || ! -d $room || -L $room || ! $room/$prior/${app##*/} -ef $app ]]; then
+          once "review $kind $F $target" "$F $target: staged for installer review"; continue
+        fi ;;
+      apt) grep -Fxq "$F" <<< "$manual" && ! grep -Fxq "$F" <<< "$held" || continue ;;
+    esac
+    package_idle || { log "$kind.$F busy or unknown"; continue; }
+    if [[ $kind == cask ]]; then newer "${target%%,*}" "$(cask_cur)" || continue; fi
+    if [[ $kind == brew ]]; then
+      [[ -x $executable ]] && timeout 5 "$executable" --version </dev/null >/dev/null 2>&1 || executable=
+    fi
+    update "$kind" "$kind.$F" 1 </dev/null
+  done < "$inventory"
+  rm -f "$inventory"
+  return 0
+}
+package_idle() {
+  local processes files
+  case $kind in
+    cask) idle_path "$app" ;;
+    brew) processes=$(ps axww -o comm=) && [[ -n $processes && $processes != *"/Cellar/$F/"* && $processes != *"/opt/$F/"* ]] ;;
+    apt) files=$(dpkg-query -L "$F") && processes=$(sudo -n ps -eo exe=) && [[ -n $processes ]] && ! grep -Fxq -f <(printf '%s\n' "$processes") <<< "$files" ;;
+    snap) processes=$(ps axww -o command=) && [[ -n $processes && $processes != *"/snap/$F/"* ]] ;;
+  esac
+}
+cask_cur() { plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; }
+cask_stage() {
+  codesign --verify --deep "$app"
+  mkdir "$B/files"
+  ditto "$app" "$B/files/app"; ditto "$room" "$B/files/room"
+}
+cask_apply() { brew upgrade --cask --no-quit --skip-cask-deps --greedy-auto-updates "$F"; }
+cask_ok() { [[ $(cask_cur) == "${1%%,*}" ]] && codesign --verify --deep "$app"; }
+cask_back() {
+  cask_ok "$1" && return 0
+  package_idle || return 1
+  local failed; failed=$(mktemp -d "$S/$t.failed.XXXXXXXX")
+  if [[ -e $app ]]; then mv "$app" "$failed/app"; fi
+  if [[ -e $room ]]; then mv "$room" "$failed/room"; fi
+  ditto "$B/files/app" "$app"; ditto "$B/files/room" "$room"
+  cask_ok "$1"; rm -rf "$failed"
+}
+apt_cur() { dpkg-query -W -f='${Version}' "$F"; }
+apt_stage() {
+  local archive plan arch
+  arch=$(dpkg-query -W -f='${Architecture}' "$F")
+  plan=$(apt-get -s --only-upgrade --no-remove install "$F=$2")
+  [[ $(awk '/^(Inst|Remv) / {print $2}' <<< "$plan") == "$F" ]] || return 75
+  mkdir "$B/files"; cd "$B/files"
+  for archive in /var/cache/apt/archives/"${F}_"*.deb; do
+    if [[ -f $archive && $(dpkg-deb -f "$archive" Version) == "$1" && $(dpkg-deb -f "$archive" Architecture) == "$arch" ]]; then cp "$archive" old.deb; return; fi
+  done
+  apt-get download "$F=$1"; mv ./*.deb old.deb
+}
+apt_install() { sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=60 -y --no-remove --only-upgrade -o Dpkg::Options::=--force-confold install "$@"; }
+apt_apply() { apt_install "$F=$2"; }
+apt_ok() { [[ $(apt_cur) == "$1" && $(dpkg-query -W -f='${Status}' "$F") == 'install ok installed' ]]; }
+apt_back() { apt_ok "$1" || apt_install --allow-downgrades "$B/files/old.deb"; }
+snap_cur() { snap list "$F" | awk 'NR==2 && $4 ~ /(^|\/)stable$/ && $NF !~ /disabled|held/ {print $3}'; }
+snap_stage() { :; }
+snap_apply() { sudo -n snap refresh "$F"; }
+snap_ok() { [[ $(snap_cur) == "$1" ]]; }
+snap_back() { snap_ok "$1" || sudo -n snap revert "$F" --revision="$1"; }
+
+BREW_FORMULAE=${UPDATE_BREW:-bun python@3.14}
 if [[ $MODE == run || $MODE == cleanup-plan || $MODE == cleanup ]]; then
   SW=${LOADOUT_FLEET:-${XDG_CONFIG_HOME:-$HOME/.config}/loadout/fleet}/auto-update/switch.json
   stopped() { [[ -e $ST/STOP ]] || { [[ -e $SW ]] && ! grep -q '"apply": *"allowed"' "$SW"; }; }
@@ -984,8 +1152,28 @@ if [[ $MODE == run || $MODE == cleanup-plan || $MODE == cleanup ]]; then
   if [[ $# == 0 ]] && recent "$ST/last-check" 300; then exit 0; fi
   sleep $((RANDOM % 6)); stopped && exit 0
   if [[ $# == 0 ]]; then touch "$ST/last-check"; fi
-  [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
+  [[ $(wc -c 2>/dev/null < "$LOG" || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
+for manager in homebrew apt snap; do
+  [[ $ONLY == '  ' || $ONLY == *" $manager "* ]] || continue
+  case $manager in
+    homebrew) [[ $OS == Darwin ]] && command -v brew >/dev/null || continue ;;
+    *) [[ $OS == Linux ]] && command -v "$manager" >/dev/null || continue ;;
+  esac
+  sweep_phase=inventory
+  sweep "$manager"
+  if [[ $? != 0 && $MODE == run ]]; then
+    list=$S/$manager.list.$$
+    event=unknown
+    if [[ -s $list ]]; then event=$(sort "$list" | sha -); fi
+    rm -f "$list"
+    once "inventory $manager $sweep_phase $event" "$manager $sweep_phase failed; check $LOG"
+  fi
+done
+if [[ $# == 1 && ( $1 == homebrew || $1 == apt || $1 == snap ) ]]; then
+  [[ $MODE == run ]] && flush
+  exit 0
+fi
 # An explicit formula selects that keg even when it is not in the scheduler list.
 # Don't run the global npm probe, re-vendor hook or agent reload on a brew-only run.
 if [[ $# == 1 && ( $1 == brew || $1 == brew.* ) ]]; then

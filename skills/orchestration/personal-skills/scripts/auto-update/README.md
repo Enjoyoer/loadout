@@ -5,12 +5,12 @@ tool it compares the installed version with the latest, keeps the replaced versi
 health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
 version, and nothing on success. A version that failed is not tried again; the next release is.
 
-Except for a single Homebrew selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
+Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
 Busy agents, including those with running background jobs, wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
 - `update.sh plan|run [tool ...]` for macOS and Linux.
-- `update.ps1 plan|run [tool ...]` for Windows, run elevated.
+- `update.ps1 plan|run [tool ...]` for Windows, run elevated except for the standard-user `msys2` selector.
 
 `plan` prints tool, installed and latest without installing or notifying. Both modes refresh version metadata.
 The scheduler starts `run` every 15 minutes and on startup or reconnect where supported. Overlapping runs skip
@@ -28,7 +28,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | mcporter | npm | private npm prefixes in `~/.local/share/loadout/mcporter/v<version>`, switch `current` (plain version text) after staging | `--version` |
 | Bitwarden CLI (macOS, npm global) | npm | package directory and CLI link | `--version` |
 | uv (Linux, pipx default location) | PyPI | pipx environment | uv and uvx versions |
-| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
+| Homebrew formulae (`UPDATE_BREW`, default `bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
@@ -37,6 +37,73 @@ weekdays 08:00 to 09:30 America/New_York.
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
+
+### Package sweeps
+
+A full run includes `homebrew` (macOS), `winget` and `msys2` (Windows), or `apt` and `snap` (Linux, if installed).
+Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`). Plans show candidates,
+not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
+lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
+record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
+No application launch for verification, forced exit of pre-existing apps or automatic reboot. Windows
+stops new post-install relaunches as described below. The SSH exception can interrupt sessions.
+Process matching is best effort, not an installer sandbox.
+
+- **Homebrew:** unpinned formulae (including ripgrep and fd) use the previous-keg transaction below,
+  linkage and a same-name binary's `--version` when supported before upgrade. Defer multi-package plans so
+  dependencies get their own checks. Skip version decreases and runtime dependencies recorded in the installed
+  receipts of held, pinned or separately managed kegs. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
+  latest releases. Only idle single-app bundles with simple artifacts use `--no-quit`; save the app and
+  Caskroom metadata and verify bundle version and signature. Complex installers need review.
+- **WinGet:** `upgrade --all` has no exclusion flag. Enumerate the winget source once and run silent,
+  noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
+  versions. Skip missing installation directories and defer if a process image or loaded module is under
+  the installation directory. Stage shared runtimes (Visual C++, .NET, Windows App Runtime) and reboot
+  results for review. Stop pre-install commands after 90 seconds; alert but never kill an installer after
+  ten minutes. Require the exact ID to be installed with no applicable upgrade remaining, not an exact
+  match between installer and catalog version strings. Paseo desktop waits for exit, uses the
+  EXE version even if registration is stale, relies on WinGet's installer hash and verifies the EXE
+  without launching it. If changed and unhealthy, try one direct install of the previous `--version`;
+  report the pin if unavailable or unverified. This does not update the Paseo daemon.
+  Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
+  When WinGet omits the directory, use an unambiguous PythonCore InstallPath from HKLM/HKCU or the
+  installed `py.exe` launcher path. Alert once after four consecutive busy sweeps; smoke-test interpreters
+  with `import ssl, sqlite3`.
+  Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
+- **Microsoft.OpenSSH.Preview:** automatic exception to the idle and rollback rules. Live sessions and
+  tunnels can drop. Require a fresh login via `UPDATE_PM_HOST` (`ssh://alias`; relay trusts the computer
+  name), online Paseo hosts and existing inbound SSH rules. Record the prior version and one private,
+  ACL-preserving backup of ProgramData SSH configuration and keys. A detached SYSTEM task installs
+  the Microsoft-signed WinGet MSI, restores changed configuration and keys, preserves firewall scope and
+  starts sshd automatically. Snapshot inbound TCP 22 and sshd rules, including GUID names and the MSI
+  display name. Disable new allows and require the original enabled set and scopes, even after a file
+  restore error. Verification stays pending until an elevated run checks the fresh login and
+  Paseo host registrations, restarting sshd once on login failure and using the existing daemon task for
+  disconnected tunnels. MSI downgrade is blocked. On failed verification alert Config once for RustDesk recovery.
+- **MSYS2:** skip the WinGet bootstrap installer. Run the `msys2` selector as a standard user only.
+  Wait for MSYS2 and related toolchains to be idle. Record `pacman -Q` in `msys2.prior`, download with
+  `-Syuw` and require prior archives in cache. Ignore guarded packages. Never kill a `-Su` or `-U` transaction;
+  alert on overrun (ten minutes). After a runtime switch or shell restart request, use a fresh shell for
+  a second pass. Check database and package files; on failure restore cached versions once with `-U`.
+- **apt:** noninteractive, manually installed upgradable packages only. Wait up to 60 seconds
+  for the dpkg lock. Respect apt holds, simulate an isolated
+  upgrade, save the exact old .deb from cache or repository first, then verify dpkg status and version.
+  A missing rollback archive blocks installation. **snap:** refresh stable snaps individually, verify the
+  revision and revert to the recorded revision on failure. These selectors do not alter OS update timers.
+
+Never sweep the following. These exclusions also apply where a tool has a separate guarded path:
+
+- `rbw`: patched fork, guarded install.
+- CLIProxyAPI, bridges, tunnels, other OpenSSH packages, Chrome Remote Desktop, Tailscale and RustDesk: protect remote access.
+  Node, Bun and Python outside the Windows patch paths above: live runtimes. Paseo on Linux: CLI/daemon owner.
+- Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. AmneziaVPN: VPN owner.
+- Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.
+  Games, launchers and anti-cheat (Roblox, RSI, Modrinth, Special K, BetterGI): skip.
+- Sign-in, licence clicks, elevation, restart requirements and unapproved explicit-target installers: stage for review
+  in the deduplicated Config outbox, not unattended interaction. Linux kernel and firmware changes stay
+  with system maintenance.
+
+### Guarded updates
 
 Paseo Desktop is separate from the daemon. Its in-app updater installs through quit, so the scheduled
 check uses the same release source without requesting a quit. It checks processes and open bundle paths
@@ -182,6 +249,14 @@ The connect trigger uses NetworkProfile event 10000 when its operational log is 
 
 ```powershell
 $task = Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\' -ErrorAction Stop
+$action = $task.Actions[0]
+if ($task.Actions.Count -ne 1) { throw 'Review multiple actions before changing this task' }
+$psArgs = $action.Arguments
+if ($action.Execute -like '*conhost.exe' -and $psArgs -match '^--headless powershell\.exe (.+)$') {
+  $psArgs = $Matches[1]
+} elseif ((Split-Path -Leaf $action.Execute) -ne 'powershell.exe') { throw 'Review custom task wrapper' }
+$action.Execute = 'C:\Windows\System32\conhost.exe'
+$action.Arguments = '--headless powershell.exe -NonInteractive ' + ($psArgs -replace '^-NonInteractive +','')
 $t = @(
   New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
   New-ScheduledTaskTrigger -AtStartup
@@ -199,8 +274,50 @@ if ($logInfo -and $logInfo.IsEnabled) {
 }
 $settings = $task.Settings
 $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew).MultipleInstances
-Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Trigger $t -Settings $settings
+Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $action -Trigger $t -Settings $settings
 ```
 
-The action and principal stay unchanged. To trigger a check (subject to the five-minute debounce): `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
+Keep the main principal, working directory, script arguments and environment assignments. On MSYS2 hosts the operator also registers a separate
+**standard-user** task from the installed updater directory. Use the same interactive account and user
+environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
+the standard task still respects the six-hour stamp and requires cached prior versions.
+
+```powershell
+$script = (Resolve-Path -LiteralPath .\update.ps1).Path
+$account = (Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\').Principal.UserId
+$principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
+$action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $script + '" run msys2')
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(7) -RepetitionInterval (New-TimeSpan -Minutes 15)
+Register-ScheduledTask -TaskName loadout-auto-update-msys2 -Action $action -Trigger $trigger -Principal $principal -Force
+```
+
+The updater itself registers the detached OpenSSH SYSTEM task in session 0. Its action is shown for
+review only; do not register it separately or point it at a user-writable script:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $sshRoot + '\install.ps1"')
+Register-ScheduledTask -TaskName $sshTask -User SYSTEM -RunLevel Highest -Action $action -Force | Out-Null
+```
+
+**Windows review gate: no visible window on either interactive desktop.** Check the installed actions
+and observe a scheduled run while signed in. Hiding PowerShell alone can still flash a console at startup.
+Native CLI calls inherit the headless console. WinGet, MSYS2 bash and batch-mode SSH use
+`-NoNewWindow`; Pi RPC requests no window. MSI and RustDesk run hidden with `/qn` and
+`--silent-install` respectively. WinGet requests `--silent --disable-interactivity` on both upgrade and
+rollback. Stage installers requiring interaction; never retry in interactive mode.
+
+Before upgrade or rollback, inspect the exact WinGet version. Download executable installers for PE
+inspection. Stage console or unrecognized installers and self-installers (TaskSlinger or manifests with
+`--internal-install`) for review. Portable binaries are copied, not run. After an idle package's installer
+exits, stop and report new processes in its installation directory in the updater's interactive session.
+Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
+and after its existing service delay, preserving pre-existing roles and the server.
+
+Cleanup cannot prevent an initial flash or distinguish a manual launch during installation. It can miss
+late launches or processes outside the installation directory. Check vendor installers that ignore silent
+flags, start apps or trigger OS prompts, Cursor's downloaded script, CLI self-updates, npm and pacman
+hooks, and `UPDATE_PASEO_HOOK`. The separately scheduled `paseo-daemon` must also start headlessly;
+it does not inherit the updater console.
+
+To trigger a check (subject to the five-minute debounce): `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
 `systemctl --user start loadout-auto-update`, or `Start-ScheduledTask loadout-auto-update`.

@@ -12,6 +12,10 @@ UPDATE = Path(__file__).resolve().parents[1] / 'skills/orchestration/personal-sk
 class BackupRetention(unittest.TestCase):
     def fixture(self, cmd, source):
         with tempfile.TemporaryDirectory() as tmp:
+            if cmd[-1] == '-File':
+                script = Path(tmp) / 'fixture.ps1'
+                script.write_text(source, encoding='utf-8')
+                source = script
             result = subprocess.run([*cmd, source], cwd=tmp, text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -195,7 +199,7 @@ end
         functions = ps[ps.index('function In-Use'):ps.index("foreach ($name in 'claude'")]
         functions += ps[ps.index('function Recent('):ps.index('function Version-Get(')]
         functions += ps[ps.index('$cursorPattern ='):ps.index('$agy = @{')]
-        self.fixture(['pwsh', '-NoProfile', '-NonInteractive', '-Command'], functions + r'''
+        self.fixture(['pwsh', '-NoProfile', '-NonInteractive', '-File'], functions + r'''
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $St = $PWD.Path; $B = "$St/backup"; $S = "$St/stage"; $MP = "$St/mp"

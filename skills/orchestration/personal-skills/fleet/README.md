@@ -42,7 +42,9 @@ Edit the fleet only on the source host. `python3 scripts/fleet.py push [--dry-ru
 
 ### Helpers in `bin/`
 
-The optional private `bin/` holds portable plain files only. The skills step installs `common/` plus the host's `os` folder flat into `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows), with verified bytes. Identical existing files are adopted (an identical destination symlink is atomically replaced by a regular file without changing its target). On macOS/Linux, extensionless files and `.sh` files are `0755`, others `0644`. Duplicate common/OS names, links, nested directories and nonportable names stop the run. Real helpers stay in the private fleet, never in this public repository.
+The optional private `bin/` holds portable plain files only. The skills step installs `common/` plus the host's `os` folder flat into `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows), with verified bytes. Identical existing files are adopted (an identical destination symlink is atomically replaced by a regular file without changing its target). On macOS/Linux, extensionless files and `.sh` files are `0755`, others `0644`. Duplicate common/OS names, links, nested directories and nonportable names stop the run. Keep fleet-specific helpers and configuration private.
+
+For an existing mcporter setup, copy the generic [adapter](../scripts/mcporter.cjs) into the source fleet's `bin/common/mcporter.cjs` before running [sync](../SKILL.md). The fleet push and skills step above distribute it alongside the existing wrappers, private `mcporter.json` and platform-specific `secret-run`. The adapter is not enabled by installing this skill alone. On macOS and Linux, `--run` sends the request over stdin and receives only the checked result on fd 3. Windows PowerShell does not pass fd 3 to native children, so forced termination on Windows can still leave temporary request and result files. Explicitly saved drafts persist on all platforms.
 
 ## Private skills
 

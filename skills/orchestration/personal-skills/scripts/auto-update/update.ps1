@@ -2,7 +2,7 @@
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
-# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale. Run elevated (the scheduled task uses RunLevel Highest).
+# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget msys2. Run elevated except for msys2 (standard user).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
@@ -78,7 +78,9 @@ function Gh-Get($repo, $tag, $name, $out) {  # a release asset, checked against 
   if (-not (Test-Path $out)) { Get-File "https://github.com/$repo/releases/download/$tag/$name" $out ($a.digest -replace '^sha256:') }
 }
 function Msi($verb, $f) {  # /i or /x, silent; Restart Manager off so running Node or Paseo processes are not closed
-  $p = Start-Process msiexec.exe -ArgumentList $verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable' -Wait -PassThru
+  $flags = @($verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable')
+  if ($f -like '*\tailscale-setup-*.msi') { $flags += 'TS_NOLAUNCH=1' }
+  $p = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList $flags -Wait -PassThru
   if ($p.ExitCode -notin 0, 3010) { throw "msiexec $verb $f exit $($p.ExitCode)" }
 }
 function Swap($live, $saved) {  # put $saved at $live; a running exe can be renamed but not overwritten
@@ -176,7 +178,7 @@ function Pi-App { $a = if (Test-Path "$PIR\pi-app") { (Get-Content "$PIR\pi-app"
 function Pi-Point($v) { if (Test-Path "$PIR\app-$v") { [IO.File]::WriteAllText("$PIR\pi-app.new", "app-$v`n"); Move-Item "$PIR\pi-app.new" "$PIR\pi-app" -Force } else { Remove-Item "$PIR\pi-app" } }
 function Rpc($exe, [string[]]$a) {  # Pi answers get_state with this host's agent folder
   $i = New-Object Diagnostics.ProcessStartInfo $exe, (($a + '--mode', 'rpc' | ForEach-Object { "`"$_`"" }) -join ' ')
-  $i.UseShellExecute = $false; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.WorkingDirectory = $S
+  $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.WorkingDirectory = $S
   $i.EnvironmentVariables['PI_CODING_AGENT_DIR'] = "$PIR\agent"; $i.EnvironmentVariables.Remove('PASEO_AGENT_ID')
   $p = [Diagnostics.Process]::Start($i); $p.StandardInput.WriteLine('{"id":"1","type":"get_state"}'); $p.StandardInput.Close()
   $o = $p.StandardOutput.ReadToEndAsync(); if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'pi rpc timed out' }
@@ -375,7 +377,29 @@ $paseo = @{
 # RustDesk from its GitHub releases (silent installer); the replaced version's installer is the backup.
 function Rd-Ver { $k = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'RustDesk' } | Select-Object -First 1; if ($k) { ($k.DisplayVersion -split '\.')[0..2] -join '.' } }
-function Rd-Install($f) { $p = Start-Process $f -ArgumentList '--silent-install' -Wait -PassThru; if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }; Start-Sleep 20 }
+function Rd-UI {
+  # The server also runs in the interactive session. Track main UI and tray separately.
+  foreach ($row in Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'") {
+    if ($row.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId -and
+        $row.CommandLine -match '^(?:"[^"]+"|[^"]+\.exe)(?:\s+(--tray))?\s*$') {
+      $role = if ($Matches[1]) { 'tray' } else { 'main' }
+      $row | Add-Member -NotePropertyName Role -NotePropertyValue $role -PassThru
+    }
+  }
+}
+function Rd-Install($f) {
+  $running = @(Rd-UI | Select-Object -ExpandProperty Role)
+  $since = [datetime]::UtcNow
+  $p = Start-Process $f -WindowStyle Hidden -ArgumentList '--silent-install' -PassThru
+  $null = $p.Handle
+  $p.WaitForExit() # Do not wait for the lifetime of a relaunched UI.
+  foreach ($delay in 0,20) {
+    if ($delay) { Start-Sleep $delay }
+    $rows = Rd-UI | Where-Object { $_.Role -notin $running }
+    Stop-Relaunch $rows $since (Split-Path $f -Leaf)
+    if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }
+  }
+}
 $rustdesk = @{
   cur = { Rd-Ver }
   new = { Gh-Latest rustdesk/rustdesk }
@@ -413,9 +437,12 @@ function Flush {  # one message per PM; what could not be delivered waits for th
 
 # Idle agents still on a replaced CLI: reload each one whose provider's CLI changed after the agent last started
 # (daemon start, agent creation, or this script's last reload of it). Busy ones wait for the next run.
-function Reload-Idle {
+function Restart-Window {
   $et = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Eastern Standard Time')
-  if ($et.DayOfWeek -ge 1 -and $et.DayOfWeek -le 5 -and $et.TimeOfDay -ge '08:00' -and $et.TimeOfDay -lt '09:30') { return }
+  $et.DayOfWeek -ge 1 -and $et.DayOfWeek -le 5 -and $et.TimeOfDay -ge '08:00' -and $et.TimeOfDay -lt '09:30'
+}
+function Reload-Idle {
+  if (Restart-Window) { return }
   $d = try { [DateTime](Get-Content "$env:USERPROFILE\.paseo\paseo.pid" -Raw | ConvertFrom-Json).startedAt } catch { [DateTime]::MinValue }
   $last = @{}; if (Test-Path "$St\reloaded") { Get-Content "$St\reloaded" | ForEach-Object { $i, $x = $_ -split ' '; $last[$i] = [DateTime]$x } }
   $agents = try { X paseo.cmd ls -g --json | Out-String | ConvertFrom-Json } catch { Log "reload: $_"; return }
@@ -447,9 +474,10 @@ if ($Mode -eq 'run') {
 } elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
 
 function In-Use($dir) {
-  $prefix = $dir.TrimEnd('\') + '\'
+  $prefix = if ($dir -like '*\py.exe') { $dir } else { $dir.TrimEnd('\') + '\' }
   if (Busy ([regex]::Escape($prefix))) { return $true }
   foreach ($proc in Get-Process) {
+    if ($proc.Path -and $proc.Path.StartsWith($prefix, 'OrdinalIgnoreCase')) { return $true }
     foreach ($module in $proc.Modules) {
       if ($module.FileName -and $module.FileName.StartsWith($prefix, 'OrdinalIgnoreCase')) { return $true }
     }
@@ -548,6 +576,586 @@ function Publish-Backup($pending, $destination) {
   }
   (Get-Item -LiteralPath $pending).Delete()
 }
+# WinGet --all cannot exclude IDs. Freeze its list, then target only eligible rows.
+function Msys-Busy {
+  foreach ($p in Get-Process) {
+    if ($p.ProcessName -match '^(msys2|mingw|ucrt64|clang64|pacman)' -or
+        $p.Path -match '\\(msys64|msys32|msys2|mingw32|mingw64|ucrt64|clang64)\\') { return $true }
+  }
+  return $false
+}
+function Elevated {
+  $identity = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+  $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+function Sweep-Command($exe,$arguments,[bool]$commit,$seconds) {
+  $file = Join-Path $St ([guid]::NewGuid().ToString())
+  try {
+    $p = Start-Process $exe -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardOutput $file -RedirectStandardError "$file.err"
+    $null = $p.Handle
+    if (-not $p.WaitForExit($seconds * 1000)) {
+      if ($commit) { throw "installer overrun: $exe PID $($p.Id) left running" }
+      & "$env:WINDIR\System32\taskkill.exe" /PID $p.Id /T /F | Out-Null
+      throw "$exe timed out before install"
+    }
+    $p.WaitForExit()
+    $output = @(Get-Content -Encoding UTF8 $file)
+    $errors = @(Get-Content -Encoding UTF8 "$file.err")
+    if ($p.ExitCode -in 3010,1641,0x8a150109,0x8a15010a,0x8a15010b) { throw "reboot required: $($p.ExitCode)" }
+    if ($p.ExitCode -ne 0) { throw "$exe exit $($p.ExitCode): $(($output + $errors) | Select-Object -Last 3)" }
+    $output
+    if ($commit) { $errors }
+  } finally { Remove-Item -LiteralPath $file,"$file.err" -ErrorAction SilentlyContinue }
+}
+function Winget {
+  $commit = $args[0] -in 'install','upgrade' -and $args -contains '--version'
+  $arguments = ($args | ForEach-Object { '"' + $_ + '"' }) -join ' '
+  Sweep-Command winget.exe $arguments $commit $(if ($commit) { 600 } else { 90 })
+}
+function Msys-Pacman($operation,[bool]$commit=$false) {
+  $cmd = '--noprofile --norc -c "export PATH=/usr/bin LC_ALL=C; exec /usr/bin/pacman ' + $operation + ' </dev/null"'
+  Sweep-Command $bash $cmd $commit 600
+}
+function Sweep-Failure($manager,$failure) {
+  $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '( exit -?\d+):[\s\S]*','$1' -replace '[\r\n]+',' '
+  if ($reason -like 'no unique rollback cache for *') { $reason = 'missing rollback cache' }
+  Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
+}
+function Msys-Sweep {
+  $script:sweepTarget = 'inventory'
+  $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
+  if (-not (Test-Path -LiteralPath $bash)) { return }
+  if ($Mode -eq 'plan') { 'msys2: standard user only, cached rollback required'; return }
+  if (Elevated) {
+    Once 'msys2 elevated' 'MSYS2 skipped: run the msys2 selector as a standard user'; return
+  }
+  $stamp = "$St\msys2.check"
+  if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
+  [IO.File]::WriteAllText($stamp, '')
+  if (Msys-Busy) { Log 'msys2 busy'; return }
+  $ignore = "--ignore '*python*,*nodejs*,*npm*,bun,*-bun,*openssh*,*tailscale*,*rustdesk*,*paseo*,*proxy*,*bridge*,*tunnel*,*cloudflared*,*docker*,*driver*,*qemu*,*virtualbox*,*amnezia*'"
+  $before = @(Msys-Pacman '-Q')
+  if (-not ($before -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime inventory' }
+  Set-Content -LiteralPath "$St\msys2.prior" -Value $before
+  $rollback = @(); $prior = @(); $current = $before
+  for ($pass = 1; $pass -le 2; $pass++) {
+    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
+    Msys-Pacman "-Syuw --noconfirm $ignore" | Out-Null
+    $targets = @(Msys-Pacman "-Sup --print-format '%n' --noconfirm $ignore")
+    if (-not $targets.Count) { return }
+    $script:sweepTarget = ($targets | Sort-Object -Unique) -join ','
+    foreach ($package in $targets) {
+      if ($package -notmatch '^[a-zA-Z0-9@+_.-]+$') { throw 'unrecognized pacman plan' }
+      $old = @($current | Where-Object { $_.StartsWith("$package ") })
+      if ($old.Count -ne 1) { throw "new dependency $package needs review" }
+      $version = ($old[0].Split(' ')[1] -replace '^\d+:','')
+      $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
+        $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
+      })
+      if ($archive.Count -ne 1) { throw "no unique rollback cache for $($old[0])" }
+      $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
+    }
+    if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
+    try {
+      try { $result = @(Msys-Pacman "-Su --noconfirm $ignore" $true) } catch {
+        if ("$_" -match 'installer overrun') { throw }
+        # A core replacement can close its own shell. Require a changed runtime and healthy DB.
+        $runtime = @(Msys-Pacman '-Q msys2-runtime')
+        if ($runtime.Count -ne 1 -or $runtime[0] -in $current) { throw }
+        $result = @()
+      }
+      $after = @(Msys-Pacman '-Q')
+      if (-not ($after -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime after update' }
+      Msys-Pacman '-Dk' | Out-Null
+      Msys-Pacman "-Qk $($targets -join ' ')" | Out-Null
+    } catch {
+      if ("$_" -match 'installer overrun' -or (Msys-Busy)) { throw }
+      $failure = $_
+      Msys-Pacman "-U --noconfirm $($rollback -join ' ')" $true | Out-Null
+      $restored = @(Msys-Pacman '-Q')
+      if (@($prior | Where-Object { $_ -notin $restored }).Count) { throw 'MSYS2 rollback unverified' }
+      throw "MSYS2 restored prior packages: $failure"
+    }
+    $moved = @(Compare-Object $before $after | Where-Object SideIndicator -eq '=>').Count
+    Log "msys2 pass=$pass packages changed since start=$moved"
+    if (($current -match '^msys2-runtime ')[0] -eq ($after -match '^msys2-runtime ')[0] -and
+        -not ($result -match 'restart.*(shell|MSYS2)|MSYS2.*(closed|terminated)|close.*MSYS2|terminate.*MSYS2')) { break }
+    $current = $after
+  }
+}
+function Winget-Rows($lines) {
+  $header = $null; $explicit = $false
+  foreach ($line in $lines) {
+    if ($line -match 'require explicit targeting') { $explicit = $true; continue }
+    if ($line -match '^Name\s+Id\s+Version(\s+Available)?(\s+Source)?\s*$') {
+      $header = $line; $start = $line.IndexOf('Id'); $v = $line.IndexOf('Version')
+      $a = $line.IndexOf('Available'); $end = $line.IndexOf('Source'); continue
+    }
+    if (-not $header -or $line.Length -le $v) { continue }
+    $id = $line.Substring($start,$v-$start).Trim()
+    if ($id -notmatch '^[a-z0-9][a-z0-9_+.-]*\.[a-z0-9_+-]+$') { continue }
+    $last = if ($end -gt 0 -and $end -lt $line.Length) { $end } else { $line.Length }
+    $split = if ($a -gt 0 -and $a -lt $last) { $a } else { $last }
+    [pscustomobject]@{ Id=$id; Explicit=$explicit; Old=$line.Substring($v,$split-$v).Trim(); New=$line.Substring($split,$last-$split).Trim() }
+  }
+  if (-not $header) { throw 'No readable WinGet table' }
+}
+$sshPackage = 'Microsoft.OpenSSH.Preview'
+$sshRoot = "$env:ProgramFiles\Loadout-OpenSSH"
+$sshTask = 'loadout-openssh-install'
+$pythonPackages = 'Python.Python.3.13','Python.Python.3.14','Python.Launcher'
+function Winget-Hold($id) {
+  if ($id -eq $sshPackage -or $id -in $pythonPackages) { return }
+  if ($id -eq 'TaskSlinger.TaskSlinger') { return 'self-installer' }
+  switch -Regex ($id) {
+    'vcredist|dotnet\.(desktopruntime|runtime|aspnetcore|hostingbundle)|windowsappruntime|windowsappsdk|vclibs|webview2runtime' { return 'shared runtime (reboot review)' }
+    'chromeremotedesktophost|cliproxy|tunnel|cloudflared|bridge|openssh|tailscale|rustdesk|nodejs|python|(^|\.)(bun|node)($|\.)|paseo\.cli' { return 'guarded runtime or access' }
+    'multipass|vagrant|docker|virtualbox|vmware|hyper-v|hyperv|sandbox|\.wsl|subsystemforlinux|qemu|podman|rancherdesktop|virtualization' { return 'virtualization' }
+    'amnezia' { return 'separate owner' }
+    'roblox|rsilauncher|modrinth|specialk|bettergi|anticheat|gameinput|ubisoft|epicgames|steam|battle\.?net|eadesktop|gog\.galaxy|riotgames' { return 'game' }
+    'afterburner|signalrgb|razer\.synapse|logi(tech)?\.(logi)?optionsplus|icue|ghub|fancontrol|pawnio|openrgb|physx|driver|nvidia|radeon|geforce|powerpanel|hwinfo|presentmon|gpu-z' { return 'hardware' }
+    '(^|\.)(preview|beta|insider|nightly)' { return 'installer review' }
+  }
+}
+function Winget-Review($id,$version) {
+  $query = @('--id',$id,'--exact','--version',$version,'--source','winget','--disable-interactivity')
+  $info = @(Winget show @query)
+  $types = @($info -match '^\s*Installer Type:')
+  if ($types.Count -ne 1) { throw 'unknown installer type' }
+  $kind = ($types[0] -replace '^\s*Installer Type:\s*','').Trim()
+  if ($kind -match '^(portable|msix|appx|wix|msi)( \(zip\))?$') { return }
+  if ($kind -notin 'exe','inno','nullsoft','burn') { return "unverified installer type $kind" }
+  $stage = Join-Path $S ([guid]::NewGuid().ToString())
+  New-Item -ItemType Directory -Path $stage | Out-Null
+  try {
+    Winget download @query --download-directory $stage --skip-dependencies --accept-package-agreements --accept-source-agreements | Out-Null
+    $files = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.exe')
+    if ($files.Count -ne 1) { throw 'expected one executable installer' }
+    if (Get-ChildItem -LiteralPath $stage -File -Filter '*.yaml' | Select-String -SimpleMatch '--internal-install' -Quiet) { return 'self-installer' }
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($files[0].FullName))
+    try {
+      if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'invalid DOS header' }
+      $reader.BaseStream.Position = 0x3c
+      $pe = $reader.ReadUInt32()
+      $reader.BaseStream.Position = $pe
+      if ($reader.ReadUInt32() -ne 0x4550) { throw 'invalid PE header' }
+      # Subsystem is 68 bytes into both PE32 and PE32+ optional headers.
+      $reader.BaseStream.Position = $pe + 24 + 68
+      $subsystem = $reader.ReadUInt16()
+      if ($subsystem -eq 3) { return 'console installer' }
+      if ($subsystem -ne 2) { return "unverified PE subsystem $subsystem" }
+    } finally { $reader.Dispose() }
+  } finally { Remove-Tree $stage }
+}
+function Stop-Relaunch($rows,$since,$key) {
+  foreach ($row in $rows) {
+    try {
+      $p = Get-Process -Id $row.ProcessId -ErrorAction SilentlyContinue
+      if (-not $p) { continue }
+      $null = $p.Handle
+      if ($p.StartTime.ToUniversalTime() -lt $since -or $p.Path -ne $row.ExecutablePath -or
+          $p.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $p.SessionId -eq 0) { continue }
+      $p.Kill()
+      Once "relaunch $key" "$key stopped post-install relaunch: $($row.Name)"
+    } catch { Once "relaunch error $key" "$key could not stop post-install relaunch: $_" }
+  }
+}
+function Winget-Apply($options,$dir,$key) {
+  $prefix = $dir.TrimEnd('\') + '\'
+  $since = [datetime]::UtcNow
+  $failure = $null
+  try { Winget @options | Out-Null } catch {
+    if ("$_" -match 'installer overrun') { throw }
+    $failure = $_
+  }
+  try {
+    $rows = Get-CimInstance Win32_Process | Where-Object {
+      $_.ExecutablePath -and ($_.ExecutablePath.StartsWith($prefix,'OrdinalIgnoreCase') -or $_.ExecutablePath -eq $dir)
+    }
+    Stop-Relaunch $rows $since $key
+  } catch { Once "relaunch error $key" "$key cannot check post-install relaunch: $_" }
+  if ($failure) { throw $failure }
+}
+function Winget-Busy($id) {
+  $app = ($id -replace '\.EXE$' -split '\.')[-1]
+  $names = @($app, ($app -replace '(Desktop|Studio)$'))
+  $names += switch -Regex ($id) {
+    '^Microsoft.Edge$' { 'msedge' }
+    '^Microsoft.Teams$' { 'ms-teams' }
+    'AndroidCLI' { 'adb' }
+    'GitHub.cli' { 'gh' }
+    'ripgrep' { 'rg' }
+    '7zip' { '7z'; '7zFM' }
+    'VisualStudio' { 'devenv'; 'msbuild' }
+    'Temurin|Oracle\.JDK' { 'java'; 'javaw'; 'javac' }
+    '^Google\.AndroidStudio$' { 'studio' }
+    '^Autodesk\.Fusion$' { 'Fusion360'; 'FusionLauncher' }
+    'auth-desktop' { 'ente' }
+  }
+  foreach ($p in Get-Process) {
+    if ($id -in $pythonPackages) {
+      if ($p.ProcessName -match '^(pyw?|pythonservice|pythonw?([0-9._-].*)?)$') { return $true }
+      foreach ($module in $p.Modules) {
+        if ($module -and $module.ModuleName -match '^python\d+.*\.dll$') { return $true }
+      }
+    }
+    if ($p.ProcessName -in $names -or ($p.ProcessName -replace '(32|64)$') -in $names) { return $true }
+  }
+  return $false
+}
+function Python-Location($id) {
+  $paths = if ($id -eq 'Python.Launcher') {
+    # The machine-wide launcher lives alongside unrelated Windows executables.
+    "$env:WINDIR\py.exe", "$env:LOCALAPPDATA\Programs\Python\Launcher\py.exe" | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+  } else {
+    $version = $id.Substring('Python.Python.'.Length)
+    foreach ($hive in 'HKLM:', 'HKCU:') {
+      $key = Get-Item -LiteralPath "$hive\Software\Python\PythonCore\$version\InstallPath" -ErrorAction SilentlyContinue
+      if ($key) {
+        $path = $key.GetValue('')
+        if ($path -match '^[a-z]:\\' -and (Test-Path -LiteralPath "$path\python.exe" -PathType Leaf)) { $path.TrimEnd('\') }
+      }
+    }
+  }
+  $unique = @($paths | Sort-Object -Unique)
+  if ($unique.Count -eq 1) { $unique[0] }
+}
+function Python-Patch($id,$old,$new) {
+  if ($old -notmatch '^(\d+\.\d+)\.\d+$') { return }
+  $minor = $Matches[1]
+  if ($id -ne 'Python.Launcher' -and $id -ne "Python.Python.$minor") { return }
+  $patch = '^' + [regex]::Escape($minor) + '\.\d+$'
+  if ($new -match $patch -and (Newer $new $old)) { return $new }
+  Winget show --id $id --exact --versions --source winget --disable-interactivity |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ -match $patch -and (Newer $_ $old) } |
+    Sort-Object { [version]$_ } -Descending | Select-Object -First 1
+}
+function Check-SshLogin {
+  if ($env:UPDATE_PM_HOST -notmatch '^ssh://([a-z0-9][a-z0-9_.-]*)$') { throw 'missing SSH probe relay' }
+  $relay = $Matches[1]; $target = $env:COMPUTERNAME.ToLowerInvariant()
+  if ($target -notmatch '^[a-z0-9][a-z0-9-]*$') { throw 'invalid SSH return host' }
+  # Use the inbox client, independent of the upgraded package, and never reuse a control socket.
+  $flags = @('-n','-T','-oBatchMode=yes','-oControlPath=none','-oStrictHostKeyChecking=yes','-oUpdateHostKeys=no','-oConnectTimeout=10')
+  $out = [IO.Path]::GetTempFileName()
+  try {
+    $probe = Start-Process "$env:WINDIR\System32\OpenSSH\ssh.exe" -NoNewWindow -PassThru `
+      -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'hostname')) -RedirectStandardOutput $out
+    $null = $probe.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
+    if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'SSH login timed out' }
+    $probe.WaitForExit()
+    if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login did not reach this host' }
+  } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
+}
+# These functions also run in the detached SYSTEM task, without a profile or relay credentials.
+function Ssh-Rules {
+  $ids = @{}
+  foreach ($filter in Get-NetFirewallPortFilter) {
+    if ($filter.Protocol -notin 'TCP','6','Any') { continue }
+    foreach ($port in $filter.LocalPort) {
+      if ($port -eq '22' -or ($port -match '^(\d+)-(\d+)$' -and [int]$Matches[1] -le 22 -and [int]$Matches[2] -ge 22)) {
+        $ids[$filter.InstanceID] = $true
+      }
+    }
+  }
+  foreach ($app in Get-NetFirewallApplicationFilter) {
+    if ($app.Program -match '(^|\\)sshd\.exe$') { $ids[$app.InstanceID] = $true }
+  }
+  foreach ($rule in Get-NetFirewallRule -Direction Inbound) {
+    if ($ids[$rule.InstanceID] -or $rule.DisplayName -eq 'OpenSSH SSH Server Preview (sshd)') {
+      $remote = ($rule | Get-NetFirewallAddressFilter).RemoteAddress | Sort-Object
+      [pscustomobject]@{ Name=$rule.Name; Enabled=($rule.Enabled -eq 'True'); Allow=($rule.Action -eq 'Allow');
+        Scope="$($rule.Action):$($rule.Profile):$($remote -join ',')" }
+    }
+  }
+}
+function Restore-SshRules($root) {
+  $saved = Get-Content "$root\pending.json" -Raw | ConvertFrom-Json
+  $expected = @{}
+  foreach ($rule in $saved.rules) { if ($rule.Enabled) { $expected[$rule.Name] = $rule.Scope } }
+  $current = @(Ssh-Rules)
+  foreach ($rule in $current) {
+    if ($rule.Enabled -and $rule.Allow -and $expected[$rule.Name] -ne $rule.Scope) {
+      Disable-NetFirewallRule -Name ([WildcardPattern]::Escape($rule.Name))
+    }
+  }
+  foreach ($rule in $current) {
+    if (-not $rule.Enabled -and $expected[$rule.Name] -eq $rule.Scope) {
+      Enable-NetFirewallRule -Name ([WildcardPattern]::Escape($rule.Name))
+    }
+  }
+  $actual = @(Ssh-Rules | Where-Object Enabled)
+  if ($actual.Count -ne $expected.Count -or @($actual | Where-Object { $expected[$_.Name] -ne $_.Scope }).Count) {
+    throw 'OpenSSH firewall differs from pre-install snapshot'
+  }
+}
+function Ssh-AclMatches($path,$security) {
+  $actual = Get-Acl -LiteralPath $path
+  $sid = [Security.Principal.SecurityIdentifier]
+  $section = [Security.AccessControl.AccessControlSections]::Access
+  $actual.GetOwner($sid) -eq $security.GetOwner($sid) -and
+    $actual.AreAccessRulesProtected -eq $security.AreAccessRulesProtected -and
+    ($actual.GetSecurityDescriptorSddlForm($section) -creplace '^D:[A-Z]*','') -ceq ($security.GetSecurityDescriptorSddlForm($section) -creplace '^D:[A-Z]*','')
+}
+function Repair-Ssh($root) {
+  $live = "$env:ProgramData\ssh"
+  $changed = $false
+  try {
+    $descriptors = Get-Content "$root\acl.json" -Raw | ConvertFrom-Json
+    foreach ($file in Get-ChildItem -LiteralPath "$root\backup" -File -Force) {
+      if ($file.Name -notmatch '^(sshd_config|administrators_authorized_keys|ssh_host_[a-z0-9_]+_key(\.pub)?)$') { continue }
+      $dest = Join-Path $live $file.Name
+      $security = [Security.AccessControl.FileSecurity]::new()
+      $security.SetSecurityDescriptorSddlForm($descriptors.(".\" + $file.Name))
+      if (-not (Test-Path -LiteralPath $dest) -or (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash -or
+          -not (Ssh-AclMatches $dest $security)) {
+        & "$env:WINDIR\System32\robocopy.exe" "$root\backup" $live $file.Name /COPY:DAT /IS /IT /R:1 /W:1 | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw 'OpenSSH restore copy failed' }
+        Set-Acl -LiteralPath $dest -AclObject $security
+        if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash -or
+            -not (Ssh-AclMatches $dest $security)) { throw 'OpenSSH configuration restore failed' }
+        $changed = $true
+      }
+    }
+  } finally {
+    try { Restore-SshRules $root } finally {
+      Set-Service sshd -StartupType Automatic
+      if ((Get-Service sshd).Status -ne 'Running') { Start-Service sshd } elseif ($changed) { Restart-Service sshd }
+      $service = Get-Service sshd
+      if ($service.Status -ne 'Running' -or $service.StartType -ne 'Automatic') { throw 'sshd not running automatically' }
+    }
+  }
+}
+function Start-SshUpdate($old,$new) {
+  if ($new -notmatch '^\d+(\.\d+){3}$' -or -not (Elevated)) { throw 'requires a numeric MSI release and elevation' }
+  Check-SshLogin
+  $hosts = @(X paseo.cmd host ls --json | Out-String | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object enabled)
+  if (-not $hosts.Count -or @($hosts | Where-Object status -ne 'online').Count) { throw 'Paseo hosts not online before switch' }
+  $rules = @(Ssh-Rules)
+  if (-not @($rules | Where-Object { $_.Enabled -and $_.Allow }).Count) { throw 'missing scoped SSH firewall rules' }
+  $acl = [Security.AccessControl.DirectorySecurity]::new()
+  $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
+  if (-not (Test-Path $sshRoot)) { [IO.Directory]::CreateDirectory($sshRoot,$acl) | Out-Null }
+  Assert-Tree $sshRoot
+  Set-Acl -LiteralPath $sshRoot -AclObject $acl
+  if (Test-Path "$sshRoot\pending.json") { throw 'verification pending' }
+  $stage = "$sshRoot\download"
+  if (Test-Path $stage) { Remove-Tree $stage }
+  Winget download --id $sshPackage --exact --version $new --source winget --download-directory $stage --skip-dependencies --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
+  $msi = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.msi')
+  if ($msi.Count -ne 1) { throw 'expected one OpenSSH MSI' }
+  $signature = Get-AuthenticodeSignature -LiteralPath $msi[0].FullName
+  if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') { throw 'invalid OpenSSH publisher' }
+  Move-Item -LiteralPath $msi[0].FullName -Destination "$sshRoot\install.msi" -Force
+  $live = "$env:ProgramData\ssh"
+  foreach ($file in 'sshd_config','administrators_authorized_keys','ssh_host_*_key') {
+    if (-not (Test-Path "$live\$file" -PathType Leaf)) { throw "missing $file" }
+  }
+  Assert-Tree $live
+  # Archive security descriptors separately: even public files must stay private in the backup.
+  if (Test-Path "$sshRoot\backup") { Remove-Tree "$sshRoot\backup" }
+  $descriptors = @{}
+  foreach ($item in @(Get-Item $live) + @(Get-ChildItem $live -Recurse -Force)) {
+    $descriptors['.' + $item.FullName.Substring($live.Length)] = (Get-Acl -LiteralPath $item.FullName).Sddl
+  }
+  $descriptors | ConvertTo-Json | Set-Content "$sshRoot\acl.json" -Encoding UTF8
+  & "$env:WINDIR\System32\robocopy.exe" $live "$sshRoot\backup" /E /COPY:DAT /XJ /R:1 /W:1 /XD logs /XF sshd.pid | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw 'OpenSSH backup failed' }
+  foreach ($file in Get-ChildItem $live -File -Force | Where-Object Name -ne sshd.pid) {
+    if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath "$sshRoot\backup\$($file.Name)").Hash) { throw 'OpenSSH backup mismatch' }
+  }
+  $worker = @'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+if (-not (Test-Path "$root\pending.json")) { exit 1 }
+try {
+  $p = Start-Process "$env:WINDIR\System32\msiexec.exe" -WindowStyle Hidden -ArgumentList '/i',('"' + $root + '\install.msi"'),'/qn','/norestart' -PassThru -Wait
+  Set-Content "$root\exit" $p.ExitCode
+} finally { Repair-Ssh $root }
+'@
+  $helpers = foreach ($fn in 'Ssh-Rules','Restore-SshRules','Ssh-AclMatches','Repair-Ssh') {
+    "function $fn {" + (Get-Item "Function:\$fn").Definition + "}"
+  }
+  Set-Content "$sshRoot\install.ps1" ($helpers + $worker)
+  $action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $sshRoot + '\install.ps1"')
+  Register-ScheduledTask -TaskName $sshTask -User SYSTEM -RunLevel Highest -Action $action -Force | Out-Null
+  if ((Stopped) -or (Restart-Window)) { return }
+  Remove-Item "$sshRoot\exit","$sshRoot\restarted" -ErrorAction SilentlyContinue
+  Set-Content "$St\winget.$sshPackage.prior" $old
+  Log "OpenSSH $old -> $new detached; MSI rollback is impossible"
+  @{old=$old; new=$new; rules=$rules; hosts=@($hosts.registrationId)} | ConvertTo-Json -Depth 4 | Set-Content "$sshRoot\pending.tmp"
+  Move-Item "$sshRoot\pending.tmp" "$sshRoot\pending.json"
+  Start-ScheduledTask -TaskName $sshTask
+}
+function Verify-SshUpdate {
+  $pending = "$sshRoot\pending.json"
+  if (-not (Test-Path $pending)) { return }
+  $task = Get-ScheduledTask -TaskName $sshTask -ErrorAction SilentlyContinue
+  if ($task -and $task.State -in 'Running','Queued') {
+    if (-not (Recent $pending 600)) { Once "ssh overrun $((Get-Content $pending -Raw | ConvertFrom-Json).new)" 'OpenSSH MSI overrun; task left running' }
+    return
+  }
+  $saved = Get-Content $pending -Raw | ConvertFrom-Json
+  $key = "winget $sshPackage $($saved.new)"
+  try {
+    Repair-Ssh $sshRoot
+    $probeFailed = $false
+    try { Check-SshLogin } catch {
+      $retry = "$sshRoot\restarted"
+      if (-not (Test-Path $retry)) {
+        [IO.File]::WriteAllText($retry, '')
+        Restart-Service sshd
+        try { Check-SshLogin } catch { $probeFailed = $true }
+      } else { $probeFailed = $true }
+    }
+    $online = { @(X paseo.cmd host ls --json | Out-String | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object status -eq 'online' | Select-Object -ExpandProperty registrationId) }
+    $connected = try { & $online } catch { @() }
+    if (@($saved.hosts | Where-Object { $_ -notin $connected }).Count) {
+      try { Daemon-Stop } finally { Daemon-Start }
+      Daemon-Ok
+      $connected = & $online
+      if (@($saved.hosts | Where-Object { $_ -notin $connected }).Count) { throw 'Paseo tunnels offline after daemon restart' }
+    }
+    if ($probeFailed) { throw 'fresh SSH login failed after one sshd restart' }
+    $code = Get-Content "$sshRoot\exit"
+    if ($code -in 3010,1641) { throw 'OpenSSH requires reboot review' }
+    if ($code -ne '0') { throw 'MSI did not report success' }
+    Winget-Check $sshPackage $saved.new $null
+    Log "$key verified fresh login and Paseo tunnels"
+  } catch {
+    Add-Content "$St\failed" $key
+    Once $key "$key verification failed: $_; use RustDesk for recovery, MSI rollback impossible"
+  }
+  Remove-Item -LiteralPath $pending
+  if ($task) { Unregister-ScheduledTask -TaskName $sshTask -Confirm:$false }
+}
+function Winget-Locations($lines) {
+  $locations = @{}; $id = $null
+  foreach ($line in $lines) {
+    if ($line -match '^\(\d+/\d+\) .+ \[([^\]]+)\]$') {
+      $id = $Matches[1]
+      if ($locations.ContainsKey($id)) { $locations[$id] = $null; $id = $null }
+      else { $locations[$id] = $null }
+    } elseif ($id -and $line -match '^Installed Location: ([A-Za-z]:\\.+)$') {
+      $locations[$id] = $Matches[1]
+    }
+  }
+  $locations
+}
+function Winget-Check($id,$version,$dir,[bool]$restore=$false) {
+  $rows = @(Winget-Rows (Winget list --id $id --exact --source winget --disable-interactivity))
+  if ($rows.Count -ne 1 -or $rows[0].Id -ne $id -or $rows[0].Old -eq 'Unknown') { throw "cannot verify $id" }
+  $item = $rows[0]
+  if ($restore) {
+    if ($item.Old -ne $version) { throw "prior version not installed: $id" }
+  } elseif ($item.New -and ($id -ne 'Python.Launcher' -or (Python-Patch $id $item.Old $item.New))) {
+    throw "upgrade still available for $id"
+  }
+  if ($id -like 'Python.Python.*') { X "$dir\python.exe" -I -S -c 'import ssl, sqlite3' | Out-Null }
+  if ($id -eq 'Paseo.Paseo' -and (Paseo-DesktopVersion) -ne $version) { throw 'Paseo executable version mismatch' }
+}
+function Paseo-DesktopVersion {
+  $files = @(Get-Item -LiteralPath "$LA\Programs\Paseo\Paseo.exe","$env:ProgramFiles\Paseo\Paseo.exe" -ErrorAction SilentlyContinue)
+  if ($files.Count -ne 1 -or $files[0].VersionInfo.ProductVersion -notmatch '^(\d+\.\d+\.\d+)(?:\.0)?$') { throw 'ambiguous Paseo install' }
+  $Matches[1]
+}
+function Winget-Sweep {
+  $script:sweepTarget = 'inventory'
+  $stamp = "$St\winget.check"
+  if ($Mode -eq 'run') {
+    if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
+    [IO.File]::WriteAllText($stamp, '')
+  }
+  $lines = Winget upgrade --source winget --disable-interactivity
+  if ($lines -match '^No (available upgrade|applicable update)') { return }
+  $rows = Winget-Rows $lines
+  if ($Mode -eq 'run') { $locations = Winget-Locations (Winget list --upgrade-available --details --source winget --disable-interactivity) }
+  foreach ($row in ($rows | Sort-Object { $_.Id -eq $sshPackage })) {
+    $id=$row.Id; $old=$row.Old; $new=$row.New; $hold=Winget-Hold $id
+    if ($id -eq 'MSYS2.MSYS2') { continue }
+    if ($row.Explicit -and -not $hold -and $id -ne 'Google.AndroidStudio') { $hold='installer review' }
+    if ($id -in $pythonPackages) {
+      try { $new = Python-Patch $id $old $new } catch {
+        if ($Mode -eq 'run') { Once "patch $id $old" "Cannot determine $id patch for $old" }; continue
+      }
+      if (-not $new) { continue }
+    }
+    if ($Mode -eq 'plan') { "$id $old -> $new $hold"; continue }
+    if ((Stopped) -or (Restart-Window)) { return }
+    $key = "winget $id $new"
+    $script:sweepTarget = "$id $new"
+    if ($hold -in 'hardware','self-installer','installer review','shared runtime (reboot review)') { Once $key "$id $new staged for $hold" }
+    if ($hold -or (Has "$St\failed" $key) -or $old -eq 'Unknown' -or -not $new) { continue }
+    if ($id -eq $sshPackage) {
+      try { Start-SshUpdate $old $new } catch {
+        if (-not (Test-Path "$sshRoot\pending.json")) { Once "stage $key" "OpenSSH staging: $_" }
+      }
+      return
+    }
+    try {
+      $dir = $locations[$id]
+      if (-not $dir -and $id -in $pythonPackages) { $dir = Python-Location $id }
+      $busy = (Winget-Busy $id) -or ($dir -and (In-Use $dir))
+    } catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
+    if ($id -in $pythonPackages) {
+      $counter = "$St\$id.busy"
+      if ($busy) {
+        Add-Content $counter $new
+        if (@(Get-Content $counter -Tail 4 | Where-Object { $_ -eq $new }).Count -eq 4) {
+          Once "busy $key" "$id $new deferred for four sweeps; schedule an idle patch window"
+        }
+      } else { Remove-Item $counter -ErrorAction SilentlyContinue }
+    }
+    $type = if ($id -eq 'Python.Launcher' -and $dir -like '*\py.exe') { 'Leaf' } else { 'Container' }
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType $type)) {
+      Once "location $key" "$id $new skipped: unknown InstallLocation"; continue
+    }
+    if ($busy) { Log "$id busy"; continue }
+    if ($id -eq 'Paseo.Paseo') {
+      try { $old = Paseo-DesktopVersion } catch { Once $key 'Cannot read Paseo desktop version'; continue }
+      if (-not (Newer $new $old)) { continue }
+    }
+    if ($new -match '(alpha|beta|preview|nightly|insider|[-.]rc\d*)') { continue }
+    if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Once $key "$id $new needs version review"; continue }
+    # Never use a shared installation root as a process termination boundary.
+    if ($dir.TrimEnd('\') -in @($env:WINDIR,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:USERPROFILE,$LA,"$LA\Programs",$env:APPDATA,$env:ProgramData) -or $dir -match '^[a-z]:\\+$') {
+      Once "location $key" "$id $new skipped: shared InstallLocation"; continue
+    }
+    try { $review = Winget-Review $id $new }
+    catch { Once "inspect installer $key" "$key staged: $_"; continue }
+    if ($review) { Once $key "$key staged: $review"; continue }
+    $options = @('--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
+    if ((Stopped) -or (Restart-Window)) { return }
+    try { if ((Winget-Busy $id) -or (In-Use $dir)) { continue } }
+    catch { Once "inspect $key" "$id $new deferred: busy check failed: $_"; continue }
+    Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
+    try {
+      Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key
+      Winget-Check $id $new $dir; Log "$id $old -> $new ok"
+    } catch {
+      Log "$key failed: $_"
+      if ("$_" -match 'installer overrun|timed out|1618\b') { throw "$key $_" }
+      if ("$_" -match 'reboot|restart required|3010\b|sign.in|licen[cs]e|elevation|UAC|interactive install') {
+        Add-Content "$St\failed" $key
+        Once $key "$id $new needs installer review: $_ (prior --version $old)"; continue
+      }
+      Add-Content "$St\failed" $key
+      try {
+        if ((Winget-Busy $id) -or (In-Use $dir)) { throw 'busy' }
+        try { Winget-Check $id $old $dir $true } catch {
+          if ("$_" -match 'timed out') { throw }
+          $review = Winget-Review $id $old
+          if ($review) { throw "rollback staged: $review" }
+          if ((Winget-Busy $id) -or (In-Use $dir)) { throw 'busy' }
+          Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key
+          Winget-Check $id $old $dir $true
+        }
+        Once $key "$id $new failed; verified prior $old"
+      } catch { if ("$_" -match 'installer overrun') { throw }; Once $key "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
+    }
+  }
+}
+
 function Update-One {
   $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
   if (Recent $retry 21600) { return }
@@ -602,6 +1210,12 @@ function Update-One {
   } catch { Say "$name updated but retention failed: $_" }
 }
 
+if ($Mode -eq 'run' -and (Elevated) -and (Test-Path "$sshRoot\pending.json")) {
+  if (Restart-Window) { exit 0 }
+  Verify-SshUpdate
+  Flush
+  if (Test-Path "$sshRoot\pending.json") { exit 0 }
+}
 foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
   $t = Get-Variable $name -ValueOnly; $c = try { "$(& $t.cur)".Trim() } catch { '' }; if (-not $c) { continue }
@@ -616,6 +1230,13 @@ if ($Mode -eq 'run') {
     try { Check-NodeRuntime } catch { Log 'Node runtime alert state unavailable' }
   }
   if (-not $Only.Count -or $Only -contains 'codex') { Check-CodexParity }
-  Reload-Idle; Flush
+  if (-not $Only.Count -or @($Only | Where-Object { $_ -notin 'winget','msys2' }).Count) { Reload-Idle }
 }
+if ((-not $Only.Count -or $Only -contains 'winget') -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+  try { Winget-Sweep } catch { if ($Mode -eq 'run') { Sweep-Failure WinGet $_ } else { throw } }
+}
+if (-not $Only.Count -or $Only -contains 'msys2') {
+  try { Msys-Sweep } catch { if ($Mode -eq 'run') { Sweep-Failure MSYS2 $_ } else { throw } }
+}
+if ($Mode -eq 'run') { Flush }
 exit 0
