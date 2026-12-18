@@ -984,23 +984,31 @@ export default function contribute(server: PluginServerContext, openClient: () =
   // Re-arm from disk on startup and on the existing sweep. The bundled legacy client
   // cannot advertise agent steer support, so use the installed CLI for this control message.
   const wakeDir = join(homedir(), '.local/state/pi-wakes');
-  let wakeTimer: NodeJS.Timeout | undefined, lastWake = 0;
+  let wakeTimer: NodeJS.Timeout | undefined;
+  const lastWake = new Map<string, number>();
   function armWake() {
     clearTimeout(wakeTimer);
     if (stopped || orphaned() || !existsSync(wakeDir)) return;
-    try {
-      const file = readdirSync(wakeDir).find(name => /^[\da-f-]{36}\.json$/i.test(name));
-      if (!file) return;
-      const id = file.slice(0, -5), flag = join(wakeDir, 'batchAgentId');
-      const { nonce, due, rows } = JSON.parse(readFileSync(join(wakeDir, file), 'utf8'));
-      const drain = (!existsSync(flag) || readFileSync(flag, 'utf8').trim() !== id) && rows.some((row: {retry?: number}) => !row.retry);
-      const delay = Math.max(drain ? 0 : due, lastWake + 30_000) - Date.now();
-      if (delay > 0) { wakeTimer = setTimeout(armWake, delay); return; }
-      lastWake = Date.now();
-      execFile('paseo', ['send', '--host', resolveDaemonTarget(), '--behavior', 'steer', '--no-wait', id, nonce], {
-        env: { ...process.env, PASEO_AGENT_ID: 'pi-wake' }, timeout: 20_000,
-      }, error => { if (error) failed('wake-send-failed', error); });
-    } catch (error) { failed('wake-read-failed', error); }
+    let next = Infinity;
+    let enabled = '', names: string[] = [];
+    try { enabled = readFileSync(join(wakeDir, 'batchAgentId'), 'utf8').trim(); } catch {}
+    try { names = readdirSync(wakeDir); } catch (error) { failed('wake-read-failed', error); return; }
+    for (const name of names) {
+      if (!/^[\da-f-]{36}\.json$/i.test(name)) continue;
+      const id = name.slice(0, -5);
+      try {
+        const { nonce, due, rows } = JSON.parse(readFileSync(join(wakeDir, name), 'utf8'));
+        if (typeof nonce !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(nonce)) continue;
+        const drain = enabled !== id && rows.some((row: {retry?: number}) => !row.retry);
+        const delay = Math.max(drain ? 0 : due, (lastWake.get(id) ?? 0) + 30_000) - Date.now();
+        if (delay > 0) { next = Math.min(next, delay); continue; }
+        lastWake.set(id, Date.now());
+        execFile('paseo', ['send', '--host', resolveDaemonTarget(), '--behavior', 'steer', '--no-wait', id, nonce], {
+          env: { ...process.env, PASEO_AGENT_ID: 'pi-wake' }, timeout: 20_000,
+        }, error => { if (error) failed('wake-send-failed', error); });
+      } catch (error) { failed('wake-read-failed', error); }
+    }
+    if (next < Infinity) wakeTimer = setTimeout(armWake, next);
   }
 
   async function sweep() {

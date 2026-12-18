@@ -1,7 +1,7 @@
 // Router protocol metadata and an explicit, catalog-checked service tier (Fast/Standard/Ultrafast).
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, renameSync, unlinkSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, renameSync, rmSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -2102,9 +2102,16 @@ function batchWakes(pi, record) {
     catch { return false; }
   }
   if (!existsSync(file) && !enabled()) return;
-  const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { rows: [] };
+  const alive = pid => { try { return process.kill(pid, 0) || true; } catch (error) { return error.code === 'EPERM'; } };
+  function read() {
+    if (!existsSync(file)) return { rows: [] };
+    try { return JSON.parse(readFileSync(file, 'utf8')); }
+    catch { renameSync(file, file + '.corrupt.' + Date.now()); return { rows: [] }; }
+  }
+  const foreign = state => state.owner && state.owner !== process.pid && alive(state.owner);
   function save(state) {
-    if (!state.rows.length) return unlinkSync(file);
+    if (!state.rows.length) return rmSync(file, { force: true });
+    state.owner = process.pid;
     state.due = Math.min(...state.rows.map(row => row.retry ?? row.at + 600_000));
     const tmp = file + '.' + randomUUID();
     writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx', flush: true });
@@ -2127,7 +2134,7 @@ function batchWakes(pi, record) {
   // message_end precedes Pi persistence. Confirm only user entries already appended by SessionManager.
   function reconcile(ctx) {
     const state = read();
-    if (state.rows.some(row => row.retry)) {
+    if (!foreign(state) && state.rows.some(row => row.retry)) {
       const sent = state.rows.filter(row => row.retry);
       for (const { message } of ctx.sessionManager.getEntries().reverse()) {
         if (message?.role !== 'user' || !Array.isArray(message.content)) continue;
@@ -2139,6 +2146,7 @@ function batchWakes(pi, record) {
       const pending = state.rows.filter(row => !row.confirmed);
       if (pending.length !== state.rows.length) save({ ...state, rows: pending });
       state.rows = pending;
+      state.due = Math.min(...pending.map(row => row.retry ?? row.at + 600_000));
     }
     return state;
   }
@@ -2146,6 +2154,7 @@ function batchWakes(pi, record) {
   pi.on('input', (event, ctx) => {
     const on = enabled();
     const state = reconcile(ctx), now = Date.now(), parts = frames(event.text);
+    if (foreign(state) || (!parts && event.text.startsWith('/'))) return;
     const control = p => p.source === 'pi-wake' && /^[a-f0-9-]{36}$/.test(p.body);
     const incoming = parts?.filter(p => !control(p));
     if (parts && !incoming.length && !parts.some(p => p.body === state.nonce)) return { action: 'handled' };
@@ -2153,7 +2162,7 @@ function batchWakes(pi, record) {
     const trigger = !parts ? 'human/mixed' : flag || (!on ? 'off' : state.due <= now ? 'deadline' : null);
     if (!on && !state.rows.length && incoming?.length) return;
     for (const part of incoming ?? []) {
-      if (state.rows.some(row => row.id === part.id)) continue;
+      if (state.rows.some(row => row.id === part.id && row.text === part.text)) continue;
       state.rows.push({ id: part.id, text: part.text, at: now, images: part === incoming[0] ? event.images : undefined });
     }
     if (!trigger) {
