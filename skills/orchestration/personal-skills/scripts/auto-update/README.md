@@ -86,8 +86,10 @@ and use the service's own restart procedure only when idle. A different copy is 
   Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown
   Node versions still trigger alerts.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
-  PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
-  use. Inherited environments, environment files, shell expansion and wrapper contents are not inspected.
+  PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. PATH `npm` and `npx`
+  bindings are classified by `node` on that same PATH. The npm package version is for logging only.
+  A PATH match does not prove use. Inherited environments, environment files, shell expansion and wrapper
+  contents are not inspected.
 - Windows compares `node.exe` start time with the last recorded Node MSI install or rollback completion and
   image creation/write times. This is only a hint: out-of-band replacements can preserve timestamps, and
   processes started during installation may already use the new image. For alternate process images on fixed
@@ -154,7 +156,11 @@ $channel = 'Microsoft-Windows-NetworkProfile/Operational'
 $logInfo = Get-WinEvent -ListLog $channel -ErrorAction SilentlyContinue
 if ($logInfo -and $logInfo.IsEnabled) {
   $query = "<QueryList><Query Id='0' Path='$channel'><Select Path='$channel'>*[System[EventID=10000]]</Select></Query></QueryList>"
-  $t += New-CimInstance -ClientOnly -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_TaskEventTrigger -Property @{ Enabled = $true; Subscription = $query }
+  $cls = Get-CimClass -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_TaskEventTrigger
+  $e = New-CimInstance -CimClass $cls -ClientOnly
+  $e.Enabled = $true
+  $e.Subscription = $query
+  $t += $e
 }
 $settings = $task.Settings
 $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew).MultipleInstances

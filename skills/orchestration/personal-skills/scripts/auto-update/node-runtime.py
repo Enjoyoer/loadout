@@ -1,5 +1,6 @@
 """Read-only Unix Node inventory. Emit identifiers and fixed reasons, never job data."""
 from functools import lru_cache
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -36,6 +37,20 @@ def package_version(path):
         return version(match[1]) if match else None
     except (OSError, ValueError):
         return UNREADABLE
+
+
+def npm_version(entry):
+    try:
+        package = entry.resolve(strict=True).parent.parent / 'package.json'
+        with open(package, 'rb', opener=no_links) as stream:
+            if stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                data = json.loads(stream.read(524288))
+                number = data.get('version') if isinstance(data, dict) else None
+                if isinstance(number, str) and version(number):
+                    return number
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return 'unknown'
 
 
 class Inventory:
@@ -121,6 +136,16 @@ class Inventory:
                     except PermissionError:
                         self.issues.add('inspection incomplete')
 
+    def path_cli_reason(self, who, name, entry, search):
+        node = lookup('node', search)
+        if not node:
+            return 'unresolved Node'
+        label = f'{who}: PATH {name} (npm {npm_version(entry)})'
+        if node.samefile(self.node):
+            print(f'Node: {label}: managed Node, informational', file=self.log)
+            return None
+        return self.alternate_reason(label, node)
+
     def binding(self, label, program, search):
         # A wrapper (including Python) can spawn either tool. Inspect explicit PATH
         # even when the wrapper itself isn't Node; do not open the wrapper.
@@ -139,6 +164,10 @@ class Inventory:
                     continue
                 if not found or not executable(found):
                     reason = 'unresolved'
+                elif not pinned and name in ('npm', 'npx'):
+                    reason = self.path_cli_reason(who, name, found, search)
+                    if not reason:
+                        continue
                 elif found.samefile(expected):
                     continue
                 else:
