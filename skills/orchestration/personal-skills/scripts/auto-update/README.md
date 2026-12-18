@@ -5,7 +5,7 @@ tool it compares the installed version with the latest, keeps the replaced versi
 health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
 version, and nothing on success. A version that failed is not tried again; the next release is.
 
-Every run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
+Except for a single Homebrew selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
 Busy agents, including those with running background jobs, wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
@@ -25,13 +25,21 @@ weekdays 08:00 to 09:30 America/New_York.
 | mcporter | npm | private npm prefixes in `~/.local/share/loadout/mcporter/v<version>`, switch `current` (plain version text) after staging | `--version` |
 | Bitwarden CLI (macOS, npm global) | npm | package directory and CLI link | `--version` |
 | uv (Linux, pipx default location) | PyPI | pipx environment | uv and uvx versions |
-| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
+| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | public stable version matched against the signed Homebrew index | previous kegs, exact link targets and npm tree | active keg linkage, Node/npm/npx versions for Node, Pi credential if configured |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
+
+Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
+skips Homebrew kegs. Keep `brew.rb` beside `update.sh`: it runs with Homebrew's Ruby and requires the signed packages API.
+Only new stable bottles and their private runtime dependencies are eligible. Pins, shared consumers, ambiguous or
+unhealthy baselines, already-present destination kegs, services and unsupported post-install work (including Python
+setup) block the switch. Node's npm tree is handled explicitly. No force-link, cleanup or unpin is attempted.
+A failed switch restores once and checks the restored kegs. An incomplete recovery leaves `backup/brew.<formula>/pending`
+and blocks another switch for that formula.
 
 The CLIProxyAPI fork keeps its local catalog edits: rows the old version's catalog files had and the new ones lack are
 added back after the restart. A patch that no longer applies to a new tag reports once that the fork needs a rebase.

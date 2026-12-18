@@ -66,6 +66,17 @@ update() {
   log "$t installed=$cur latest=${new:-?}"
   if [[ -z $new ]] || ! newer "$new" "$cur" || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
+  if [[ $f == brew ]]; then
+    # Keep the link journal and health check in the same process as the switch.
+    step brew_apply "$cur" "$new"; rc=$?
+    local result; result=$(tail -1 "$LOG" | cut -c1-200)
+    case $rc in
+      0) log "$t $cur -> $new ok" ;;
+      10|11) echo "$t $new" >> "$ST/failed"; say "$t $new: $result" ;;
+      *) once "stage $t $new" "$t $new not installed: $result" ;;
+    esac
+    return 0
+  fi
   step "${f}_stage" "$cur" "$new"; rc=$?
   if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; return 0; fi  # a long build
@@ -174,20 +185,20 @@ uv_apply() { pipx install --force "uv==$2"; }
 uv_ok() { [[ $(uv_cur) == "$1" ]]; [[ $(uv --version | awk '{print $2}') == "$1" ]]; uvx --version >/dev/null; }
 uv_back() { rm -rf "$UVENV"; cp -pR "$B/uv" "$UVENV"; }
 
-# Homebrew formulae (UPDATE_BREW): the previous keg stays in the Cellar as the backup.
-brew_cur() { command -v brew >/dev/null && brew list --formula --versions "$F" | awk '{print $NF}'; }
-brew_new() { curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; }
-brew_stage() { brewup; brew cleanup -q "$F"; }
-brew_apply() { brew upgrade --formula "$F"; }
-# Also the Python the Pi runtime runs its fleet credential with (runtime.json "python"); relink once before failing.
-pi_cred() { local r=$HOME/.local/share/loadout-pi-1.0.0 p; [[ -f $r/runtime.json ]] || return 0
-  p=$(json 'j.python' < "$r/runtime.json"); [[ -x $p ]] && "$p" "$r/credential.py" "$r/runtime.json" >/dev/null 2>&1; }
-brew_ok() {
-  [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null
-  if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
-  pi_cred || { brew link --overwrite "$F" >/dev/null; pi_cred; }
+# The public version is a freshness check, not the authority for the bottle.
+brew_cur() {
+  local p k
+  [[ $F =~ ^[a-z0-9][a-z0-9@+_.-]*$ ]] || return 1
+  p=$(brew --prefix) && k=$(cd -P "$p/opt/$F" && pwd -P) || return 1
+  [[ $k == "$p/Cellar/$F/"* && -f $k/INSTALL_RECEIPT.json ]] && echo "${k##*/}"
 }
-brew_back() { brew uninstall --ignore-dependencies "$F"; brew link "$F"; }
+brew_new() {
+  curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" |
+    HOMEBREW_DEVELOPER=1 brew ruby -e 'j=JSON.parse(STDIN.read); puts j.fetch("versions").fetch("stable") + (j.fetch("revision").zero? ? "" : "_#{j["revision"]}")'
+}
+brew_apply() {
+  HOMEBREW_DEVELOPER=1 brew ruby -- "$(dirname "${BASH_SOURCE[0]}")/brew.rb" "$F" "$1" "$2" "$B/brew.$F"
+}
 
 # Cursor CLI (vm): its installer puts each version in ~/.local/share/cursor-agent/versions and links cursor-agent and
 # agent to it; the previous version stays there as the backup.
@@ -205,7 +216,10 @@ cursor_back() { relink "$CAV/$1/cursor-agent" "$CA"; relink "$CAV/$1/cursor-agen
 NODE=$(command -v node 2>/dev/null); while [[ -L $NODE ]]; do t=$(readlink "$NODE"); [[ $t == /* ]] || t=$(dirname "$NODE")/$t; NODE=$t; done
 NP=${NODE%/bin/node}; NM=$NP/lib/node_modules
 nplat() { node -p '({darwin:"darwin",linux:"linux"})[process.platform]+"-"+process.arch'; }
-node_cur() { [[ -n $NODE ]] && "$NODE" --version | tr -d v; }
+node_cur() {
+  local dir
+  [[ -n $NODE ]] && dir=$(cd -P "${NODE%/*}" && pwd -P) && [[ $dir != */Cellar/* ]] && "$NODE" --version | tr -d v
+}
 node_new() { curl -fsS -m 30 https://nodejs.org/dist/index.json | json 'j.find(r=>r.lts&&!r.version.includes("-")).version.slice(1)'; }
 node_stage() {
   local f; f=node-v$2-$(nplat); [[ -d $S/$f ]] && return 0
@@ -467,12 +481,21 @@ if [[ $MODE == run ]]; then
   echo $$ > "$K/pid"; trap 'rm -rf "$K"' EXIT
   [[ $(wc -c < "$LOG" 2>/dev/null || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
+# An explicit formula selects that keg even when it is not in the scheduler list.
+# Don't run the global npm probe, re-vendor hook or agent reload on a brew-only run.
+BREW_FORMULAE=${UPDATE_BREW:-ripgrep fd bun python@3.14}
+if [[ $# == 1 && ( $1 == brew || $1 == brew.* ) ]]; then
+  [[ $1 == brew ]] || BREW_FORMULAE=${1#brew.}
+  for F in $BREW_FORMULAE; do update brew "brew.$F"; done
+  [[ $MODE == run ]] && flush
+  exit 0
+fi
 update claude; update codex; update pi; update agy
 update mcporter; update uv; update cursor
 if [[ $OS == Darwin ]] && BWROOT=$(npm root -g) && [[ $BWROOT == /*/lib/node_modules ]]; then
   BWPKG=$BWROOT/@bitwarden/cli; update bw
 fi
-for F in ${UPDATE_BREW:-ripgrep fd bun python@3.14}; do update brew "brew.$F"; done
+for F in $BREW_FORMULAE; do update brew "brew.$F"; done
 update node; genui
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
