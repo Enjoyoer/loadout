@@ -96,10 +96,8 @@ function voice(name,call,text){
 }
 const windows=process.platform==='win32';
 const fd=windows?fs.openSync('result.json','wx',0o600):3;
-if(!windows){
-  const pipe=fs.fstatSync(fd);
-  if(!pipe.isSocket()&&!pipe.isFIFO())throw Error('missing result pipe');
-}
+// Without an inherited socket, Node can allocate fd 3 for its own FIFO.
+if(!windows&&!fs.fstatSync(fd).isSocket())throw Error('missing result socket');
 let dispatched=false, adapterError='invalid installation';
 function invoke(){
   const root=path.join(os.homedir(),'.local/share/loadout/mcporter');
