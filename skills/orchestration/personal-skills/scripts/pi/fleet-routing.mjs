@@ -749,7 +749,7 @@ export function redactHandler(record) {
     }
   };
 }
-// Only complete Git file frames. A suffix (including “, done.”), a reset, or
+// Only complete Git file frames. A suffix (including ", done."), a reset, or
 // inconsistent arithmetic ends the run. Keep the original separators on both ends.
 function compactGitProgress(text) {
   const lines = text.split(/(\r\n|[\r\n])/);
@@ -757,7 +757,7 @@ function compactGitProgress(text) {
   function flush() {
     if (first !== undefined && last - first > 2) {
       const omitted = (last - first) / 2 - 1;
-      lines[first + 2] = '[' + omitted + ' progress frames omitted]';
+      lines[first + 2] = `[${omitted} progress frame${omitted === 1 ? '' : 's'} omitted]`;
       lines.fill('', first + 4, last);
     }
     first = undefined;
@@ -781,21 +781,25 @@ function compactGitProgress(text) {
 
 function progressResult(event) {
   const { content, details, structuredContent } = event;
-  if (event.toolName !== 'bash' || event.parentToolCallId || event.isError || structuredContent?.exit_code !== 0
+  if (event.toolName !== 'bash' || event.parentToolCallId || !Number.isInteger(structuredContent?.exit_code)
       || content.length !== 1 || content[0].type !== 'text' || !content[0].text.includes('files:')) return;
   const original = content[0].text;
-  let text = compactGitProgress(original);
-  if (text === original) return;
+  const { output, exit_code } = structuredContent;
+  const status = exit_code === 0 ? '' : '\n\nCommand exited with code ' + exit_code;
+  if (Boolean(event.isError) !== (exit_code !== 0) || !original.endsWith(status)) return;
+  const display = original.slice(0, original.length - status.length);
+  let text = compactGitProgress(display);
+  if (text === display) return;
   // Pi already appends its full-output notice to truncated results. Never save a tail as the full log.
   let path = details?.fullOutputPath;
   if (!path) {
-    if (details?.truncation || details?.fullOutputError || structuredContent.truncated || structuredContent.output !== original) return;
+    if (details?.truncation || details?.fullOutputError || structuredContent.truncated || output !== display) return;
     path = join(tmpdir(), 'pi-bash-' + randomUUID() + '.log');
     text += '\n\n[Full output: ' + path + ']';
-    if (text.length >= original.length) return;
-    writeFileSync(path, original, { flag: 'wx', mode: 0o600 });
+    if (text.length >= display.length) return;
+    writeFileSync(path, output, { flag: 'wx', mode: 0o600 });
   }
-  return { content: [{ ...content[0], text }], details: { ...details, fullOutputPath: path }, structuredContent };
+  return { content: [{ ...content[0], text: text + status }], details: { ...details, fullOutputPath: path }, structuredContent };
 }
 
 function toolResultHandler(pi, record) {
@@ -803,6 +807,7 @@ function toolResultHandler(pi, record) {
   return event => {
     const masked = redact(event);
     const content = masked?.content ?? event.content;
+    if (!Array.isArray(content)) return masked;
     const originalChars = content.reduce((n, part) => n + (part?.type === 'text' ? part.text?.length ?? 0 : 0), 0);
     let enabled = false, compact;
     try {

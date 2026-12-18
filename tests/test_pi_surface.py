@@ -890,16 +890,19 @@ const frames=Array.from({length:45},(_,i)=>frame(Math.ceil((56+i)*1370/100)));
 frames.splice(37,0,frame(1268));
 const tail=frame(1370)+', done.\nwarning: diagnostic\n';
 const output=frames.join('\r')+'\r'+tail;
-const result=(text,exit=0)=>hooks.tool_result({toolName:'bash',content:[{type:'text',text}],isError:exit!==0,
+const status=exit=>exit?'\n\nCommand exited with code '+exit:'';
+const result=(text,exit=0)=>hooks.tool_result({toolName:'bash',content:[{type:'text',text:text+status(exit)}],isError:exit!==0,
   structuredContent:{output:text,exit_code:exit,truncated:false}});
-const compact=result(output);
-const path=compact.details.fullOutputPath;
-try {
-  assert.equal(readFileSync(path,'utf8'),output);
-  assert.equal(compact.content[0].text,frames[0]+'\r[44 progress frames omitted]\r'+frames.at(-1)+'\r'+tail+'\n\n[Full output: '+path+']');
-} finally { unlinkSync(path); }
-assert.equal(result('name percent\n'+frames.map((_,i)=>'row '+i+'%').join('\r')),undefined);
-assert.equal(result(output+'\nCommand exited with code 1',1),undefined);
+for (const exit of [0,1]) {
+  const compact=result(output,exit);
+  const path=compact.details.fullOutputPath;
+  try {
+    assert.equal(readFileSync(path,'utf8'),output);
+    assert.equal(compact.structuredContent.exit_code,exit);
+    assert.equal(compact.content[0].text,frames[0]+'\r[44 progress frames omitted]\r'+frames.at(-1)+'\r'+tail+'\n\n[Full output: '+path+']'+status(exit));
+  } finally { unlinkSync(path); }
+  assert.equal(result('files: name percent\n'+frames.map((_,i)=>'row '+i+'%').join('\r'),exit),undefined);
+}
 """
         done = subprocess.run(['node', '--input-type=module', '-e', script, (PI/'fleet-routing.mjs').as_uri()], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
