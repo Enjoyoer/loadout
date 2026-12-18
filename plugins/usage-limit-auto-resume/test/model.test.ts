@@ -496,6 +496,38 @@ describe("pace mode rule", () => {
     windows: [{ id: "seven_day", fresh: true, usedPct, leftPct: 100 - usedPct, resetInSeconds: resetHours * 3600 }, ...extra] });
   const doc = (accounts: unknown[]) => ({ schemaVersion: 1, snapshotStale: false, accounts });
 
+  it("waives a missing five_hour only for fresh Claude accounts with explicit false", () => {
+    const week = { id: "seven_day", fresh: true, leftPct: 90, usedPct: 10, resetInSeconds: 84 * 3600, resetAt: NOW / 1000 + 84 * 3600 };
+    const account = { provider: "claude", label: "a", fresh: true, windows: [week] };
+    const waived = { ...account, fiveHourLimit: false };
+    const check = (entry: unknown, capacity: number, pace: string) => {
+      const document = doc([entry]);
+      const quota = poolQuota(document, "claude", NOW);
+      assert.ok(quota.status === "known");
+      assert.equal(quota.capacity, capacity);
+      assert.equal(paceOf(document, ["a"], NOW).state, pace);
+    };
+    check(waived, 1, "on");
+    check(account, 0, "on"); // Legacy pace uses weekly spend, not return capacity.
+    const five = { id: "five_hour", fresh: true, leftPct: 50, resetAt: NOW / 1000 + 600 };
+    for (const fiveHourLimit of [true, null, "false"]) {
+      check({ ...account, fiveHourLimit }, 0, "on");
+      check({ ...account, fiveHourLimit, windows: [week, five] }, 1, "on");
+    }
+    const codex = poolQuota(doc([{ ...waived, provider: "codex" }]), "codex", NOW);
+    assert.ok(codex.status === "known" && codex.capacity === 0);
+    check({ ...waived, fresh: false }, 0, "undecided");
+    check({ ...waived, windows: [] }, 0, "undecided");
+    for (const bad of [{ fresh: false }, { leftPct: null }, { state: "blocking" }, { leftPct: 0 }]) {
+      const pace = bad.leftPct === 0 ? "off" : "undecided";
+      check({ ...waived, windows: [{ ...week, ...bad }] }, 0, pace);
+      check({ ...waived, windows: [week, { ...five, ...bad }] }, 0, pace);
+    }
+    const scoped = poolQuota(doc([{ ...waived, windows: [week, { ...week, id: "seven_day_fable", leftPct: 0 }] }]), "claude", NOW);
+    assert.ok(scoped.status === "known" && scoped.capacity === 1);
+    assert.deepEqual(scoped.scoped?.seven_day_fable, { capacity: 0, out: 1 });
+  });
+
   it("is off pace when the pool gap is below -5, and on pace at -5", () => {
     // ((50 - 60) + (50 - 52)) / 2 = -6.
     assert.equal(paceOf(doc([weekly("a", 60, 84), weekly("b", 52, 84)]), ["a", "b"]).state, "off");
