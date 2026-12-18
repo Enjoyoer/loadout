@@ -94,15 +94,28 @@ step mcporter_stage 1.0.0 2.0.0; [[ $? != 0 && ! -e $MP/v2.0.0/stage ]] || exit 
 f=paseo; PSR=$ST/other; ptop() { echo "$1"; }; proot() { echo "$ST/paseo-2.0.0"; }
 step install_layout 1.0.0 2.0.0; [[ $? != 0 ]] || exit 1
 touch "$CLV/1.0.0" "$CLV/2.0.0"; chmod +x "$CLV/1.0.0"
-ln -s "$CLV/2.0.0" "$CL"; idle_path() { [[ $1 != "$S/rustdesk-1.0.0-aarch64.dmg" ]]; }
+ln -s "$CLV/2.0.0" "$CL"
+local_node=$HOME/.local/node-v
+for v in 1 2 3 4; do
+  dist=$local_node$v.0.0-darwin-arm64
+  mkdir -p "$dist/bin" "$dist/lib/node_modules/npm"
+  touch "$dist/bin/node" "$dist/lib/node_modules/npm/package.json"; chmod +x "$dist/bin/node"
+done
+ln -s "$dist" "$HOME/.local/node-stable"; ln -s "$dist" "${local_node}5.0.0-darwin-arm64"
+mkdir -p "$B/node/npm"; ln "${local_node}3.0.0-darwin-arm64/bin/node" "$B/node/node"
+timeout() { printf 'ftxt\nn%s\nn%s\n' "${local_node}2.0.0-darwin-arm64/bin/node" "$S/rustdesk-1.0.0-aarch64.dmg"; }
+ps() { echo fixture; }
 mkdir -p "$S/node-v1.0.0-linux-x64/bin" "$S/cpa-1.0.0/.git" "$S/other.work"; touch "$S/node-v1.0.0-linux-x64/bin/node"
 echo 'module github.com/router-for-me/CLIProxyAPI/v8' > "$S/cpa-1.0.0/go.mod"
 touch "$S/paseo-plugin-genui-1.0.0.tgz" "$S/rustdesk-1.0.0-aarch64.dmg" "$S/note" "$B/other.previous"
 ln -s "$S/note" "$S/paseo-plugin-genui-2.0.0.tgz"
 cleanup_legacy > plan || exit 1
+[[ -d ${local_node}1.0.0-darwin-arm64 && $(grep '^remove .*/.local/node-v' plan) == "remove ${local_node}1.0.0-darwin-arm64" ]] || exit 1
 grep -q 'seed .*claude.previous' plan && grep -q 'remove .*cpa-1.0.0' plan || exit 1
 [[ ! -e $B/claude.previous && -d $S/cpa-1.0.0 ]] || exit 1
 MODE=cleanup; cleanup_legacy || exit 1
+[[ ! -e ${local_node}1.0.0-darwin-arm64 && -L ${local_node}5.0.0-darwin-arm64 ]] || exit 1
+for v in 2 3 4; do [[ -f $local_node$v.0.0-darwin-arm64/bin/node ]] || exit 1; done
 [[ $(cat "$B/claude.previous") == '1.0.0 '* && -f $CLV/1.0.0 && -f $CL ]] || exit 1
 [[ ! -e $S/cpa-1.0.0 && ! -e $S/node-v1.0.0-linux-x64 && ! -e $S/paseo-plugin-genui-1.0.0.tgz ]] || exit 1
 [[ -e $S/note && -L $S/paseo-plugin-genui-2.0.0.tgz && -e $S/rustdesk-1.0.0-aarch64.dmg && -d $S/other.work && -e $B/other.previous ]] || exit 1

@@ -2,7 +2,7 @@
 # Fleet auto-update, macOS and Linux (owner rule 2026-12-14): every stack tool on this host goes to its latest stable
 # release automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
-#   update.sh cleanup-plan    list legacy stage removals and rollback records to seed; cleanup applies them
+#   update.sh cleanup-plan    list legacy removals and rollback records to seed; cleanup applies them
 #   update.sh plan            tool, installed, latest; only refreshes metadata
 #   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
 #                             paseo tailscale rustdesk models)
@@ -819,7 +819,7 @@ reload_idle() {
   done
 }
 
-# One-shot transition. Never remove an installed version here, including a linked Node chain.
+# One-shot transition. Node rollback is the fixed binary/npm snapshot, not a version inferred from age.
 cleanup_legacy() {
   local path name sig f t F prefix pattern active old record cur rc=0
   [[ -d $S && ! -L $S && -d $B && ! -L $B ]] || return 1
@@ -838,12 +838,19 @@ cleanup_legacy() {
     install_layout "$cur" "$cur" && [[ -e $prefix$old && ! -L $prefix$old ]] || continue
     seed_previous || rc=1
   done
-  for path in "$S"/*; do
+  local stable=$HOME/.local/node-stable
+  for path in "$S"/* "$HOME"/.local/node-v*; do
     name=${path##*/}; [[ ! -L $path ]] || continue
     if [[ $name =~ ^cpa-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
       f=cpa; [[ -d $path/.git && ! $CPA -ef $path/cliproxyapi ]] && grep -q '^module github.com/router-for-me/CLIProxyAPI/' "$path/go.mod" || continue
     elif [[ $name =~ ^node-v[0-9]+\.[0-9]+\.[0-9]+-(linux|darwin)-(x64|arm64)$ ]]; then
       f=node; [[ -f $path/bin/node && ! $NODE -ef $path/bin/node && ! $NP/bin/node -ef $path/bin/node ]] || continue
+      if [[ ${path%/*} != "$S" ]]; then
+        [[ ! -L $HOME/.local && ! -L $path/bin && ! -L $path/bin/node && -x $path/bin/node && -f $path/lib/node_modules/npm/package.json ]] || continue
+        [[ -f $stable/bin/node && ! $path -ef $stable && ! $path/bin/node -ef $stable/bin/node ]] || continue
+        [[ -f $B/node/node && -d $B/node/npm && ! $path/bin/node -ef $B/node/node && ! $path/lib/node_modules/npm -ef $B/node/npm ]] || continue
+        [[ ! -e $B/node.previous && ! -L $B/node.previous ]] || continue
+      fi
     elif [[ $name =~ ^rustdesk-[0-9]+\.[0-9]+\.[0-9]+-(x86_64|aarch64)\.dmg$ && -f $path ]]; then
       f=rustdesk
     elif [[ $name =~ ^paseo-plugin-genui-[0-9]+\.[0-9]+\.[0-9]+\.tgz$ && -f $path ]]; then

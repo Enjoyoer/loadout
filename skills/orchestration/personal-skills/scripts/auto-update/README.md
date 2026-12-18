@@ -77,7 +77,8 @@ rollback it can retire a failed candidate created by this run, never a preexisti
 For the Unix transition run `update.sh cleanup-plan` first. Review its listing, then run `update.sh cleanup`.
 Both take the updater lock and honor STOP. Cleanup records, but never deletes, the newest earlier Claude,
 Pi and configured Homebrew formula installs (excluding Node). It removes only idle legacy CPA source trees,
-Node distributions, RustDesk disk images and GenUI packages in stage. Existing records, pending backups,
+Node distributions, RustDesk disk images and GenUI packages in stage. It also checks `~/.local/node-v<version>-<os>-<arch>`
+for idle distributions, protecting `node-stable` and the fixed Node/npm rollback. Existing records, pending backups,
 work directories and symlinks are not cleanup targets. Neither command checks for or installs updates.
 
 Stop one host with a `STOP` file there. Stop every host with `auto-update/switch.json` in the fleet directory set to
