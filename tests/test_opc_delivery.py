@@ -1975,11 +1975,11 @@ class OpcDeliveryTest(unittest.TestCase):
             writeFileSync(catalogPath, JSON.stringify(full));
             const iso = ms => new Date(ms).toISOString(), now = Date.now();
             const sw = enabled => ({{ enabled, state: {{ off_pace: enabled, as_of: iso(now - 60_000), expires_at: iso(now + 3_600_000) }} }});
-            const publish = fallback => writeRouteInputs({{
+            const publish = (fallback, held = false) => writeRouteInputs({{
               schema: 1, published_at: iso(now - 1_000), expires_at: iso(now + 299_000),
               routing: {{ antigravityFallback: fallback, replacementExcludedLaunchers: [], cursorExcludedProjects: [] }},
               devin: {{ ready: false, as_of: iso(now - 5_000), expires_at: iso(now + 175_000) }},
-              agy_quota: {{ as_of: iso(now - 15_000), expires_at: iso(now + 180_000), held: {{ 'gemini-4-neon-high': false, 'claude-opus-5-5-high': false }} }},
+              agy_quota: {{ as_of: iso(now - 15_000), expires_at: iso(now + 180_000), held: {{ 'gemini-4-neon-high': held, 'claude-opus-5-5-high': false }} }},
               agy_holds: null, main_pm_hold_target: null, remote_targets: {{ targets: {{}} }},
             }});
             const cli = args => spawnSync(process.execPath, [routeCli, ...args], {{ encoding: 'utf8', env: process.env }});
@@ -2051,9 +2051,45 @@ class OpcDeliveryTest(unittest.TestCase):
             const lai = antigravity => resolveWorkerRoute({{taskClass:'pm', project:'local-ai', catalog:{{pi:full,antigravity}}}});
             for (const rows of [[], [neon,neon], [{{...neon, thinkingOptions:[{{id:'medium'}}]}}]]) {{
               const result = await lai(rows);
-              assert.equal(result.provider, 'pi/fleet/claude-opus-5-5');
+              assert.equal(result.provider, 'pi/fleet/gpt-6.3-astra');
               assert.match(result.reason, /PM-P-LOCAL-AI: exact native/);
             }}
+            {PQ_METERS}
+            const project = 'local-ai', catalog = {{pi:full, antigravity:[neon]}};
+            const pm = {{taskClass:'pm', catalog, refusedPool:'claude'}};
+            const pinned = await resolveWorkerRoute({{...pm, project, anchor:'PM'}});
+            assert.deepEqual(pick(pinned), ['PM-P-LOCAL-AI', 'gemini-4-neon', 'high', false]);
+            assert.equal(pinned.provider, 'antigravity/gemini-4-neon');
+            assert.equal(pinned.nextFallback, 'pi/fleet/gpt-6.3-astra');
+            const empty = {{...pm, project, meters:meters({{codex:0, agy:2}})}};
+            assert.equal((await resolveWorkerRoute(empty)).nextFallback, null);
+            publish(sw(false), true);
+            for (const anchor of [null, 'PM']) {{
+              const expected = await resolveWorkerRoute({{...pm, anchor}});
+              const result = await resolveWorkerRoute({{...pm, anchor, project}});
+              assert.equal(result.provider, pinned.nextFallback);
+              assert.equal(result.rungId, anchor ? 'PM-3' : 'PM-ASTRA-1');
+              assert.match(result.reason, /PM-P-LOCAL-AI: published quota hold/);
+              assert.deepEqual(result, {{...expected, reason:result.reason, route:{{...expected.route, reason:result.reason}}}});
+            }}
+            await assert.rejects(resolveWorkerRoute(empty), /no eligible pool/);
+
+            const {{ routeProfile }} = await import({json.dumps((SCRIPTS.parents[3] / 'plugins/usage-limit-auto-resume/server/weekly-stop.ts').as_uri())});
+            const {{ mkdirSync }} = await import('node:fs');
+            process.env.LOADOUT_PI_ROOT = join(opcDir, 'runtime');
+            const dir = join(process.env.LOADOUT_PI_ROOT, 'agent', 'skills', 'orchestrate', 'scripts');
+            mkdirSync(dir, {{recursive:true}});
+            const script = join(dir, 'route.mjs');
+            const agent = {{labels:{{role:'pm', project, 'opc.row':'PM'}}, provider:'pi', model:'fleet/claude-opus-5-5'}};
+            assert.match(await routeProfile(agent), /missing route.mjs/);
+            writeFileSync(catalogPath + '.project', JSON.stringify(catalog));
+            writeFileSync(script, `import {{execFileSync}} from 'node:child_process';
+              process.stdout.write(execFileSync(process.execPath, [${{JSON.stringify(routeCli)}}, ...process.argv.slice(2),
+                '--catalog', ${{JSON.stringify(catalogPath + '.project')}}]));`);
+            assert.deepEqual(await routeProfile(agent), {{model:'fleet/gpt-6.3-astra', thinkingOptionId:'medium', serviceTier:'standard'}});
+            writeFileSync(script, "throw Error('hold: missing or stale codex quota token=fixture')");
+            assert.equal(await routeProfile(agent), 'route-failed class=pm reason="Error: hold: missing or stale codex quota [redacted]"');
+            publish(sw(false));
             // Project identity wins over a caller spelling the class pm.
             const mainPmCatalog = full.map(r => r.label === 'Terra' ? row('gpt-6.1-terra', 'Terra', ['medium', 'high']) : r);
             const pmCatalogPath = catalogPath + '.pm';

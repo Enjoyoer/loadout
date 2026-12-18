@@ -9,10 +9,12 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
+import { errorLine } from "./alert.ts";
 import { isMainPm, type Profile } from "./fallback.ts";
 import type { AgentSnapshot } from "./model.ts";
 import { agentPool, type QuotaPool } from "./quota.ts";
+import { probe } from "./vendor/fs-probe.ts";
 import { readRouteInputs, routeInputsPath, utcTime } from "./vendor/route-inputs.mjs";
 
 export type WeeklyStop = "clear" | "blocked" | "unknown";
@@ -46,18 +48,28 @@ export async function routeProfile(agent: AgentSnapshot): Promise<Profile | stri
   if (!kind || !/^[a-z][a-z0-9-]*$/.test(kind) || (args.length > 2 && !/^[a-z0-9_-]+$/.test(args[3] ?? ""))) return "route-invalid-labels";
   const refused = agentPool(agent.provider, agent.model);
   if (refused) args.push("--refused-pool", refused);
-  const root = process.env.LOADOUT_PI_ROOT || path.join(homedir(), ".local", "share", "loadout-pi-1.0.0");
+  const root = process.env.LOADOUT_PI_ROOT || (process.platform === "win32"
+    ? path.join(process.env.LOCALAPPDATA || path.join(homedir(), "AppData", "Local"), "loadout", "pi-1.0.0")
+    : path.join(homedir(), ".local", "share", "loadout-pi-1.0.0"));
   const script = path.join(root, "agent", "skills", "orchestrate", "scripts", "route.mjs");
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [script, ...args], { timeout: 30_000, windowsHide: true });
     const row = JSON.parse(stdout);
     if (row.relaunchOnly || row.launchable === false || row.proofRequired || typeof row.model !== "string" || !row.model ||
         row.provider !== "pi/" + row.model || typeof row.effort !== "string" || !row.effort || typeof row.fast !== "boolean") {
-      return `route-unusable class=${kind} provider=${row.provider}`;
+      return `route-unusable class=${kind} provider=${errorLine(String(row.provider))}`;
     }
     return { model: row.model, thinkingOptionId: row.effort, serviceTier: row.fast ? "fast" : "standard" };
   } catch (error) {
-    const why = String((error as { stderr?: string }).stderr || (error as Error).message).trim().split("\n").at(-1)!.slice(0, 160);
+    const { stderr, killed } = error as { stderr?: string; killed?: boolean };
+    const lines = stripVTControlCharacters(stderr ?? "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    // An uncaught Node exception can start with a file and source excerpt before the diagnostic.
+    const first = lines.find(line => /^\w*Error(?: \[\w+\])?:/.test(line)) ?? lines[0] ?? "";
+    const why = (await probe(script, { follow: true })) === null ? "missing route.mjs; check LOADOUT_PI_ROOT"
+      : killed ? "resolver timed out"
+      : error instanceof SyntaxError ? "invalid resolver JSON"
+      : !first || /^(?:at |node:|Node\.js |file:|[A-Za-z]:[\\/]|\/)/.test(first) ? "resolver failed without a diagnostic"
+      : errorLine(first.replace(/(?:file:\/\/|[A-Za-z]:[\\/]|(?<!\w)\/)[^'"\n]*/g, "[path]"), 160);
     return `route-failed class=${kind} reason=${JSON.stringify(why)}`;
   }
 }

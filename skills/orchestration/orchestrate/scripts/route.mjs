@@ -533,7 +533,7 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
   if (row.source === 'policy-default') {
     const { effort, fastMode } = row.output;
     const model = servedPi(catalog, row.output)?.id;
-    if (!model && selection.inputs.named !== 'project') throw Error(rowId + ': unavailable or ambiguous ' + row.output.model + ' ' + effort);
+    if (!model) throw Error(rowId + ': unavailable or ambiguous ' + row.output.model + ' ' + effort);
     const reason = kind + ' ' + rowId + ': ' + model + ' ' + effort + ', Fast off';
     const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: row.source, model, effort, fastMode, reason });
     return { route, reason, provider: 'pi/' + model };
@@ -572,7 +572,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, context, state = undef
   let ev = { now };
   if (!ownerRoute) {
     if (kind === 'pm') {
-      // Only an owner-named project row retains the legacy pace-based backup.
+      // Keep the project input stamp separate from the class decision.
       if (projectOverride && !named) {
         inputs.named = 'project';
         inputs.pace = switchMode(publishedRouting(now), now) ?? 'unknown';
@@ -648,9 +648,10 @@ function persistentRequest(catalog, now) {
   return Object.freeze({ ...decision, nativeExec: Object.freeze(['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
     '--json', '-s', 'workspace-write', '-m', model, '-c', 'model_reasoning_effort="' + effort + '"', '-']) });
 }
-async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
-  scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null,
-  meters = null, pushingAgent = null, cwd, anchor = null, liveCatalog = false, refusedPool = null } = {}) {
+async function resolveInScope(options) {
+  let { taskClass = null, ownerRoute = null, catalog, task = null, lane = null, replacement = null,
+    scope = null, named = null, escalation = false, security = null, fallback = null, head = null, project = null,
+    meters = null, pushingAgent = null, cwd, anchor = null, liveCatalog = false, refusedPool = null } = options;
   const now = Date.now();
   const kind = routingClass(taskClass, project);
   requireCodeScope(scope, taskClass);
@@ -688,22 +689,38 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
   if (round?.agentId) security = placementTask.routes[round.of].security;
   const localSrv = kind === 'code' && scope !== 'preserved' && !ownerRoute ? undefined : localDaemonId();
   const freshDefault = !ownerRoute && !named && !boundTask && !replacement && !head && !round;
-  const quotaEligible = freshDefault && !anchor && kind === 'pm' && !projectPmRow(kind, project);
+  const override = !ownerRoute && !named && projectPmRow(kind, project);
   const decisionArgs = { kind, scope, ownerRoute, catalog, task: boundTask, lane: boundLane,
-    context: replacement ?? undefined, named, escalation, round, authors, quotaEligible, projectOverride: !!projectPmRow(kind, project) };
-  let { selection, ev } = decide({ ...decisionArgs, localSrv, now });
+    context: replacement ?? undefined, named, escalation, round, authors, localSrv, now };
+  if (override) {
+    const unavailable = override.output.provider === 'antigravity' && nativePmUnavailable(catalog, override.output, now);
+    const classRoute = resolveInScope({ ...options, project: null });
+    if (unavailable) {
+      const backup = await classRoute;
+      const reason = override.id + ': ' + unavailable + '; ' + backup.reason;
+      return Object.freeze({ ...backup, reason, route: Object.freeze({ ...backup.route, reason }) });
+    }
+    // A refused class backup must not veto a healthy project pin.
+    const backup = await classRoute.catch(() => null);
+    const { selection } = decide({ ...decisionArgs, projectOverride: true });
+    const { provider, model, effort, fastMode } = override.output;
+    const pmRoute = Object.freeze({ role: kind === 'main-pm' ? 'main-pm' : 'pm', source: 'project-override', model, effort, fastMode,
+      reason: `${kind} ${project}: ${provider}/${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} (project row ${override.id}, ${override.source})` });
+    const env = decisionEnvelope({ route: pmRoute, reason: pmRoute.reason, provider: `${provider}/${model}`, host: localSrv ?? 'local',
+      nextFallback: override.next ?? backup?.provider ?? null, taskClass: kind,
+      launchable: selection.launchable, selection });
+    return Object.freeze({ ...env, rowId: override.id, project });
+  }
+  const quotaEligible = freshDefault && !anchor && kind === 'pm';
+  let { selection, ev } = decide({ ...decisionArgs, quotaEligible });
   if (selection.rowId === 'RSEC-ESC' && !ESCALATION_LANE.test(boundLane ?? '')) {
     throw Error('a review-security escalation lane is named security-escalation, then security-escalation-2 and on (decision 332)');
   }
-  // Owner 618f: a per-project PM row replaces the class default, even when that default refuses (then it has no fallback).
-  const override = project != null && named == null && ['PM', 'PM-SOL', 'PM-MAIN'].includes(selection.rowId)
-    ? projectPmRow(kind, project) : null;
-  if (selection.refusal && !override) {
-    refuse(selection);
-  }
-  const ladder = !override && (selection.burn === 'off' || ['PM-MAIN', 'OPNB'].includes(selection.rowId)) && Object.hasOwn(LADDERS, selection.rowId);
+  if (selection.refusal) refuse(selection);
+  if (kind === 'pm' && selection.burn === refusedPool) throw Error('hold: refused burn pool ' + refusedPool);
+  const ladder = (selection.burn === 'off' || ['PM-MAIN', 'OPNB'].includes(selection.rowId)) && Object.hasOwn(LADDERS, selection.rowId);
   const built = ladder ? await ladderRoute(selection, kind, project, catalog, meters, liveCatalog, refusedPool)
-    : selection.refusal ? {} : materialize(selection, ev, { kind, catalog, ownerRoute, scope });
+    : materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route, step } = built;
   if (authors && (!reviewFamily(route.model) || authors.has(reviewFamily(route.model)))) throw Error('review requires a different family from the author');
   if (step) selection = { ...selection, rungId: step.rungId, step };
@@ -727,25 +744,6 @@ async function resolveInScope({ taskClass = null, ownerRoute = null, catalog, ta
       ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane }));
     }
     return decision;
-  }
-  if (override) {
-    // A project pin has its own class backup, never a quota-driven rewrite of the pin.
-    const { provider, model, effort, fastMode } = override.output;
-    const unavailable = provider === 'antigravity' && nativePmUnavailable(catalog, override.output, now);
-    const backup = built.route && servesPm(catalog, 'pi', built.route.model, built.route.effort) &&
-      !providerStopped(selection.inputs.weekly, reviewFamily(built.route.model)) ? built.provider : null;
-    if (unavailable) {
-      if (!backup) throw Error(override.id + ': ' + unavailable + '; no eligible project PM fallback');
-      const reason = override.id + ': ' + unavailable + '; ' + built.reason;
-      const fallback = Object.freeze({ ...built.route, reason });
-      return decisionEnvelope({ route: fallback, reason, provider: backup, host, taskClass: kind, launchable: false, selection });
-    }
-    const pmRoute = Object.freeze({ role: kind === 'main-pm' ? 'main-pm' : 'pm', source: 'project-override', model, effort, fastMode,
-      reason: `${kind} ${project}: ${provider}/${model} ${effort}, Fast ${fastMode ? 'on' : 'off'} (project row ${override.id}, ${override.source})` });
-    const env = decisionEnvelope({ route: pmRoute, reason: pmRoute.reason, provider: `${provider}/${model}`, host,
-      nextFallback: override.next ?? backup, taskClass: kind,
-      launchable: selection.launchable, selection });
-    return Object.freeze({ ...env, rowId: override.id, project });
   }
   const opnBrowser = ['OPNB', 'BURN-OPNB'].includes(selection.rowId);
   return decisionEnvelope({
