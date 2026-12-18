@@ -503,8 +503,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/node-runtime.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 20873,
-      "sha256": "15f060dcd82fe3b3f341aaf357f3c6959252b331433ea75d98001971ced0d741"
+      "bytes": 21038,
+      "sha256": "faa0fdbf545f780f532b0ee247fbed369bc083ad918136265aa9e40e7d783f35"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
