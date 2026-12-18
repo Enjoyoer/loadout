@@ -66,8 +66,10 @@ and use the service's own restart procedure only when idle. A different copy is 
 
 - Keep `node-runtime.py` beside `update.sh` (Python 3, `timeout`, 30-second scan). For visible `node`/`nodejs`
   images, macOS compares the first `lsof` text device/inode and Linux the `/proc` executable against managed
-  Node. A replaced managed inode or deleted executable confirms a stale mapping, not its version. Neither
-  inventory exposes a reliable Node version, so alternate mappings remain potential findings.
+  Node. A replaced managed inode or deleted executable confirms a stale mapping, not its version. For alternate
+  Node mappings and bindings, Linux checks ownership and version of Debian's packaged Node and macOS reads
+  the resolved Homebrew Cellar version. Different majors and same-major versions at least as new as managed
+  Node are logged only. Missing or ambiguous metadata still warrants inspection. No discovered program runs.
 - macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
   PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
