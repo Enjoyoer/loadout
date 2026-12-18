@@ -489,8 +489,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 15842,
-      "sha256": "74a51889c43fcaea744d45744842008b92af05aa6ee932575bed5645c98dc847"
+      "bytes": 16719,
+      "sha256": "93abc5898c3fce1bada27ee200de9bdf114fe05fe67781ac3bacf345a8517e18"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/brew.rb",
@@ -517,8 +517,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 56638,
-      "sha256": "96d8a55ebc01c2a63e5af2f28a892f4262ae594cdce106b6c19751276e546ef1"
+      "bytes": 59573,
+      "sha256": "8eedb6a92a46b0051cf1dd452c0b6bcb1dfb440c8fd2f419d9b0e011c69070cb"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
