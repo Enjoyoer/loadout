@@ -220,7 +220,7 @@ export function scopedWindow(model: string): string | null {
   return family ? `seven_day_${family}` : null;
 }
 
-/** A fresh reading with an account whose five-hour, weekly and this model-scoped window all show quota left. */
+/** A fresh reading with an account showing quota left in every required window and this model-scoped window. */
 export function scopedCapacity(claude: PoolQuota, window: string): boolean {
   return known(claude) && (claude.scoped?.[window]?.capacity ?? 0) > 0;
 }
@@ -270,8 +270,8 @@ export function swapDecision(claude: PoolQuota, fallback: PoolQuota): { swap: tr
 }
 
 /**
- * This reading proves the original pool usable: a fresh snapshot with an account whose five-hour and weekly windows
- * are both fresh and both show quota left. A missing window, a stale or unknown reading proves nothing.
+ * This reading proves the original pool usable: a fresh snapshot with an account showing fresh quota left in every
+ * required window. Only an explicit Claude exemption makes the five-hour window optional.
  */
 export function hasCapacity(claude: PoolQuota): boolean {
   return known(claude) && claude.capacity > 0;

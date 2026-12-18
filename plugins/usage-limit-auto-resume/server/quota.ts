@@ -147,13 +147,10 @@ export function paceOf(document: unknown, labels: readonly string[], now = Date.
     if (/\b(?:DISABLED|PAUSED)\b/i.test(String(account?.availability ?? ""))) continue;
     const windows = (Array.isArray(account?.windows) ? account.windows : []).filter((window): window is Record<string, unknown> => !!window && typeof window === "object");
     // Out as the pool reader counts it: a fresh 5h or weekly window with nothing left, its reset still ahead.
-    const base = windows.filter((window) => WINDOWS.includes(window.id as QuotaWindow));
-    const live = base.filter((window) => window.fresh !== false);
-    const spent = live.some((window) => num(window.leftPct) && window.leftPct <= 0 && num(window.resetAt) && window.resetAt * 1000 > now);
-    if (account?.fiveHourLimit === false && !spent && !hasWeeklyProof(account, base)) continue;
+    const live = windows.filter((window) => WINDOWS.includes(window.id as QuotaWindow) && window.fresh !== false);
     if (live.length) {
       fresh++;
-      if (spent) out++;
+      if (live.some((window) => num(window.leftPct) && window.leftPct <= 0 && num(window.resetAt) && window.resetAt * 1000 > now)) out++;
     }
     const week = windows.find((window) => window.id === "seven_day");
     if (!week || week.fresh === false || !num(week.usedPct) || !num(week.resetInSeconds)) continue;

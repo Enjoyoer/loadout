@@ -500,28 +500,28 @@ describe("pace mode rule", () => {
     const week = { id: "seven_day", fresh: true, leftPct: 90, usedPct: 10, resetInSeconds: 84 * 3600, resetAt: NOW / 1000 + 84 * 3600 };
     const account = { provider: "claude", label: "a", fresh: true, windows: [week] };
     const waived = { ...account, fiveHourLimit: false };
-    const check = (entry: unknown, capacity: number, pace: string) => {
+    const check = (entry: Record<string, unknown>, capacity: number) => {
       const document = doc([entry]);
       const quota = poolQuota(document, "claude", NOW);
       assert.ok(quota.status === "known");
       assert.equal(quota.capacity, capacity);
-      assert.equal(paceOf(document, ["a"], NOW).state, pace);
+      const { fiveHourLimit: _, ...twin } = entry;
+      assert.deepEqual(paceOf(document, ["a"], NOW), paceOf(doc([twin]), ["a"], NOW));
     };
-    check(waived, 1, "on");
-    check(account, 0, "on"); // Legacy pace uses weekly spend, not return capacity.
+    check(waived, 1);
+    check(account, 0);
     const five = { id: "five_hour", fresh: true, leftPct: 50, resetAt: NOW / 1000 + 600 };
     for (const fiveHourLimit of [true, null, "false"]) {
-      check({ ...account, fiveHourLimit }, 0, "on");
-      check({ ...account, fiveHourLimit, windows: [week, five] }, 1, "on");
+      check({ ...account, fiveHourLimit }, 0);
+      check({ ...account, fiveHourLimit, windows: [week, five] }, 1);
     }
     const codex = poolQuota(doc([{ ...waived, provider: "codex" }]), "codex", NOW);
     assert.ok(codex.status === "known" && codex.capacity === 0);
-    check({ ...waived, fresh: false }, 0, "undecided");
-    check({ ...waived, windows: [] }, 0, "undecided");
+    check({ ...waived, fresh: false }, 0);
+    check({ ...waived, windows: [] }, 0);
     for (const bad of [{ fresh: false }, { leftPct: null }, { state: "blocking" }, { leftPct: 0 }]) {
-      const pace = bad.leftPct === 0 ? "off" : "undecided";
-      check({ ...waived, windows: [{ ...week, ...bad }] }, 0, pace);
-      check({ ...waived, windows: [week, { ...five, ...bad }] }, 0, pace);
+      check({ ...waived, windows: [{ ...week, ...bad }] }, 0);
+      check({ ...waived, windows: [week, { ...five, ...bad }] }, 0);
     }
     const scoped = poolQuota(doc([{ ...waived, windows: [week, { ...week, id: "seven_day_fable", leftPct: 0 }] }]), "claude", NOW);
     assert.ok(scoped.status === "known" && scoped.capacity === 1);
