@@ -356,8 +356,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 77290,
-      "sha256": "cf78d12f94e54cbc538fc5d99892094cc254240c924e70d4be22f94691d671d7"
+      "bytes": 76906,
+      "sha256": "3a47fa7b10ea47aa26c5adc90f991ae242351ff64ce7185e243d317725a66b77"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/run-pq.mjs",
@@ -4144,26 +4144,26 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 53472,
-      "sha256": "f269279cec1a89c1f4bdc9813b70bb959fa65755158830880f06933fb8d84f67"
+      "bytes": 53531,
+      "sha256": "3cb87820ab6fa9d6058c7016405ac505100912f892ab04e918e62201256eb279"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
       "bytes": 117250,
-      "sha256": "5d9e7ca355549201fb35044ef4a7f578722a5f1657897d978a85a9ab940b50fb"
+      "sha256": "7391793525720b0f832667d5ca3cec00c6c3a05e67d018e911ef597481cb583a"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 23599,
-      "sha256": "cfc0544ad62ae8cd781d9f961eba052042aafe9b592d9dda1ef82e2a915b72bb"
+      "sha256": "df8b003dc57c33174cd884a112c3b4ca1a7e551efb259c80fda9a039471334b3"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package.json",
       "plugin": "usage-limit-auto-resume",
       "bytes": 1102,
-      "sha256": "cdee835aaa65baa5dcaf4aa7c892abb84601fc2e73861b121db328b0659b4846"
+      "sha256": "4bedbadcb88f29b0dc464b51e2134b50c856a2f6ccf891912c3f3da502f9a9eb"
     },
     {
       "path": "plugins/usage-limit-auto-resume/paseo-plugin.json",
@@ -4288,8 +4288,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 4083,
-      "sha256": "eaa7547620520cf22927428b9d143e65f33b06a1f0823125bf4803ec2d25c3fe"
+      "bytes": 5046,
+      "sha256": "deb28be35c3b82b4b7bc5397205bb8e9b7b4ee6e76db1706ce1ec9c9d5fe953f"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
