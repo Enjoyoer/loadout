@@ -263,6 +263,14 @@ brewup() { [[ -e $S/brew-updated ]] || { brew update -q && touch "$S/brew-update
 update() {
   local f=$1 t=${2:-$1} cur new rc
   [[ $ONLY == "  " || $ONLY == *" $f "* || $ONLY == *" $t "* ]] || return 0
+  if [[ $f == desktop && $OS == Darwin && $MODE == run && ! -e $PD && -d $B/desktop.pending ]]; then
+    if ! stopped && ! window && desktop_idle; then
+      step desktop_restore; rc=$?
+      if [[ $rc == 0 ]]; then once "restore $t" "$t: restored missing app from interrupted switch"
+      else once "restore failed $t" "$t: recovery failed; inspect $B/desktop.pending and $S/desktop.work"; fi
+    fi
+    return 0
+  fi
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
   if [[ $f == node ]]; then NODE_VERSION=$cur; fi
   new=$("${f}_new" 2>/dev/null)
@@ -691,7 +699,18 @@ desktop_new() { gh_latest getpaseo/paseo | grep -Ex '[0-9]+[.][0-9]+[.][0-9]+'; 
 desktop_idle() {
   local rc=0
   pgrep -x 'Paseo([.]bin| Helper.*)?' >/dev/null || rc=$?
-  [[ $rc == 1 ]]
+  [[ $rc == 1 ]] && idle_path "$PD"
+}
+desktop_restore() {
+  local pending=$B/desktop.pending version
+  [[ ! -L $pending && ! -L $pending/Paseo.app && ! -L $PD ]]
+  version=$(desktop_version "$pending/Paseo.app")
+  desktop_signed "$pending/Paseo.app" "$version"
+  [[ ! -e $PD ]] && desktop_idle || return 1
+  mv "$pending/Paseo.app" "$PD"
+  desktop_ok "$version"
+  rmdir "$pending"
+  rm -rf "$S/desktop.work"
 }
 desktop_signed() {
   [[ $(desktop_version "$1") == "$2" ]] || return 1
@@ -713,8 +732,10 @@ desktop_stage() {
     desktop_signed "$S/Paseo.app" "$2"
   else
     [[ $(dpkg --print-architecture) == amd64 ]]
+    if ! gh attestation verify --help >/dev/null 2>&1; then echo 'needs newer gh for attestation'; return 1; fi
     desktop_deb "$1" "$B/paseo-desktop.deb"
     desktop_deb "$2" "$S/paseo-desktop.deb"
+    gh attestation verify "$S/paseo-desktop.deb" --repo getpaseo/paseo
   fi
 }
 desktop_apply() {

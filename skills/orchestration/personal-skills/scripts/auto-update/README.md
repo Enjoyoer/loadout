@@ -39,9 +39,11 @@ weekdays 08:00 to 09:30 America/New_York.
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
 
 Paseo Desktop is separate from the daemon. Its in-app updater installs through quit, so the scheduled
-check uses the same release source without requesting a quit. It checks for running processes before and
-after staging, defers silently while busy and observes the shared restart window. The smoke launches the
-executable in Electron's Node mode, not the UI. If someone launches during a failed switch, recovery leaves
+check uses the same release source without requesting a quit. It checks processes and open bundle paths
+before and after staging, defers silently while busy and observes the shared restart window. A missing Mac
+bundle is recovered from a verified pending backup. Linux requires `gh attestation verify` for the new package.
+The rollback package must match the installed version and its GitHub release digest, even for older
+releases without attestations. The smoke launches the executable in Electron's Node mode, not the UI. If someone launches during a failed switch, recovery leaves
 the pending backup for inspection rather than replacing a running app. Linux skips APT-sourced packages;
 Windows belongs to the WinGet sweep, not this selector.
 

@@ -26,7 +26,7 @@ ST=$PWD; B=$ST/backup; S=$ST/stage; LOG=$ST/log; HOST=fixture; PD=$ST/Paseo.app
 OS=Darwin; MODE=run; ONLY=' paseo-desktop '; next=2.0.0; running=yes
 mkdir "$B" "$S" "$PD"; echo 1.0.0 > "$PD/version"
 window() { return 1; }; stopped() { return 1; }; pgrep() { [[ $running == yes ]]; }
-desktop_version() { cat "$1/version"; }; stat() { echo 1; }
+idle_path() { [[ $1 == "$PD" ]]; }; desktop_version() { cat "$1/version"; }; stat() { echo 1; }
 gh_latest() { echo "$next"; }; gh_get() { echo "$next" > "$4"; }
 ditto() { mkdir "$4/Paseo.app"; cp "$3" "$4/Paseo.app/version"; }
 codesign() { [[ $(desktop_version "$5") != 4.0.0 ]]; }
