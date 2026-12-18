@@ -1216,8 +1216,8 @@ function Winget-Sweep {
           Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key
           Winget-Check $id $old $dir $true $scope
         }
-        Once "failed $key" "$id $new failed; verified prior $old"
-      } catch { if ("$_" -match 'installer overrun') { throw }; Once "rollback $key" "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
+        Say "$id $new failed; verified prior $old"
+      } catch { if ("$_" -match 'installer overrun') { throw }; Say "$id $new failed; check prompts or reboot, restore pin $id --version $old" }
     }
   }
   if ($Mode -eq 'run') { Save-Skips "winget.$scope" }
