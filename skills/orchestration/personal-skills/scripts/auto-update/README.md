@@ -60,8 +60,9 @@ and use the service's own restart procedure only when idle. A different copy is 
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
   PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
   use. Inherited environments, environment files, shell expansion and wrapper contents are not inspected.
-- Windows compares `node.exe` start time with managed image creation/write times. This is only a hint: preserved
-  timestamps can hide replacements, and timestamp changes can flag an unchanged image. Enabled Task Scheduler
+- Windows compares `node.exe` start time with the last recorded Node MSI install or rollback completion and
+  image creation/write times. This is only a hint: out-of-band replacements can preserve timestamps, and
+  processes started during installation may already use the new image. Enabled Task Scheduler
   Exec actions are compared literally; bare names and variables need owner verification. No task path is probed.
 - Hidden processes, renamed or embedded runtimes, other users' private jobs and jobs outside these sources can
   be missed. Unix alerts group matching PATH hints by job and show up to five new findings, prioritizing stale

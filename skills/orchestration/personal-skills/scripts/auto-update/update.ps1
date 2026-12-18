@@ -160,6 +160,12 @@ function Daemon-Heal {  # any installer may stop node.exe: the daemon must answe
 function Node-Msi($v, $dir) { $f = "node-v$v-x64.msi"; if (-not (Test-Path "$dir\$f")) {
     $sum = ((Invoke-RestMethod "https://nodejs.org/dist/v$v/SHASUMS256.txt" -TimeoutSec 30) -split "`n" | Where-Object { $_ -match " $f$" }) -split ' ' | Select-Object -First 1
     Get-File "https://nodejs.org/dist/v$v/$f" "$dir\$f" $sum }; "$dir\$f" }
+function Install-NodeMsi($file) {
+  Msi '/i' $file
+  # MSI may preserve both image timestamps. Record completion before restarting the daemon.
+  try { Set-Content "$St\node-msi.utc" ([DateTime]::UtcNow.ToFileTimeUtc()) }
+  catch { Log 'Node MSI completion time unavailable' }
+}
 function Check-NodeRuntime {
   $last = "$St\node-runtime.alert"
   $issues = @(
@@ -168,6 +174,10 @@ function Check-NodeRuntime {
       # device or untrusted image. Never expand, probe or run those paths elevated.
       $disk = Get-Item -LiteralPath $NodeExe
       $stamp = if ($disk.CreationTimeUtc -gt $disk.LastWriteTimeUtc) { $disk.CreationTimeUtc } else { $disk.LastWriteTimeUtc }
+      if (Test-Path "$St\node-msi.utc") {
+        $installed = [DateTime]::FromFileTimeUtc([long](Get-Content "$St\node-msi.utc" -Raw))
+        if ($installed -gt $stamp) { $stamp = $installed }
+      }
       Get-CimInstance Win32_Process -Filter "Name='node.exe'" -Property ProcessId,ExecutablePath,CreationDate -OperationTimeoutSec 10 |
         Select-Object -First 4097 | ForEach-Object -Begin { $count = 0 } -Process {
           if (++$count -gt 4096) { throw 'limit' }
@@ -175,14 +185,14 @@ function Check-NodeRuntime {
           if (-not $_.ExecutablePath) { "$who mapping unreadable" }
           elseif ($_.ExecutablePath -ne $NodeExe) { "$who alternate Node path, version unknown" }
           elseif (-not $_.CreationDate) { "$who start time unreadable" }
-          elseif ($_.CreationDate.ToUniversalTime() -lt $stamp) { "$who potentially stale: started before managed image creation or write" }
+          elseif ($_.CreationDate.ToUniversalTime() -lt $stamp) { "$who potentially stale: started before managed MSI completion, image creation or write" }
         }
     } catch { 'process inspection incomplete' }
     try {
       Get-CimInstance -Namespace Root\Microsoft\Windows\TaskScheduler -ClassName MSFT_ScheduledTask -Filter "State <> 1" -Property TaskPath,TaskName,Actions -OperationTimeoutSec 10 |
         Select-Object -First 4097 | ForEach-Object -Begin { $count = 0 } -Process {
           if (++$count -gt 4096) { throw 'limit' }
-          $task = ("$($_.TaskPath)$($_.TaskName)" -replace '[^a-zA-Z0-9_.\\ -]', '_') -replace '^(.{160}).+$', '$1'
+          $task = ("$($_.TaskPath)$($_.TaskName)" -replace '[^a-zA-Z0-9_.\\-]', '_') -replace '^(.{160}).+$', '$1'
           foreach ($action in $_.Actions) {
             if (-not $action.PSObject.Properties['Execute']) { continue }
             $exe = ([string]$action.Execute).Trim('"')
@@ -211,12 +221,12 @@ $node = @{
   cur = { if ($NodeExe) { "$(X $NodeExe --version)".TrimStart('v') } }
   new = { ((Invoke-RestMethod https://nodejs.org/dist/index.json -TimeoutSec 30) | Where-Object { $_.lts -and $_.version -notmatch '-' } | Select-Object -First 1).version.TrimStart('v') }
   stage = { param($c, $n) Get-ChildItem "$B\node-v*.msi" | Where-Object Name -ne "node-v$c-x64.msi" | Remove-Item; Node-Msi $c $B | Out-Null; Node-Msi $n $S | Out-Null }
-  apply = { param($c, $n) Daemon-Stop; try { Msi '/i' "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
+  apply = { param($c, $n) Daemon-Stop; try { Install-NodeMsi "$S\node-v$n-x64.msi" } finally { Daemon-Start } }
   ok = { param($v) if ("$(X $NodeExe --version)" -ne "v$v") { throw "node is not $v" }; X npm.cmd --version | Out-Null
     $r = Paseo-Root; if ($r) { Get-ChildItem $r -Recurse -Filter *.node | ForEach-Object { $_.FullName -replace '^(.*\\node_modules\\(@[^\\]+\\)?[^\\]+)\\.*$', '$1' } |
         Sort-Object -Unique | ForEach-Object { X $NodeExe -e 'require(process.argv[1])' $_ | Out-Null } }
     if ($PIR) { Rpc $NodeExe "$PIR\launch.mjs" }; Daemon-Ok }
-  back = { param($c, $n) Daemon-Stop; try { Msi '/x' "$S\node-v$n-x64.msi"; Msi '/i' "$B\node-v$c-x64.msi" } finally { Daemon-Start } }
+  back = { param($c, $n) Daemon-Stop; try { Msi '/x' "$S\node-v$n-x64.msi"; Install-NodeMsi "$B\node-v$c-x64.msi" } finally { Daemon-Start } }
 }
 
 # Paseo: an npm install per version in %LOCALAPPDATA%\paseo-<v>\release; the paseo-daemon task's arguments and the npm

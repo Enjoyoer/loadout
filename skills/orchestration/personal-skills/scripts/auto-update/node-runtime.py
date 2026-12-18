@@ -64,6 +64,8 @@ class Inventory:
                             self.live(entry.name, '', None)
                     except FileNotFoundError:
                         continue
+                    except PermissionError:
+                        self.issues.add('inspection incomplete')
 
     def binding(self, label, program, search):
         # A wrapper (including Python) can spawn either tool. Inspect explicit PATH
