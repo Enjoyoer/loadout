@@ -44,38 +44,50 @@ Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`)
 not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
 lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
 record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
-No application launch, force-quit or automatic reboot. Process matching is best effort, not an installer sandbox.
+No application launch, force-quit or automatic reboot. The SSH exception below can interrupt sessions. Process matching is best effort, not an installer sandbox.
 
 - **Homebrew:** unpinned formulae (including ripgrep and fd) use the previous-keg transaction below,
   linkage and a same-name binary's `--version` when supported before upgrade. Defer multi-package plans so
-  dependencies get their own checks. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
+  dependencies get their own checks. Skip version decreases and runtime dependencies recorded in the installed
+  receipts of held, pinned or separately managed kegs. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
   latest releases. Only idle single-app bundles with simple artifacts use `--no-quit`; save the app and
   Caskroom metadata and verify bundle version and signature. Complex installers need review.
 - **WinGet:** `upgrade --all` has no exclusion flag. Enumerate the winget source once and run silent,
   noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
-  versions. Check the installed version, not just installer exit. Paseo desktop waits for exit, uses the
-  EXE version even if registration is stale, relies on WinGet's installer hash and verifies both versions
+  versions. Skip missing installation directories and defer if a process image or loaded module is under
+  the installation directory. Stage shared runtimes (Visual C++, .NET, Windows App Runtime) and reboot
+  results for review. Stop pre-install commands after 90 seconds; alert but never kill an installer after
+  ten minutes. Require the exact ID to be installed with no applicable upgrade remaining, not an exact
+  match between installer and catalog version strings. Paseo desktop waits for exit, uses the
+  EXE version even if registration is stale, relies on WinGet's installer hash and verifies the EXE
   without launching it. If changed and unhealthy, try one direct install of the previous `--version`;
   report the pin if unavailable or unverified. This does not update the Paseo daemon.
   Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
+  Alert once after four consecutive busy sweeps; smoke-test interpreters with `import ssl, sqlite3`.
   Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
-  Microsoft.OpenSSH.Preview requires a fresh SSH login before and after the switch, and after rollback:
-  the system SSH client connects via `UPDATE_PM_HOST` (`ssh://alias`); the relay must already trust and
-  reach the Windows computer by its machine name. Failed preflight defers; a failed post-check triggers
-  the previous-version recovery above.
-- **MSYS2:** skip the WinGet bootstrap installer. For the default `\msys64` installation on the system
-  drive, wait for MSYS2, MinGW, UCRT64 and Clang64 processes to exit. Run `pacman -Syu --noconfirm`
-  through a fresh noninteractive Bash, once more after a runtime change or shell restart request.
-  Each command has a ten-minute timeout. Save `pacman -Q` in `msys2.prior` and log the cumulative
-  changed package count per pass. Recovery uses the pacman cache, not automatic rollback.
-- **apt:** noninteractive, manually installed upgradable packages only. Respect apt holds, simulate an isolated
+- **Microsoft.OpenSSH.Preview:** automatic exception to the idle and rollback rules. Live sessions and
+  tunnels can drop. Require a fresh login via `UPDATE_PM_HOST` (`ssh://alias`; relay trusts the computer
+  name), online Paseo hosts and existing inbound SSH rules. Record the prior version and one private,
+  ACL-preserving backup of ProgramData SSH configuration and keys. A detached SYSTEM task installs
+  the Microsoft-signed WinGet MSI, restores changed configuration and keys, preserves firewall scope and
+  starts sshd automatically. Verification stays pending until an elevated run checks the fresh login and
+  Paseo host registrations, restarting sshd once on login failure and using the existing daemon task for
+  disconnected tunnels. MSI downgrade is blocked. On failed verification alert Config once for RustDesk recovery.
+- **MSYS2:** skip the WinGet bootstrap installer. Run the `msys2` selector as a standard user only.
+  Wait for MSYS2 and related toolchains to be idle. Record `pacman -Q` in `msys2.prior`, download with
+  `-Syuw` and require prior archives in cache. Ignore guarded packages. Never kill a `-Su` or `-U` transaction;
+  alert on overrun (ten minutes). After a runtime switch or shell restart request, use a fresh shell for
+  a second pass. Check database and package files; on failure restore cached versions once with `-U`.
+- **apt:** noninteractive, manually installed upgradable packages only. Wait up to 60 seconds
+  for the dpkg lock. Respect apt holds, simulate an isolated
   upgrade, save the exact old .deb from cache or repository first, then verify dpkg status and version.
   A missing rollback archive blocks installation. **snap:** refresh stable snaps individually, verify the
   revision and revert to the recorded revision on failure. These selectors do not alter OS update timers.
 
 Never sweep the following. These exclusions also apply where a tool has a separate guarded path:
 
-- CLIProxyAPI, bridges, tunnels, other OpenSSH packages, Tailscale and RustDesk: protect remote access.
+- `rbw`: patched fork, guarded install.
+- CLIProxyAPI, bridges, tunnels, other OpenSSH packages, Chrome Remote Desktop, Tailscale and RustDesk: protect remote access.
   Node, Bun and Python outside the Windows patch paths above: live runtimes. Paseo on Linux: CLI/daemon owner.
 - Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. AmneziaVPN: VPN owner.
 - Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.

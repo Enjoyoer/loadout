@@ -266,6 +266,9 @@ update() {
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
   if [[ $f == node ]]; then NODE_VERSION=$cur; fi
   if [[ -n ${sweeping:-} ]]; then new=$target; else new=$("${f}_new" 2>/dev/null); fi
+  if [[ $f == brew || $f == cask ]]; then
+    [[ $F != rbw ]] && newer "${new%%,*}" "${cur%%,*}" || return 0
+  fi
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
   log "$t installed=$cur latest=${new:-?}"
   if [[ -z $new ]] || [[ $new == "$cur" ]] || { [[ -z ${sweeping:-} ]] && ! newer "$new" "$cur"; } || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
@@ -285,6 +288,7 @@ update() {
     return 0
   fi
   if [[ $f == brew ]]; then
+    local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} rbw"
     local protected
     protected=$(brew_protected 2>>"$LOG") || { once "protect $t $new" "$t: cannot determine pinned Node dependencies"; return 0; }
     if [[ -n $protected ]]; then
@@ -461,7 +465,7 @@ brew_stage() {
   if [[ -n ${sweeping:-} ]]; then
     local plan; plan=$(brew upgrade --dry-run --formula "$F" 2>&1)
     # Never let a dependency bypass its own hold, backup or health check.
-    [[ $plan != *'Would install '* && $(awk '/ -> / {print $1}' <<< "$plan") == "$F" ]] || return 75
+    [[ $plan != *'Would install '* && $(awk '/ -> / {for (i=2; i<NF; i++) if ($i=="->") print $1, $(i+1)}' <<< "$plan") == "$F $2" ]] || return 75
   fi
 }
 brew_apply() { brew upgrade --formula "$F"; }
@@ -884,10 +888,33 @@ cleanup_legacy() {
 # Manager inventories are authoritative (including epochs, revisions and backports).
 sweep_hold() {
   case $1 in
+    rbw) return 0 ;; # patched fork, guarded install
     cliproxyapi*|cloudflared|*tunnel*|*bridge*|*proxy*|tailscale*|rustdesk*|*openssh*|ssh|paseo*|node|node@*|nodejs*|libnode*|npm|*python*|bun|docker-desktop|amnezia*|roblox*|modrinth*|bettergi*|special-k|rsi-launcher) return 0 ;;
     linux-image*|linux-headers*|*firmware*|*driver*|systemd*|libc6*|snapd|core[0-9]*|core|grub*) once "system $1 $target" "$1 $target staged for reboot/driver review"; return 0 ;;
   esac
   return 1
+}
+# Protect the graph recorded at installation, not the latest formula's dependencies.
+sweep_dependencies() {
+  local prefix cellar keg name
+  local -a receipts=()
+  prefix=$(brew --prefix) || return 1
+  for cellar in "$prefix"/Cellar/*; do
+    [[ -d $cellar ]] || continue
+    name=${cellar##*/}
+    [[ -L $prefix/var/homebrew/pinned/$name || " $BREW_FORMULAE " == *" $name "* ]] || sweep_hold "$name" || continue
+    for keg in "$cellar"/*; do
+      [[ -d $keg ]] || continue
+      receipts+=("$keg/INSTALL_RECEIPT.json")
+    done
+  done
+  [[ ${#receipts[@]} == 0 ]] || node -e '
+    const names = new Set();
+    for (const file of process.argv.slice(1)) {
+      for (const dep of JSON.parse(require("fs").readFileSync(file)).runtime_dependencies)
+        names.add(require("path").basename(dep.full_name));
+    }
+    console.log([...names].join(" "))' "${receipts[@]}"
 }
 sweep_ready() { ! stopped && ! window; }
 sweep() {
@@ -904,6 +931,8 @@ sweep() {
     homebrew)
       local -x HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_AUTOREMOVE=1
       if [[ $MODE == run ]]; then brewup >> "$LOG" 2>&1 || return 1; fi
+      held=$(sweep_dependencies) || return 1
+      local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} rbw $held"
       brew outdated --greedy-auto-updates --json=v2 | json '
         [...j.formulae.map(x=>["brew",x]), ...j.casks.map(x=>["cask",x])]
           .filter(([,x])=>!x.pinned)
@@ -919,6 +948,9 @@ sweep() {
     [[ $MODE == plan ]] || sweep_ready || break
     case $manager:$kind in homebrew:brew|homebrew:cask|apt:apt|snap:snap) ;; *) continue ;; esac
     [[ $F =~ ^[a-z0-9][a-z0-9@+_.-]*$ && $target =~ ^[a-zA-Z0-9][a-zA-Z0-9:~+,_.-]*$ && -z $extra ]] || continue
+    if [[ $manager == homebrew ]]; then
+      [[ $F != rbw && " $held " != *" $F "* ]] && newer "${target%%,*}" "${prior%%,*}" || continue
+    fi
     if [[ $MODE == plan ]]; then printf '%s.%s %s -> %s\n' "$kind" "$F" "$prior" "$target"; continue; fi
     sweep_hold "$F" && continue
     case $kind in
@@ -953,7 +985,7 @@ package_idle() {
   case $kind in
     cask) idle_path "$app" ;;
     brew) processes=$(ps axww -o comm=) && [[ -n $processes && $processes != *"/Cellar/$F/"* && $processes != *"/opt/$F/"* ]] ;;
-    apt) files=$(dpkg-query -L "$F") && processes=$(ps -eo exe=) && [[ -n $processes ]] && ! grep -Fxq -f <(printf '%s\n' "$processes") <<< "$files" ;;
+    apt) files=$(dpkg-query -L "$F") && processes=$(sudo -n ps -eo exe=) && [[ -n $processes ]] && ! grep -Fxq -f <(printf '%s\n' "$processes") <<< "$files" ;;
     snap) processes=$(ps axww -o command=) && [[ -n $processes && $processes != *"/snap/$F/"* ]] ;;
   esac
 }
@@ -986,7 +1018,7 @@ apt_stage() {
   done
   apt-get download "$F=$1"; mv ./*.deb old.deb
 }
-apt_install() { sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -y --no-remove --only-upgrade -o Dpkg::Options::=--force-confold install "$@"; }
+apt_install() { sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=60 -y --no-remove --only-upgrade -o Dpkg::Options::=--force-confold install "$@"; }
 apt_apply() { apt_install "$F=$2"; }
 apt_ok() { [[ $(apt_cur) == "$1" && $(dpkg-query -W -f='${Status}' "$F") == 'install ok installed' ]]; }
 apt_back() { apt_ok "$1" || apt_install --allow-downgrades "$B/files/old.deb"; }
@@ -1033,7 +1065,7 @@ for manager in homebrew apt snap; do
     *) [[ $OS == Linux ]] && command -v "$manager" >/dev/null || continue ;;
   esac
   sweep "$manager"
-  if [[ $? != 0 && $MODE == run ]]; then once "inventory $manager" "$manager inventory failed; check $LOG"; fi
+  if [[ $? != 0 && $MODE == run ]]; then once "inventory $manager $(date +%s)" "$manager inventory failed; check $LOG"; fi
 done
 if [[ $# == 1 && ( $1 == homebrew || $1 == apt || $1 == snap ) ]]; then
   [[ $MODE == run ]] && flush
