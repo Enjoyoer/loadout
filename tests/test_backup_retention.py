@@ -121,6 +121,7 @@ for v in 2 3 4; do [[ -f $local_node$v.0.0-darwin-arm64/bin/node ]] || exit 1; d
 [[ -e $S/note && -L $S/paseo-plugin-genui-2.0.0.tgz && -e $S/rustdesk-1.0.0-aarch64.dmg && -d $S/other.work && -e $B/other.previous ]] || exit 1
 ''')
 
+    @unittest.skipIf(os.name == 'nt', 'Homebrew requires macOS or Linux')
     @unittest.skipUnless(shutil.which('ruby'), 'Ruby required')
     def test_brew_node_journal(self):
         ruby = (UPDATE / 'brew.rb').read_text()
