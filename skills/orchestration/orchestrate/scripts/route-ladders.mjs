@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -28,7 +28,15 @@ try {
   const list = JSON.parse(readFileSync(picker, 'utf8')).agents?.providers?.pi?.models;
   if (!Array.isArray(list) || list.some(r => typeof r?.id !== 'string' || typeof r.label !== 'string')) throw Error();
   rows = list.filter(r => r.id.startsWith('fleet/'));
-} catch { console.error('Cannot read published Pi picker; using static route table'); }
+} catch (error) {
+  // Keep route CLI stderr reserved for the requested decision, even when logging fails.
+  if (error.code !== 'ENOENT') {
+    try {
+      writeFileSync(join(homedir(), '.paseo', 'route-picker.log'),
+        'Cannot read published Pi picker; using static route table\n', { flag: 'wx', mode: 0o600 });
+    } catch { /* already reported or not writable */ }
+  }
+}
 export const predecessor = {};
 export const current = { ...models };
 export const unscored = [];
