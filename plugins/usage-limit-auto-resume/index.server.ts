@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { isAbsent } from './server/vendor/fs-probe.ts';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -988,12 +989,14 @@ export default function contribute(server: PluginServerContext, openClient: () =
   const lastWake = new Map<string, number>();
   function armWake() {
     clearTimeout(wakeTimer);
-    if (stopped || orphaned() || !existsSync(wakeDir)) return;
-    let next = Infinity;
-    let enabled = '', names: string[] = [];
-    try { enabled = readFileSync(join(wakeDir, 'batchAgentId'), 'utf8').trim(); } catch {}
-    try { names = readdirSync(wakeDir); } catch (error) { failed('wake-read-failed', error); return; }
-    for (const name of names) {
+    if (stopped || orphaned()) return;
+    try { scanWakes(); } catch (error) { if (!isAbsent(error)) failed('wake-read-failed', error); }
+  }
+  function scanWakes() {
+    let next = Infinity, enabled = '';
+    try { enabled = readFileSync(join(wakeDir, 'batchAgentId'), 'utf8').trim(); }
+    catch (error) { if (!isAbsent(error)) throw error; }
+    for (const name of readdirSync(wakeDir)) {
       if (!/^[\da-f-]{36}\.json$/i.test(name)) continue;
       const id = name.slice(0, -5);
       try {

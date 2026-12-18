@@ -1,7 +1,7 @@
 // Router protocol metadata and an explicit, catalog-checked service tier (Fast/Standard/Ultrafast).
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, renameSync, rmSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, renameSync, rmSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -2097,16 +2097,22 @@ function batchWakes(pi, record) {
   const id = process.env.PASEO_AGENT_ID;
   if (!/^[\da-f-]{36}$/i.test(id)) return;
   const dir = join(homedir(), '.local/state/pi-wakes'), file = join(dir, id + '.json');
-  function enabled() {
-    try { return readFileSync(join(dir, 'batchAgentId'), 'utf8').trim() === id; }
-    catch { return false; }
+  function optional(path) {
+    try { return readFileSync(path, 'utf8'); }
+    catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error; }
   }
-  if (!existsSync(file) && !enabled()) return;
+  const enabled = () => optional(join(dir, 'batchAgentId'))?.trim() === id;
+  if (!enabled() && optional(file) === undefined) return;
   const alive = pid => { try { return process.kill(pid, 0) || true; } catch (error) { return error.code === 'EPERM'; } };
   function read() {
-    if (!existsSync(file)) return { rows: [] };
-    try { return JSON.parse(readFileSync(file, 'utf8')); }
-    catch { renameSync(file, file + '.corrupt.' + Date.now()); return { rows: [] }; }
+    const raw = optional(file);
+    if (raw === undefined) return { rows: [] };
+    try { return JSON.parse(raw); }
+    catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      renameSync(file, file + '.corrupt.' + Date.now());
+      return { rows: [] };
+    }
   }
   const foreign = state => state.owner && state.owner !== process.pid && alive(state.owner);
   function save(state) {
@@ -2150,7 +2156,7 @@ function batchWakes(pi, record) {
     }
     return state;
   }
-  pi.on('turn_end', (_, ctx) => { if (existsSync(file)) reconcile(ctx); });
+  pi.on('turn_end', (_, ctx) => { reconcile(ctx); });
   pi.on('input', (event, ctx) => {
     const on = enabled();
     const state = reconcile(ctx), now = Date.now(), parts = frames(event.text);
