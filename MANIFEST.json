@@ -706,8 +706,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 151772,
-      "sha256": "e52c1107b9005be07ce25731d5473a49f5a12de0494f6853f825a281851c0dc7"
+      "bytes": 156699,
+      "sha256": "1a1a9be3a63a594cba6a200ab0a51092df00b097e36f3752416ac21d250dc133"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
@@ -4177,8 +4177,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 117250,
-      "sha256": "7391793525720b0f832667d5ca3cec00c6c3a05e67d018e911ef597481cb583a"
+      "bytes": 118844,
+      "sha256": "c516fc9c413bd7c71042858c9a6a8f6cc020a1ee6c615ec0396e615dfc1401be"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
