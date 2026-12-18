@@ -2,7 +2,7 @@
 # automatically. Per tool: compare installed with latest, keep the replaced version as the one backup, upgrade,
 # health-check, roll back once on failure, then send the owning PM one line per failure or rollback. Silent on success.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
-# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget msys2. Run elevated (the scheduled task uses RunLevel Highest).
+# Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget msys2. Run elevated except for msys2 (standard user).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
@@ -450,7 +450,7 @@ if ($Mode -eq 'run') {
 } elseif ($Mode -ne 'plan') { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
 
 function In-Use($dir) {
-  $prefix = $dir.TrimEnd('\') + '\'
+  $prefix = if ($dir -like '*\py.exe') { $dir } else { $dir.TrimEnd('\') + '\' }
   if (Busy ([regex]::Escape($prefix))) { return $true }
   foreach ($proc in Get-Process) {
     if ($proc.Path -and $proc.Path.StartsWith($prefix, 'OrdinalIgnoreCase')) { return $true }
@@ -592,7 +592,13 @@ function Msys-Pacman($operation,[bool]$commit=$false) {
   $cmd = '--noprofile --norc -c "export PATH=/usr/bin LC_ALL=C; exec /usr/bin/pacman ' + $operation + ' </dev/null"'
   Sweep-Command $bash $cmd $commit 600
 }
+function Sweep-Failure($manager,$failure) {
+  $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '( exit -?\d+):[\s\S]*','$1' -replace '[\r\n]+',' '
+  if ($reason -like 'no unique rollback cache for *') { $reason = 'missing rollback cache' }
+  Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
+}
 function Msys-Sweep {
+  $script:sweepTarget = 'inventory'
   $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
   if (-not (Test-Path -LiteralPath $bash)) { return }
   if ($Mode -eq 'plan') { 'msys2: standard user only, cached rollback required'; return }
@@ -613,6 +619,7 @@ function Msys-Sweep {
     Msys-Pacman "-Syuw --noconfirm $ignore" | Out-Null
     $targets = @(Msys-Pacman "-Sup --print-format '%n' --noconfirm $ignore")
     if (-not $targets.Count) { return }
+    $script:sweepTarget = ($targets | Sort-Object -Unique) -join ','
     foreach ($package in $targets) {
       if ($package -notmatch '^[a-zA-Z0-9@+_.-]+$') { throw 'unrecognized pacman plan' }
       $old = @($current | Where-Object { $_.StartsWith("$package ") })
@@ -708,6 +715,23 @@ function Winget-Busy($id) {
   }
   return $false
 }
+function Python-Location($id) {
+  $paths = if ($id -eq 'Python.Launcher') {
+    # The machine-wide launcher lives alongside unrelated Windows executables.
+    "$env:WINDIR\py.exe", "$env:LOCALAPPDATA\Programs\Python\Launcher\py.exe" | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+  } else {
+    $version = $id.Substring('Python.Python.'.Length)
+    foreach ($hive in 'HKLM:', 'HKCU:') {
+      $key = Get-Item -LiteralPath "$hive\Software\Python\PythonCore\$version\InstallPath" -ErrorAction SilentlyContinue
+      if ($key) {
+        $path = $key.GetValue('')
+        if ($path -match '^[a-z]:\\' -and (Test-Path -LiteralPath "$path\python.exe" -PathType Leaf)) { $path.TrimEnd('\') }
+      }
+    }
+  }
+  $unique = @($paths | Sort-Object -Unique)
+  if ($unique.Count -eq 1) { $unique[0] }
+}
 function Python-Patch($id,$old,$new) {
   if ($old -notmatch '^(\d+\.\d+)\.\d+$') { return }
   $minor = $Matches[1]
@@ -734,48 +758,92 @@ function Check-SshLogin {
     if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login did not reach this host' }
   } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
 }
-# This function also runs in the detached task. No user-profile code or relay credentials there.
+# These functions also run in the detached SYSTEM task, without a profile or relay credentials.
+function Ssh-Rules {
+  $ids = @{}
+  foreach ($filter in Get-NetFirewallPortFilter) {
+    if ($filter.Protocol -notin 'TCP','6','Any') { continue }
+    foreach ($port in $filter.LocalPort) {
+      if ($port -eq '22' -or ($port -match '^(\d+)-(\d+)$' -and [int]$Matches[1] -le 22 -and [int]$Matches[2] -ge 22)) {
+        $ids[$filter.InstanceID] = $true
+      }
+    }
+  }
+  foreach ($app in Get-NetFirewallApplicationFilter) {
+    if ($app.Program -match '(^|\\)sshd\.exe$') { $ids[$app.InstanceID] = $true }
+  }
+  foreach ($rule in Get-NetFirewallRule -Direction Inbound) {
+    if ($ids[$rule.InstanceID] -or $rule.DisplayName -eq 'OpenSSH SSH Server Preview (sshd)') {
+      $remote = ($rule | Get-NetFirewallAddressFilter).RemoteAddress | Sort-Object
+      [pscustomobject]@{ Name=$rule.Name; Enabled=($rule.Enabled -eq 'True'); Allow=($rule.Action -eq 'Allow');
+        Scope="$($rule.Action):$($rule.Profile):$($remote -join ',')" }
+    }
+  }
+}
+function Restore-SshRules($root) {
+  $saved = Get-Content "$root\pending.json" -Raw | ConvertFrom-Json
+  $expected = @{}
+  foreach ($rule in $saved.rules) { if ($rule.Enabled) { $expected[$rule.Name] = $rule.Scope } }
+  $current = @(Ssh-Rules)
+  foreach ($rule in $current) {
+    if ($rule.Enabled -and $rule.Allow -and $expected[$rule.Name] -ne $rule.Scope) {
+      Disable-NetFirewallRule -Name ([WildcardPattern]::Escape($rule.Name))
+    }
+  }
+  foreach ($rule in $current) {
+    if (-not $rule.Enabled -and $expected[$rule.Name] -eq $rule.Scope) {
+      Enable-NetFirewallRule -Name ([WildcardPattern]::Escape($rule.Name))
+    }
+  }
+  $actual = @(Ssh-Rules | Where-Object Enabled)
+  if ($actual.Count -ne $expected.Count -or @($actual | Where-Object { $expected[$_.Name] -ne $_.Scope }).Count) {
+    throw 'OpenSSH firewall differs from pre-install snapshot'
+  }
+}
+function Ssh-AclMatches($path,$security) {
+  $actual = Get-Acl -LiteralPath $path
+  $sid = [Security.Principal.SecurityIdentifier]
+  $section = [Security.AccessControl.AccessControlSections]::Access
+  $actual.GetOwner($sid) -eq $security.GetOwner($sid) -and
+    $actual.AreAccessRulesProtected -eq $security.AreAccessRulesProtected -and
+    ($actual.GetSecurityDescriptorSddlForm($section) -creplace '^D:[A-Z]*','') -ceq ($security.GetSecurityDescriptorSddlForm($section) -creplace '^D:[A-Z]*','')
+}
 function Repair-Ssh($root) {
   $live = "$env:ProgramData\ssh"
   $changed = $false
-  $descriptors = Get-Content "$root\acl.json" -Raw | ConvertFrom-Json
-  foreach ($file in Get-ChildItem -LiteralPath "$root\backup" -File -Force) {
-    if ($file.Name -notmatch '^(sshd_config|administrators_authorized_keys|ssh_host_[a-z0-9_]+_key(\.pub)?)$') { continue }
-    $dest = Join-Path $live $file.Name
-    $sddl = $descriptors.(".\" + $file.Name)
-    if (-not (Test-Path -LiteralPath $dest) -or (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash -or
-        (Get-Acl -LiteralPath $dest).Sddl -ne $sddl) {
-      & "$env:WINDIR\System32\robocopy.exe" "$root\backup" $live $file.Name /COPY:DAT /IS /IT /R:1 /W:1 | Out-Null
-      if ($LASTEXITCODE -ge 8) { throw 'OpenSSH restore copy failed' }
+  try {
+    $descriptors = Get-Content "$root\acl.json" -Raw | ConvertFrom-Json
+    foreach ($file in Get-ChildItem -LiteralPath "$root\backup" -File -Force) {
+      if ($file.Name -notmatch '^(sshd_config|administrators_authorized_keys|ssh_host_[a-z0-9_]+_key(\.pub)?)$') { continue }
+      $dest = Join-Path $live $file.Name
       $security = [Security.AccessControl.FileSecurity]::new()
-      $security.SetSecurityDescriptorSddlForm($sddl)
-      Set-Acl -LiteralPath $dest -AclObject $security
-      if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash -or
-          (Get-Acl -LiteralPath $dest).Sddl -ne $sddl) { throw 'OpenSSH configuration restore failed' }
-      $changed = $true
+      $security.SetSecurityDescriptorSddlForm($descriptors.(".\" + $file.Name))
+      if (-not (Test-Path -LiteralPath $dest) -or (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash -or
+          -not (Ssh-AclMatches $dest $security)) {
+        & "$env:WINDIR\System32\robocopy.exe" "$root\backup" $live $file.Name /COPY:DAT /IS /IT /R:1 /W:1 | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw 'OpenSSH restore copy failed' }
+        Set-Acl -LiteralPath $dest -AclObject $security
+        if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash -or
+            -not (Ssh-AclMatches $dest $security)) { throw 'OpenSSH configuration restore failed' }
+        $changed = $true
+      }
+    }
+  } finally {
+    try { Restore-SshRules $root } finally {
+      Set-Service sshd -StartupType Automatic
+      if ((Get-Service sshd).Status -ne 'Running') { Start-Service sshd } elseif ($changed) { Restart-Service sshd }
+      $service = Get-Service sshd
+      if ($service.Status -ne 'Running' -or $service.StartType -ne 'Automatic') { throw 'sshd not running automatically' }
     }
   }
-  # Preserve scoped inbound rules; never open port 22 to all networks.
-  $saved = Get-Content "$root\pending.json" -Raw | ConvertFrom-Json
-  if ('OpenSSH-Server-In-TCP' -notin $saved.rules) {
-    Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue | Disable-NetFirewallRule
-  }
-  Set-Service sshd -StartupType Automatic
-  if ($changed -and (Get-Service sshd).Status -eq 'Running') { Restart-Service sshd } elseif ((Get-Service sshd).Status -ne 'Running') { Start-Service sshd }
-  $service = Get-Service sshd
-  if ($service.Status -ne 'Running' -or $service.StartType -ne 'Automatic') { throw 'sshd not running automatically' }
-  foreach ($rule in $saved.rules) { Get-NetFirewallRule -Name $rule | Enable-NetFirewallRule }
 }
 function Start-SshUpdate($old,$new) {
   if ($new -notmatch '^\d+(\.\d+){3}$' -or -not (Elevated)) { throw 'requires a numeric MSI release and elevation' }
   Check-SshLogin
   $hosts = @(X paseo.cmd host ls --json | Out-String | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object enabled)
   if (-not $hosts.Count -or @($hosts | Where-Object status -ne 'online').Count) { throw 'Paseo hosts not online before switch' }
-  $rules = @(Get-NetFirewallRule -Name '*ssh*' | Where-Object {
-    $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' -and
-    (($_ | Get-NetFirewallPortFilter).LocalPort -contains '22') -and $_.Name -match '^[a-z0-9_.{}-]+$'
-  } | Select-Object -ExpandProperty Name)
-  if (-not $rules.Count) { throw 'missing scoped SSH firewall rules' }
+  $rules = @(Ssh-Rules)
+  if (-not @($rules | Where-Object { $_.Enabled -and $_.Allow }).Count) { throw 'missing scoped SSH firewall rules' }
   $acl = [Security.AccessControl.DirectorySecurity]::new()
   $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
   if (-not (Test-Path $sshRoot)) { [IO.Directory]::CreateDirectory($sshRoot,$acl) | Out-Null }
@@ -817,14 +885,17 @@ try {
   Set-Content "$root\exit" $p.ExitCode
 } finally { Repair-Ssh $root }
 '@
-  Set-Content "$sshRoot\install.ps1" ("function Repair-Ssh {" + ${function:Repair-Ssh}.ToString() + "}" + [Environment]::NewLine + $worker)
+  $helpers = foreach ($fn in 'Ssh-Rules','Restore-SshRules','Ssh-AclMatches','Repair-Ssh') {
+    "function $fn {" + (Get-Item "Function:\$fn").Definition + "}"
+  }
+  Set-Content "$sshRoot\install.ps1" ($helpers + $worker)
   $action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $sshRoot + '\install.ps1"')
   Register-ScheduledTask -TaskName $sshTask -User SYSTEM -RunLevel Highest -Action $action -Force | Out-Null
   if ((Stopped) -or (Restart-Window)) { return }
   Remove-Item "$sshRoot\exit","$sshRoot\restarted" -ErrorAction SilentlyContinue
   Set-Content "$St\winget.$sshPackage.prior" $old
   Log "OpenSSH $old -> $new detached; MSI rollback is impossible"
-  @{old=$old; new=$new; rules=$rules; hosts=@($hosts.registrationId)} | ConvertTo-Json | Set-Content "$sshRoot\pending.tmp"
+  @{old=$old; new=$new; rules=$rules; hosts=@($hosts.registrationId)} | ConvertTo-Json -Depth 4 | Set-Content "$sshRoot\pending.tmp"
   Move-Item "$sshRoot\pending.tmp" "$sshRoot\pending.json"
   Start-ScheduledTask -TaskName $sshTask
 }
@@ -833,7 +904,7 @@ function Verify-SshUpdate {
   if (-not (Test-Path $pending)) { return }
   $task = Get-ScheduledTask -TaskName $sshTask -ErrorAction SilentlyContinue
   if ($task -and $task.State -in 'Running','Queued') {
-    if (-not (Recent $pending 600)) { Once "ssh overrun $((Get-Item $pending).LastWriteTimeUtc.Ticks)" 'OpenSSH MSI overrun; task left running' }
+    if (-not (Recent $pending 600)) { Once "ssh overrun $((Get-Content $pending -Raw | ConvertFrom-Json).new)" 'OpenSSH MSI overrun; task left running' }
     return
   }
   $saved = Get-Content $pending -Raw | ConvertFrom-Json
@@ -901,6 +972,7 @@ function Paseo-DesktopVersion {
   $Matches[1]
 }
 function Winget-Sweep {
+  $script:sweepTarget = 'inventory'
   $stamp = "$St\winget.check"
   if ($Mode -eq 'run') {
     if ((Stopped) -or (Restart-Window) -or (Recent $stamp 21600)) { return }
@@ -923,6 +995,7 @@ function Winget-Sweep {
     if ($Mode -eq 'plan') { "$id $old -> $new $hold"; continue }
     if ((Stopped) -or (Restart-Window)) { return }
     $key = "winget $id $new"
+    $script:sweepTarget = "$id $new"
     if ($hold -in 'hardware','installer review','shared runtime (reboot review)') { Once $key "$id $new staged for $hold" }
     if ($hold -or (Has "$St\failed" $key) -or $old -eq 'Unknown' -or -not $new) { continue }
     if ($id -eq $sshPackage) {
@@ -932,6 +1005,7 @@ function Winget-Sweep {
       return
     }
     $dir = $locations[$id]
+    if (-not $dir -and $id -in $pythonPackages) { $dir = Python-Location $id }
     $busy = (Winget-Busy $id) -or ($dir -and (In-Use $dir))
     if ($id -in $pythonPackages) {
       $counter = "$St\$id.busy"
@@ -942,7 +1016,8 @@ function Winget-Sweep {
         }
       } else { Remove-Item $counter -ErrorAction SilentlyContinue }
     }
-    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) {
+    $type = if ($id -eq 'Python.Launcher' -and $dir -like '*\py.exe') { 'Leaf' } else { 'Container' }
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType $type)) {
       Once "location $key" "$id $new skipped: unknown InstallLocation"; continue
     }
     if ($busy) { Log "$id busy"; continue }
@@ -1057,10 +1132,10 @@ if ($Mode -eq 'run') {
   if (-not $Only.Count -or @($Only | Where-Object { $_ -notin 'winget','msys2' }).Count) { Reload-Idle }
 }
 if ((-not $Only.Count -or $Only -contains 'winget') -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-  try { Winget-Sweep } catch { if ($Mode -eq 'run') { Once "winget sweep $([DateTime]::UtcNow.Ticks)" "WinGet sweep incomplete: $_" } else { throw } }
+  try { Winget-Sweep } catch { if ($Mode -eq 'run') { Sweep-Failure WinGet $_ } else { throw } }
 }
 if (-not $Only.Count -or $Only -contains 'msys2') {
-  try { Msys-Sweep } catch { if ($Mode -eq 'run') { Once "msys2 sweep $([DateTime]::UtcNow.Ticks)" "MSYS2 sweep incomplete: $_" } else { throw } }
+  try { Msys-Sweep } catch { if ($Mode -eq 'run') { Sweep-Failure MSYS2 $_ } else { throw } }
 }
 if ($Mode -eq 'run') { Flush }
 exit 0

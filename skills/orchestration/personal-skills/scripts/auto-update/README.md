@@ -10,7 +10,7 @@ Antigravity) changed after the agent last started: daemon start, agent creation,
 Busy agents, including those with running background jobs, wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
 - `update.sh plan|run [tool ...]` for macOS and Linux.
-- `update.ps1 plan|run [tool ...]` for Windows, run elevated.
+- `update.ps1 plan|run [tool ...]` for Windows, run elevated except for the standard-user `msys2` selector.
 
 `plan` prints tool, installed and latest without installing or notifying. Both modes refresh version metadata.
 The scheduler starts `run` every 15 minutes and on startup or reconnect where supported. Overlapping runs skip
@@ -63,14 +63,18 @@ No application launch, force-quit or automatic reboot. The SSH exception below c
   without launching it. If changed and unhealthy, try one direct install of the previous `--version`;
   report the pin if unavailable or unverified. This does not update the Paseo daemon.
   Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
-  Alert once after four consecutive busy sweeps; smoke-test interpreters with `import ssl, sqlite3`.
+  When WinGet omits the directory, use an unambiguous PythonCore InstallPath from HKLM/HKCU or the
+  installed `py.exe` launcher path. Alert once after four consecutive busy sweeps; smoke-test interpreters
+  with `import ssl, sqlite3`.
   Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
 - **Microsoft.OpenSSH.Preview:** automatic exception to the idle and rollback rules. Live sessions and
   tunnels can drop. Require a fresh login via `UPDATE_PM_HOST` (`ssh://alias`; relay trusts the computer
   name), online Paseo hosts and existing inbound SSH rules. Record the prior version and one private,
   ACL-preserving backup of ProgramData SSH configuration and keys. A detached SYSTEM task installs
   the Microsoft-signed WinGet MSI, restores changed configuration and keys, preserves firewall scope and
-  starts sshd automatically. Verification stays pending until an elevated run checks the fresh login and
+  starts sshd automatically. Snapshot inbound TCP 22 and sshd rules, including GUID names and the MSI
+  display name. Disable new allows and require the original enabled set and scopes, even after a file
+  restore error. Verification stays pending until an elevated run checks the fresh login and
   Paseo host registrations, restarting sshd once on login failure and using the existing daemon task for
   disconnected tunnels. MSI downgrade is blocked. On failed verification alert Config once for RustDesk recovery.
 - **MSYS2:** skip the WinGet bootstrap installer. Run the `msys2` selector as a standard user only.
@@ -253,5 +257,19 @@ $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances I
 Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Trigger $t -Settings $settings
 ```
 
-The action and principal stay unchanged. To trigger a check (subject to the five-minute debounce): `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
+The main action and principal stay unchanged. On MSYS2 hosts the operator also registers a separate
+**standard-user** task from the installed updater directory. Use the same interactive account and user
+environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
+the standard task still respects the six-hour stamp and requires cached prior versions.
+
+```powershell
+$script = (Resolve-Path -LiteralPath .\update.ps1).Path
+$account = (Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\').Principal.UserId
+$principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
+$action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $script + '" run msys2')
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(7) -RepetitionInterval (New-TimeSpan -Minutes 15)
+Register-ScheduledTask -TaskName loadout-auto-update-msys2 -Action $action -Trigger $trigger -Principal $principal -Force
+```
+
+To trigger a check (subject to the five-minute debounce): `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
 `systemctl --user start loadout-auto-update`, or `Start-ScheduledTask loadout-auto-update`.

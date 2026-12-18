@@ -930,16 +930,22 @@ sweep() {
   case $manager in
     homebrew)
       local -x HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_AUTOREMOVE=1
+      sweep_phase=refresh
       if [[ $MODE == run ]]; then brewup >> "$LOG" 2>&1 || return 1; fi
+      sweep_phase=dependencies
       held=$(sweep_dependencies) || return 1
       local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} rbw $held"
+      sweep_phase=outdated
       brew outdated --greedy-auto-updates --json=v2 | json '
         [...j.formulae.map(x=>["brew",x]), ...j.casks.map(x=>["cask",x])]
           .filter(([,x])=>!x.pinned)
           .map(([k,x])=>[k,x.name,x.installed_versions[0],x.current_version].join(" ")).join("\n")+"\n"' > "$inventory" || return 1 ;;
     apt)
+      sweep_phase=refresh
       if [[ $MODE == run ]]; then sudo -n apt-get -q update >> "$LOG" 2>&1 || return 1; fi
+      sweep_phase=selection
       held=$(apt-mark showhold) && manual=$(apt-mark showmanual) || return 1
+      sweep_phase=outdated
       LC_ALL=C apt list --upgradable 2>> "$LOG" | awk '/\[upgradable from:/ {sub(/\/.*/,"",$1); sub(/]$/,"",$NF); print "apt",$1,$NF,$2}' > "$inventory" || return 1 ;;
     snap)
       snap refresh --list | awk 'NR>1 && $3 ~ /^[0-9]+$/ && $NF !~ /held/ {print "snap",$1,$2,$3}' > "$inventory" || return 1 ;;
@@ -1064,8 +1070,15 @@ for manager in homebrew apt snap; do
     homebrew) [[ $OS == Darwin ]] && command -v brew >/dev/null || continue ;;
     *) [[ $OS == Linux ]] && command -v "$manager" >/dev/null || continue ;;
   esac
+  sweep_phase=inventory
   sweep "$manager"
-  if [[ $? != 0 && $MODE == run ]]; then once "inventory $manager $(date +%s)" "$manager inventory failed; check $LOG"; fi
+  if [[ $? != 0 && $MODE == run ]]; then
+    list=$S/$manager.list.$$
+    event=unknown
+    if [[ -s $list ]]; then event=$(sort "$list" | sha -); fi
+    rm -f "$list"
+    once "inventory $manager $sweep_phase $event" "$manager $sweep_phase failed; check $LOG"
+  fi
 done
 if [[ $# == 1 && ( $1 == homebrew || $1 == apt || $1 == snap ) ]]; then
   [[ $MODE == run ]] && flush
