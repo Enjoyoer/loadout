@@ -59,6 +59,46 @@ class VendorNode(unittest.TestCase):
         self.assertFalse(self.audit.issues)
         self.assertEqual(self.audit.log.getvalue(), 'Node: alpha, beta: alternate Node 24.22.3, informational\n')
 
+    def mac_mappings(self, *responses):
+        info = self.node.stat()
+        data = ''.join(f'p{pid}\0cnode\0\nftxt\0D{info.st_dev:x}\0i{info.st_ino}\0n{self.node}\0\n'
+                       for pid in (11, 12, 13, 14)).encode()
+        first = b'11 start one\n12 start two\n13 start three\n14 start four\n'
+        last = b'11 start one\n13 new start\n14 start four\n'
+        with patch.object(runtime.sys, 'platform', 'darwin'), \
+             patch.object(Path, 'home', return_value=self.node.parent.parent), \
+             patch.object(runtime, 'query', side_effect=[first, data, last]), \
+             patch.object(subprocess, 'run', side_effect=responses) as run:
+            self.audit.mac()
+            findings = list(self.audit.mapping_findings())
+            self.assertEqual(run.call_count, len(responses))
+            return findings
+
+    def test_live_signed_mapping_groups_survivors(self):
+        findings = self.mac_mappings(subprocess.CompletedProcess([], 0, stderr=b'TeamIdentifier=ABCDEFGHIJ\n'),
+                                     subprocess.CompletedProcess([], 0),
+                                     subprocess.CompletedProcess([], 0, stdout=b'v24.22.3\n'))
+        self.assertFalse(findings)
+        self.assertEqual(self.audit.log.getvalue(),
+                         'Node: ~/vendor/node (PID 11, 14): alternate Node 24.22.3, informational\n')
+
+    def test_live_unknown_mapping_drops_exited_and_reused_pids(self):
+        self.assertEqual(self.mac_mappings(subprocess.CalledProcessError(1, 'codesign')),
+                         ['~/vendor/node (PID 11, 14): alternate Node mapping, version unknown'])
+
+    def test_proc_stale_mapping_and_start_ticks(self):
+        root = self.node.parent.parent
+        deleted = str(root / 'bad\nname/node (deleted)')
+        def stat_line(ticks):
+            return b'42 (a ) tricky name) S ' + b'0 ' * 18 + ticks + b' 0'
+
+        with patch.object(runtime.sys, 'platform', 'linux'), patch.object(Path, 'home', return_value=root), \
+             patch.object(Path, 'read_bytes', side_effect=[stat_line(b'99'), FileNotFoundError(), stat_line(b'100')]):
+            for pid in (42, 43, 44):
+                self.audit.live(pid, deleted, (1, 2), b'99')
+            self.assertEqual(list(self.audit.mapping_findings()),
+                             ['~/bad_name/node (deleted) (PID 42): stale mapping (deleted Node executable)'])
+
     def test_unsigned(self):
         calls = self.scan(subprocess.CalledProcessError(1, 'codesign'))
         self.assertEqual(len(calls), 1)

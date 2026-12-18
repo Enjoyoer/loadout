@@ -76,6 +76,30 @@ def npm_version(entry):
     return 'unknown'
 
 
+def mac_starts():
+    rows = query('/bin/ps', '-axo', 'pid=,lstart=').splitlines()
+    return {int(pid): start for pid, start in (row.split(None, 1) for row in rows)}
+
+
+def proc_start(pid):
+    try:
+        # comm (field 2) can contain spaces and closing parentheses.
+        return Path(f'/proc/{pid}/stat').read_bytes().rsplit(b')', 1)[1].split()[19]
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    except (OSError, IndexError):
+        return UNREADABLE
+
+
+def display_path(path):
+    if not path:
+        return '[unreadable]'
+    home = str(Path.home()) + '/'
+    if path.startswith(home):
+        path = '~/' + path[len(home):]
+    return re.sub(r'[^a-zA-Z0-9_./@+~ ()-]', '_', path)
+
+
 class Inventory:
     def __init__(self, node, managed, log):
         self.node = node.resolve()
@@ -84,26 +108,31 @@ class Inventory:
         self.managed = version(managed) or package_version(self.node)
         self.log = log
         self.bundles = {}
+        self.mappings = {}
 
-    def alternate_reason(self, who, path, identity=None, binding=None):
-        unknown = 'version unknown'
+    def alternate_version(self, path, identity=None, binding=None):
         if self.managed is UNREADABLE or not self.managed:
-            return unknown
+            return UNREADABLE
         try:
             image = path.resolve(strict=True)
             if identity:
                 info = image.stat()
                 if identity != (info.st_dev, info.st_ino):
-                    return unknown
+                    return UNREADABLE
         except (OSError, RuntimeError):
-            return unknown
+            return UNREADABLE
         other = package_version(image)
         if sys.platform == 'darwin' and other is None:
             if binding:
                 self.bundles.setdefault(image, set()).add(binding)
                 return None
-            other = signed_version(image)
-        return self.classify(who, other)
+            return signed_version(image) or UNREADABLE
+        return other or UNREADABLE
+
+    def alternate_reason(self, who, path, binding):
+        other = self.alternate_version(path, binding=binding)
+        if other is not None:  # Bundled job versions are classified together after launchd enumeration.
+            return self.classify(who, other)
 
     def classify(self, who, other):
         if other is UNREADABLE or not other:
@@ -114,22 +143,48 @@ class Inventory:
         print(f'Node: {who}: alternate Node {number}, informational', file=self.log)
         return None
 
-    def live(self, pid, path, identity):
-        who = f'PID {int(pid)}'
-        if identity == (self.current.st_dev, self.current.st_ino):
+    def live(self, pid, path, identity, start):
+        if identity == (self.current.st_dev, self.current.st_ino) or start is None:
             return
-        if not path or not identity:
-            self.issues.add(f'{who}: Node mapping unreadable')
-        elif path.endswith(' (deleted)'):
-            self.issues.add(f'{who}: stale mapping (deleted Node executable)')
-        elif Path(path) == self.node:
-            self.issues.add(f'{who}: stale mapping (managed Node inode replaced)')
-        else:
-            reason = self.alternate_reason(who, Path(path), identity)
-            if reason:
-                self.issues.add(f'{who}: alternate Node mapping, {reason}')
+        key = (identity, None if identity else path)
+        _, starts = self.mappings.setdefault(key, (path, {}))
+        starts[int(pid)] = start
+
+    def mapping_findings(self):
+        pending = []
+        for (identity, _), (path, starts) in self.mappings.items():
+            other = None
+            reason = None
+            if not path or not identity:
+                reason = 'Node mapping unreadable'
+            elif path.endswith(' (deleted)'):
+                reason = 'stale mapping (deleted Node executable)'
+            elif Path(path) == self.node:
+                reason = 'stale mapping (managed Node inode replaced)'
+            else:
+                other = self.alternate_version(Path(path), identity)
+            pending.append((display_path(path), reason, other, starts))
+
+        # Snapshot again only after all potentially slow version probes.
+        current = mac_starts() if pending and sys.platform == 'darwin' else None
+        for image, reason, other, starts in pending:
+            pids = []
+            for pid, before in sorted(starts.items()):
+                after = current.get(pid) if current is not None else proc_start(pid)
+                if after is not None and (before == after or UNREADABLE in (before, after)):
+                    pids.append(str(pid))
+            if not pids:
+                continue
+            who = f'{image} (PID {", ".join(pids)})'
+            if not reason:
+                detail = self.classify(who, other)
+                if not detail:
+                    continue
+                reason = f'alternate Node mapping, {detail}'
+            yield f'{who}: {reason}'
 
     def mac(self):
+        starts = mac_starts()
         # The first txt file is the executable, not a subsequently mapped library.
         data = query('/usr/sbin/lsof', '-nP', '-d', 'txt', '-F0pcfDin')
         pid = None
@@ -141,9 +196,9 @@ class Inventory:
                 path = fields.get(b'n', '')
                 if is_node(path):
                     key = (int(fields[b'D'], 16), int(fields[b'i'])) if b'D' in fields and b'i' in fields else None
-                    self.live(pid, path, key)
+                    self.live(pid, path, key, starts.get(int(pid), UNREADABLE))
                 elif command == 'node' and not path.startswith('/'):
-                    self.live(pid, '', None)
+                    self.live(pid, '', None, starts.get(int(pid), UNREADABLE))
                 pid = None
 
     def linux(self):
@@ -153,16 +208,17 @@ class Inventory:
                     continue
                 exe = Path(entry.path) / 'exe'
                 try:
+                    start = proc_start(entry.name)
                     path = os.readlink(exe)
                     if is_node(path):
                         info = exe.stat()
-                        self.live(entry.name, path, (info.st_dev, info.st_ino))
+                        self.live(entry.name, path, (info.st_dev, info.st_ino), start)
                 except FileNotFoundError:
                     continue
                 except PermissionError:
                     try:
                         if exe.with_name('comm').read_text().strip() in ('node', 'nodejs'):
-                            self.live(entry.name, '', None)
+                            self.live(entry.name, '', None, start)
                     except FileNotFoundError:
                         continue
                     except PermissionError:
@@ -350,5 +406,7 @@ if __name__ == '__main__':
                 if line.startswith(source + ': '):
                     audit.issues.add(line.split(': ', 1)[1])
         findings.update(f'{source}: {issue}' for issue in audit.issues)
+    source = 'lsof' if sys.platform == 'darwin' else 'proc'
+    findings.update(f'{source}: {issue}' for issue in audit.mapping_findings())
     for issue in sorted(findings, key=priority):
         print(issue)
