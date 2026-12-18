@@ -419,8 +419,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 86542,
-      "sha256": "ecd7a0c2a12b8b00902a811ccaa913f9cb9a2a7a193cbc2125d1bb918e3e6fad"
+      "bytes": 87264,
+      "sha256": "dc1bdafddbc333b5415398a8095f336bea4ab9c67c4b6f7e767b1798e4631da4"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
@@ -699,8 +699,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 148440,
-      "sha256": "1d699eba8f3d83436f8cb847b076ce0628bdadf0dfa111fcfe6f9d65c2fe85e8"
+      "bytes": 151424,
+      "sha256": "e2d0749511bcaf93264c1d400766b2007608bc658f620eddce5e6970fb8f0d0b"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
