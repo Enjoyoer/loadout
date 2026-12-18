@@ -5,6 +5,7 @@ Default action is plan. Apply/rollback are for an explicitly approved host only.
 import argparse, base64, hashlib, json, ntpath, os, posixpath, re, secrets, shutil, stat, subprocess, sys
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
+from backups import prune_backups
 from catalog import PI_COMMAND
 from configure import configure, link_like, runtime_contents, safe_target
 from credential import expand
@@ -130,7 +131,13 @@ def runtime_restores(record):
     for a file it would delete, before changing anything.
     """
     root = Path(record['root'])
-    before, applied = record['runtime_before'], record.get('runtime_applied')
+    applied = record.get('runtime_applied')
+    if 'runtime_backup' in record:
+        data = Path(record['runtime_backup']).read_bytes()
+        if sha(data) != record['runtime_sha256']: raise ValueError('runtime rollback backup changed')
+        before = json.loads(data)
+    else:
+        before = record['runtime_before']  # existing deployment states
     if set(before) != set(RUNTIME) or not isinstance(applied, dict) or set(applied) != set(RUNTIME):
         raise ValueError('state has no per-file runtime hashes; check the runtime files and restore them by hand')
     restores = []
@@ -205,13 +212,15 @@ def main():
         target = root / name
         safe_target(root, target)
         runtime_before[name] = base64.b64encode(target.read_bytes()).decode() if target.exists() else None
-    # Each file's prior bytes and the hash apply writes, so rollback can tell apply's writes, an interrupted apply
-    # included, from later edits.
+    # Caller-selected state files can live anywhere. Keep prior bytes only in managed siblings.
+    runtime = backup.with_name(backup.name + '.runtime')
+    data = json.dumps(runtime_before).encode()
+    new_file(runtime, data)
+    if runtime.read_bytes() != data: raise ValueError('runtime backup readback failed')
     record = {'config':str(config), 'backup':str(backup), 'before_sha256':sha(before),
-        'after_sha256':sha(after), 'root':str(root), 'runtime_before':runtime_before,
+        'after_sha256':sha(after), 'root':str(root), 'runtime_backup':str(runtime), 'runtime_sha256':sha(data),
         'runtime_applied':{name: sha(contents[name]) for name in RUNTIME}}
     state.parent.mkdir(parents=True, exist_ok=True)
-    # Owner-only from creation: the record holds base64 copies of the prior runtime files.
     new_file(state, (json.dumps(record,indent=2)+'\n').encode())
     # The current Pi goes into its own app-<version> folder beside <root>/app (Pi 1.0.0), from the lockfile in pi-app/,
     # so every host gets the same tree. Apply never selects it: the per-host switch writes <root>/pi-app, and a running
@@ -246,6 +255,10 @@ def main():
     regular(config)
     if sha(config.read_bytes()) != sha(after): raise ValueError('config readback failed')
     if args.activate: subprocess.run([paseo_command(),'reload'], env=daemon_env(home),check=True)
+    for written, suffix in ((record['backup'], ''), (runtime, r'\.runtime')):
+        for error in prune_backups(config, written, r'\.before-pi-(?P<stamp>[0-9]{8}T[0-9]{12}Z)' + suffix,
+                                   '%Y%m%dT%H%M%S%fZ'):
+            print(error, file=sys.stderr)
     print(json.dumps({'apply':'verified','state':str(state),'rollback':'use rollback --state with this same file',
                       'ui_preferences':'not applied by daemon config; apply in each UI client'}))
 

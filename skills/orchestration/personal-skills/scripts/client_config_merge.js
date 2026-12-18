@@ -340,7 +340,7 @@ function update(p, file, merge) {
     if (now === null ? bytes === null : bytes !== null && now.equals(bytes)) {
       checkConfigPath(fs, path, os, file);
       fs.renameSync(tmp, file);
-      // Keep this file's newest 5 backups by this merge: <file>.bak-loadout-<%Y%m%d-%H%M%S>-<8 hex>.
+      // Keep this file's single backup by this merge: <file>.bak-loadout-<%Y%m%d-%H%M%S>-<8 hex>.
       if (backup) result.prune_errors.push(...pruneBackups(fs, path, file, backup,
         /^\.bak-loadout-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-[0-9a-f]{8}$/));
       return { ...r, after: undefined, backup: backup && path.basename(backup) };

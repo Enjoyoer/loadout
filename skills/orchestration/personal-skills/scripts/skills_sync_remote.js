@@ -170,7 +170,7 @@ function writeManaged(w) {
   if (typeof now.claudeMd !== "string" || sha(Buffer.from(now.claudeMd, "utf8")) !== sha(w.data)
       || others(now) !== others(plan.settings) || (st && (after.uid !== st.uid || (after.mode & 0o7777) !== mode)))
     throw new Error("verification failed after write: " + w.label + (backup ? "; backup at " + backup : ""));
-  // Keep this file's newest 5 backups by this sync: <file>.bak-<UTC %Y%m%dT%H%M%SZ>, removed as the user who wrote it.
+  // Keep this file's single backup by this sync: <file>.bak-<UTC %Y%m%dT%H%M%SZ>, removed as the user who wrote it.
   if (backup) result.prune_errors.push(...pruneBackups(fs, path, file, backup,
     /^\.bak-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, elevate ? f => sudo("rm", "-f", "--", f) : undefined));
 }

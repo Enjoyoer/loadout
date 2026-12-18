@@ -276,7 +276,7 @@ try {
         throw Error('MCP launcher changed during merge, left as is');
     });
     if (fs.readFileSync(file, 'utf8') !== data) throw Error('MCP launcher write failed');
-    // Keep this file's newest 5 backups by this merge: <file>.bak-loadout-<%Y%m%d-%H%M%S>-<16 hex>.
+    // Keep this file's single backup by this merge: <file>.bak-loadout-<%Y%m%d-%H%M%S>-<16 hex>.
     if (before) result.prune_errors.push(...pruneBackups(fs, path, file, backup,
       /^\.bak-loadout-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-[0-9a-f]{16}$/));
   }
@@ -367,7 +367,7 @@ try {
   result.changed = Boolean(result.pi?.changed?.length) || m.rows || envChanged.length > 0;
   const now = published ? JSON.parse(read()).agents.providers : m.merged;
   result.verified = labelsMatch(now);
-  // Only once the labels read back as pinned, keep config.json's newest 5 backups by this merge:
+  // Only once the labels read back as pinned, keep config.json's single backup by this merge:
   // config.json.bak-loadout-<%Y%m%d-%H%M%S>-<8 hex>.
   if (written && result.verified) result.prune_errors.push(...pruneBackups(fs, path, cfgPath, written, /^\.bak-loadout-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-[0-9a-f]{8}$/));
   done(result.verified ? 0 : 4);

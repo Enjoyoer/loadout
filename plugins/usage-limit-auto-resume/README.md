@@ -146,7 +146,7 @@ Both go through the host settings file, which the plugin re-reads every sweep. B
 
 ```bash
 f="${PASEO_HOME:-$HOME/.paseo}/plugin-settings/usage-limit-auto-resume/auto-resume-config.json"
-cp "$f" "$f.bak-$(date -u +%Y%m%dT%H%M%SZ)"
+tmp=$(mktemp "$f.XXXXXXXX") && cp -p "$f" "$tmp" && mv -f "$tmp" "$f.bak-loadout" &&
 jq --arg id "<agent-id>" --arg model "<original-model-id>" --arg thinking "<original-thinking-id>" \
   '.values.pmFallbackEnroll += [{agentId: $id, model: $model, thinkingOptionId: $thinking, serviceTier: null}]' \
   "$f" > "$f.tmp" && mv "$f.tmp" "$f"

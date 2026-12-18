@@ -42,7 +42,7 @@ skips Homebrew kegs. Keep `brew.rb` beside `update.sh`: it runs with Homebrew's 
 Only `brew.node` uses that transaction. It requires a matching stable bottle, a healthy baseline and already-active
 runtime dependencies. It refuses pins or an existing destination and never updates a dependency. On failure it
 restores split links and npm once, then checks linkage and the actual Node, npm and npx commands. If another writer
-replaces a journaled path, recovery stops rather than overwriting it; `backup/brew.node/pending` blocks a retry.
+replaces a journaled path, recovery stops rather than overwriting it; `backup/brew.node.pending/` blocks a retry.
 
 Other formulae use Homebrew's usual upgrade and post-install steps, including the Pi credential check. With a
 Node pin, the updater disables automatic dependent upgrades and excludes Node and the runtime dependencies in its
@@ -65,6 +65,21 @@ checksum checks still run only for an eligible update. A cached version is compa
 restart can proceed on the next eligible run without retrying failed versions or repeating alerts.
 A staging failure writes a `stage-failed.*` stamp for that tool and version. Staging can retry after six hours;
 a newer version is eligible immediately. This does not apply to Windows busy-process deferrals.
+
+Backups replace the previous copy after health passes. A failed rollback leaves its pending copy for recovery;
+inspect it before retrying. Versioned installs keep the current and immediately preceding targets. The updater
+records the previous target's identity rather than sweeping a vendor directory. A still-running version stays
+until a subsequent successful switch can retire it. Homebrew cleanup is limited to the recorded, unlinked keg;
+other formulae, pinned kegs and split links are not cleanup candidates. On first switch without a record,
+the updater adopts only the newest matching install older than the one being replaced. After a verified
+rollback it can retire a failed candidate created by this run, never a preexisting version.
+
+For the Unix transition run `update.sh cleanup-plan` first. Review its listing, then run `update.sh cleanup`.
+Both take the updater lock and honor STOP. Cleanup records, but never deletes, the newest earlier Claude,
+Pi and configured Homebrew formula installs (excluding Node). It removes only idle legacy CPA source trees,
+Node distributions, RustDesk disk images and GenUI packages in stage. It also checks `~/.local/node-v<version>-<os>-<arch>`
+for idle distributions, protecting `node-stable` and the fixed Node/npm rollback. Existing records, pending backups,
+work directories and symlinks are not cleanup targets. Neither command checks for or installs updates.
 
 Stop one host with a `STOP` file there. Stop every host with `auto-update/switch.json` in the fleet directory set to
 anything but `"apply": "allowed"`; the fleet push copies it.
