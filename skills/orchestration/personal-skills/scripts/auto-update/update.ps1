@@ -64,6 +64,40 @@ $codex = @{
   back = { param($c, $n) Remove-Item $CXD -Recurse -Force; Copy-Item "$B\codex" $CXD -Recurse }
 }
 
+# Outside CLI health/rollback: replacing a managed package can interrupt work even after an idle check.
+function Check-CodexParity {
+  $last = "$St\codex-parity.alert"
+  $issue = $null
+  try {
+    $root = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
+    # A stopped server also fails the version probe. Skip only when both installation and state are absent.
+    $present = $false
+    foreach ($dir in 'packages\app-server-daemon', 'app-server-daemon') {
+      try { Get-Item -LiteralPath "$root\$dir" -Force -ErrorAction Stop | Out-Null; $present = $true; break }
+      catch [System.Management.Automation.ItemNotFoundException] { continue }
+    }
+    if ($present) {
+      if ("$(X codex.cmd --version)" -cnotmatch '\Acodex-cli (\d+\.\d+\.\d+)\z') { throw 'unknown CLI' }
+      $installed = $Matches[1]
+      $d = ((X codex.cmd app-server daemon version) -join "`n") | ConvertFrom-Json
+      $versions = @($installed, $d.cliVersion, $d.managedCodexVersion, $d.appServerVersion)
+      foreach ($v in $versions) {
+        if ($v -isnot [string] -or $v -cnotmatch '\A\d+\.\d+\.\d+\z') { throw 'unknown version' }
+      }
+      if ($d.status -isnot [string] -or $d.status -cne 'running' -or $d.backend -isnot [string] -or $d.backend -cne 'pid') { throw 'unconfirmed managed server' }
+      $summary = "status=running installed=$installed cliVersion=$($d.cliVersion) managedCodexVersion=$($d.managedCodexVersion) appServerVersion=$($d.appServerVersion)"
+      Log "codex daemon $summary"
+      if (@($versions -cne $installed).Count) { $issue = "version drift: $summary" }
+    }
+  } catch { $issue = 'parity unknown (stopped, unmanaged or unreadable)' }
+  if (-not $issue) {
+    if (Test-Path $last) { Remove-Item $last }
+  } elseif (-not (Has $last $issue)) {
+    Say "codex daemon $issue; inspect 'codex app-server daemon version' as the non-elevated owner. Leave stopped servers stopped; obtain approval before repair." 'config'
+    Set-Content $last $issue
+  }
+}
+
 # Private npm prefix; switch the version pointer only after the staged CLI runs.
 $MP = "$env:USERPROFILE\.local\share\loadout\mcporter"
 function Set-MpVersion($v) {
@@ -288,5 +322,8 @@ foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 
   try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
   catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person" }
 }
-if ($Mode -eq 'run') { Reload-Idle; Flush }
+if ($Mode -eq 'run') {
+  if (-not $Only.Count -or $Only -contains 'codex') { Check-CodexParity }
+  Reload-Idle; Flush
+}
 exit 0
