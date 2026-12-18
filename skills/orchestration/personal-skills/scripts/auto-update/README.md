@@ -31,7 +31,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
-| Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently; alert Config once per uncatalogued ID first seen after that baseline | no model calls or catalog changes |
+| Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
 
 Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater

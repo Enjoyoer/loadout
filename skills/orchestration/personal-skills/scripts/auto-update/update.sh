@@ -314,15 +314,18 @@ cpa_http() {  # cpa_http PATH [BODY]: the response body; the key comes from the 
       if(!r.ok)throw Error(p+" HTTP "+r.status);process.stdout.write(s)}).catch(e=>{console.error(e.message);process.exit(1)})' "$CPAC" "$@"
 }
 bridge_models() {
-  local p
+  local p base
   p=$(json 'j.python' < "$PIR/runtime.json") && [[ -x $p ]] || return 1
-  "$p" "$PIR/credential.py" "$PIR/runtime.json" | awk '{print "Authorization: Bearer " $0}' |
-    curl -q -4fsS --noproxy '*' -m 30 -H @- http://localhost:49540/v1/models
+  base=$(json 'j.baseUrl' < "$PIR/runtime.json") || return 1
+  [[ $base =~ ^https?://(localhost|127[.]0[.]0[.]1):[0-9]+(/[A-Za-z0-9._/-]*)?$ ]] || return 1
+  timeout -k 2 10 "$p" "$PIR/credential.py" "$PIR/runtime.json" | awk '{print "Authorization: Bearer " $0}' |
+    curl -q -4fsS --noproxy '*' -m 30 -H @- "${base%/}/models"
 }
 model_releases() {
-  local fleet=${SW%/auto-update/*} line
   [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" models "* ) && -n ${UPDATE_LOADOUT:-} ]] || return 0
-  [[ $(json 'j.hosts.find(h=>h.name===j.source_host)?.checkout' < "$fleet/hosts.json") == "$UPDATE_LOADOUT" ]] || return 0
+  local fleet=${SW%/auto-update/*} line checkout
+  checkout=$(json 'j.hosts.find(h=>h.name===j.source_host).checkout' < "$fleet/hosts.json" 2>/dev/null) || return 1
+  [[ $checkout == "$UPDATE_LOADOUT" ]] || return 0
   node - "$fleet/paseo-providers.json" "$ST/model-seen.json" "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
     3< <(bridge_models 2>/dev/null) 4< <(cpa_http /v1/models 2>/dev/null) 2>>"$LOG" <<'JS' | while IFS= read -r line; do say "$line" config; done
 const fs = require('node:fs'), [catalog, journal, cache] = process.argv.slice(2);
@@ -332,21 +335,26 @@ function read(file) {
 }
 const rows = Object.values(read(catalog).providers).flatMap(p => p.models ?? []);
 const known = new Set(rows.flatMap(r => [r.id, r.apiModelId]));
-const baseline = !fs.existsSync(journal), seen = new Map(baseline ? [] : read(journal));
+const prior = fs.existsSync(journal) ? read(journal) : [];
+if (!Array.isArray(prior)) throw Error('Invalid model journal');
+const seeded = new Set(prior.flatMap(([, times]) => Object.keys(times)));
+const seen = new Map(prior), previous = new Set(seen.keys());
 const now = new Date().toISOString(), fresh = new Set();
-let changed = false;
+let changed = false, dropped = 0, available = false;
 for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
   try {
     const ids = source === 'codex' ? read(file).models.map(m => m.slug) : read(file).data.map(m => m.id);
+    available = true;
     for (const id of ids) {
-      if (typeof id !== 'string' || !id || /[\x00-\x1f\x7f]/.test(id)) continue;
-      if (!baseline && !seen.has(id) && !known.has(id)) fresh.add(id);
+      if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:\/@+-]{0,127}$/.test(id)) { dropped++; continue; }
+      if (seeded.has(source) && !previous.has(id) && !known.has(id)) fresh.add(id);
       const times = seen.get(id) ?? {};
       if (times[source]) continue;
       seen.set(id, { ...times, [source]: now }); changed = true;
     }
   } catch { console.error('Model list unavailable:', source); }
 }
+if (!available) throw Error('All model lists unavailable');
 function family(id) {
   const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id);
   if (claude) return ['claude-' + claude[1], +claude[2], +(claude[3] || 0)];
@@ -354,7 +362,11 @@ function family(id) {
   if (gpt) return ['gpt-' + gpt[3], +gpt[1], +(gpt[2] || 0)];
   return [];
 }
-for (const id of fresh) {
+if (changed) {
+  fs.writeFileSync(journal + '.new', JSON.stringify([...seen]));
+  fs.renameSync(journal + '.new', journal);
+}
+for (const id of [...fresh].slice(0, 5)) {
   const [name, major, minor] = family(id);
   const old = rows.find(row => {
     const [other, a, b] = family(row.apiModelId ?? row.id);
@@ -363,10 +375,8 @@ for (const id of fresh) {
   const sources = Object.keys(seen.get(id)).join(', ');
   console.log('Model', id, 'via', sources, 'first seen', now, old ? name + ' after ' + old.label : 'new family');
 }
-if (changed) {
-  fs.writeFileSync(journal + '.new', JSON.stringify([...seen]));
-  fs.renameSync(journal + '.new', journal);
-}
+const summary = [fresh.size > 5 && (fresh.size - 5) + ' more', dropped && dropped + ' invalid IDs dropped'].filter(Boolean);
+if (summary.length) (fresh.size ? console.log : console.error)('Models:', summary.join('; '));
 JS
 }
 cpa_ids() { cpa_http /v1/models | json 'j.data.map(m=>m.id).join("\n")' | LC_ALL=C sort; }
@@ -617,7 +627,7 @@ if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; t
   fi
 fi
 genui
-model_releases || log "model discovery failed"
+model_releases || once "model discovery failed" "Model discovery failed; check $LOG" config
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
 [[ $MODE == run ]] && flush
