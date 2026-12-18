@@ -505,7 +505,7 @@ export const liveResolutionMeta = route => liveResolutions.get(route);
 // the Paseo browser; its model settings match the screen class (owner 2026-12-06; Terra high, owner 2026-12-08). No caller override changes the model, thinking, Fast, or workspace.
 export const OPN_BROWSER_EXCEPTION = Object.freeze({
   ...rowOutput('OPNB'),
-  reason: 'opn-browser in-place screen worker: native Codex gpt-6.1-terra high, Fast off, full-access (PM workspace, owner 412a; Terra high, owner 2026-12-08)',
+  reason: 'opn-browser in-place screen worker: native Codex ' + rowOutput('OPNB').model + ' high, Fast off, full-access (PM workspace, owner 412a; Terra high, owner 2026-12-08)',
 });
 // Its Codex weekly-stop row (OPNB-STOP, Config/Tri 12/08 browser stop gap): Pi Sonnet high, Fast off, in the PM's own
 // workspace with the Paseo browser tools, only while the Pi catalog serves exactly that row.

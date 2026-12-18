@@ -119,7 +119,7 @@ def derive(providers, pi):
     # Put it on the model so Pi sends it for compaction as well as agent requests.
     if 200000 < pi.get('contextWindows', {}).get('Sonnet', 0) <= 1000000:
         for model in models:
-            if (model['id'], model['name'], model['api']) == ('claude-sonnet-5-5', 'Sonnet', 'anthropic-messages'):
+            if (model['name'], model['api']) == ('Sonnet', 'anthropic-messages'):
                 model['headers'] = {'anthropic-beta': 'context-1m-2025-08-07'}
     # Optional Pi-only order: canonical labels listed first, each with its API entry; the rest keep their
     # order, and direct providers stay last. Native provider pickers keep the catalog order.
@@ -143,7 +143,7 @@ def derive(providers, pi):
     settings.update(defaultProvider=namespace,defaultModel=source.get('apiModelId',source['id']),defaultThinkingLevel=thinking or 'off')
     # Astra: Medium stays the default.
     for model in models:
-        if model['id'] != 'gpt-6.3-astra' or model['name'] != 'Astra':
+        if model['name'] != 'Astra':
             continue
         if not model['thinkingLevelMap']['medium']:
             raise ValueError('Astra requires Medium')

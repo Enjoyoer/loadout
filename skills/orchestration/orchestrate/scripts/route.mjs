@@ -2,7 +2,7 @@
 // Single deterministic Worker/policy route resolver. A PM launch (managed or in-place) and `node scripts/route.mjs`
 // share resolveWorkerRoute, binding every fresh launch to the exact lane, target, and the published route inputs
 // (route-inputs.json, decision 443a), read the same way on every host.
-import { LADDERS } from './route-ladders.mjs';
+import { current, LADDERS } from './route-ladders.mjs';
 import { pqArgv, runPq } from './run-pq.mjs';
 import { nativeBand, selectRung } from './route-meters.mjs';
 import { execFile, execFileSync } from 'node:child_process';
@@ -59,7 +59,7 @@ function switchMode(doc, now) {
   return fallback.enabled ? 'forced' : 'parity';
 }
 
-const fablePin = { model: 'fleet/claude-fable-5-2', provider: 'pi/fleet/claude-fable-5-2' };
+const fablePin = { model: 'fleet/' + current.Fable, provider: 'pi/fleet/' + current.Fable };
 const ownerFastSeals = new WeakMap();
 export function ownerFastSealed(route, { lane, taskId } = {}) {
   const seal = ownerFastSeals.get(route);

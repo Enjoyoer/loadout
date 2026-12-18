@@ -1,16 +1,17 @@
 // The one ordered OPC route policy table (decisions 448, 447a, 451a). Selection reads only normalized inputs (INPUTS);
 // the first row whose `when` matches wins, and a row either selects its output or refuses with a code. Rows carry stable
 // ids and order numbers with gaps, so a new row never renumbers another; retired rows are former defaults that only a
-// recorded lane (REC) still matches. Everything here is plain data: the same bytes, and so the same TABLE_HASH, on every
-// host. agent-routing.mjs derives its route constants from these rows and route.mjs selects through selectRow; evidence
+// recorded lane (REC) still matches. With identical published model bindings the data and TABLE_HASH are identical
+// across hosts. agent-routing.mjs derives its route constants from these rows and route.mjs selects through selectRow; evidence
 // checks outside this file only produce an input before selection or refuse the selected row after it.
-import { LADDERS } from './route-ladders.mjs';
+import { LADDERS, current, unscored } from './route-ladders.mjs';
 import { createHash } from 'node:crypto';
 
 // Each input's values; the first is the default when a stated input omits it.
 export const INPUTS = Object.freeze({
   class: ['none', 'code', 'review', 'review-security', 'plan', 'research', 'screen', 'sites',
     'main-pm', 'pm', 'opn-browser', 'call-coach', 'other'],
+  ...(unscored.length ? { unscored: [unscored.join(',')] } : {}),
   recorded: ['no', 'yes'],
   scope: ['none', 'ordinary', 'preserved'],
   owner: ['none', 'named'],
@@ -36,10 +37,10 @@ export const INPUTS = Object.freeze({
 });
 for (const values of Object.values(INPUTS)) Object.freeze(values);
 
-const PI_OPUS = 'fleet/claude-opus-5-5';
-const PI_SOL = 'fleet/gpt-6.2-sol';
-const PI_SONNET = 'fleet/claude-sonnet-5-5';
-const PI_TERRA = 'fleet/gpt-6.1-terra';
+const PI_OPUS = 'fleet/' + current.Opus;
+const PI_SOL = 'fleet/' + current.Sol;
+const PI_SONNET = 'fleet/' + current.Sonnet;
+const PI_TERRA = 'fleet/' + current.Terra;
 const worker = (label, effort, { ceiling = null, fastMode = false, model = undefined } = {}) =>
   Object.freeze({ label, effort, ceiling, fastMode, ...(model ? { model } : {}) });
 // Runtimes keep the exact shapes the launch validators compare against.
@@ -51,7 +52,7 @@ const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', 
 const GROK_XSUB = Object.freeze({ provider: 'grok-xsub', model: 'grok-4.7', effort: null, fastMode: false, mode: 'default',
   features: Object.freeze({ auto_accept: true }) });
 const TERRA_HIGH = worker('Terra', 'high', { model: PI_TERRA });
-const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/gpt-6.3-astra' });
+const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/' + current.Astra });
 const SOL_MEDIUM = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'medium', fastMode: false });
 const SOL_HIGH = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'high', fastMode: false });
 const OPUS_HIGH = Object.freeze({ model: PI_OPUS, label: 'Opus', effort: 'high', fastMode: false });
@@ -96,14 +97,14 @@ const ROWS = [
   // The in-place mode of screen (decision 412a): the PM's own workspace and Paseo tabs, same model settings as SCREEN.
   // Owner 2026-12-08 ("Routing down: browser Terra high", all browser work): Terra high, superseding 412a's Sol medium.
   { order: 90, id: 'OPNB', when: { class: ['opn-browser'] }, source: 'owner-explicit', provider: 'codex',
-    output: Object.freeze({ provider: 'codex', model: 'gpt-6.1-terra', effort: 'high', fastMode: false, modeId: 'full-access' }) },
+    output: Object.freeze({ provider: 'codex', model: current.Terra, effort: 'high', fastMode: false, modeId: 'full-access' }) },
   { order: 90.4, id: 'CODE-PERSISTENT-PI', when: { class: ['code'], named: ['persistent'], astra: ['served'] }, resolverOnly: true,
     source: 'policy-default', provider: 'pi', refuses: CODEX_STOPPED,
     output: Object.freeze({ provider: 'pi', model: ASTRA_MEDIUM.model, effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it' },
   { order: 90.5, id: 'CODE-PERSISTENT', when: { class: ['code'], named: ['persistent'] }, resolverOnly: true,
     source: 'policy-default', provider: 'codex', refuses: CODEX_STOPPED,
-    output: Object.freeze({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'persistent', fastMode: false }),
+    output: Object.freeze({ provider: 'codex', model: current.Astra, effort: 'persistent', fastMode: false }),
     note: 'requests persistent mode; the client cannot confirm the server activated it (Codex 0.177.4 events carry no marker)' },
   { order: 100, id: 'CODE-ORD', when: { class: ['code'], scope: ['ordinary'] }, source: 'task-default', inPlace: false, output: ASTRA_MEDIUM },
   { order: 110, id: 'DEVIN', when: { class: ['code'], devin: ['ready'], opus: ['served'],
@@ -119,7 +120,7 @@ const ROWS = [
     source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }), inPlace: false, consumes: true },
   { order: 340, id: 'CP', when: { class: ['code'] }, source: 'task-default', output: worker('Opus', 'high', { ceiling: 'xhigh' }) },
   // The author lock is also checked against the resolved model, including overrides.
-  { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Astra', 'low', { model: 'fleet/gpt-6.3-astra' }) },
+  { order: 350, id: 'REV-SOL', when: { class: ['review'] }, anyOf: solReviewConditions, source: 'task-default', output: worker('Astra', 'low', { model: 'fleet/' + current.Astra }) },
   // Revised C163: ordinary reviews prefer the former low-band profiles.
   { order: 360, id: 'REV', when: { class: ['review'] }, source: 'task-default', output: worker('Sonnet', 'xhigh', { model: PI_SONNET }) },
   // Decision 332: one explicit Opus xhigh escalation, only after a recorded Sol-first security review of the same task.
@@ -161,12 +162,12 @@ const BURN = {
   'call-coach': { claude: 'BURN-CC', codex: 'CC-TERRA' },
 };
 export const mainPmProjects = new Set(['config', 'work', 'personal']);
-const nativeOpus = AGY_OPUS_HIGH.model + '[1m]';
-const pmPins = ['fleet/claude-fable-5-2', PI_OPUS].map(model => ({ provider: 'pi/' + model, model }));
+const nativeOpus = current.Opus + '[1m]';
+const pmPins = ['fleet/' + current.Fable, PI_OPUS].map(model => ({ provider: 'pi/' + model, model }));
 export const mainPmProviders = new Map([...pmPins.map(step => [step.provider, step.model]),
   ['claude/' + nativeOpus, nativeOpus], ...[CURSOR_NEON, NEON_HIGH, AGY_OPUS_HIGH].map(r => [r.provider + '/' + r.model, r.model])]);
 export const mainPmAliases = new Map([...pmPins.map(step => [step.model, step.provider]),
-  [AGY_OPUS_HIGH.model, 'pi/' + PI_OPUS], [nativeOpus, 'claude/' + nativeOpus]]);
+  [current.Opus, 'pi/' + PI_OPUS], [nativeOpus, 'claude/' + nativeOpus]]);
 export const LABEL_POOLS = Object.freeze({ Opus: 'claude', Sonnet: 'claude', Fable: 'claude', Sol: 'codex', Terra: 'codex', Luna: 'codex', Astra: 'codex' });
 export const providerStopped = (weekly, provider) => ['codex', 'claude'].includes(provider) &&
   (weekly === 'both' || weekly === provider || weekly === provider + '-other-unknown');
@@ -310,11 +311,11 @@ export const selectionStamp = selection => Object.freeze({ rowId: selection.rowI
   ...(selection.rungId ? { rungId: selection.rungId, inputsHash: sha256(canonical([selection.inputs, selection.rungId])) }
     : { inputsHash: inputsHash(selection.inputs) }) });
 
-// `route.mjs --rows`: every current and retired row with the table hash; reads nothing from the host.
+// `route.mjs --rows`: every current and retired row with the table hash; includes the published model bindings.
 export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN, ladders: LADDERS });
 
-// `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or
+// `route.mjs --inputs FILE`: stated normalized inputs evaluated with published model bindings. It returns a row id and its output or
 // refusal code, never a route object, so it can never be launched or recorded.
 // An array may hold vectors ({name, inputs, expect}); each result then carries its name, and expect is not read.
 export function evaluateStatedInputs(stated) {
