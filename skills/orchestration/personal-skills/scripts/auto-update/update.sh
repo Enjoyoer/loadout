@@ -5,7 +5,7 @@
 #   update.sh cleanup-plan    list legacy stage removals and rollback records to seed; cleanup applies them
 #   update.sh plan            tool, installed, latest; only refreshes metadata
 #   update.sh run [tool...]   what the scheduler runs; with tools, only those (claude codex pi agy mcporter bw uv brew node genui cpa
-#                             paseo tailscale rustdesk)
+#                             paseo tailscale rustdesk models)
 # Stop: touch <state>/STOP, or make the fleet's auto-update/switch.json say anything but "apply": "allowed".
 # Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config), UPDATE_BREW
 # (formulae, default "ripgrep fd bun python@3.14"), UPDATE_LOADOUT (a Loadout checkout: opens GenUI re-vendor PRs), UPDATE_CPA_PATCH
@@ -543,6 +543,72 @@ cpa_http() {  # cpa_http PATH [BODY]: the response body; the key comes from the 
       headers:{authorization:"Bearer "+key,"content-type":"application/json"}}).then(async r=>{const s=await r.text();
       if(!r.ok)throw Error(p+" HTTP "+r.status);process.stdout.write(s)}).catch(e=>{console.error(e.message);process.exit(1)})' "$CPAC" "$@"
 }
+bridge_models() {
+  local p base
+  p=$(json 'j.python' < "$PIR/runtime.json") && [[ -x $p ]] || return 1
+  base=$(json 'j.baseUrl' < "$PIR/runtime.json") || return 1
+  [[ $base =~ ^https?://(localhost|127[.]0[.]0[.]1):[0-9]+(/[A-Za-z0-9._/-]*)?$ ]] || return 1
+  timeout -k 2 10 "$p" "$PIR/credential.py" "$PIR/runtime.json" | awk '{print "Authorization: Bearer " $0}' |
+    curl -q -4fsS --noproxy '*' -m 30 -H @- "${base%/}/models"
+}
+model_releases() {
+  [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" models "* ) && -n ${UPDATE_LOADOUT:-} ]] || return 0
+  local fleet=${SW%/auto-update/*} line checkout
+  checkout=$(json 'j.hosts.find(h=>h.name===j.source_host).checkout' < "$fleet/hosts.json" 2>/dev/null) || return 1
+  [[ $checkout == "$UPDATE_LOADOUT" ]] || return 0
+  node - "$fleet/paseo-providers.json" "$ST/model-seen.json" "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
+    3< <(bridge_models 2>/dev/null) 4< <(cpa_http /v1/models 2>/dev/null) 2>>"$LOG" <<'JS' | while IFS= read -r line; do say "$line" config; done
+const fs = require('node:fs'), [catalog, journal, cache] = process.argv.slice(2);
+function read(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch { throw Error('Unreadable model discovery input: ' + file); }
+}
+const rows = Object.values(read(catalog).providers).flatMap(p => p.models ?? []);
+const known = new Set(rows.flatMap(r => [r.id, r.apiModelId]));
+const prior = fs.existsSync(journal) ? read(journal) : [];
+if (!Array.isArray(prior)) throw Error('Invalid model journal');
+const seeded = new Set(prior.flatMap(([, times]) => Object.keys(times)));
+const seen = new Map(prior), previous = new Set(seen.keys());
+const now = new Date().toISOString(), fresh = new Set();
+let changed = false, dropped = 0, available = false;
+for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
+  try {
+    const ids = source === 'codex' ? read(file).models.map(m => m.slug) : read(file).data.map(m => m.id);
+    available = true;
+    for (const id of ids) {
+      if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:\/@+-]{0,127}$/.test(id)) { dropped++; continue; }
+      if (seeded.has(source) && !previous.has(id) && !known.has(id)) fresh.add(id);
+      const times = seen.get(id) ?? {};
+      if (times[source]) continue;
+      seen.set(id, { ...times, [source]: now }); changed = true;
+    }
+  } catch { console.error('Model list unavailable:', source); }
+}
+if (!available) throw Error('All model lists unavailable');
+function family(id) {
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id);
+  if (claude) return ['claude-' + claude[1], +claude[2], +(claude[3] || 0)];
+  const gpt = /^gpt-(\d+)(?:\.(\d+))?-([a-z]+)$/.exec(id);
+  if (gpt) return ['gpt-' + gpt[3], +gpt[1], +(gpt[2] || 0)];
+  return [];
+}
+if (changed) {
+  fs.writeFileSync(journal + '.new', JSON.stringify([...seen]));
+  fs.renameSync(journal + '.new', journal);
+}
+for (const id of [...fresh].slice(0, 5)) {
+  const [name, major, minor] = family(id);
+  const old = rows.find(row => {
+    const [other, a, b] = family(row.apiModelId ?? row.id);
+    return name && name === other && (major > a || (major === a && minor > b));
+  });
+  const sources = Object.keys(seen.get(id)).join(', ');
+  console.log('Model', id, 'via', sources, 'first seen', now, old ? name + ' after ' + old.label : 'new family');
+}
+const summary = [fresh.size > 5 && (fresh.size - 5) + ' more', dropped && dropped + ' invalid IDs dropped'].filter(Boolean);
+if (summary.length) (fresh.size ? console.log : console.error)('Models:', summary.join('; '));
+JS
+}
 cpa_ids() { cpa_http /v1/models | json 'j.data.map(m=>m.id).join("\n")' | LC_ALL=C sort; }
 cpa_catalog() {  # rows the backup's catalog files had and the live ones lack (by id or slug) are appended again
   local f; for f in "$B"/cpa/*.json; do node -e 'const fs=require("fs"),[o,c]=process.argv.slice(1),k=r=>r&&(r.id??r.slug);
@@ -856,6 +922,7 @@ if [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" node "* ) && -n $NODE ]]; t
   fi
 fi
 genui
+model_releases || once "model discovery failed" "Model discovery failed; check $LOG" config
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
 [[ $MODE == run ]] && flush

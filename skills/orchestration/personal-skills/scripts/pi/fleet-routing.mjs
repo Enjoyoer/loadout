@@ -1,11 +1,11 @@
 // Router protocol metadata and an explicit, catalog-checked service tier (Fast/Standard/Ultrafast).
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { userInfo } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 export function validateCodemode(pi) {
   const tools = pi.getActiveTools();
   if (pi.getSettings().codemode?.mode !== 'on' || !tools.includes('codemode'))
@@ -747,6 +747,76 @@ export function redactHandler(record) {
       record({ event: 'redact', tool: typeof event?.toolName === 'string' ? event.toolName : null, status: 'failed', error: String(error?.name ?? 'Error') });
       return undefined;
     }
+  };
+}
+// Only complete Git file frames. A suffix (including ", done."), a reset, or
+// inconsistent arithmetic ends the run. Keep the original separators on both ends.
+function compactGitProgress(text) {
+  const lines = text.split(/(\r\n|[\r\n])/);
+  let first, last, phase, total, count;
+  function flush() {
+    if (first !== undefined && last - first > 2) {
+      const omitted = (last - first) / 2 - 1;
+      lines[first + 2] = `[${omitted} progress frame${omitted === 1 ? '' : 's'} omitted]`;
+      lines.fill('', first + 4, last);
+    }
+    first = undefined;
+  }
+  for (let i = 0; i < lines.length; i += 2) {
+    const frame = /^(Updating files|Checking out files): +([1-9]?\d|100)% \((0|[1-9]\d{0,9})\/([1-9]\d{0,9})\) *$/.exec(lines[i]);
+    if (!frame || +frame[3] > +frame[4] || Math.floor(100 * frame[3] / frame[4]) !== +frame[2]) {
+      flush();
+      continue;
+    }
+    if (phase !== frame[1] || total !== frame[4] || +frame[3] <= count) flush();
+    first ??= i;
+    last = i;
+    phase = frame[1];
+    total = frame[4];
+    count = +frame[3];
+  }
+  flush();
+  return lines.join('');
+}
+
+function progressResult(event) {
+  const { content, details, structuredContent } = event;
+  if (event.toolName !== 'bash' || event.parentToolCallId || !Number.isInteger(structuredContent?.exit_code)
+      || content.length !== 1 || content[0].type !== 'text' || !content[0].text.includes('files:')) return;
+  const original = content[0].text;
+  const { output, exit_code } = structuredContent;
+  const status = exit_code === 0 ? '' : '\n\nCommand exited with code ' + exit_code;
+  if (Boolean(event.isError) !== (exit_code !== 0) || !original.endsWith(status)) return;
+  const display = original.slice(0, original.length - status.length);
+  let text = compactGitProgress(display);
+  if (text === display) return;
+  // Pi already appends its full-output notice to truncated results. Never save a tail as the full log.
+  let path = details?.fullOutputPath;
+  if (!path) {
+    if (details?.truncation || details?.fullOutputError || structuredContent.truncated || output !== display) return;
+    path = join(tmpdir(), 'pi-bash-' + randomUUID() + '.log');
+    text += '\n\n[Full output: ' + path + ']';
+    if (text.length >= display.length) return;
+    writeFileSync(path, output, { flag: 'wx', mode: 0o600 });
+  }
+  return { content: [{ ...content[0], text: text + status }], details: { ...details, fullOutputPath: path }, structuredContent };
+}
+
+function toolResultHandler(pi, record) {
+  const redact = redactHandler(record);
+  return event => {
+    const masked = redact(event);
+    const content = masked?.content ?? event.content;
+    if (!Array.isArray(content)) return masked;
+    const originalChars = content.reduce((n, part) => n + (part?.type === 'text' ? part.text?.length ?? 0 : 0), 0);
+    let enabled = false, compact;
+    try {
+      enabled = pi.getSettings().progressCompression !== false;
+      if (enabled && !masked) compact = progressResult(event);
+    } catch { /* A missing setting or failed save must not drop output or bypass masking. */ }
+    record({ event: 'progress', at: Date.now(), tool: event.toolName, nested: !!event.parentToolCallId, enabled,
+      originalChars, compactedChars: compact?.content[0].text.length ?? originalChars });
+    return compact ?? masked;
   };
 }
 export const REDACT_REFUSAL = 'This text contains a [REDACTED:...] mask from a tool result. Writing it would replace the real secret. Leave that value as it is, or change the file with a command that does not print the secret.';
@@ -2073,7 +2143,7 @@ export default function(pi) {
   });
   pi.on('agent_settled', () => { limit.settled(); });
   pi.on('tool_call', writeBackGuard(record));
-  pi.on('tool_result', redactHandler(record));
+  pi.on('tool_result', toolResultHandler(pi, record));
   pi.on('tool_execution_update', redactUpdateHandler());
   pi.on('turn_start', (_event, ctx) => credential.turnStart(ctx));
   pi.on('agent_end', () => credential.runEnd());

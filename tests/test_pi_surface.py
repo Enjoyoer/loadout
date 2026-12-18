@@ -878,6 +878,35 @@ rmSync(dir,{recursive:true,force:true});
         done = subprocess.run(['node', '--input-type=module', '-e', script, (PI/'fleet-routing.mjs').as_uri()], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_git_progress_display_and_full_output(self):
+        script=r"""
+import assert from 'node:assert/strict';
+import {readFileSync,unlinkSync} from 'node:fs';
+delete process.env.PI_CODING_AGENT_DIR;
+const hooks={};
+(await import(process.argv[1])).default({on:(name,fn)=>hooks[name]=fn,getSettings:()=>({})});
+const frame=n=>'Updating files: '+String(Math.floor(100*n/1370)).padStart(3)+'% ('+n+'/1370)';
+const frames=Array.from({length:45},(_,i)=>frame(Math.ceil((56+i)*1370/100)));
+frames.splice(37,0,frame(1268));
+const tail=frame(1370)+', done.\nwarning: diagnostic\n';
+const output=frames.join('\r')+'\r'+tail;
+const status=exit=>exit?'\n\nCommand exited with code '+exit:'';
+const result=(text,exit=0)=>hooks.tool_result({toolName:'bash',content:[{type:'text',text:text+status(exit)}],isError:exit!==0,
+  structuredContent:{output:text,exit_code:exit,truncated:false}});
+for (const exit of [0,1]) {
+  const compact=result(output,exit);
+  const path=compact.details.fullOutputPath;
+  try {
+    assert.equal(readFileSync(path,'utf8'),output);
+    assert.equal(compact.structuredContent.exit_code,exit);
+    assert.equal(compact.content[0].text,frames[0]+'\r[44 progress frames omitted]\r'+frames.at(-1)+'\r'+tail+'\n\n[Full output: '+path+']'+status(exit));
+  } finally { unlinkSync(path); }
+  assert.equal(result('files: name percent\n'+frames.map((_,i)=>'row '+i+'%').join('\r'),exit),undefined);
+}
+"""
+        done = subprocess.run(['node', '--input-type=module', '-e', script, (PI/'fleet-routing.mjs').as_uri()], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_tool_results_are_masked_and_masks_are_never_written_back(self):
         # PM-specified cases (brief pi-redact). Tokens are joined at run time so no token-shaped literal is in the repo.
         script=r"""

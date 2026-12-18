@@ -34,6 +34,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
+| Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
 
 Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
@@ -100,8 +101,10 @@ and use the service's own restart procedure only when idle. A different copy is 
   Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown
   Node versions still trigger alerts.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
-  PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
-  use. Inherited environments, environment files, shell expansion and wrapper contents are not inspected.
+  PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. PATH `npm` and `npx`
+  bindings are classified by `node` on that same PATH. The npm package version is for logging only.
+  A PATH match does not prove use. Inherited environments, environment files, shell expansion and wrapper
+  contents are not inspected.
 - Windows compares `node.exe` start time with the last recorded Node MSI install or rollback completion and
   image creation/write times. This is only a hint: out-of-band replacements can preserve timestamps, and
   processes started during installation may already use the new image. For alternate process images on fixed
@@ -168,7 +171,11 @@ $channel = 'Microsoft-Windows-NetworkProfile/Operational'
 $logInfo = Get-WinEvent -ListLog $channel -ErrorAction SilentlyContinue
 if ($logInfo -and $logInfo.IsEnabled) {
   $query = "<QueryList><Query Id='0' Path='$channel'><Select Path='$channel'>*[System[EventID=10000]]</Select></Query></QueryList>"
-  $t += New-CimInstance -ClientOnly -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_TaskEventTrigger -Property @{ Enabled = $true; Subscription = $query }
+  $cls = Get-CimClass -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_TaskEventTrigger
+  $e = New-CimInstance -CimClass $cls -ClientOnly
+  $e.Enabled = $true
+  $e.Subscription = $query
+  $t += $e
 }
 $settings = $task.Settings
 $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew).MultipleInstances
