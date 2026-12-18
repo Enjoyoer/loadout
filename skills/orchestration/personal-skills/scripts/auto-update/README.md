@@ -57,6 +57,12 @@ No application launch, force-quit or automatic reboot. Process matching is best 
   EXE version even if registration is stale, relies on WinGet's installer hash and verifies both versions
   without launching it. If changed and unhealthy, try one direct install of the previous `--version`;
   report the pin if unavailable or unverified. This does not update the Paseo daemon.
+  Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
+  Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
+  Microsoft.OpenSSH.Preview requires a fresh SSH login before and after the switch, and after rollback:
+  the system SSH client connects via `UPDATE_PM_HOST` (`ssh://alias`); the relay must already trust and
+  reach the Windows computer by its machine name. Failed preflight defers; a failed post-check triggers
+  the previous-version recovery above.
 - **apt:** noninteractive, manually installed upgradable packages only. Respect apt holds, simulate an isolated
   upgrade, save the exact old .deb from cache or repository first, then verify dpkg status and version.
   A missing rollback archive blocks installation. **snap:** refresh stable snaps individually, verify the
@@ -64,13 +70,12 @@ No application launch, force-quit or automatic reboot. Process matching is best 
 
 Never sweep the following. These exclusions also apply where a tool has a separate guarded path:
 
-- CLIProxyAPI, bridges, tunnels, OpenSSH, Tailscale and RustDesk: protect traffic and remote access.
-  Node, Python and Bun: live agent runtimes. Paseo on Linux: existing CLI/daemon owner.
-- Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. Ollama on Windows:
-  local AI owner. AmneziaVPN and Clash Verge: VPN owner.
+- CLIProxyAPI, bridges, tunnels, other OpenSSH packages, Tailscale and RustDesk: protect remote access.
+  Node, Bun and Python outside the Windows patch paths above: live runtimes. Paseo on Linux: CLI/daemon owner.
+- Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. AmneziaVPN: VPN owner.
 - Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.
   Games, launchers and anti-cheat (Roblox, RSI, Modrinth, Special K, BetterGI): skip.
-- Sign-in, licence clicks, elevation, restart requirements and explicit-target installers: stage for review
+- Sign-in, licence clicks, elevation, restart requirements, MSYS2 and other unapproved explicit-target installers: stage for review
   in the deduplicated Config outbox, not unattended interaction. Linux kernel and firmware changes stay
   with system maintenance.
 

@@ -569,14 +569,17 @@ function Winget-Rows($lines) {
   }
   if (-not $header) { throw 'No readable WinGet table' }
 }
+$sshPackage = 'Microsoft.OpenSSH.Preview'
+$pythonPackages = 'Python.Python.3.13','Python.Python.3.14','Python.Launcher'
 function Winget-Hold($id) {
+  if ($id -eq $sshPackage -or $id -in $pythonPackages) { return }
   switch -Regex ($id) {
     'cliproxy|tunnel|cloudflared|bridge|openssh|tailscale|rustdesk|nodejs|python|(^|\.)(bun|node)($|\.)|paseo\.cli' { return 'guarded runtime or access' }
     'docker|virtualbox|vmware|hyper-v|hyperv|sandbox|\.wsl|subsystemforlinux|qemu|podman|rancherdesktop|virtualization' { return 'virtualization' }
-    'ollama|amnezia|clashverge' { return 'separate owner' }
+    'amnezia' { return 'separate owner' }
     'roblox|rsilauncher|modrinth|specialk|bettergi|anticheat|gameinput|ubisoft|epicgames|steam|battle.net|riotgames' { return 'game' }
     'icue|ghub|fancontrol|pawnio|openrgb|physx|driver|nvidia|radeon|geforce|powerpanel|hwinfo|presentmon|gpu-z' { return 'hardware' }
-    '(^|\.)(preview|beta|insider|nightly)|autodesk\.fusion|oracle\.jdk' { return 'installer review' }
+    '(^|\.)(preview|beta|insider|nightly)|^msys2\.' { return 'installer review' }
   }
 }
 function Winget-Busy($id) {
@@ -590,17 +593,47 @@ function Winget-Busy($id) {
     'ripgrep' { 'rg' }
     '7zip' { '7z'; '7zFM' }
     'VisualStudio' { 'devenv'; 'msbuild' }
-    'Temurin' { 'java'; 'javaw' }
+    'Temurin|Oracle\.JDK' { 'java'; 'javaw'; 'javac' }
+    '^Google\.AndroidStudio$' { 'studio' }
+    '^Autodesk\.Fusion$' { 'Fusion360'; 'FusionLauncher' }
     'auth-desktop' { 'ente' }
   }
   foreach ($p in Get-Process) {
+    if ($id -in $pythonPackages -and $p.ProcessName -match '^(pyw?|pythonw?([0-9._-].*)?)$') { return $true }
     if ($p.ProcessName -in $names -or ($p.ProcessName -replace '(32|64)$') -in $names) { return $true }
   }
   return $false
 }
+function Python-Patch($id,$old,$new) {
+  if ($old -notmatch '^(\d+\.\d+)\.\d+$') { return }
+  $minor = $Matches[1]
+  if ($id -ne 'Python.Launcher' -and $id -ne "Python.Python.$minor") { return }
+  $patch = '^' + [regex]::Escape($minor) + '\.\d+$'
+  if ($new -match $patch -and (Newer $new $old)) { return $new }
+  X winget.exe show --id $id --exact --versions --source winget --disable-interactivity |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ -match $patch -and (Newer $_ $old) } |
+    Sort-Object { [version]$_ } -Descending | Select-Object -First 1
+}
+function Check-SshLogin {
+  if ($env:UPDATE_PM_HOST -notmatch '^ssh://([a-z0-9][a-z0-9_.-]*)$') { throw 'missing SSH probe relay' }
+  $relay = $Matches[1]; $target = $env:COMPUTERNAME.ToLowerInvariant()
+  if ($target -notmatch '^[a-z0-9][a-z0-9-]*$') { throw 'invalid SSH return host' }
+  # Use the inbox client, independent of the upgraded package, and never reuse a control socket.
+  $flags = @('-n','-T','-oBatchMode=yes','-oControlPath=none','-oStrictHostKeyChecking=yes','-oUpdateHostKeys=no','-oConnectTimeout=10')
+  $out = [IO.Path]::GetTempFileName()
+  try {
+    $probe = Start-Process "$env:WINDIR\System32\OpenSSH\ssh.exe" -WindowStyle Hidden -PassThru `
+      -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'hostname')) -RedirectStandardOutput $out
+    $null = $probe.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
+    if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'SSH login timed out' }
+    $probe.WaitForExit()
+    if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login did not reach this host' }
+  } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
+}
 function Winget-Check($id,$version) {
   $rows = @(Winget-Rows (X winget.exe list --id $id --exact --source winget --disable-interactivity))
   if ($rows.Count -ne 1 -or $rows[0].Id -ne $id -or $rows[0].Old -ne $version) { throw "cannot verify $id $version" }
+  if ($id -eq $sshPackage) { Check-SshLogin }
   if ($id -eq 'Paseo.Paseo' -and (Paseo-DesktopVersion) -ne $version) { throw 'Paseo executable version mismatch' }
 }
 function Paseo-DesktopVersion {
@@ -619,7 +652,13 @@ function Winget-Sweep {
   $rows = Winget-Rows $lines
   foreach ($row in $rows) {
     $id=$row.Id; $old=$row.Old; $new=$row.New; $hold=Winget-Hold $id
-    if ($row.Explicit -and -not $hold) { $hold='installer review' }
+    if ($row.Explicit -and -not $hold -and $id -ne 'Google.AndroidStudio') { $hold='installer review' }
+    if ($id -in $pythonPackages) {
+      try { $new = Python-Patch $id $old $new } catch {
+        if ($Mode -eq 'run') { Once "patch $id $old" "Cannot determine $id patch for $old" }; continue
+      }
+      if (-not $new) { continue }
+    }
     if ($Mode -eq 'plan') { "$id $old -> $new $hold"; continue }
     if ((Stopped) -or (Restart-Window)) { return }
     $key = "winget $id $new"
@@ -633,13 +672,18 @@ function Winget-Sweep {
     if ($new -match '(alpha|beta|preview|nightly|insider|[-.]rc\d*)') { continue }
     if ($old -notmatch '^v?\d[\w.+ ()-]*$' -or $new -notmatch '^v?\d[\w.+ ()-]*$') { Once $key "$id $new needs version review"; continue }
     $options = @('--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--skip-dependencies','--accept-package-agreements','--accept-source-agreements')
+    if ($id -eq $sshPackage) {
+      try { Check-SshLogin } catch { Once "preflight $key" "$id deferred: fresh SSH login failed before upgrade"; continue }
+    }
+    if ((Stopped) -or (Restart-Window)) { return }
+    if ($id -in $pythonPackages -and (Winget-Busy $id)) { continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
       X winget.exe upgrade @options --version $new | Out-Null
       Winget-Check $id $new; Log "$id $old -> $new ok"
     } catch {
       Log "$key failed: $_"; Add-Content "$St\failed" $key
-      if ("$_" -match 'reboot|restart required|3010\b|sign.in|licen[cs]e|elevation|UAC|interactive install') {
+      if ($id -ne $sshPackage -and "$_" -match 'reboot|restart required|3010\b|sign.in|licen[cs]e|elevation|UAC|interactive install') {
         Once $key "$id $new needs installer review: $_ (prior --version $old)"; continue
       }
       try {

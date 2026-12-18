@@ -884,7 +884,7 @@ cleanup_legacy() {
 # Manager inventories are authoritative (including epochs, revisions and backports).
 sweep_hold() {
   case $1 in
-    cliproxyapi*|cloudflared|*tunnel*|*bridge*|*proxy*|tailscale*|rustdesk*|*openssh*|ssh|paseo*|node|node@*|nodejs*|libnode*|npm|*python*|bun|docker-desktop|amnezia*|clash*|roblox*|modrinth*|bettergi*|special-k|rsi-launcher) return 0 ;;
+    cliproxyapi*|cloudflared|*tunnel*|*bridge*|*proxy*|tailscale*|rustdesk*|*openssh*|ssh|paseo*|node|node@*|nodejs*|libnode*|npm|*python*|bun|docker-desktop|amnezia*|roblox*|modrinth*|bettergi*|special-k|rsi-launcher) return 0 ;;
     linux-image*|linux-headers*|*firmware*|*driver*|systemd*|libc6*|snapd|core[0-9]*|core|grub*) once "system $1 $target" "$1 $target staged for reboot/driver review"; return 0 ;;
   esac
   return 1
