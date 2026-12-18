@@ -5,7 +5,7 @@ tool it compares the installed version with the latest, keeps the replaced versi
 health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
 version, and nothing on success. A version that failed is not tried again; the next release is.
 
-Every run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
+Except for a single Homebrew selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
 Busy agents, including those with running background jobs, wait for the next run; a failed reload sends one line. Not on weekdays 08:00 to 09:30 America/New_York.
 
@@ -32,6 +32,17 @@ weekdays 08:00 to 09:30 America/New_York.
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
+
+Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
+skips Homebrew kegs. Keep `brew.rb` beside `update.sh`: it runs with Homebrew's Ruby and requires the signed packages API.
+Only `brew.node` uses that transaction. It requires a matching stable bottle, a healthy baseline and already-active
+runtime dependencies. It refuses pins or an existing destination and never updates a dependency. On failure it
+restores split links and npm once, then checks linkage and the actual Node, npm and npx commands. If another writer
+replaces a journaled path, recovery stops rather than overwriting it; `backup/brew.node/pending` blocks a retry.
+
+Other formulae use Homebrew's usual upgrade and post-install steps, including the Pi credential check. With a
+Node pin, the updater disables automatic dependent upgrades and excludes Node and the runtime dependencies in its
+installed receipts from Homebrew's install plan. This is not a sandbox for arbitrary formula post-install scripts.
 
 The CLIProxyAPI fork keeps its local catalog edits: rows the old version's catalog files had and the new ones lack are
 added back after the restart. A patch that no longer applies to a new tag reports once that the fork needs a rebase.
