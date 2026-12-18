@@ -25,7 +25,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | mcporter | npm | private npm prefixes in `~/.local/share/loadout/mcporter/v<version>`, switch `current` (plain version text) after staging | `--version` |
 | Bitwarden CLI (macOS, npm global) | npm | package directory and CLI link | `--version` |
 | uv (Linux, pipx default location) | PyPI | pipx environment | uv and uvx versions |
-| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | public stable version matched against the signed Homebrew index | previous kegs, exact link targets and npm tree | active keg linkage, Node/npm/npx versions for Node, Pi credential if configured |
+| Homebrew formulae (`UPDATE_BREW`, default `ripgrep fd bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
@@ -35,11 +35,14 @@ weekdays 08:00 to 09:30 America/New_York.
 
 Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
 skips Homebrew kegs. Keep `brew.rb` beside `update.sh`: it runs with Homebrew's Ruby and requires the signed packages API.
-Only new stable bottles and their private runtime dependencies are eligible. Pins, shared consumers, ambiguous or
-unhealthy baselines, already-present destination kegs, services and unsupported post-install work (including Python
-setup) block the switch. Node's npm tree is handled explicitly. No force-link, cleanup or unpin is attempted.
-A failed switch restores once and checks the restored kegs. An incomplete recovery leaves `backup/brew.<formula>/pending`
-and blocks another switch for that formula.
+Only `brew.node` uses that transaction. It requires a matching stable bottle, a healthy baseline and already-active
+runtime dependencies. It refuses pins or an existing destination and never updates a dependency. On failure it
+restores split links and npm once, then checks linkage and the actual Node, npm and npx commands. If another writer
+replaces a journaled path, recovery stops rather than overwriting it; `backup/brew.node/pending` blocks a retry.
+
+Other formulae use Homebrew's usual upgrade and post-install steps, including the Pi credential check. With a
+Node pin, the updater disables automatic dependent upgrades and excludes Node and the runtime dependencies in its
+installed receipts from Homebrew's install plan. This is not a sandbox for arbitrary formula post-install scripts.
 
 The CLIProxyAPI fork keeps its local catalog edits: rows the old version's catalog files had and the new ones lack are
 added back after the restart. A patch that no longer applies to a new tag reports once that the fork needs a rebase.

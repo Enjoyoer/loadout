@@ -66,9 +66,9 @@ update() {
   log "$t installed=$cur latest=${new:-?}"
   if [[ -z $new ]] || ! newer "$new" "$cur" || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
   if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
-  if [[ $f == brew ]]; then
+  if [[ $f == brew && $F == node ]]; then
     # Keep the link journal and health check in the same process as the switch.
-    step brew_apply "$cur" "$new"; rc=$?
+    step brew_node_apply "$cur" "$new"; rc=$?
     local result; result=$(tail -1 "$LOG" | cut -c1-200)
     case $rc in
       0) log "$t $cur -> $new ok" ;;
@@ -76,6 +76,15 @@ update() {
       *) once "stage $t $new" "$t $new not installed: $result" ;;
     esac
     return 0
+  fi
+  if [[ $f == brew ]]; then
+    local protected
+    protected=$(brew_protected 2>>"$LOG") || { once "protect $t $new" "$t: cannot determine pinned Node dependencies"; return 0; }
+    if [[ -n $protected ]]; then
+      if [[ " $protected " == *" $F "* ]]; then once "protect $t $new" "$t is protected by the Node pin"; return 0; fi
+      local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} $protected"
+      local -x HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_AUTOREMOVE=1
+    fi
   fi
   step "${f}_stage" "$cur" "$new"; rc=$?
   if [[ $rc != 0 ]]; then once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; return 0; fi
@@ -185,19 +194,52 @@ uv_apply() { pipx install --force "uv==$2"; }
 uv_ok() { [[ $(uv_cur) == "$1" ]]; [[ $(uv --version | awk '{print $2}') == "$1" ]]; uvx --version >/dev/null; }
 uv_back() { rm -rf "$UVENV"; cp -pR "$B/uv" "$UVENV"; }
 
-# The public version is a freshness check, not the authority for the bottle.
+# Homebrew formulae (UPDATE_BREW): the previous keg stays in the Cellar as the backup.
 brew_cur() {
-  local p k
   [[ $F =~ ^[a-z0-9][a-z0-9@+_.-]*$ ]] || return 1
+  if [[ $F != node ]]; then command -v brew >/dev/null && brew list --formula --versions "$F" | awk '{print $NF}'; return; fi
+  local p k
   p=$(brew --prefix) && k=$(cd -P "$p/opt/$F" && pwd -P) || return 1
   [[ $k == "$p/Cellar/$F/"* && -f $k/INSTALL_RECEIPT.json ]] && echo "${k##*/}"
 }
 brew_new() {
+  if [[ $F != node ]]; then
+    curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" | json 'j.versions.stable+(j.revision?"_"+j.revision:"")'; return
+  fi
+  # The public version is a freshness check, not the authority for the bottle.
   curl -fsS -m 30 "https://formulae.brew.sh/api/formula/$F.json" |
     HOMEBREW_DEVELOPER=1 brew ruby -e 'j=JSON.parse(STDIN.read); puts j.fetch("versions").fetch("stable") + (j.fetch("revision").zero? ? "" : "_#{j["revision"]}")'
 }
-brew_apply() {
-  HOMEBREW_DEVELOPER=1 brew ruby -- "$(dirname "${BASH_SOURCE[0]}")/brew.rb" "$F" "$1" "$2" "$B/brew.$F"
+brew_node_apply() {
+  HOMEBREW_DEVELOPER=1 brew ruby -- "$(dirname "${BASH_SOURCE[0]}")/brew.rb" "$1" "$2" "$B/brew.node"
+}
+# Split links can still use another installed Node keg. Protect the union of
+# their receipt dependencies, not the graph of the latest available Node.
+brew_protected() {
+  local p; p=$(brew --prefix) || return 1
+  [[ -L $p/var/homebrew/pinned/node ]] || return 0
+  HOMEBREW_DEVELOPER=1 brew ruby -e '
+    kegs = (HOMEBREW_CELLAR/"node").children.select(&:directory?)
+    abort "missing pinned Node keg" unless kegs.include?((HOMEBREW_PINNED_KEGS/"node").realpath)
+    deps = kegs.flat_map { |k| JSON.parse((k/"INSTALL_RECEIPT.json").read).fetch("runtime_dependencies") }
+    puts (["node"] + deps.map { |d| File.basename(d.fetch("full_name")) }).uniq.join(" ")'
+}
+brew_stage() { brewup; if [[ -z $protected ]]; then brew cleanup -q "$F"; fi; }
+brew_apply() { brew upgrade --formula "$F"; }
+# Also the Python the Pi runtime runs its fleet credential with (runtime.json "python"); relink once before failing.
+pi_cred() { local r=$HOME/.local/share/loadout-pi-1.0.0 p; [[ -f $r/runtime.json ]] || return 0
+  p=$(json 'j.python' < "$r/runtime.json"); [[ -x $p ]] && "$p" "$r/credential.py" "$r/runtime.json" >/dev/null 2>&1; }
+brew_ok() {
+  [[ $(brew_cur) == "$1" ]]; brew linkage --test "$F" >/dev/null
+  if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
+  pi_cred || { if [[ -n $protected ]]; then brew link "$F"; else brew link --overwrite "$F"; fi >/dev/null; pi_cred; }
+}
+brew_back() {
+  # A forbidden dependency can stop upgrade before a new keg exists.
+  local active; active=$(brew_cur)
+  [[ $active != "$1" ]] || return 0
+  [[ $active == "$2" ]] || return 1
+  brew uninstall --ignore-dependencies "$F"; brew link "$F"
 }
 
 # Cursor CLI (vm): its installer puts each version in ~/.local/share/cursor-agent/versions and links cursor-agent and
