@@ -2117,7 +2117,9 @@ export default function(pi) {
   // tool call gets no result in that response, so results are counted, not calls.
   const advised = advisorResults();
   let sources;
-  const searchGuidance = 'Use web_search for public queries only, cite literal source URLs, and never curl search engines.';
+  const searchGuidance = 'Use web_search for public queries only, cite literal source URLs, and never curl search engines. Search calls and results are not kept in your history: a line "[web_search ran in this reply]" marks a real search whose findings are in the text above it, so never redo it or call it unsearched or invented.';
+  const searchNote = '[web_search ran in this reply]';
+  let searched = false;
   const executor = executorSteps();
   pi.on('message_end', (event, ctx) => {
     const message = event?.message;
@@ -2141,7 +2143,13 @@ export default function(pi) {
     let next = message;
     try { next = withContextUsage(message, steps); } catch {}
     if (advised.take() && message.stopReason !== 'error') next = withAdvisorNote(next);
-    if (sources?.size && !['error', 'aborted'].includes(message.stopReason)) {
+    if (searched && !['error', 'aborted'].includes(message.stopReason)) {
+      const at = next.content.findIndex(block => block.type === 'toolCall');
+      const note = { type: 'text', text: searchNote };
+      next = { ...next, content: at < 0 ? [...next.content, note] : [...next.content.slice(0, at), note, ...next.content.slice(at)] };
+    }
+    searched = false;
+    if (sources?.size && !['error', 'aborted'].includes(message.stopReason) && !next.content.some(block => block.type === 'toolCall')) {
       const missing = [...sources].filter(url => !next.content.some(block => block.type === 'text' && block.text.includes(url)));
       if (missing.length) next = { ...next, content: [...next.content, { type: 'text', text: '\n\nSources:\n' + missing.join('\n') }] };
     }
@@ -2302,13 +2310,13 @@ export default function(pi) {
         return blocked;
       }
       let prepared=preparePayload(event.payload,{model:ctx.model,sessionId:ctx.sessionManager.getSessionId(),turnId,cwd:ctx.cwd,tier,requestId:id});
-      sources = undefined;
+      sources = undefined; searched = false;
       const claude = advisorRoute(ctx.model);
       const gpt = ctx.model?.provider === 'fleet' && ctx.model.api === 'openai-responses' && ctx.model.id.startsWith('gpt-');
       if (process.env.PI_WEBSEARCH !== '0' && (claude || gpt) && Array.isArray(prepared.tools) && prepared.tools.length) {
         sources = new Set();
         if (!prepared.tools.some(tool => tool.name === 'web_search' || tool.type === 'web_search')) {
-          const search = claude ? { type: 'web_search_20250305', name: 'web_search' } : { type: 'web_search' };
+          const search = claude ? { type: 'web_search_20250305', name: 'web_search', max_uses: 5 } : { type: 'web_search' };
           prepared = { ...prepared, tools: [...prepared.tools, search] };
         }
         if (claude) prepared.system = withSystemText(prepared.system, searchGuidance);
@@ -2358,7 +2366,8 @@ export default function(pi) {
     if(event.data?.type==='response.completed') record({event:'response',model:event.model,service_tier:response?.service_tier,responseId:response?.id});
     const { delta, annotation } = event.data ?? {};
     const url = delta?.type === 'citations_delta' ? delta.citation?.url : annotation?.type === 'url_citation' ? annotation.url : null;
-    if (typeof url === 'string' && /^https?:\/\/[^\s<>]+$/i.test(url)) sources?.add(url);
+    if (typeof url === 'string' && /^https?:\/\/[\x21-\x7e]+$/i.test(url) && !/[<>]/.test(url)) sources?.add(url);
+    if (sources && event.data?.type === 'content_block_start' && event.data.content_block?.type === 'server_tool_use' && event.data.content_block.name === 'web_search') searched = true;
     advised.event(event.data);
     executor.event(event.data,event.api,sessionOf(ctx));
     // Each advisor call that brought no advice (an error code such as too_many_requests, or refusal).
