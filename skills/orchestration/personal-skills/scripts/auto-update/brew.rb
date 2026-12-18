@@ -66,6 +66,7 @@ class NodeUpdate
     raise "unsafe opt directory" if (PREFIX/"opt/homebrew").directory? && !(PREFIX/"opt/homebrew").symlink?
     raise "unsafe backup" unless @backup.basename.to_s == "brew.node" && !@backup.symlink?
     raise "unresolved previous switch" if (@backup/"pending").exist?
+    raise "unresolved backup" if identity(@backup.parent/"brew.node.pending")
     raise "cannot save npm by rename" unless NPM.directory? && NPM.realpath == NPM && [NPM, @node.rack].all? { |p| p.stat.dev == @backup.parent.stat.dev }
     @deps.each do |f|
       raise "requires dependency change: #{f.name}" unless f.opt_prefix.directory? && f.opt_prefix.realpath == f.prefix
@@ -234,8 +235,9 @@ class NodeUpdate
     if @backup.exist?
       known = %w[links.json npm failed-npm failed-keg staged-npm]
       raise "unknown backup contents" unless (@backup.children.map { |p| p.basename.to_s } - known).empty? && (@backup/"links.json").file?
-      FileUtils.rm_r(@backup)
     end
+    saved = @backup
+    @backup = saved.parent/"brew.node.pending"
     @backup.mkdir
     pending = @backup/"pending"
     pending.write(JSON.generate(@before.transform_values(&:first)))
@@ -246,7 +248,7 @@ class NodeUpdate
     rescue Exception => error # include interrupts and Homebrew's SystemExit
       begin
         restore
-        pending.rename(@backup/"links.json")
+        FileUtils.rm_r(@backup)
       rescue Exception => failure
         warn "rollback FAILED (#{failure.message}); backup #{@backup}"
         exit 11
@@ -254,6 +256,8 @@ class NodeUpdate
       warn "rolled back to #{@from}: #{error.message}"
       exit 10
     end
+    FileUtils.rm_r(saved) if saved.exist?
+    @backup.rename(saved)
   ensure
     guard&.send(:unlock)
   end

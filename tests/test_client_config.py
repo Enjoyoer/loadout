@@ -278,11 +278,11 @@ class LocalMergeTest(unittest.TestCase):
         self.assertIsNotNone(result, output)
         return result, (self.codex / "config.toml").read_bytes().decode()
 
-    def test_backups_from_one_stamp_never_overwrite_each_other(self):
+    def test_two_writes_in_one_second_keep_only_the_previous_revision(self):
         self.merge('service_tier = "first"\n', {"service_tier": "second"})
         self.merge('service_tier = "second"\n', {"service_tier": "third"})
         backups = sorted(p.read_text() for p in self.codex.glob("config.toml.bak-loadout-20261010-000000-*"))
-        self.assertEqual(backups, ['service_tier = "first"\n', 'service_tier = "second"\n'])
+        self.assertEqual(backups, ['service_tier = "second"\n'])
 
     def seed_backups(self, file="config.toml"):
         """Seven earlier backups of file, stamped 2026-01-01 to 01-07, the oldest stamp with the newest mtime."""
@@ -295,13 +295,13 @@ class LocalMergeTest(unittest.TestCase):
     def backups(self):
         return sorted(p.name for p in self.codex.glob("config.toml.bak-loadout-*"))
 
-    def test_keeps_the_newest_five_backups_by_stamp(self):
+    def test_keeps_one_previous_backup(self):
         seeded = self.seed_backups()
         result, _ = self.merge('service_tier = "first"\n', {"service_tier": "second"})
         self.assertEqual(result["prune_errors"], [])
         new = [n for n in self.backups() if n not in seeded]
         self.assertEqual(len(new), 1)
-        self.assertEqual(self.backups(), sorted(seeded[3:] + new))
+        self.assertEqual(self.backups(), new)
 
     def test_prune_ignores_hand_made_backups_other_suffixes_and_symlinks(self):
         seeded = self.seed_backups()
@@ -320,7 +320,7 @@ class LocalMergeTest(unittest.TestCase):
             self.assertEqual((self.codex / name).read_text(), "hand-made")
         self.assertTrue(link.is_symlink())
         self.assertEqual(target.read_text(), "keep me")
-        self.assertEqual([n for n in self.backups() if n in seeded], seeded[3:])
+        self.assertEqual([n for n in self.backups() if n in seeded], [])
 
     def test_prune_ignores_another_files_backups_in_the_same_dir(self):
         others = self.seed_backups("other.toml") + self.seed_backups("config.tomlx")
@@ -338,7 +338,7 @@ class LocalMergeTest(unittest.TestCase):
             result, after = self.merge('service_tier = "first"\n', {"service_tier": "second"})
         self.assertIsNone(result["error"], result)
         self.assertEqual(after, 'service_tier = "second"\n')
-        self.assertEqual(len(result["prune_errors"]), 3, result)
+        self.assertEqual(len(result["prune_errors"]), 7, result)
         self.assertTrue(all(e.startswith("backup prune failed, kept: ") for e in result["prune_errors"]))
         self.assertEqual(len(self.backups()), 8)
         self.assertIn("desktop: backup prune failed, kept: ", "\n".join(client_config.describe("desktop", result)))
