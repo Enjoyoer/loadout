@@ -834,16 +834,30 @@ function Check-SshLogin {
   if ($env:UPDATE_PM_HOST -notmatch '^ssh://([a-z0-9][a-z0-9_.-]*)$') { throw 'missing SSH probe relay' }
   $relay = $Matches[1]; $target = $env:COMPUTERNAME.ToLowerInvariant()
   if ($target -notmatch '^[a-z0-9][a-z0-9-]*$') { throw 'invalid SSH return host' }
+  # A directory shared with the machine PATH cannot prove the user PATH was merged.
+  $check = @'
+$ErrorActionPreference = 'Stop'
+$machine = [Environment]::GetEnvironmentVariable('Path','Machine').Split(';')
+$session = $env:Path.Split(';')
+foreach ($entry in [Environment]::GetEnvironmentVariable('Path','User').Split(';')) {
+  if ($entry.Trim() -and $entry -notin $machine -and $entry -in $session) {
+    hostname
+    exit $LASTEXITCODE
+  }
+}
+exit 1
+'@
+  $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($check))
   # Use the inbox client, independent of the upgraded package, and never reuse a control socket.
   $flags = @('-n','-T','-oBatchMode=yes','-oControlPath=none','-oStrictHostKeyChecking=yes','-oUpdateHostKeys=no','-oConnectTimeout=10')
   $out = [IO.Path]::GetTempFileName()
   try {
     $probe = Start-Process "$env:WINDIR\System32\OpenSSH\ssh.exe" -NoNewWindow -PassThru `
-      -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'hostname')) -RedirectStandardOutput $out
+      -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'powershell.exe','-NoProfile','-NonInteractive','-EncodedCommand',$encoded)) -RedirectStandardOutput $out
     $null = $probe.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
     if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'SSH login timed out' }
     $probe.WaitForExit()
-    if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login did not reach this host' }
+    if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login failed host or user PATH check' }
   } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
 }
 # These functions also run in the detached SYSTEM task, without a profile or relay credentials.
@@ -1016,12 +1030,12 @@ function Verify-SshUpdate {
       $connected = & $online
       if (@($saved.hosts | Where-Object { $_ -notin $connected }).Count) { throw 'Paseo tunnels offline after daemon restart' }
     }
-    if ($probeFailed) { throw 'fresh SSH login failed after one sshd restart' }
+    if ($probeFailed) { throw 'fresh SSH login failed host or user PATH check after one sshd restart' }
     $code = Get-Content "$sshRoot\exit"
     if ($code -in 3010,1641) { throw 'OpenSSH requires reboot review' }
     if ($code -ne '0') { throw 'MSI did not report success' }
     Winget-Check $sshPackage $saved.new $null
-    Log "$key verified fresh login and Paseo tunnels"
+    Log "$key verified fresh login, user PATH and Paseo tunnels"
   } catch {
     Add-Content "$St\failed" $key
     Once $key "$key verification failed: $_; use RustDesk for recovery, MSI rollback impossible"
