@@ -34,7 +34,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
-| Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
+| Models (source checkout via `UPDATE_LOADOUT` and `UPDATE_MODEL_SOURCE=1`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; automatically try newer stable subscription versions in the same family. New families, previews and visible terms changes only alert Config | probe exact ID via bridge, switch only the Pi subscription binding (`piRollons`), sync source providers, then probe through the runtime label. Keep one resume-only predecessor. Restore on failed health or interrupted switch; retry a failed probe once on a later run before quarantine. Native routes and pickers stay pinned for owner action. Sync other hosts independently; report drift to Config and request price monitoring from Paceline |
 | GenUI (vendored, `UPDATE_LOADOUT`) | npm | none on hosts: opens a re-vendor pull request in Loadout; CI, merge and sync install it | CI |
 
 Use `brew` for the configured formulae or `brew.<formula>` for one installed formula. The separate Node LTS updater
@@ -50,6 +50,8 @@ installed receipts from Homebrew's install plan. This is not a sandbox for arbit
 
 The CLIProxyAPI fork keeps its local catalog edits: rows the old version's catalog files had and the new ones lack are
 added back after the restart. A patch that no longer applies to a new tag reports once that the fork needs a rebase.
+
+Set `UPDATE_MODEL_SOURCE=1` in the updater service environment on the source host only. Checkout path alone never enables model discovery or recovery.
 
 Optional environment: `UPDATE_PM_HOST` (`ssh://<alias>` of the PM's daemon), `UPDATE_PM_PROJECT` (default `config`),
 `UPDATE_BREW`, `UPDATE_LOADOUT`, `UPDATE_CPA_PATCH`, `UPDATE_CPA_MODEL` (default `claude-opus-5-5`), and

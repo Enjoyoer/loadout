@@ -24,6 +24,10 @@ flush() {  # one message per PM; what could not be delivered waits for the next 
   local f p id h=(); [[ -n ${UPDATE_PM_HOST:-} ]] && h=(--host "$UPDATE_PM_HOST")
   for f in "$ST"/outbox.*; do
     [[ -s $f ]] || continue; p=${f##*.}
+    if [[ $p == paceline ]]; then
+      fleet-send pm:paceline - < "$f" >>"$LOG" 2>&1 && rm -f "$f"
+      continue
+    fi
     id=$(for r in pm mpm; do paseo ls ${h[@]+"${h[@]}"} --label role=$r --label "project=$p" -q 2>/dev/null; done)
     [[ -n $id && $id != *$'\n'* ]] || { log "notify: no single $p PM"; continue; }
     paseo send ${h[@]+"${h[@]}"} --behavior steer --no-wait "$id" "$(cat "$f")" >/dev/null 2>&1 && rm -f "$f"
@@ -543,28 +547,126 @@ cpa_http() {  # cpa_http PATH [BODY]: the response body; the key comes from the 
       headers:{authorization:"Bearer "+key,"content-type":"application/json"}}).then(async r=>{const s=await r.text();
       if(!r.ok)throw Error(p+" HTTP "+r.status);process.stdout.write(s)}).catch(e=>{console.error(e.message);process.exit(1)})' "$CPAC" "$@"
 }
-bridge_models() {
+bridge_http() {
   local p base
   p=$(json 'j.python' < "$PIR/runtime.json") && [[ -x $p ]] || return 1
   base=$(json 'j.baseUrl' < "$PIR/runtime.json") || return 1
   [[ $base =~ ^https?://(localhost|127[.]0[.]0[.]1):[0-9]+(/[A-Za-z0-9._/-]*)?$ ]] || return 1
-  timeout -k 2 10 "$p" "$PIR/credential.py" "$PIR/runtime.json" | awk '{print "Authorization: Bearer " $0}' |
-    curl -q -4fsS --noproxy '*' -m 30 -H @- "${base%/}/models"
+  timeout -k 2 10 "$p" "$PIR/credential.py" "$PIR/runtime.json" |
+    awk -v endpoint="$1" '{print "Authorization: Bearer " $0; if (endpoint=="messages") print "X-Api-Key: " $0}' |
+    curl -q -4fsS --noproxy '*' -m 30 -H @- "${base%/}/$1" "${@:2}"
+}
+model_probe() {
+  local id=$1 body endpoint
+  if [[ -n ${2:-} ]]; then
+    id=$(json "j.models.filter(m=>m.isSelectable!==false&&m.name==='$2').map(m=>m.id).join(',')" < "$PIR/runtime.json") || return 1
+    [[ $id == "$1" ]] || return 1
+  fi
+  if [[ $id == claude-* ]]; then
+    endpoint=messages
+    body="{\"model\":\"$id\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Reply OK\"}]}"
+  else
+    endpoint=responses
+    body="{\"model\":\"$id\",\"store\":false,\"max_output_tokens\":16,\"stream\":true,\"instructions\":\"Reply OK\",\"input\":[{\"role\":\"user\",\"content\":\"OK?\"}]}"
+  fi
+  bridge_http "$endpoint" -H 'Content-Type: application/json' -H 'anthropic-version: 2023-06-01' -d "$body" |
+    node -e 'const s=require("fs").readFileSync(0,"utf8");
+      const result=s.startsWith("{")?JSON.parse(s):s.split(/\r?\n/).filter(l=>l.startsWith("data: {")).map(l=>JSON.parse(l.slice(6)))
+        .find(e=>e.type==="response.completed")?.response;
+      const content=result?.content ?? result?.output?.flatMap(item=>item.content??[]);
+      if(result?.error || (result?.model && result.model!==process.argv[1]) || !content?.some(c=>c.text?.trim()))process.exit(1)' "$id" 2>>"$LOG"
+}
+model_swap() {
+  node - "$fleet/paseo-providers.json" "$label" "$1" "$2" "$ST/previous.$label" <<'JS'
+const fs = require('node:fs'), [path, label, old, id, backup] = process.argv.slice(2);
+const before = fs.readFileSync(path, 'utf8'), doc = JSON.parse(before);
+const rows = ['claude','codex'].flatMap(p => doc.providers[p]?.models ?? []).filter(r => r.label === label);
+const native = rows[0]?.apiModelId ?? rows[0]?.id, bindings = doc.piRollons ??= {};
+const [active, prior] = bindings[label] ?? [native];
+if (rows.length !== 1 || !native) throw Error('Catalog changed');
+if (id) {
+  if (active !== old) throw Error('Concurrent binding edit');
+  bindings[label] = [id, old];
+} else {
+  if (active === old) process.exit(0);
+  if (prior !== old) throw Error('Unknown pending binding');
+  if (old === native) delete bindings[label];
+  else bindings[label] = [old, fs.readFileSync(backup,'utf8').trim()];
+  if (!Object.keys(bindings).length) delete doc.piRollons;
+}
+const temp = path + '.roll-' + process.pid;
+const fd = fs.openSync(temp, 'wx', 0o600);
+try {
+  fs.writeFileSync(fd, JSON.stringify(doc, null, 2)+'\n');
+  if (fs.readFileSync(path, 'utf8') !== before) throw Error('Concurrent catalog edit');
+  fs.renameSync(temp, path);
+} finally { fs.closeSync(fd); fs.rmSync(temp, {force:true}); }
+JS
+}
+model_sync() {
+  LOADOUT_FLEET="$fleet" python3 "$UPDATE_LOADOUT/skills/orchestration/personal-skills/scripts/sync.py" --only providers --host "$1" </dev/null >>"$LOG" 2>&1
+}
+model_switch() {
+  local label=$1 old=$2 id=$3 host drift= result
+  grep -qxF "model $id" "$ST/failed" 2>/dev/null && return 0
+  local pending=$ST/previous.$label.new retry=$ST/retry.$id
+  if ! model_probe "$id"; then
+    result='preflight failed; unchanged'
+  elif ! echo "$old" > "$pending.tmp" || ! mv "$pending.tmp" "$pending" || ! model_swap "$old" "$id"; then
+    result='catalog write failed; unchanged'
+  elif ! model_sync "$source" || ! model_probe "$id" "$label" || ! mv -f "$pending" "$ST/previous.$label"; then
+    if ! model_swap "$old" '' || ! model_sync "$source"; then
+      say "$label rollback FAILED; check $LOG" config; return 1
+    fi
+    result="health failed; restored $old"
+  else
+    rm -f "$retry"
+    while read -r host; do
+      [[ $host == "$source" ]] || model_sync "$host" || drift+=" $host"
+    done <<< "$hosts"
+    say "$label $old -> $id $(date -u +%FT%TZ); native picker and routes pinned, owner action required${drift:+; provider drift:$drift}" config
+    say "Add real prices for $id. Watch weekly points per token for 24h; alert Config if >25% above $old. No automatic revert." paceline
+    return 0
+  fi
+  rm -f "$pending"
+  if [[ -e $retry ]]; then
+    echo "model $id" >> "$ST/failed" && rm -f "$retry"
+    result+="; quarantined"
+  else touch "$retry"; result+="; retry next run"; fi
+  say "$label $old -> $id: $result" config
 }
 model_releases() {
   [[ $MODE == run && ( $ONLY == "  " || $ONLY == *" models "* ) && -n ${UPDATE_LOADOUT:-} ]] || return 0
-  local fleet=${SW%/auto-update/*} line checkout
+  local fleet=${SW%/auto-update/*} line checkout source hosts label old id
   checkout=$(json 'j.hosts.find(h=>h.name===j.source_host).checkout' < "$fleet/hosts.json" 2>/dev/null) || return 1
-  [[ $checkout == "$UPDATE_LOADOUT" ]] || return 0
-  node - "$fleet/paseo-providers.json" "$ST/model-seen.json" "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
-    3< <(bridge_models 2>/dev/null) 4< <(cpa_http /v1/models 2>/dev/null) 2>>"$LOG" <<'JS' | while IFS= read -r line; do say "$line" config; done
-const fs = require('node:fs'), [catalog, journal, cache] = process.argv.slice(2);
+  [[ $checkout == "$UPDATE_LOADOUT" && ${UPDATE_MODEL_SOURCE:-} == 1 ]] || return 0
+  source=$(json 'j.source_host' < "$fleet/hosts.json") || return 1
+  hosts=$(json 'j.hosts.map(h=>h.name).join("\n")' < "$fleet/hosts.json") || return 1
+  local pending stale
+  for stale in "$fleet"/paseo-providers.json.roll-*; do
+    [[ ${stale##*.roll-} =~ ^[0-9]+$ ]] && rm -f "$stale"
+  done
+  for pending in "$ST"/previous.*.new; do
+    [[ -f $pending ]] || continue
+    label=${pending##*/previous.}; label=${label%.new}
+    read -r old < "$pending" && model_swap "$old" '' && model_sync "$source" && rm -f "$pending" || return 1
+    say "$label interrupted switch: restored $old and synced $source" config
+    return 0
+  done
+  node --input-type=module - "$fleet/paseo-providers.json" "$ST/model-seen.json" "${CODEX_HOME:-$HOME/.codex}/models_cache.json" \
+    "$UPDATE_LOADOUT/skills/orchestration/orchestrate/scripts/route-ladders.mjs" "$PIR/runtime.json" \
+    3< <(bridge_http models 2>/dev/null) 4< <(cpa_http /v1/models 2>/dev/null) 2>>"$LOG" <<'JS' | while IFS= read -r line; do
+import fs from 'node:fs';
+const [catalog, journal, cache, policy, runtime] = process.argv.slice(2);
+const { successor, current } = await import(policy);
 function read(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch { throw Error('Unreadable model discovery input: ' + file); }
 }
-const rows = Object.values(read(catalog).providers).flatMap(p => p.models ?? []);
-const known = new Set(rows.flatMap(r => [r.id, r.apiModelId]));
+const bridge = read(runtime);
+const {providers:{claude, codex}, piRollons = {}} = read(catalog);
+const rows = [claude, codex].flatMap(p => p?.models ?? []), lists = [];
+const known = new Set([...rows.flatMap(r => [r.id, r.apiModelId]), ...Object.values(piRollons).flat()]);
 const prior = fs.existsSync(journal) ? read(journal) : [];
 if (!Array.isArray(prior)) throw Error('Invalid model journal');
 const seeded = new Set(prior.flatMap(([, times]) => Object.keys(times)));
@@ -573,11 +675,14 @@ const now = new Date().toISOString(), fresh = new Set();
 let changed = false, dropped = 0, available = false;
 for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
   try {
-    const ids = source === 'codex' ? read(file).models.map(m => m.slug) : read(file).data.map(m => m.id);
+    const list = source === 'codex' ? read(file).models : read(file).data;
+    const entries = list.map(m => [source === 'codex' ? m.slug : m.id, m]);
+    lists.push(entries);
     available = true;
-    for (const id of ids) {
+    for (const [id] of entries) {
       if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:\/@+-]{0,127}$/.test(id)) { dropped++; continue; }
-      if (seeded.has(source) && !previous.has(id) && !known.has(id)) fresh.add(id);
+      const retry = fs.existsSync(journal.replace(/model-seen[.]json$/, 'retry.'+id));
+      if (seeded.has(source) && (!previous.has(id) || retry) && !known.has(id)) fresh.add(id);
       const times = seen.get(id) ?? {};
       if (times[source]) continue;
       seen.set(id, { ...times, [source]: now }); changed = true;
@@ -585,29 +690,56 @@ for (const [source, file] of [['bridge', 3], ['cpa', 4], ['codex', cache]]) {
   } catch { console.error('Model list unavailable:', source); }
 }
 if (!available) throw Error('All model lists unavailable');
-function family(id) {
-  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id);
-  if (claude) return ['claude-' + claude[1], +claude[2], +(claude[3] || 0)];
-  const gpt = /^gpt-(\d+)(?:\.(\d+))?-([a-z]+)$/.exec(id);
-  if (gpt) return ['gpt-' + gpt[3], +gpt[1], +(gpt[2] || 0)];
-  return [];
+function terms(model) {
+  const fields = {};
+  function visit(obj, path = '') {
+    for (const [key, value] of Object.entries(obj ?? {})) {
+      if (/pric|plan|cost|bill|subscription|access.program|service.tier|credit|multiplier|rate.card|paid/i.test(key)) fields[path+key] = value;
+      else if (value && typeof value === 'object') visit(value, path+key+'.');
+    }
+  }
+  visit(model);
+  return JSON.stringify(fields);
+}
+function blocked(id, old) {
+  return lists.some(entries => {
+    const prior = entries.find(([key]) => key === old)?.[1];
+    return entries.some(([key, m]) => key === id && (terms(m) !== terms(prior) ||
+      /preview|experimental|latest|beta|deprecated|unstable|snapshot|alpha|alias/i.test(
+        [m.status,m.stage,m.release,m.version,m.display_name,m.name,m.channel,m.lifecycle].join(' ')) ||
+      /\$\d|\b(?:paid only|requires .*plan|price increase|additional cost)\b/i.test(m.description) || m.alias ||
+      m.preview || m.experimental || m.stable === false));
+  });
 }
 if (changed) {
   fs.writeFileSync(journal + '.new', JSON.stringify([...seen]));
   fs.renameSync(journal + '.new', journal);
 }
+for (const row of rows) {
+  const old = piRollons[row.label]?.[0] ?? row.apiModelId ?? row.id;
+  if (!Object.hasOwn(current, row.label) || current[row.label] !== old) continue;
+  const api = old.startsWith('claude-') ? 'anthropic-messages' : 'openai-responses';
+  const served = bridge.models.filter(m => m.name === row.label && m.isSelectable !== false);
+  if ((bridge.modelProvider ?? 'fleet') !== 'fleet' || served.length !== 1 || served[0].id !== old || served[0].api !== api) continue;
+  let best = old;
+  for (const id of fresh) if (successor(best, id) && !blocked(id, old)) best = id;
+  if (best !== old) {
+    console.log('switch', row.label, old, best);
+    fresh.delete(best);
+  }
+}
 for (const id of [...fresh].slice(0, 5)) {
-  const [name, major, minor] = family(id);
-  const old = rows.find(row => {
-    const [other, a, b] = family(row.apiModelId ?? row.id);
-    return name && name === other && (major > a || (major === a && minor > b));
-  });
   const sources = Object.keys(seen.get(id)).join(', ');
-  console.log('Model', id, 'via', sources, 'first seen', now, old ? name + ' after ' + old.label : 'new family');
+  console.log('Model', id, 'via', sources, 'first seen', now, 'alert only');
 }
 const summary = [fresh.size > 5 && (fresh.size - 5) + ' more', dropped && dropped + ' invalid IDs dropped'].filter(Boolean);
 if (summary.length) (fresh.size ? console.log : console.error)('Models:', summary.join('; '));
 JS
+    if [[ $line == switch\ * ]]; then
+      read -r _ label old id <<< "$line"
+      model_switch "$label" "$old" "$id"
+    else say "$line" config; fi
+  done
 }
 cpa_ids() { cpa_http /v1/models | json 'j.data.map(m=>m.id).join("\n")' | LC_ALL=C sort; }
 cpa_catalog() {  # rows the backup's catalog files had and the live ones lack (by id or slug) are appended again

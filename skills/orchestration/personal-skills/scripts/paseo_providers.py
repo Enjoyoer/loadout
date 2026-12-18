@@ -40,7 +40,7 @@ MERGE_JS = Path(__file__).resolve().parent / "paseo_providers_merge.js"
 RELOAD_JS = Path(__file__).resolve().parent / "paseo_reload_remote.js"
 pack = fleet.pack
 parse_result = fleet.parse_result
-CONFIG_KEYS = {"providers", "env", "hosts", "pi", "disabledProviders", "launch", "advisor"}
+CONFIG_KEYS = {"piRollons", "providers", "env", "hosts", "pi", "disabledProviders", "launch", "advisor"}
 HOST_KEYS = {"env", "inherit_env", "required_env", "providers", "pi", "disabledProviders", "retireProviders", "retireAntigravityModels", "launch"}
 # Providers the launcher wraps; only these take launch settings.
 LAUNCH_PROVIDERS = {"claude", "codex", "pi"}
@@ -531,7 +531,7 @@ def payload(config: dict, host: str, stamp: str, dry_run: bool, paseo_home: Opti
             catalog = derive(providers, {**pi, 'root': 'catalog-only', 'runtime': {}})
             providers['pi'] = {'models': catalog['provider']['models']}
         else:
-            generated = derive(providers, pi)
+            generated = derive(providers, pi, config.get('piRollons', {}))
             providers['pi'] = generated['provider']
             env.setdefault('pi', {})['LOADOUT_PI_ROOT'] = pi['root']
         # Picker-only policy stays out of the Pi runtime and its shipped source payload.

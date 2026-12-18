@@ -23,13 +23,13 @@ export function enforceCodemode(pi, terminate = code => process.exit(code)) {
 }
 // Codex Persistent is a local turn budget, not an API effort. Keep the model's
 // instructions on the wire only; Pi owns tool and same-session message replay.
-function persistentTurn() {
+function persistentTurn(id) {
   const home = process.env.CODEX_HOME || join(userInfo().homedir, '.codex');
   if (!isAbsolute(home)) throw Error('Expected absolute CODEX_HOME');
   const file = realpathSync(join(home, 'models_cache.json'));
   const local = relative(realpathSync(process.cwd()), file);
   if (!isAbsolute(local) && !local.startsWith('..' + sep)) throw Error('Workspace catalog');
-  const model = JSON.parse(readFileSync(file, 'utf8')).models.find(m => m.slug === 'gpt-6.3-astra');
+  const model = JSON.parse(readFileSync(file, 'utf8')).models.find(m => m.slug === id);
   const { persistent_instructions: mode, persistent_turn_budget: budget } = model.model_messages;
   if (!mode.trim() || !budget.instructions.trim() || !(budget.budget_seconds > 0)
       || !budget.deadline_template.includes('{{ deadline }}')) throw Error('Missing Persistent instructions');
@@ -2270,7 +2270,7 @@ export default function(pi) {
     persistent = undefined;
     if (blocked && guarded(ctx.model)) return;
     if (ctx.thinkingLevel === 'persistent') {
-      try { persistent = persistentTurn(); } catch { /* refuse in the request hook below */ }
+      try { persistent = persistentTurn(ctx.model.id); } catch { /* refuse in the request hook below */ }
     }
     // Fail closed for this turn until its own lookup succeeds; never keep the previous turn's tier.
     intent={tier:null,source:'opc labels',lookupFailed:true,error:'agent label lookup did not complete'};tiers=null;
