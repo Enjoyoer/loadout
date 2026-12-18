@@ -71,6 +71,8 @@ and use the service's own restart procedure only when idle. A different copy is 
   the resolved Homebrew Cellar version. Different majors and same-major versions at least as new as managed
   Node are logged only. Missing or ambiguous metadata still warrants inspection. No discovered program runs.
 - macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
+  Individual plist read failures are logged only. Malformed plists, directory inspection failures and unknown
+  Node versions still trigger alerts.
   Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
   PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
   use. Inherited environments, environment files, shell expansion and wrapper contents are not inspected.

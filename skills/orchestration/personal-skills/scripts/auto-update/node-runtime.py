@@ -164,17 +164,22 @@ class Inventory:
             for file in files:
                 if file.suffix != '.plist':
                     continue
+                name = re.sub(r'[^a-zA-Z0-9_.-]', '_', file.name)[:120]
                 try:
-                    with open(file, 'rb', opener=no_links) as stream:
-                        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                            raise ValueError()
-                        job = plistlib.loads(stream.read(524288))
+                    try:
+                        with open(file, 'rb', opener=no_links) as stream:
+                            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                                raise ValueError()
+                            data = stream.read(524288)
+                    except OSError:
+                        print(f'Node: launchd: {name}: plist unreadable, informational', file=self.log)
+                        continue
+                    job = plistlib.loads(data)
                     program = job.get('Program') or job['ProgramArguments'][0]
                     if program == '/usr/bin/env' and len(job.get('ProgramArguments', [])) > 1:
                         program = job['ProgramArguments'][1]
                     self.binding(job['Label'], program, job.get('EnvironmentVariables', {}).get('PATH'))
                 except Exception:
-                    name = re.sub(r'[^a-zA-Z0-9_.-]', '_', file.name)[:120]
                     self.issues.add(f'{name}: inspection incomplete')
 
     def systemd(self, *scope):
