@@ -197,10 +197,9 @@ uv_back() { rm -rf "$UVENV"; cp -pR "$B/uv" "$UVENV"; }
 # Homebrew formulae (UPDATE_BREW): the previous keg stays in the Cellar as the backup.
 brew_cur() {
   [[ $F =~ ^[a-z0-9][a-z0-9@+_.-]*$ ]] || return 1
-  if [[ $F != node ]]; then command -v brew >/dev/null && brew list --formula --versions "$F" | awk '{print $NF}'; return; fi
   local p k
-  p=$(brew --prefix) && k=$(cd -P "$p/opt/$F" && pwd -P) || return 1
-  [[ $k == "$p/Cellar/$F/"* && -f $k/INSTALL_RECEIPT.json ]] && echo "${k##*/}"
+  p=$(brew --prefix) && [[ -L $p/opt/$F ]] && k=$(cd -P "$p/opt/$F" && pwd -P) || return 1
+  [[ ${k%/*} == "$p/Cellar/$F" && -f $k/INSTALL_RECEIPT.json ]] && echo "${k##*/}"
 }
 brew_new() {
   if [[ $F != node ]]; then
@@ -236,7 +235,7 @@ brew_ok() {
 }
 brew_back() {
   # A forbidden dependency can stop upgrade before a new keg exists.
-  local active; active=$(brew_cur)
+  local active; active=$(brew_cur) || return 1
   [[ $active != "$1" ]] || return 0
   [[ $active == "$2" ]] || return 1
   brew uninstall --ignore-dependencies "$F"; brew link "$F"

@@ -15,6 +15,29 @@ class NodeUpdate
     @from, @to, @backup = from, to, Pathname(backup)
   end
 
+  # We replace these signed steps with a reversible npm tree swap and links.
+  def npm_steps
+    prefix = "{{HOMEBREW_PREFIX}}"
+    modules = "#{prefix}/lib/node_modules"
+    npm = "#{modules}/npm"
+    manuals = %w[man1 man5 man7]
+    dirs = [modules, *manuals.map { |dir| "#{prefix}/share/man/#{dir}" }]
+    steps = dirs.map { |path| { "type" => "mkdir_p", "path" => { "path" => path } } }
+    steps << { "type" => "remove", "paths" => [{ "path" => npm }], "recursive" => true,
+               "guards" => [{ "path" => npm, "condition" => "if_exists", "id" => "1" }] }
+    steps << { "type" => "copy", "source" => { "path" => "{{libexec}}/lib/node_modules/npm" },
+               "target" => { "path" => modules }, "recursive" => true }
+    %w[npm npx].each do |cmd|
+      steps << { "type" => "symlink", "source" => { "path" => "#{npm}/bin/#{cmd}-cli.js" },
+                 "target" => { "path" => "{{bin}}/#{cmd}" }, "force" => true }
+    end
+    manuals.each do |dir|
+      steps << { "type" => "symlink", "source" => { "path" => "#{npm}/man/#{dir}/{npm,npx,package-}*" },
+                 "target" => { "path" => "#{prefix}/share/man/#{dir}" }, "force" => true, "source_glob" => true }
+    end
+    steps
+  end
+
   def check_plan
     api = Homebrew::API::Internal
     api.fetch_packages_api!(stale_seconds: 0)
@@ -29,7 +52,9 @@ class NodeUpdate
       data = index.fetch("formulae").fetch(f.name)
       raise "unsigned or stale metadata for #{f.name}" unless f.loaded_from_internal_api? && api.formula_hash(f.name) == data
     end
-    checksum = index["formulae"]["node"].fetch("bottle_checksum")
+    node = index["formulae"]["node"]
+    raise "unsupported Node post-install steps" unless node["post_install_steps"] == npm_steps
+    checksum = node.fetch("bottle_checksum")
     raise "no matching signed bottle" unless @node.bottle && @node.bottle.resource.checksum.hexdigest == checksum
     raise "unsupported Node layout" if @node.keg_only? || @node.service? || @node.post_install_defined? || @node.rack.symlink?
     raise "existing destination #{@node.prefix}" if @node.prefix.exist? || @node.prefix.symlink?
@@ -57,7 +82,8 @@ class NodeUpdate
           raise "requires dependency change: #{f.name}"
         end
         check = LinkageChecker.new(Keg.new(path), cache_db: db, rebuild_cache: true)
-        raise "broken linkage #{path}" if check.broken_library_linkage?(test: true)
+        # The current formula's declared dependencies need not match a retained keg.
+        raise "broken linkage #{path}" if check.broken_library_linkage?
       end
     end
     env = { "PATH" => "#{PREFIX}/bin:#{ENV.fetch('PATH')}" }
@@ -118,7 +144,7 @@ class NodeUpdate
       next unless (keg/dir).directory?
       Find.find((keg/dir).to_s, ignore_error: false) do |path|
         dst = PREFIX/Pathname(path).relative_path_from(keg)
-        next if @before.key?(dst.to_s)
+        Find.prune if @before.key?(dst.to_s)
         raise "link conflict #{dst}" if dst.symlink? || (dst.exist? && !(dst.directory? && File.directory?(path)))
       end
     end
