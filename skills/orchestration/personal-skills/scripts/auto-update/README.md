@@ -270,7 +270,7 @@ Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $act
 Keep the main principal, working directory, script arguments and environment assignments. On MSYS2 hosts the operator also registers a separate
 **standard-user** task from the installed updater directory. Use the same interactive account and user
 environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
-the standard task still respects the six-hour stamp and requires cached prior versions.
+the standard task still respects the six-hour stamp; packages without one cached prior version update without rollback and alert only on failure.
 
 ```powershell
 $script = (Resolve-Path -LiteralPath .\update.ps1).Path

@@ -618,7 +618,6 @@ function Msys-Pacman($operation,[bool]$commit=$false) {
 }
 function Sweep-Failure($manager,$failure) {
   $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '( exit -?\d+):[\s\S]*','$1' -replace '[\r\n]+',' '
-  if ($reason -like 'no unique rollback cache for *') { $reason = 'missing rollback cache' }
   Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
 }
 function Msys-Sweep {
@@ -652,7 +651,7 @@ function Msys-Sweep {
       $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
         $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
       })
-      if ($archive.Count -ne 1) { throw "no unique rollback cache for $($old[0])" }
+      if ($archive.Count -ne 1) { Log "msys2 prior $($old[0]) has no unique cached package; no rollback for it"; continue }
       $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
     }
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Log 'msys2 deferred'; return }
@@ -671,6 +670,7 @@ function Msys-Sweep {
     } catch {
       if ("$_" -match 'installer overrun' -or (Msys-Busy)) { throw }
       $failure = $_
+      if (-not $rollback.Count) { throw "MSYS2 update failed with no cached prior packages: $failure" }
       Msys-Pacman "-U --noconfirm $($rollback -join ' ')" $true | Out-Null
       $restored = @(Msys-Pacman '-Q')
       if (@($prior | Where-Object { $_ -notin $restored }).Count) { throw 'MSYS2 rollback unverified' }
