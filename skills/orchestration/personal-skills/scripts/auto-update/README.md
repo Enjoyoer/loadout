@@ -56,6 +56,30 @@ State: `${XDG_STATE_HOME:-~/.local/state}/loadout/update/` (`%LOCALAPPDATA%\load
 Stop one host with a `STOP` file there. Stop every host with `auto-update/switch.json` in the fleet directory set to
 anything but `"apply": "allowed"`; the fleet push copies it.
 
+## Node runtime alerts
+
+A selected `run` with managed Node also checks local runtime bindings, even when no upgrade is needed or an
+upgrade rolls back. This check only reports to Config. `node-runtime.alert` holds outstanding findings; a clean
+observation rearms them. A failed inventory source reports incomplete coverage instead of clearing its findings.
+Inspect the named PID or job as its owner, verify the actual image and intended Node line, fix obsolete bindings
+and use the service's own restart procedure only when idle. A different copy is not proof of an old version or CVE.
+
+- Keep `node-runtime.py` beside `update.sh` (Python 3, `timeout`, 30-second scan). For visible `node`/`nodejs`
+  images, macOS compares the first `lsof` text device/inode and Linux the `/proc` executable against managed
+  Node. A replaced managed inode or deleted executable confirms a stale mapping, not its version.
+- macOS checks regular plists in user and local LaunchAgents and local LaunchDaemons, not loaded overrides.
+  Linux checks loaded user and system services via `systemctl show`. Direct programs and explicit absolute
+  PATH entries are inspected, including possible `node`/`npm` lookups by wrappers. A PATH match does not prove
+  use. Inherited environments, environment files, shell expansion and wrapper contents are not inspected.
+- Windows compares `node.exe` start time with the last recorded Node MSI install or rollback completion and
+  image creation/write times. This is only a hint: out-of-band replacements can preserve timestamps, and
+  processes started during installation may already use the new image. Enabled Task Scheduler
+  Exec actions are compared literally; bare names and variables need owner verification. No task path is probed.
+- Hidden processes, renamed or embedded runtimes, other users' private jobs and jobs outside these sources can
+  be missed. Unix alerts group matching PATH hints by job and show up to five new findings, prioritizing stale
+  mappings and direct bindings. The alert gives the local file path for overflow. An unreadable inventory is
+  preserved for retry. No process arguments or environment values are reported.
+
 ## Scheduling
 
 macOS (LaunchAgent; `AbandonProcessGroup` keeps a daemon the run restarted alive after it exits):

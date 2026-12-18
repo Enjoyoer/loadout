@@ -489,29 +489,29 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 7478,
-      "sha256": "10e8b89f4fe1498771d395e7ff7a874c7680800d95b7094d969a3bbe7749bb9d"
+      "bytes": 8573,
+      "sha256": "efd16568908cd920124e1033493805121ae614f6084d22d8fd194d35f190939b"
     },
     {
-      "path": "skills/orchestration/personal-skills/scripts/auto-update/brew.rb",
+      "path": "skills/orchestration/personal-skills/scripts/auto-update/node-runtime.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 11976,
-      "sha256": "5932c72aec2bbbcf72b7c4f9755708f8ec79b2a4a78966c5349f69667f0ab08a"
+      "bytes": 8834,
+      "sha256": "c163c62c390ae90ed94541e779d064adf6eb74aa867a4fff3da74039e1cbeae8"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 27117,
-      "sha256": "0452e6d1aad150fc0312cb225ac943be41a44f3298047227e0466e81017966f5"
+      "bytes": 30854,
+      "sha256": "36a904d436d9e0d06c1fb2111a35a67dae43a0406ac313b42e6c3e9d115ea58e"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 38389,
-      "sha256": "d69858273c04705e938a9bded51383dea1b1360d48cace2b4825e5e5ddadb0fc"
+      "bytes": 36325,
+      "sha256": "9fbc76db9ab3fbfc213d9e3051ceb48238abe9a42871c7d7e476d4ef07b1af66"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/cli_lint.py",
