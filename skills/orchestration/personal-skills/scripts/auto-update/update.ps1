@@ -78,7 +78,7 @@ function Gh-Get($repo, $tag, $name, $out) {  # a release asset, checked against 
   if (-not (Test-Path $out)) { Get-File "https://github.com/$repo/releases/download/$tag/$name" $out ($a.digest -replace '^sha256:') }
 }
 function Msi($verb, $f) {  # /i or /x, silent; Restart Manager off so running Node or Paseo processes are not closed
-  $p = Start-Process msiexec.exe -ArgumentList $verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable' -Wait -PassThru
+  $p = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList $verb, "`"$f`"", '/qn', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable' -Wait -PassThru
   if ($p.ExitCode -notin 0, 3010) { throw "msiexec $verb $f exit $($p.ExitCode)" }
 }
 function Swap($live, $saved) {  # put $saved at $live; a running exe can be renamed but not overwritten
@@ -176,7 +176,7 @@ function Pi-App { $a = if (Test-Path "$PIR\pi-app") { (Get-Content "$PIR\pi-app"
 function Pi-Point($v) { if (Test-Path "$PIR\app-$v") { [IO.File]::WriteAllText("$PIR\pi-app.new", "app-$v`n"); Move-Item "$PIR\pi-app.new" "$PIR\pi-app" -Force } else { Remove-Item "$PIR\pi-app" } }
 function Rpc($exe, [string[]]$a) {  # Pi answers get_state with this host's agent folder
   $i = New-Object Diagnostics.ProcessStartInfo $exe, (($a + '--mode', 'rpc' | ForEach-Object { "`"$_`"" }) -join ' ')
-  $i.UseShellExecute = $false; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.WorkingDirectory = $S
+  $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.WorkingDirectory = $S
   $i.EnvironmentVariables['PI_CODING_AGENT_DIR'] = "$PIR\agent"; $i.EnvironmentVariables.Remove('PASEO_AGENT_ID')
   $p = [Diagnostics.Process]::Start($i); $p.StandardInput.WriteLine('{"id":"1","type":"get_state"}'); $p.StandardInput.Close()
   $o = $p.StandardOutput.ReadToEndAsync(); if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'pi rpc timed out' }
@@ -375,7 +375,7 @@ $paseo = @{
 # RustDesk from its GitHub releases (silent installer); the replaced version's installer is the backup.
 function Rd-Ver { $k = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'RustDesk' } | Select-Object -First 1; if ($k) { ($k.DisplayVersion -split '\.')[0..2] -join '.' } }
-function Rd-Install($f) { $p = Start-Process $f -ArgumentList '--silent-install' -Wait -PassThru; if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }; Start-Sleep 20 }
+function Rd-Install($f) { $p = Start-Process $f -WindowStyle Hidden -ArgumentList '--silent-install' -Wait -PassThru; if ($p.ExitCode) { throw "$f exit $($p.ExitCode)" }; Start-Sleep 20 }
 $rustdesk = @{
   cur = { Rd-Ver }
   new = { Gh-Latest rustdesk/rustdesk }
@@ -754,7 +754,7 @@ function Check-SshLogin {
   $flags = @('-n','-T','-oBatchMode=yes','-oControlPath=none','-oStrictHostKeyChecking=yes','-oUpdateHostKeys=no','-oConnectTimeout=10')
   $out = [IO.Path]::GetTempFileName()
   try {
-    $probe = Start-Process "$env:WINDIR\System32\OpenSSH\ssh.exe" -WindowStyle Hidden -PassThru `
+    $probe = Start-Process "$env:WINDIR\System32\OpenSSH\ssh.exe" -NoNewWindow -PassThru `
       -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'hostname')) -RedirectStandardOutput $out
     $null = $probe.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
     if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'SSH login timed out' }
@@ -885,7 +885,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 if (-not (Test-Path "$root\pending.json")) { exit 1 }
 try {
-  $p = Start-Process "$env:WINDIR\System32\msiexec.exe" -ArgumentList '/i',('"' + $root + '\install.msi"'),'/qn','/norestart' -PassThru -Wait
+  $p = Start-Process "$env:WINDIR\System32\msiexec.exe" -WindowStyle Hidden -ArgumentList '/i',('"' + $root + '\install.msi"'),'/qn','/norestart' -PassThru -Wait
   Set-Content "$root\exit" $p.ExitCode
 } finally { Repair-Ssh $root }
 '@
@@ -893,7 +893,7 @@ try {
     "function $fn {" + (Get-Item "Function:\$fn").Definition + "}"
   }
   Set-Content "$sshRoot\install.ps1" ($helpers + $worker)
-  $action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $sshRoot + '\install.ps1"')
+  $action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $sshRoot + '\install.ps1"')
   Register-ScheduledTask -TaskName $sshTask -User SYSTEM -RunLevel Highest -Action $action -Force | Out-Null
   if ((Stopped) -or (Restart-Window)) { return }
   Remove-Item "$sshRoot\exit","$sshRoot\restarted" -ErrorAction SilentlyContinue

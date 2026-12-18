@@ -237,6 +237,14 @@ The connect trigger uses NetworkProfile event 10000 when its operational log is 
 
 ```powershell
 $task = Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\' -ErrorAction Stop
+$action = $task.Actions[0]
+if ($task.Actions.Count -ne 1) { throw 'Review multiple actions before changing this task' }
+$psArgs = $action.Arguments
+if ($action.Execute -like '*conhost.exe' -and $psArgs -match '^--headless powershell\.exe (.+)$') {
+  $psArgs = $Matches[1]
+} elseif ((Split-Path -Leaf $action.Execute) -ne 'powershell.exe') { throw 'Review custom task wrapper' }
+$action.Execute = 'C:\Windows\System32\conhost.exe'
+$action.Arguments = '--headless powershell.exe -NonInteractive ' + ($psArgs -replace '^-NonInteractive +','')
 $t = @(
   New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
   New-ScheduledTaskTrigger -AtStartup
@@ -254,10 +262,10 @@ if ($logInfo -and $logInfo.IsEnabled) {
 }
 $settings = $task.Settings
 $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew).MultipleInstances
-Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Trigger $t -Settings $settings
+Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $action -Trigger $t -Settings $settings
 ```
 
-The main action and principal stay unchanged. On MSYS2 hosts the operator also registers a separate
+Keep the main principal, working directory, script arguments and environment assignments. On MSYS2 hosts the operator also registers a separate
 **standard-user** task from the installed updater directory. Use the same interactive account and user
 environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
 the standard task still respects the six-hour stamp and requires cached prior versions.
@@ -266,10 +274,30 @@ the standard task still respects the six-hour stamp and requires cached prior ve
 $script = (Resolve-Path -LiteralPath .\update.ps1).Path
 $account = (Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\').Principal.UserId
 $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
-$action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $script + '" run msys2')
+$action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $script + '" run msys2')
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(7) -RepetitionInterval (New-TimeSpan -Minutes 15)
 Register-ScheduledTask -TaskName loadout-auto-update-msys2 -Action $action -Trigger $trigger -Principal $principal -Force
 ```
+
+The updater itself registers the detached OpenSSH SYSTEM task in session 0. Its action is shown for
+review only; do not register it separately or point it at a user-writable script:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $sshRoot + '\install.ps1"')
+Register-ScheduledTask -TaskName $sshTask -User SYSTEM -RunLevel Highest -Action $action -Force | Out-Null
+```
+
+**Windows review gate: no visible window on either interactive desktop.** Check the installed actions
+and observe a scheduled run while signed in. Hiding PowerShell alone can still flash a console at startup.
+Native CLI calls inherit the headless console. WinGet, MSYS2 bash and batch-mode SSH use
+`-NoNewWindow`; Pi RPC requests no window. MSI and RustDesk run hidden with `/qn` and
+`--silent-install` respectively. WinGet requests `--silent --disable-interactivity` on both upgrade and
+rollback. Stage installers requiring interaction; never retry in interactive mode.
+
+Headless consoles cannot suppress independent GUI windows. Check vendor installers that ignore silent
+flags, start apps or trigger OS prompts, Cursor's downloaded script, CLI self-updates, npm and pacman
+hooks, and `UPDATE_PASEO_HOOK`. The separately scheduled `paseo-daemon` must also start headlessly;
+it does not inherit the updater console.
 
 To trigger a check (subject to the five-minute debounce): `launchctl kickstart gui/$(id -u)/com.loadout.auto-update`,
 `systemctl --user start loadout-auto-update`, or `Start-ScheduledTask loadout-auto-update`.
