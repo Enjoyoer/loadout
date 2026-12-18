@@ -940,6 +940,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const levels = ids => ids.map(id => ({{ id }}));
             const catalog = [
               ['claude-opus-5-5', 'Opus'],
+              ['claude-sonnet-5-5', 'Sonnet'],
               ['claude-fable-5-2', 'Fable'],
               ['gpt-6.2-sol', 'Sol'],
               ['gpt-6.1-terra', 'Terra'],
@@ -1013,7 +1014,7 @@ class OpcDeliveryTest(unittest.TestCase):
             // 5. Non-Claude classes stay unchanged while forced on.
             const nonTask = {{ ...readTask(taskPath), pushingAgent: {{provider:'pi', model:'fleet/gpt-6.3-astra'}} }};
             for (const [cls, model, effort, fastMode] of [
-              ['review', 'fleet/claude-opus-5-5', 'xhigh', false],
+              ['review', 'fleet/claude-sonnet-5-5', 'xhigh', false],
               ['review-security', 'fleet/claude-opus-5-5', 'xhigh', false],
               ['research', 'fleet/gpt-6.1-terra', 'high', false],
             ]) {{
@@ -1835,7 +1836,13 @@ class OpcDeliveryTest(unittest.TestCase):
         self.security_diff()
         script = PQ_METERS + """
             import assert from 'node:assert/strict';
-            import { buildDelegatedBrief } from '__ROUTING__';
+            import { buildDelegatedBrief, ladderRule, reviewFamily, validateLaneClass } from '__ROUTING__';
+            import { buildRouteInputs, writeRouteInputs } from '__PUBLISHER__';
+            import { routeInputsPath, systemPowerShell } from '__INPUTS__';
+            import cp from 'node:child_process';
+            import { syncBuiltinESMExports } from 'node:module';
+            import { dirname } from 'node:path';
+            import { mkdirSync, unlinkSync } from 'node:fs';
             import { recordWorkerRoute, resolveWorkerRoute } from '__ROUTE__';
             import { readTask } from '__TASK_STATE__';
             import { requireBrowserModel, tableListing } from '__TABLE__';
@@ -1878,6 +1885,23 @@ class OpcDeliveryTest(unittest.TestCase):
               const result = await resolveWorkerRoute({taskClass:'main-pm', project, catalog, meters:doc});
               assert.deepEqual([result.rungId, result.unmetered], [rung, true]);
             }
+            const historical = [
+              ['REV-1', 'fleet/claude-opus-5-5', 'xhigh', 'pi', 'claude'],
+              ['REV-2', 'fleet/claude-sonnet-5-5', 'xhigh', 'pi', 'claude'],
+              ['REV-3', 'claude-sonnet-5-5', 'high', 'antigravity', 'claude'],
+              ['REV-4', 'claude-sonnet-5-5', 'high', 'antigravity', 'claude'],
+              ['REV-SOL-1', 'fleet/gpt-6.2-sol', 'high', 'pi', 'codex'],
+              ['REV-SOL-2', 'fleet/gpt-6.3-astra', 'low', 'pi', 'codex'],
+            ];
+            for (const [rungId, model, effort, provider, family] of historical) {
+              const route = {rungId, model, effort, fastMode:false, role:'worker', kind:'review', source:'task-default', reason:'recorded'};
+              assert.equal(ladderRule(route).provider, provider, rungId);
+              assert.equal(reviewFamily(route.model), family, rungId);
+              const task = {...readTask(taskPath), routes:{old:{route, reason:route.reason, rowId:rungId.slice(0,-2)}}};
+              const replay = await resolveWorkerRoute({taskClass:'review', task, lane:'old', catalog});
+              assert.equal(replay.provider, provider + '/' + model, rungId);
+              assert.deepEqual(replay.route, route, rungId);
+            }
             const {ladders} = tableListing();
             assert.deepEqual(Object.keys(cases).sort(), Object.keys(ladders).sort());
             for (const [id, [taskClass, options]] of Object.entries(cases)) {
@@ -1907,6 +1931,34 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.equal((await resolveWorkerRoute({ taskClass: 'code', scope: 'preserved', catalog: full })).rowId, 'CP');
 
             const fresh = (taskClass, lane, left) => resolveWorkerRoute({taskClass, catalog:full, task:readTask(taskPath), lane, meters:meters(left)});
+            const bundlePath = routeInputsPath();
+            mkdirSync(dirname(bundlePath), {recursive:true, mode:0o700});
+            // The temporary Windows profile inherits ACLs. Stub only the publisher ACL check for this bundle.
+            const exec = cp.execFileSync;
+            if (process.platform === 'win32') {
+              cp.execFileSync = (cmd, args, options) => cmd === systemPowerShell() && options?.env?.OPC_ROUTE_INPUT_FILE === bundlePath
+                ? 'ok' : exec(cmd, args, options);
+              syncBuiltinESMExports();
+            }
+            for (const [provider, writer, rowId, model, effort] of [
+              ['codex', 'Opus', 'REV-SOL', 'fleet/gpt-6.3-astra', 'low'],
+              ['claude', 'Astra', 'REV', 'fleet/claude-sonnet-5-5', 'xhigh'],
+            ]) {
+              writeRouteInputs({...buildRouteInputs(), burn:{provider}});
+              const lane = 'burn-' + provider, taskClass = 'review';
+              const result = await resolveWorkerRoute({taskClass, catalog:full, task:author(writer), lane});
+              assert.deepEqual([result.rowId, result.route.model, result.effort, result.reason],
+                [rowId, model, effort, 'published burn: ' + provider]);
+              recordWorkerRoute(taskPath, {lane, ...result, taskClass, catalog:full});
+              const task = readTask(taskPath), entry = task.routes[lane];
+              assert.equal(entry.rowId, rowId);
+              validateLaneClass(entry.route, taskClass, full);
+              assert.ok(buildDelegatedBrief({role:'worker', route:entry.route, brief:'Review', task, lane, taskClass, catalog:full}).includes('Review'));
+            }
+            unlinkSync(bundlePath);
+            cp.execFileSync = exec;
+            syncBuiltinESMExports();
+
             const codeStop = await fresh('code', 'code-rec', {codex:0});
             recordWorkerRoute(taskPath, {lane:'code-rec', ...codeStop, taskClass:'code', catalog:full});
             const codeReplay = await fresh('code', 'code-rec');
@@ -1927,7 +1979,8 @@ class OpcDeliveryTest(unittest.TestCase):
             }
 
         """
-        for key, value in {"__ROUTING__": (SCRIPTS / 'agent-routing.mjs').as_uri(), "__ROUTE__": (SCRIPTS / 'route.mjs').as_uri(),
+        for key, value in {"__PUBLISHER__": FAKE_PUBLISHER.as_uri(), "__INPUTS__": (SCRIPTS / 'route-inputs.mjs').as_uri(),
+                           "__ROUTING__": (SCRIPTS / 'agent-routing.mjs').as_uri(), "__ROUTE__": (SCRIPTS / 'route.mjs').as_uri(),
                            "__TASK_STATE__": (SCRIPTS / 'task-state.mjs').as_uri(), "__TABLE__": (SCRIPTS / 'route-table.mjs').as_uri(),
                            "__HEAD__": self.candidate, "__TASK_PATH__": json.dumps(self.task)}.items():
             script = script.replace(key, value)
@@ -1967,8 +2020,8 @@ class OpcDeliveryTest(unittest.TestCase):
             const taskPath = {json.dumps(self.task)}, opcDir = {json.dumps(str(opc_dir))};
             const routeCli = {json.dumps(str(SCRIPTS / 'route.mjs'))}, catalogPath = {json.dumps(str(root / 'catalog-448.json'))};
             const row = (id, label, levels) => ({{ id: 'fleet/' + id, label, thinkingOptions: levels.map(id => ({{ id }})) }});
-            const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-fable-5-2', 'Fable', ['medium','high']),
-              row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']), row('gpt-6.3-astra', 'Astra', ['medium']),
+            const full = [row('claude-opus-5-5', 'Opus', ['medium', 'high', 'xhigh']), row('claude-sonnet-5-5', 'Sonnet', ['xhigh']), row('claude-fable-5-2', 'Fable', ['medium','high']),
+              row('gpt-6.2-sol', 'Sol', ['low', 'medium', 'high', 'xhigh']), row('gpt-6.3-astra', 'Astra', ['low', 'medium']),
               row('gpt-6.1-terra', 'Terra', ['high'])];
             const pmCatalog = full.map(r => r.label === 'Astra' ? row('gpt-6.3-astra', 'Astra', []) : r);
             const noAstra = pmCatalog.filter(r => r.label !== 'Astra'), noOpusHigh = full.map(r => r.label === 'Opus' ? row('claude-opus-5-5', 'Opus', ['medium']) : r);
@@ -2171,7 +2224,7 @@ class OpcDeliveryTest(unittest.TestCase):
             await replayLane('review', 'rev', 'REV');
             write({{ 'code-p': entry(opusCode) }});
             const rev = await resolveWorkerRoute({{ taskClass: 'review', catalog: full, task: readTask(taskPath), lane: 'rev' }});
-            assert.deepEqual(pick(rev), ['REV-SOL', 'fleet/gpt-6.2-sol', 'high', false]);
+            assert.deepEqual(pick(rev), ['REV-SOL', 'fleet/gpt-6.3-astra', 'low', false]);
             assert.equal(rev.route.source, 'task-default');
             recordWorkerRoute(taskPath, {{ lane: 'rev', route: rev.route, reason: rev.reason, taskClass: 'review', catalog: full }});
             assert.equal(readTask(taskPath).routes.rev.rowId, 'REV-SOL');
@@ -2179,7 +2232,7 @@ class OpcDeliveryTest(unittest.TestCase):
             const revReq = buildManagedWorkerRequest({{ taskId: readTask(taskPath).id, lane: 'rev', title: 'Review', initialPrompt: 'Review',
               route: rev.route, task: readTask(taskPath), taskClass: 'review', workspace,
               capabilities: {{ enabled: true, status: 'available', modes: [], models: full }} }}).request;
-            assert.equal(revReq.provider, 'pi/fleet/gpt-6.2-sol');
+            assert.equal(revReq.provider, 'pi/fleet/gpt-6.3-astra');
             assert.equal(revReq.labels['opc.service-tier'], undefined);
             assert.match(buildDelegatedBrief({{ role: 'worker', route: rev.route, brief: 'Review', task: readTask(taskPath), lane: 'rev', taskClass: 'review' }}),
               /Review/);
@@ -2196,7 +2249,7 @@ class OpcDeliveryTest(unittest.TestCase):
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', security, head, catalog: full,
               task: readTask(taskPath), lane: 'fresh-sec' }}), /refuse a second security reviewer/);
             const oldReason = 'review default Sol high, Fast off';
-            write({{ ...readTask(taskPath).routes, historical: entry({{ ...rev.route, reason: oldReason }}) }});
+            write({{ ...readTask(taskPath).routes, historical: entry({{ role:'worker', source:'task-default', kind:'review', model:'fleet/gpt-6.2-sol', effort:'high', fastMode:false, reason:oldReason }}) }});
             await replayLane('review', 'historical', 'R-REV-SOL');
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
               head, task: readTask(taskPath), lane: 'sec-again' }}), /security-escalation/);

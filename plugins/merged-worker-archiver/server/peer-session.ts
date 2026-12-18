@@ -4,7 +4,6 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createSshTunnel, parseHostTarget } from "@getpaseo/client/node";
 import type { PeerConnector, PeerSession } from "./peers.ts";
 import type { AgentView } from "./types.ts";
-import { reported } from "./worker-notices.ts";
 
 // A peer daemon is reached as the paseo CLI reaches an `ssh://<alias>` host: its daemon port (6767) on the remote
 // side's loopback, over the `ssh` on this daemon's PATH with BatchMode, then the plugin's own pinned DaemonClient.
@@ -154,11 +153,11 @@ export const openPeerSession = async (...[host, timeoutMs, lifetimeMs]: Paramete
     throw new Error(detail ? `${detail.split("\n").filter(Boolean).at(-1)} (${reason})` : reason);
   }
   const session: PeerSession = {
-    async listAgents(ms) {
+    async listAgents(ms, includeBackground) {
       const live: AgentView[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < MAX_PAGES; page += 1) {
-        const result = (await client.fetchAgents({ page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) }, timeout: ms })) as unknown as {
+        const result = (await client.fetchAgents({ filter: { includeBackground }, page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) }, timeout: ms })) as unknown as {
           entries: Array<{ agent: AgentView }>;
           pageInfo: { nextCursor: string | null; hasMore: boolean };
         };
@@ -176,7 +175,6 @@ export const openPeerSession = async (...[host, timeoutMs, lifetimeMs]: Paramete
     async send(agentId, text, messageId) {
       await client.sendAgentMessage(agentId, text, { messageId, activeTurnBehavior: "steer" });
     },
-    reported: (parent, child, since) => reported(client, parent, child, since),
     async close() {
       await client.close().catch(() => undefined);
       tunnel.close();

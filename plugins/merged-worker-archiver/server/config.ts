@@ -78,8 +78,8 @@ export const ConfigSchema = z
      */
     staleExclude: z.array(z.string().trim().min(1)).max(200).default([]),
     /**
-     * Finished-worker archive (full sweeps only, see finished.ts): a non-PM agent closed for 60 min or idle for 24 h is
-     * archived on its own, and its PM told once a day. `on` acts without `armed`; `dry-run` only logs; `off` skips it.
+     * Finished-worker archive (full sweeps only, see finished.ts): an eligible worker inactive for 60 min is
+     * archived on its own after notifying its PM. `on` acts without `armed`; `dry-run` only logs; `off` skips it.
      */
     finishedWorkerArchive: z.enum(["off", "dry-run", "on"]).default("on"),
     /**
