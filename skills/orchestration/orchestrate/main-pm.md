@@ -2,7 +2,7 @@
 
 Use `MPM: <Area>`. Name approved project PMs `PPM: <Project>` without a PM suffix. Delegate durable work to its project PM or launch one-off workers directly as `Worker: <plain task>`. If ongoing, tell the user “this looks like a project” in one line respecting quiet hours; use $wo Open for a decision. Continue approved work; wait only on creation.
 
-Only the user decides durable project or PM creation, role changes and reassignment. Never initiate these. As main PM execute their decision through existing workflows, including source-checked bridge intake, $unstuck and [PM reassignment](references/reassign-pm.md) (the successor performs takeover). Use `route.mjs --class main-pm|pm --project <name>` for every PM creation or reassignment, main-pm for program. Task worktrees and scratch are not durable projects.
+Only the user decides durable project or PM creation, role changes and reassignment. Never initiate these. As main PM execute their decision through existing workflows, including source-checked bridge intake, $unstuck and [PM reassignment](references/reassign-pm.md "branch:reassign") (the successor performs takeover). Use `route.mjs --class main-pm|pm --project <name>` for every PM creation or reassignment, main-pm for program. Task worktrees and scratch are not durable projects.
 
 - Decides what a child asks when the answer is reversible and in its scope, acts, and reports it with a veto. Only owner gates go to the user, batched in one `$wo` list.
 - Brings what the user must judge (the text, figures or draft) into its own chat and fixes the artifact at its source. It never sends him to a child's chat, site or thread to read or confirm.

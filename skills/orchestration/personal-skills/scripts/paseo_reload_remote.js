@@ -28,19 +28,20 @@ async function selectSkills(disabled, dryRun) {
   try {
     await client.connect();
     const current = await client.getAgentSkillsStatus();
-    if (!current.available.length || disabled.some(name => !current.available.includes(name)))
-      throw Error('Unexpected Paseo skill catalog');
+    if (!current.available.length) throw Error('Empty Paseo skill catalog');
+    const skipped = disabled.filter(name => !current.available.includes(name));
+    const removals = disabled.filter(name => current.available.includes(name));
     const skills = current.available.filter(name => !disabled.includes(name)).sort();
     const matches = status => status.selection.mode === 'custom' &&
       JSON.stringify(status.selection.skills) === JSON.stringify(skills) && status.ops.length === 0;
     const changed = !matches(current);
     if (changed && !dryRun) {
       // Startup maintenance intentionally never removes unselected installed copies.
-      const saved = await client.saveAgentSkillsSelection({ mode: 'custom', skills }, disabled);
+      const saved = await client.saveAgentSkillsSelection({ mode: 'custom', skills }, removals);
       if (saved.confirmationRequired || !matches(await client.getAgentSkillsStatus()))
         throw Error('Paseo skill selection not confirmed or not converged');
     }
-    return { changed, skills, state: !changed ? 'unchanged' : dryRun ? 'would change' : 'updated' };
+    return { changed, skills, skipped, state: !changed ? 'unchanged' : dryRun ? 'would change' : 'updated' };
   } finally {
     await client.close();
   }
@@ -49,7 +50,7 @@ async function selectSkills(disabled, dryRun) {
 const request = JSON.parse(require('zlib').gunzipSync(Buffer.from(process.argv[2], 'base64')));
 if (request.disabledBundledSkills) {
   selectSkills(request.disabledBundledSkills, request.dryRun)
-    .catch(() => ({ error: 'Cannot verify bundled skill selection. Check the installed CLI, daemon and catalog.' }))
+    .catch(error => ({ error: 'Cannot verify bundled skill selection: ' + (error.message || error) }))
     .then(result => process.stdout.write('\n@@LOADOUT-RESULT ' + JSON.stringify(result) + ' @@END\n'));
 } else {
   const { spawnSync } = require("child_process");

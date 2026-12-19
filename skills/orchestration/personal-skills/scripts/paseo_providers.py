@@ -696,17 +696,6 @@ def sync_host(runner: Runner, config: dict, program: str, stamp: str, dry_run: b
                 return "FAILED"
             mine, owed = op, owed_since(before)
         try:
-            disabled_skills = config.get("hosts", {}).get(runner.name, {}).get("disabledBundledSkills")
-            skills_changed = False
-            if disabled_skills is not None:
-                # Save through the daemon before reading config.json: it persists its own selection.
-                selection, error = fleet.run_node(runner.name, runner.local, RELOAD_JS,
-                                                  {"disabledBundledSkills": disabled_skills, "dryRun": dry_run},
-                                                  RELOAD_TIMEOUT_SECONDS, runner.paseo_home)
-                if selection is None or selection.get("error"):
-                    raise RuntimeError("Paseo skills: " + (error if selection is None else selection["error"]))
-                skills_changed = selection["changed"]
-                emit(f"{name}: Paseo skills {selection['state']}; selected {selection['skills']}")
             data = payload(config, runner.name, stamp, dry_run, runner.paseo_home)
             output = runner.write(program, pack(json.dumps(data).encode()))
             result = parse_result(output)
@@ -742,10 +731,27 @@ def sync_host(runner: Runner, config: dict, program: str, stamp: str, dry_run: b
         if result is None or result["error"] or not result["verified"]:
             settle()
             return "FAILED"
+        # Every sync checks selection, so a failed attempt needs no separate retry record.
+        disabled_skills = config.get("hosts", {}).get(runner.name, {}).get("disabledBundledSkills")
+        skills_changed = skills_owed = False
+        if disabled_skills is not None:
+            try:
+                selection, error = fleet.run_node(runner.name, runner.local, RELOAD_JS,
+                                                  {"disabledBundledSkills": disabled_skills, "dryRun": dry_run},
+                                                  RELOAD_TIMEOUT_SECONDS, runner.paseo_home)
+                if selection is None or selection.get("error"):
+                    raise RuntimeError(error if selection is None else selection["error"])
+                skills_changed = selection["changed"]
+                emit(f"{name}: Paseo skills {selection['state']}; selected {selection['skills']}")
+                if selection.get("skipped"):
+                    emit(f"{name}: skipped unknown Paseo skills {selection['skipped']}")
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                skills_owed = True
+                emit(f"{name}: Paseo skills owed: {error}; the next run retries selection")
         retry = f" (owed since {owed})" if owed else ""
         if dry_run:
             emit(f"{name}: reload{retry} skipped (dry run)" + ("; the real run retries it" if owed else ""))
-            return "would update" if result["changed"] or skills_changed or owed else "same"
+            return "would update" if result["changed"] or skills_changed or skills_owed or owed else "same"
         digest = activation_digest(config, runner.name, runner.paseo_home)
         reload_started = now()
         try:
@@ -761,11 +767,15 @@ def sync_host(runner: Runner, config: dict, program: str, stamp: str, dry_run: b
                 # An unchanged file is no proof of what the daemon loaded, so no activation is recorded: an
                 # earlier one for these settings stands, and without one routing removal stays held.
                 emit(f"{name}: reload warning (config unchanged, not a failure): {error}")
+                if skills_owed:
+                    return "FAILED"
                 return "updated" if skills_changed else "same"
             emit(f"{name}: reload{retry} FAILED: {error}; the next run retries it")
             return "FAILED"
         settle(reload_started)
         record_activation(runner.name, digest)
+        if skills_owed:
+            return "FAILED"
         return "updated" if result["changed"] or skills_changed or owed else "same"
     except (KeyboardInterrupt, SystemExit):
         # Interrupted (SIGTERM and SIGHUP arrive as SystemExit): keep the debt, marked ended, for the next run.
