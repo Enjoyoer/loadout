@@ -1490,7 +1490,7 @@ function Turns { Rollout gate "$(Paseo-Root)\node_modules\@getpaseo\cli\bin\pase
 function Reject-Version {
   try { Rollout fail $name $n } catch { Say "$name $n failure broadcast incomplete: $_" }
 }
-function Update-One {
+function Update-One($shared = $false, $budget = 300) {
   $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
   if (Recent $retry 21600) { Skip-Package "$name $n" 'staging failed'; return }
   $saved = $B; $work = $null; $pending = $null
@@ -1577,34 +1577,40 @@ if ($Mode -eq 'run' -and $retryIds.Count) {
 foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
   $t = Get-Variable $name -ValueOnly; $c = try { "$(& $t.cur)".Trim() } catch { '' }; if (-not $c) { continue }
-  $shared = $name -in 'paseo','pi','codex','claude'
+  $shared = $false; $budget = 300
+  $ordered = $name -in 'paseo','pi','codex','claude' -and (Test-Path "$HOME.localstateloadout
+olloutorder.json")
   $n = if ($Only -contains 'rollback-only') { 'rollback-only' } else { try { "$(& $t.new)".Trim() } catch { '' } }
   $targetVersion = if ($n) { $n } else { '?' }
   if ($Mode -eq 'plan') {
-    $note = if ($shared) { try { " ($(Rollout plan $name $c $targetVersion))" } catch { ' (cannot read rollout state)' } }
+    $note = if ($ordered) { try { " ($(Rollout plan $name $c $targetVersion))" } catch { ' (cannot read rollout state)' } }
     '{0,-12} {1,-14} {2}{3}' -f $name, $c, $targetVersion, $note; continue
   }
   Log "$name installed=$c latest=$n"
-  if ($shared) {
+  if ($ordered) {
     try { $decision = Rollout decide $name $c $targetVersion }
     catch { Skip-Package $name "rollout state: $_" 'cannot read rollout state'; continue }
     if ($decision -match '^back (\d+\.\d+\.\d+)$') {
-      $prior = $Matches[1]; $budget = 300
-      try { & $t.back $prior $c; & $t.ok $prior; Log "$name $c withdrawn; restored $prior" }
+      $prior = $Matches[1]
+      try { & $t.back $prior $c; & $t.ok $prior; Rollout restored $name $c; Log "$name $c withdrawn; restored $prior" }
       catch { Say "$name $c rollback to $prior FAILED: $_" }
       continue
     }
     if ($decision -eq 'current' -or $Only -contains 'rollback-only') { continue }
+    if ($decision -eq 'overdue') { Once "wait $name $n" "$name $n awaiting rollout receipt for 24h; held"; continue }
+    $shared = $decision -ne 'ungated'
+  }
+  if ($shared) {
     if ($decision -notmatch '^apply (\d+)$') { Skip-Package $name "rollout: $decision"; continue }
     $budget = [int]$Matches[1]
     if ($c -eq $n) {
       try { Turns; Rollout pass $name $n $c } catch { Reject-Version; Say "$name $n failed rollout gates: $_" }
       continue
     }
-    if ($name -eq 'paseo' -and (Restart-Window)) { Skip-Package $name 'restart window'; continue }
   }
+  if ($name -eq 'paseo' -and (Restart-Window)) { Skip-Package $name 'restart window'; continue }
   if (-not $n -or -not (Newer $n $c) -or (Has "$St\failed" "$name $n")) { continue }
-  Update-One
+  Update-One $shared $budget
 }
 if ($Mode -eq 'run') {
   if (-not $Only.Count -and -not (Stopped)) { Save-Skips run }

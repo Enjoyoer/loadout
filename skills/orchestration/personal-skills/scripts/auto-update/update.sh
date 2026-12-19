@@ -301,7 +301,7 @@ update() {
       if [[ $MODE == run ]]; then log "$t installed $cur no longer published; moving to current $new"; fi
     fi
   fi
-  local shared= decision= budget=300 prior
+  local shared= decision= budget=300 prior=
   if [[ $MODE == plan ]]; then
     case $f in paseo|pi|codex|claude) decision=" ($(rollout plan "$f" "$cur" "$new" || echo 'cannot read rollout state'))" ;; esac
     printf '%-14s %-14s %s%s\n' "$t" "$cur" "${new:-?}" "$decision"; return 0
@@ -309,23 +309,22 @@ update() {
   log "$t installed=$cur latest=${new:-?}"
   case $f in
     paseo|pi|codex|claude)
-      shared=1
-      decision=$(rollout decide "$f" "$cur" "$new" 2>>"$LOG") || { skip "$t" 'cannot read rollout state'; return; }
+      decision=ungated
+      if [[ -e $HOME/.local/state/loadout/rollout/order.json ]]; then
+        decision=$(rollout decide "$f" "$cur" "$new" 2>>"$LOG") || { skip "$t" 'cannot read rollout state'; return; }
+      fi
       case $decision in
+        ungated) [[ $new != rollback-only ]] || return 0 ;;
+        overdue) once "wait $t $new" "$t $new awaiting rollout receipt for 24h; held"; return ;;
         back\ *)
           prior=${decision#back }
-          if [[ $f == paseo ]]; then step pswitch "$PSR" "$(proot "$prior" "$cur")"
-          else step "${f}_back" "$prior" "$cur"; fi
-          local status=$?
-          if [[ $status == 0 ]]; then step "${f}_ok" "$prior"; status=$?; fi
-          if [[ $status == 0 ]]; then log "$t $cur withdrawn; restored $prior"
-          else say "$t $cur rollback to $prior FAILED"; fi
+          switch_update
           return ;;
         current) return ;;
-        apply\ *) budget=${decision#apply } ;;
+        apply\ *) shared=1; budget=${decision#apply } ;;
         *) skip "$t" "rollout: $decision"; return ;;
       esac
-      if [[ $cur == "$new" ]]; then
+      if [[ $shared && $cur == "$new" ]]; then
         step turns; local status=$?
         if [[ $status == 0 ]]; then step rollout pass "$f" "$new" "$cur"
         else step rollout fail "$f" "$new"; say "$t $new failed rollout gates"; fi
@@ -396,6 +395,11 @@ update() {
   if [[ $f == paseo ]]; then
     if ! step paseo_probes "$PSR"; then skip paseo 'Pi baseline failed'; return 0; fi
     paseo_ready "$cur" || return 0
+  fi
+  switch_update
+}
+switch_update() {
+  if [[ $f == paseo ]]; then
     # Separate process group, nohup and no session FDs. Keep the lock if the updater dies.
     trap - EXIT
     set -m
@@ -410,11 +414,23 @@ update() {
   else apply_update; fi
 }
 apply_update() {
-  step "${f}_apply" "$cur" "$new"; rc=$?
+  if [[ ! $prior ]]; then step "${f}_apply" "$cur" "$new"
+  elif [[ $f == paseo ]]; then step paseo_apply "$cur" "$prior"
+  else step "${f}_back" "$prior" "$cur"; fi
+  rc=$?
   if [[ $f == paseo && $rc == 75 ]]; then
     skip paseo 'stop unconfirmed'
     step paseo_start "$PSR" || say 'Paseo: cannot confirm old daemon restart, needs a person'
     return 0
+  fi
+  if [[ $prior ]]; then
+    if [[ $rc == 0 ]]; then step "${f}_ok" "$prior"; rc=$?; fi
+    if [[ $rc == 0 ]]; then step rollout restored "$f" "$cur"; log "$t $cur withdrawn; restored $prior"
+    else
+      if [[ $f == paseo ]]; then step paseo_start "$PSR"; fi
+      say "$t $cur rollback to $prior FAILED"
+    fi
+    return
   fi
   if [[ -n $candidate && -e $candidate && ! -L $candidate ]]; then candidate_id=$(identity "$candidate") || candidate_id=; fi
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi

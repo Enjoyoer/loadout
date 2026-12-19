@@ -1,6 +1,6 @@
 // One writable store per host. Only a receipt for this exact release opens the next gate.
 import { execFileSync, spawn } from 'node:child_process';
-import { statSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { rmSync, statSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
@@ -15,15 +15,27 @@ const valid = v => typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v);
 if (!['paseo','pi','codex','claude'].includes(tool) || !valid(version)) throw Error('Invalid rollout target');
 const windows = process.platform === 'win32';
 const dir = join(homedir(), '.local', 'state', 'loadout', 'rollout', tool);
-if (action !== 'plan' && action !== 'read') mkdirSync(dir, {recursive:true});
 const present = file => statSync(file, {throwIfNoEntry: false});
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
+const config = join(dir, '..', 'order.json');
+const enabled = present(config);
+if (!enabled && action !== 'read') {
+  if (action === 'decide' || action === 'plan') console.log('ungated');
+  process.exit(0);
+}
+if (action !== 'plan' && action !== 'read') mkdirSync(dir, {recursive:true});
 const receipt = join(dir, 'healthy.json');
 const marker = v => join(dir, `bad-${v}`);
 const healthy = present(receipt) ? read(receipt) : {};
 const bad = (present(dir) ? readdirSync(dir) : []).filter(f => f.startsWith('bad-')).map(f => f.slice(4));
 if (action === 'read') {
-  console.log(JSON.stringify({version: healthy.version ?? null, bad}));
+  const local = join(homedir(), '.local');
+  const apps = windows ? join(process.env.LOCALAPPDATA, 'loadout') : join(local, 'share');
+  const installed = tool === 'pi' ? !!present(apps) && readdirSync(apps).some(f => (windows ? /^pi-\d/ : /^loadout-pi-\d/).test(f))
+    : tool === 'claude' ? !!present(join(local, 'bin', windows ? 'claude.exe' : tool))
+    : windows ? !!present(join(process.env.APPDATA, 'npm', tool + '.cmd'))
+    : [join(local, 'bin'), join(local, 'node-stable/bin'), '/usr/local/bin', '/opt/homebrew/bin', '/usr/bin'].some(p => present(join(p, tool)));
+  console.log(JSON.stringify({installed, version: enabled && !bad.includes(healthy.version) ? healthy.version ?? null : null, bad: enabled ? bad : []}));
   process.exit(0);
 }
 function kick() {
@@ -36,11 +48,6 @@ if (action === 'receive') {
   if (healthy.version === version) kick();
   process.exit(0);
 }
-const config = join(dir, '..', 'order.json');
-if (action === 'plan' && !present(config)) {
-  console.log('waiting for order.json');
-  process.exit(0);
-}
 const rollout = read(config);
 const me = process.env.UPDATE_HOST_ALIAS || hostname().toLowerCase();
 if (!Array.isArray(rollout) || !rollout.length || new Set(rollout.map(h => h.ssh)).size !== rollout.length ||
@@ -51,7 +58,7 @@ if (!Array.isArray(rollout) || !rollout.length || new Set(rollout.map(h => h.ssh
 const index = rollout.findIndex(h => (h.hostname || h.ssh).toLowerCase() === me || h.ssh === me);
 if (index < 0) throw Error('Set UPDATE_HOST_ALIAS to an alias in the rollout order');
 const peers = rollout.filter((_, i) => i !== index);
-function remote(host, op) {
+function remote(host, op, retry = true) {
   return new Promise((resolve, reject) => {
     const child = spawn('ssh', ['-oBatchMode=yes', '-oConnectTimeout=5', '-oServerAliveInterval=5', '-oServerAliveCountMax=2',
       host.ssh, host.node || 'node', '.claude/skills/personal-skills/scripts/auto-update/rollout.mjs', op, tool, version],
@@ -61,8 +68,9 @@ function remote(host, op) {
     child.stderr.on('data', d => err += d);
     child.on('error', reject);
     child.on('close', code => {
-      if (code === 255 && /timed out|no route to host|connection refused|network is unreachable|host is down|could not resolve hostname/i.test(err)) resolve(null);
-      else if (code !== 0) reject(Error(`Cannot ${op} ${tool} state on ${host.ssh}: ${err.slice(-200)}`));
+      if (code === 255 && /^ssh: (?:could not resolve hostname |connect to host \S+ port \d+: (?:(?:operation|connection) timed out|no route to host|connection refused|network is unreachable|host is down)\s*$)/i.test(err)) {
+        resolve(retry ? remote(host, op, false) : null);
+      } else if (code !== 0) reject(Error(`Cannot ${op} ${tool} state on ${host.ssh}: ${err.slice(-200)}`));
       else resolve(out);
     });
   });
@@ -74,7 +82,7 @@ function rollback() {
 async function decide() {
   if (bad.includes(version) && rollback() !== 'blocked') return rollback();
   if (next === 'rollback-only') return 'current';
-  const states = await Promise.all(peers.map(async host => {
+  const results = await Promise.allSettled(peers.map(async host => {
     const response = await remote(host, 'read');
     if (response === null) return null;
     const state = JSON.parse(response);
@@ -82,14 +90,26 @@ async function decide() {
     if (action !== 'plan') for (const v of state.bad) writeFileSync(marker(v), '');
     return state;
   }));
+  const states = results.map((r, i) => {
+    if (r.status === 'rejected' && i < index) throw r.reason;
+    return r.value;
+  });
   const withdrawn = v => present(marker(v)) || states.some(s => s?.bad.includes(v));
   if (withdrawn(version) && rollback() !== 'blocked') return rollback();
   if (!valid(next) || withdrawn(next)) return 'blocked';
   if (next === version && healthy.version === next) return 'current';
-  const prior = states.slice(0, index).filter(Boolean).at(-1);
-  return prior && prior.version !== next ? 'wait' : `apply ${rollout[index].seconds}`;
+  const prior = states.slice(0, index).filter(s => s && s.installed !== false).at(-1);
+  const waiting = join(dir, 'waiting');
+  if (prior && prior.version !== next) {
+    if (action === 'plan') return 'wait';
+    if (!present(waiting) || readFileSync(waiting, 'utf8') !== next) writeFileSync(waiting, next);
+    return Date.now() - present(waiting).mtimeMs >= 86400000 ? 'overdue' : 'wait';
+  }
+  if (action !== 'plan') rmSync(waiting, {force:true});
+  return `apply ${rollout[index].seconds}`;
 }
 if (action === 'decide' || action === 'plan') console.log(await decide());
+else if (action === 'restored' && healthy.version === version) rmSync(receipt);
 else if (action === 'pass' && valid(next)) {
   writeFileSync(receipt + '.new', JSON.stringify({version, previous:next, passed:new Date().toISOString()}));
   renameSync(receipt + '.new', receipt);

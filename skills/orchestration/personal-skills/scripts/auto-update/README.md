@@ -40,11 +40,11 @@ For Paseo, Pi, Codex CLI and Claude Code, keep each timer and configure the same
 Use SSH aliases with batch access in both directions, each host's measured daemon startup allowance in seconds,
 optional Node path for noninteractive SSH and optional hostname if different from the alias (or set `UPDATE_HOST_ALIAS`).
 Install the updater including `rollout.mjs` under `~/.claude/skills/personal-skills/scripts/auto-update` on each host.
-Missing configuration holds these tools. The fleet switch still only controls whether runs are allowed.
+Without the order file, updates run without rollout gates. The fleet switch still only controls whether runs are allowed.
 
-Each timer checks the previous reachable host's exact tool/version receipt over SSH. A refused, timed-out or
-unroutable connection skips that peer for this check; missing receipts, authentication errors and unreadable state
-hold the update. A returning host runs the same gates. A partition can split the order until connectivity returns.
+Each timer checks the nearest earlier reachable host with the tool installed for an exact version receipt.
+Only repeated TCP connect or DNS failures skip a peer. Earlier SSH handshake, authentication or state errors hold
+the update. A missing receipt holds it too, with one alert after 24 hours per version. A returning host runs the same gates. A partition can split the order until connectivity returns.
 Each switch checks the tool, times any Paseo start, then requires two real Pi replies (GPT and Claude, 60 seconds each)
 and a unique worker report echoed by its probe PM. Probes are deleted. Already-installed versions without a receipt
 run the turns once; no backup is invented. A pass publishes `<tool>/healthy.json` beside the order file.
