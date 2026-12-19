@@ -419,8 +419,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 87991,
-      "sha256": "b81ff92fb36e6d3678b5672fa961f8cc97e7d7441115c94ed571c2394d4a6b8c"
+      "bytes": 88061,
+      "sha256": "8340fa4a8dbd9bf19216f2fb68eeb266593ec81c1344adbbba8abe691b77bbd8"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
@@ -622,8 +622,8 @@
       "path": "skills/orchestration/personal-skills/scripts/mcporter.cjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 11037,
-      "sha256": "dedc7e5801d52c7c1e26961eb61681b843a887ae689f528ebe8568cdc897f763"
+      "bytes": 11598,
+      "sha256": "17bdb57095f7d680146d9f1ca7c26558275ba6d5181693d56277c262452b557b"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/new_token_file.ps1",

@@ -14,34 +14,39 @@ if(process.argv[2]==='--run'){
   const server=name==='whatsapp'&&tool==='send_message'?'whatsapp-send':{phone:'bland-phone',ebay:'ebay-analyze',email:'gmail'}[name]||name;
   for(const a of pairs){const i=a.indexOf('=');if(i<1){console.error('arguments are key=value');process.exit(2)}
     const v=a.slice(i+1);args[a.slice(0,i)]=v==='-'?fs.readFileSync(0,'utf8'):v[0]==='@'?fs.readFileSync(v.slice(1),'utf8'):v}
-  // Sends go out in the user's voice: `<cmd> draft...` writes text=<intent> with the sample skill (verbatim=1 keeps the user's own
-  // words) and stores the whole call under an id; the send tool takes only draft=<id> (dry=1 previews) and sends exactly it.
-  // Raw server names and wrapper aliases must share the same gate and draft directory.
+  // `<cmd> draft...` voices text=<intent> with the sample skill (verbatim=1 keeps the user's words). WhatsApp and phone store the whole
+  // call locally; email drafts live on the Gmail server. The send tool takes draft=<id> and sends exactly that draft (dry=1 previews it).
+  // Raw server names and wrapper aliases must share the same gate.
   name={'bland-phone':'phone','whatsapp-send':'whatsapp',gmail:'email'}[server]||name;
   const gate={whatsapp:['draft','send_message','text'],phone:['draft_sms','send_sms','message'],email:['draft','send','body']}[name];
   if(server==='bland-phone'&&tool==='phone_'+gate[1])tool=gate[1];
   const drafts=path.join(os.homedir(),'.cache','send-drafts',name);
+  if(name==='email'){delete args._draftProject;delete args.project}
   if(gate&&tool===gate[0]){
     if(!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
     const {text,verbatim,...call}=args;
     (verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
       call[gate[2]]=out.text;
+      const meta={voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})};
+      if(name==='email'){
+        if(process.env.PASEO_AGENT_ID){
+          try{
+            const agents=JSON.parse(spawnSync('paseo',['ls','--json'],{shell:process.platform==='win32',encoding:'utf8',timeout:5000,maxBuffer:8388608}).stdout);
+            const labels=agents.find(a=>a.id===process.env.PASEO_AGENT_ID)?.labels;
+            call.project=labels?.project||agents.find(a=>a.id===labels?.['paseo.parent-agent-id'])?.labels?.project;
+          }catch{} // Outside a reachable Paseo daemon the checker uses its default.
+        }
+        return dispatch(server,tool,call,null,meta);
+      }
       const id=require('node:crypto').createHash('sha256').update(JSON.stringify(call)).digest('hex').slice(0,12);
       fs.mkdirSync(drafts,{recursive:true,mode:0o700});
-      const stored={...call};
-      if(name==='email'&&process.env.PASEO_AGENT_ID){
-        try{
-          const agents=JSON.parse(spawnSync('paseo',['ls','--json'],{shell:process.platform==='win32',encoding:'utf8',timeout:5000,maxBuffer:8388608}).stdout);
-          const labels=agents.find(a=>a.id===process.env.PASEO_AGENT_ID)?.labels;
-          stored._draftProject=labels?.project||agents.find(a=>a.id===labels?.['paseo.parent-agent-id'])?.labels?.project;
-        }catch{} // Outside a reachable Paseo daemon the checker uses its default.
-      }
-      fs.writeFileSync(path.join(drafts,id+'.json'),JSON.stringify(stored),{mode:0o600});
-      console.log(JSON.stringify({draft:id,voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{}),...call}));
+      fs.writeFileSync(path.join(drafts,id+'.json'),JSON.stringify(call),{mode:0o600});
+      console.log(JSON.stringify({draft:id,...meta,...call}));
     },e=>{console.error(`${name} ${gate[0]}: ${e.message}`);process.exitCode=1});
     return;
   }
-  if(gate&&tool==='discard'){  // drop an unsent draft: deletes only that draft file
+  if(name==='email')return dispatch(server,tool,args);
+  if(gate&&tool==='discard'){
     if(Object.keys(args).some(k=>k!=='draft')||!/^[0-9a-f]{12}$/.test(args.draft||'')){console.error(`${name} discard takes only draft=<id> from \`${name} ${gate[0]}\``);process.exit(2)}
     const f=path.join(drafts,args.draft+'.json');
     if(!exists(f)){console.error('no such draft (sent or discarded already, or drafted on another host)');process.exit(2)}
@@ -58,6 +63,9 @@ if(process.argv[2]==='--run'){
     for(const k of Object.keys(args))delete args[k];
     Object.assign(args,d);
   }
+  return dispatch(server,tool,args,sent);
+}
+function dispatch(server,tool,args,sent,meta){
   const windows=process.platform==='win32';
   const dir=windows?fs.mkdtempSync(path.join(os.tmpdir(),'mcp-')):null;
   try{
@@ -76,11 +84,20 @@ if(process.argv[2]==='--run'){
       r=spawnSync('secret-run',['--',cmd],{cwd:__dirname,input,encoding:'utf8',stdio:['pipe','pipe','pipe','pipe'],maxBuffer:67108864});
       out=r.output?.[3];
     }
+    const result=out&&JSON.parse(out);
+    if(result?.isError===true){
+      console.error(out);
+      process.exitCode=r.status||1;
+      return;
+    }
+    if(meta&&result&&r.status===0){
+      const {draft,...fields}=result;
+      if(draft)out=JSON.stringify({draft,...meta,...fields});
+    }
     if(out)console.log(out);else console.error((r.stdout||'')+(r.stderr||'')||'no result');
-    process.exitCode=r.status??1;
+    process.exitCode=out?r.status??1:(r.status||1);
     if(sent&&r.status===0)fs.rmSync(sent,{force:true});
   }finally{if(dir)fs.rmSync(dir,{recursive:true,force:true})}
-  return;
 }
 // Draft voice: the installed sample skill (with its references) as the system prompt, on the Pi runtime's own route.
 function voice(name,call,text){
@@ -126,7 +143,7 @@ function invoke(){
     adapterError='unsafe response';if([r.stdout,r.stderr].some(s=>s?.includes(env[key])))throw Error();
     adapterError='invalid response';const json=JSON.parse(r.stdout);
     if(r.status!==0&&!json?.isError){adapterError='CLI failure';throw Error()}
-    return {json,status:r.status};
+    return {json,status:r.status||(json?.isError===true?1:0)};
   }
   const schema=run(['list',server,'--schema','--json']);
   if(!tool)return schema;
