@@ -42,8 +42,8 @@ def package_version(path):
         return UNREADABLE
 
 
-def trusted_identity(image):
-    owners = (0, os.geteuid())
+def trusted_identity(image, *, root_only=False):
+    owners = (0,) if root_only else (0, os.geteuid())
     for path in (*reversed(image.parents), image):
         info = path.lstat()
         if info.st_uid not in owners or info.st_mode & 0o022:
@@ -103,6 +103,13 @@ def signed_version(image, expected=None):
                 return result
     except (OSError, subprocess.SubprocessError):
         return None  # probe-ok: no version means unknown, which still alerts; expires 2027-06-18
+
+
+@lru_cache(maxsize=None)
+def linux_version(image, identity):
+    result = probe_version(image)
+    if trusted_identity(image, root_only=True) == identity:
+        return result
 
 
 def npm_version(entry):
@@ -201,9 +208,13 @@ class Inventory:
                 info = image.stat()
                 if identity != (info.st_dev, info.st_ino):
                     return UNREADABLE
-        except (OSError, RuntimeError):
+            other = package_version(image)
+            if sys.platform == 'linux' and other is None and image.name in ('node', 'nodejs'):
+                trusted = trusted_identity(image, root_only=True)
+                if trusted and (identity is None or trusted == identity):
+                    return linux_version(image, trusted) or UNREADABLE
+        except (OSError, RuntimeError, subprocess.SubprocessError):
             return UNREADABLE
-        other = package_version(image)
         if sys.platform == 'darwin' and other is None:
             if binding:
                 self.bundles.setdefault(image, set()).add(binding)

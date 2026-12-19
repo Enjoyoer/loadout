@@ -925,20 +925,36 @@ function Python-Patch($id,$old,$new) {
     ForEach-Object { $_.Trim() } | Where-Object { $_ -match $patch -and (Newer $_ $old) } |
     Sort-Object { [version]$_ } -Descending | Select-Object -First 1
 }
-function Check-SshLogin {
+function Check-SshLogin([bool]$trial = $false) {
   if ($env:UPDATE_PM_HOST -notmatch '^ssh://([a-z0-9][a-z0-9_.-]*)$') { throw 'missing SSH probe relay' }
   $relay = $Matches[1]; $target = $env:COMPUTERNAME.ToLowerInvariant()
   if ($target -notmatch '^[a-z0-9][a-z0-9-]*$') { throw 'invalid SSH return host' }
+  # A directory shared with the machine PATH cannot prove the user PATH was merged.
+  $check = @'
+$ErrorActionPreference = 'Stop'
+$machine = [Environment]::GetEnvironmentVariable('Path','Machine').Split(';')
+$session = $env:Path.Split(';')
+foreach ($entry in [Environment]::GetEnvironmentVariable('Path','User').Split(';')) {
+  if ($entry.Trim() -and $entry -notin $machine -and $entry -in $session) {
+    hostname
+    exit $LASTEXITCODE
+  }
+}
+exit 42
+'@
+  $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($check))
   # Use the inbox client, independent of the upgraded package, and never reuse a control socket.
   $flags = @('-n','-T','-oBatchMode=yes','-oControlPath=none','-oStrictHostKeyChecking=yes','-oUpdateHostKeys=no','-oConnectTimeout=10')
   $out = [IO.Path]::GetTempFileName()
   try {
     $probe = Start-Process "$env:WINDIR\System32\OpenSSH\ssh.exe" -NoNewWindow -PassThru `
-      -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'hostname')) -RedirectStandardOutput $out
+      -ArgumentList ($flags + @($relay,'ssh') + $flags + @($target,'powershell.exe','-NoProfile','-NonInteractive','-EncodedCommand',$encoded)) -RedirectStandardOutput $out
     $null = $probe.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
     if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'SSH login timed out' }
     $probe.WaitForExit()
-    if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login did not reach this host' }
+    if ($trial -and $probe.ExitCode -eq 42) { return $false }
+    if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login failed host or user PATH check' }
+    if ($trial) { return $true }
   } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
 }
 # These functions also run in the detached SYSTEM task, without a profile or relay credentials.
@@ -1019,6 +1035,100 @@ function Repair-Ssh($root) {
       if ($service.Status -ne 'Running' -or $service.StartType -ne 'Automatic') { throw 'sshd not running automatically' }
     }
   }
+}
+# sshd -T never returns on a bad config when its output is captured through a pipe, as X does (10.4, reproduced under conhost --headless); file redirects exit at once.
+function Test-Sshd($file) {
+  $so = [IO.Path]::GetTempFileName(); $se = "$so.err"
+  try {
+    $p = Start-Process "$env:ProgramFiles\OpenSSH\sshd.exe" -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se `
+      -ArgumentList '-T','-f',"`"$file`"",'-C',"user=$([Environment]::UserName)"
+    $null = $p.Handle
+    if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'sshd -T timed out' }
+    $p.WaitForExit()
+    if ($p.ExitCode) { throw "sshd -T exit $($p.ExitCode): $(@(Get-Content $se) | Select-Object -Last 1)" }
+    @(Get-Content $so)
+  } finally { Remove-Item $so,$se -ErrorAction SilentlyContinue }
+}
+# Inside quotes sshd_config unescapes \\ \' \"; an unescaped trailing \ would swallow the closing quote.
+function Ssh-Quote($v) { [regex]::Replace($v,'\\(?=[\\''"]|$)','\\') }
+function Sync-SshPath {
+  # Only the host with the original Loadout backup and its exact terminal block opts in.
+  if (!(Test-Path "$sshRoot\sshd_config.before-path-*")) { return }
+  $config = "$env:ProgramData\ssh\sshd_config"
+  $backup = "$sshRoot\sshd_config.path-backup"
+  $temp = "$sshRoot\sshd_config.path-new"
+  $pending = "$sshRoot\path-pending"
+  function Restore-SshPath {
+    [IO.File]::Copy($backup,$temp,$true)
+    if (Test-Path $config) { [IO.File]::Replace($temp,$config,[NullString]::Value) }
+    else { [IO.File]::Move($temp,$config) }
+    Restart-Service sshd
+    [IO.File]::Delete($pending)
+  }
+  if (Test-Path $pending) {
+    Assert-Tree $sshRoot
+    Assert-Tree "$env:ProgramData\ssh"
+    Restore-SshPath
+    Check-SshLogin
+    return
+  }
+  if ((Get-Service sshd).Status -ne 'Running') { Start-Service sshd }
+  if ((Stopped) -or (Restart-Window)) { return }
+  $text = [IO.File]::ReadAllText($config)
+  $block = [regex]::Match($text, '\r\nMatch User ([\w.-]+)\r\n    SetEnv "Path=([^"\r\n]+)"\r\n\z')
+  if (!$block.Success -or $block.Groups[1].Value -ne [Environment]::UserName) { return }
+  $sshd = "$env:ProgramFiles\OpenSSH\sshd.exe"
+  $version = (Get-Item $sshd).VersionInfo.FileVersion
+  $stamp = "$sshRoot\path-required.version"
+  $native = $version -ne '10.4.0.0' -and !(Has $stamp $version)
+  $machine = [Environment]::GetEnvironmentVariable('Path','Machine')
+  $user = [Environment]::GetEnvironmentVariable('Path','User')
+  $path = "$machine;$user"
+  $old = $block.Groups[2]
+  $value = Ssh-Quote $path
+  if (!$native -and $value -ceq $old.Value) { return }
+  # A failed refresh waits for a changed PATH or OpenSSH version, or 6 hours, so it cannot restart sshd every run.
+  $failed = "$St\sshpath.failed"; $tag = "$version $path"
+  if ((Test-Path $failed) -and (Recent $failed 21600) -and (Has $failed $tag)) { return }
+  Assert-Tree $sshRoot
+  Assert-Tree "$env:ProgramData\ssh"
+  $prefix = $text.Substring(0,$block.Index)
+  $changed = $false
+  try {
+    # Try native merging once per new version. Fall back to the current registry snapshot.
+    do {
+      $candidate = $prefix
+      if (!$native) {
+        if ($path -match '["\x00-\x1f]' -or !$machine -or !$user) { throw 'unsafe SSH PATH' }
+        $candidate = $text.Remove($old.Index,$old.Length).Insert($old.Index,$value)
+      }
+      [IO.File]::WriteAllText($temp,$candidate)
+      $effective = Test-Sshd $temp
+      if (!$native -and $effective -cnotcontains "SetEnv Path=$path") { throw 'invalid SSH PATH snapshot' }
+      if (!$changed) {
+        $null = Check-SshLogin $true  # A stale PATH is repairable; a failed relay is not.
+        if ((Stopped) -or (Restart-Window)) { return }
+        if ([IO.File]::ReadAllText($config) -cne $text) { throw 'sshd_config changed during PATH refresh' }
+        [IO.File]::Copy($config,$backup,$true)
+        [IO.File]::WriteAllText($pending,$version)
+        $changed = $true
+      }
+      [IO.File]::Replace($temp,$config,[NullString]::Value)
+      Restart-Service sshd
+      if (!$native) { Check-SshLogin; break }
+      if (Check-SshLogin $true) { break }
+      $native = $false
+    } while ($true)
+    if (!$native) { [IO.File]::WriteAllText($stamp,$version) }
+    [IO.File]::Delete($pending)
+    Log "OpenSSH $version verified user PATH (native=$native)"
+    Remove-Item $failed -ErrorAction SilentlyContinue
+  } catch {
+    if ($changed) { Restore-SshPath }
+    [IO.File]::WriteAllText($failed,$tag)  # only once sshd runs the restored config; a failed restart retries next run
+    if ($changed) { Check-SshLogin }
+    Once "sshpath $tag" "OpenSSH PATH refresh failed$(if ($changed) { ' and was rolled back' }): $_"
+  } finally { [IO.File]::Delete($temp) }
 }
 function Start-SshUpdate($old,$new) {
   if ($new -notmatch '^\d+(\.\d+){3}$' -or -not (Elevated)) { throw 'requires a numeric MSI release and elevation' }
@@ -1111,12 +1221,12 @@ function Verify-SshUpdate {
       $connected = & $online
       if (@($saved.hosts | Where-Object { $_ -notin $connected }).Count) { throw 'Paseo tunnels offline after daemon restart' }
     }
-    if ($probeFailed) { throw 'fresh SSH login failed after one sshd restart' }
+    if ($probeFailed) { throw 'fresh SSH login failed host or user PATH check after one sshd restart' }
     $code = Get-Content "$sshRoot\exit"
     if ($code -in 3010,1641) { throw 'OpenSSH requires reboot review' }
     if ($code -ne '0') { throw 'MSI did not report success' }
     Winget-Check $sshPackage $saved.new $null
-    Log "$key verified fresh login and Paseo tunnels"
+    Log "$key verified fresh login, user PATH and Paseo tunnels"
   } catch {
     Add-Content "$St\failed" $key
     Once $key "$key verification failed: $_; use RustDesk for recovery, MSI rollback impossible"
@@ -1423,6 +1533,9 @@ if ($Mode -eq 'run' -and (Elevated) -and (Test-Path "$sshRoot\pending.json")) {
   Verify-SshUpdate
   Flush
   if (Test-Path "$sshRoot\pending.json") { exit 0 }
+}
+if ($Mode -eq 'run' -and (Elevated)) {
+  try { Sync-SshPath } catch { Say "OpenSSH PATH maintenance failed: $_"; Flush }
 }
 if ($Mode -eq 'run' -and $retryIds.Count) {
   try { Winget-Sweep $retryIds } catch {

@@ -714,7 +714,7 @@ const rows=()=>{try{return readFileSync(join(dir,'route-evidence.jsonl'),'utf8')
 async function run(withLabels,errorMessage){
  rmSync(join(dir,'route-evidence.jsonl'),{force:true});labels=withLabels;
  // Pi runs every handler of an event; message_end has two.
- const hs={};m.default({getSettings:()=>({codemode:{mode:'on'}}),getActiveTools:()=>['codemode'],on:(e,f)=>(hs[e]??=[]).push(f),appendEntry:()=>{}});
+ const hs={};m.default({getMcpServers:()=>[{name:'paseo',config:{url:process.env.LOADOUT_PI_MCP_URL}}],getSettings:()=>({codemode:{mode:'on'}}),getActiveTools:()=>['codemode'],on:(e,f)=>(hs[e]??=[]).push(f),appendEntry:()=>{}});
  const fire=async(e,...a)=>{let out;for(const f of hs[e]??[]){const v=await f(...a);out??=v;}return out;};
  const controller=new AbortController();controller.abort();
  const ctx={hasUI:false,signal:controller.signal,model:{id:'claude-opus-5-5'},sessionManager:{getSessionId:()=> 'sess'}};
@@ -1150,7 +1150,7 @@ process.env.LOADOUT_PI_MCP_URL=base+'/mcp';process.env.PASEO_AGENT_ID='synthetic
 const m=await import(process.argv[1]);
 const sol={api:'openai-responses',id:'gpt-6.1-sol',baseUrl:base+'/v1'},opus={api:'anthropic-messages',id:'claude-opus-5-5'};
 const registry={getApiKeyAndHeaders:async()=>({ok:true,headers:{}})};
-function boot(){const h={};const pi={getSettings:()=>({codemode:{mode:'on'}}),getActiveTools:()=>['codemode'],on:(e,f)=>h[e]=f,appendEntry:()=>{}};m.default(pi);return h;}
+function boot(){const h={};const pi={getMcpServers:()=>[{name:'paseo',config:{url:process.env.LOADOUT_PI_MCP_URL}}],getSettings:()=>({codemode:{mode:'on'}}),getActiveTools:()=>['codemode'],on:(e,f)=>h[e]=f,appendEntry:()=>{}};m.default(pi);return h;}
 const ctx=model=>({model,modelRegistry:registry,thinkingLevel:'medium',cwd:'/w',sessionManager:{getSessionId:()=> 's'}});
 const base_payload={model:'gpt-6.1-sol',input:[],reasoning:{effort:'medium'}};
 async function turn(h,model,kind,labels){mode={kind,labels};await h.before_agent_start({},ctx(model));const p=h.before_provider_request({payload:{...base_payload,model:model.id}},ctx(model));const hd={headers:{}};h.before_provider_headers(hd,ctx(model));return {p,hd:hd.headers};}
