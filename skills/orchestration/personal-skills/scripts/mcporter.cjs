@@ -24,7 +24,7 @@ if(process.argv[2]==='--run'){
   if(gate&&tool===gate[0]){
     if(name!=='email'&&!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
     const {text,verbatim,...call}=args;
-    if(name==='email')delete call._draftProject;
+    if(name==='email'){delete call._draftProject;delete call.project}
     (!text||verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
       if(text)call[gate[2]]=out.text;
       const meta=text?{voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})}:null;
@@ -33,7 +33,7 @@ if(process.argv[2]==='--run'){
           try{
             const agents=JSON.parse(spawnSync('paseo',['ls','--json'],{shell:process.platform==='win32',encoding:'utf8',timeout:5000,maxBuffer:8388608}).stdout);
             const labels=agents.find(a=>a.id===process.env.PASEO_AGENT_ID)?.labels;
-            call._draftProject=labels?.project||agents.find(a=>a.id===labels?.['paseo.parent-agent-id'])?.labels?.project;
+            call.project=labels?.project||agents.find(a=>a.id===labels?.['paseo.parent-agent-id'])?.labels?.project;
           }catch{} // Outside a reachable Paseo daemon the checker uses its default.
         }
         return dispatch(server,tool,call,null,meta);
