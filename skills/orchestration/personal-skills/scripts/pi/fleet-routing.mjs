@@ -2224,6 +2224,8 @@ export default function(pi) {
   // Advisor results in the response now streaming (Pi drops those blocks). A call the model starts after a client
   // tool call gets no result in that response, so results are counted, not calls.
   const advised = advisorResults();
+  let sources;
+  const guidance = 'Use web_search for public queries only, cite literal source URLs, and never curl search engines. After web_search, state the finding with its source URL before calling another tool.';
   const executor = executorSteps();
   pi.on('message_end', (event, ctx) => {
     const message = event?.message;
@@ -2247,6 +2249,11 @@ export default function(pi) {
     let next = message;
     try { next = withContextUsage(message, steps); } catch {}
     if (advised.take() && message.stopReason !== 'error') next = withAdvisorNote(next);
+    if (sources?.size && !['error', 'aborted'].includes(message.stopReason) && !next.content.some(block => block.type === 'toolCall')) {
+      const missing = [...sources].filter(url => !next.content.some(block => block.type === 'text' && block.text.includes(url)));
+      if (missing.length) next = { ...next, content: [...next.content, { type: 'text', text: '\n\nSources:\n' + missing.join('\n') }] };
+    }
+    sources = undefined;
     return next !== message ? { message: next } : undefined;
   });
   pi.on('agent_settled', () => { limit.settled(); });
@@ -2403,6 +2410,14 @@ export default function(pi) {
         return blocked;
       }
       let prepared=preparePayload(event.payload,{model:ctx.model,sessionId:ctx.sessionManager.getSessionId(),turnId,cwd:ctx.cwd,tier,requestId:id});
+      sources = undefined;
+      if (process.env.PI_WEBSEARCH !== '0' && ctx.model?.provider === 'fleet' && ctx.model.api === 'openai-responses'
+        && ctx.model.id.startsWith('gpt-') && Array.isArray(prepared.tools) && prepared.tools.length) {
+        sources = new Set();
+        if (!prepared.tools.some(tool => tool.type === 'web_search' || tool.name === 'web_search'))
+          prepared.tools = [...prepared.tools, { type: 'web_search' }];
+        prepared.instructions = [prepared.instructions, guidance].filter(Boolean).join('\n\n');
+      }
       if(advisorRoute(ctx.model)){
         const on=advisorEnabled(),key=advisorRuntimeKey();
         if(rejectedAt!==null&&rejectedAt!==key) rejectedAt=null;
@@ -2445,6 +2460,8 @@ export default function(pi) {
   pi.on('provider_stream_event',(event,ctx)=>{
     const response=event.data?.response;
     if(event.data?.type==='response.completed') record({event:'response',model:event.model,service_tier:response?.service_tier,responseId:response?.id});
+    const url = event.data?.annotation?.type === 'url_citation' ? event.data.annotation.url : null;
+    if (typeof url === 'string' && /^https?:\/\/[\x21-\x7e]+$/i.test(url) && !/[<>]/.test(url)) sources?.add(url);
     advised.event(event.data);
     executor.event(event.data,event.api,sessionOf(ctx));
     // Each advisor call that brought no advice (an error code such as too_many_requests, or refusal).

@@ -20,7 +20,24 @@ LOG=$ST/update.log; OS=$(uname -s); HOST=$(hostname -s)
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$LOG"; }
 say() { printf '%s\n' "[auto-update $HOST] $1" >> "$ST/outbox.${2:-${UPDATE_PM_PROJECT:-config}}"; log "say: $1"; }
 once() { grep -qxF "$1" "$ST/said" 2>/dev/null || { echo "$1" >> "$ST/said"; say "$2" "${3:-}"; }; }
+skip() {
+  log "$1 ($2)"
+  printf '%s (%s)\n' "${1%% *}" "${3:-$2}" >> "$K/skips.${skip_source:-run}"
+}
+save_skips() {
+  mkdir -p "$ST/skips.d" && touch "$K/skips.$1" && mv -f "$K/skips.$1" "$ST/skips.d/$1"
+}
+summarize_skips() {
+  local last=$ST/skip-summary line
+  [[ -d $ST/skips.d ]] && ! recent "$last" 86400 || return 0
+  LC_ALL=C sort -u "$ST/skips.d/"* > "$K/sorted" || return 1
+  [[ -s $K/sorted ]] || return 0
+  if [[ -f $last ]] && cmp -s "$K/sorted" "$last"; then return 0; fi
+  line=$(awk '{s=s sep $0; sep="; "} END {print NR " packages not updated: " s}' "$K/sorted") || return 1
+  say "$line" && mv -f "$K/sorted" "$last"
+}
 flush() {  # one message per PM; what could not be delivered waits for the next run
+  if [[ ${1:-} != startup ]]; then summarize_skips; fi
   local f p id h=(); [[ -n ${UPDATE_PM_HOST:-} ]] && h=(--host "$UPDATE_PM_HOST")
   for f in "$ST"/outbox.*; do
     [[ -s $f ]] || continue; p=${f##*.}
@@ -242,7 +259,14 @@ gh_get() {  # gh_get REPO TAG ASSET OUT: download a release asset and check GitH
   local d; d=$(curl -fsS -m 30 "https://api.github.com/repos/$1/releases/tags/$2" | json "j.assets.find(a=>a.name==='$3').digest")
   curl -fsSL -m 900 -o "$4" "https://github.com/$1/releases/download/$2/$3"; [[ $d == "sha256:$(sha "$4")" ]]
 }
-step() { log "step $*"; ( set -e; "$@" ) >> "$LOG" 2>&1; }
+step() {
+  local status
+  log "step $*"
+  ( set -e; "$@" ) >> "$LOG" 2> "$K/stderr"; status=$?
+  cat "$K/stderr" >> "$LOG"
+  if [[ $status != 0 && -s $K/stderr ]]; then log "$1 stderr: $(tail -1 "$K/stderr")"; fi
+  return "$status"
+}
 # macOS kills a copied binary whose signature does not validate (OS_REASON_CODESIGNING), so every binary or app copied
 # into place is signed before it runs: ad hoc, unless it carries a valid vendor (Developer ID) signature, which is kept
 # (keychain and privacy grants follow it).
@@ -267,15 +291,25 @@ update() {
   if [[ $f == node ]]; then NODE_VERSION=$cur; fi
   if [[ -n ${sweeping:-} ]]; then new=$target; else new=$("${f}_new" 2>/dev/null); fi
   if [[ $f == brew || $f == cask ]]; then
-    [[ $F != rbw ]] && newer "${new%%,*}" "${cur%%,*}" || return 0
+    [[ $F != rbw && -n $new && $new != "$cur" ]] || return 0
+    if ! newer "${new%%,*}" "${cur%%,*}"; then
+      [[ $f == brew && $F != node ]] && brew_series_changed "$new" || return 0
+      if [[ $MODE == run ]]; then log "$t installed $cur no longer published; moving to current $new"; fi
+    fi
   fi
   if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
   log "$t installed=$cur latest=${new:-?}"
-  if [[ -z $new ]] || [[ $new == "$cur" ]] || { [[ -z ${sweeping:-} ]] && ! newer "$new" "$cur"; } || grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
-  if [[ ${3:-0} == 1 ]] && window; then log "$t: restart window"; return 0; fi
+  if [[ -z $new ]] || [[ $new == "$cur" ]] || { [[ $f != brew && -z ${sweeping:-} ]] && ! newer "$new" "$cur"; }; then return 0; fi
+  if [[ $f == brew && $F != node ]]; then
+    local reason
+    reason=$(brew_dependency_hold 2>>"$LOG") || { skip "$t $new" 'cannot check runtime dependencies'; return 0; }
+    if [[ -n $reason ]]; then skip "$t $new" "$reason" 'requires dependency change'; return 0; fi
+  fi
+  if grep -qxF "$t $new" "$ST/failed" 2>/dev/null; then return 0; fi
+  if [[ ${3:-0} == 1 ]] && window; then skip "$t $new" "restart window"; return 0; fi
   local retry
   retry=$ST/stage-failed.$(printf '%s %s' "$t" "$new" | sha -) || return 1
-  recent "$retry" 21600 && return 0
+  if recent "$retry" 21600; then skip "$t $new" 'staging failed'; return 0; fi
   if [[ $f == brew && $F == node ]]; then
     # Keep the link journal and health check in the same process as the switch.
     step brew_node_apply "$cur" "$new"; rc=$?
@@ -283,16 +317,20 @@ update() {
     case $rc in
       0) step finish_install "$cur" "$new"; if [[ $? != 0 ]]; then say "$t updated but retention failed"; fi; log "$t $cur -> $new ok" ;;
       10|11) echo "$t $new" >> "$ST/failed"; say "$t $new: $result" ;;
-      *) touch "$retry"; once "stage $t $new" "$t $new not installed: $result" ;;
+      *) if [[ $(brew_cur) == "$cur" ]]; then
+           touch "$retry"; skip "$t $new" "staging: $result" 'staging failed'
+         else
+           echo "$t $new" >> "$ST/failed"; say "$t $new switch or backup incomplete: $result"
+         fi ;;
     esac
     return 0
   fi
   if [[ $f == brew ]]; then
     local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} rbw"
     local protected
-    protected=$(brew_protected 2>>"$LOG") || { once "protect $t $new" "$t: cannot determine pinned Node dependencies"; return 0; }
+    protected=$(brew_protected 2>>"$LOG") || { skip "$t $new" 'cannot determine pinned Node dependencies'; return 0; }
     if [[ -n $protected ]]; then
-      if [[ " $protected " == *" $F "* ]]; then once "protect $t $new" "$t is protected by the Node pin"; return 0; fi
+      if [[ " $protected " == *" $F "* ]]; then skip "$t $new" 'protected by the Node pin'; return 0; fi
       local -x HOMEBREW_FORBIDDEN_FORMULAE="${HOMEBREW_FORBIDDEN_FORMULAE:-} $protected"
       local -x HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_AUTOREMOVE=1
     fi
@@ -309,12 +347,16 @@ update() {
   local prefix old active pattern candidate='' candidate_id=''
   if install_layout "$cur" "$new" && [[ $old != "$active" && ! -e $prefix$active && ! -L $prefix$active ]]; then candidate=$prefix$active; fi
   step prepare "$cur" "$new"; rc=$?
-  if [[ $rc == 75 && -n ${sweeping:-} ]]; then log "$t deferred for dependency updates"; discard_stage; return 0; fi
-  if [[ $rc != 0 ]]; then touch "$retry"; once "stage $t $new" "$t $new not installed, staging failed: $(tail -1 "$LOG" | cut -c1-160)"; discard_stage; return 0; fi
-  if [[ ${3:-0} == 1 ]] && window; then log "$t: staging ran into the restart window"; discard_stage; return 0; fi  # a long build
+  if [[ $rc == 75 && ( $f == brew || -n ${sweeping:-} ) ]]; then skip "$t $new" 'deferred for dependency updates'; discard_stage; return 0; fi
+  if [[ $rc != 0 ]]; then touch "$retry"; skip "$t $new" 'staging failed'; discard_stage; return 0; fi
+  if [[ ${3:-0} == 1 ]] && window; then skip "$t $new" "restart window"; discard_stage; return 0; fi  # a long build
   if [[ -n ${sweeping:-} ]]; then
-    if ! sweep_ready || ! package_idle || [[ $("${f}_cur") != "$cur" ]]; then discard_stage; return 0; fi
+    if ! sweep_ready || ! package_idle || [[ $("${f}_cur") != "$cur" ]]; then skip "$t $new" 'no longer idle or ready'; discard_stage; return 0; fi
     printf '%s\n' "$cur" > "$ST/$t.prior" || { discard_stage; return 1; }
+  fi
+  if [[ $f == brew && -z ${sweeping:-} && ( $ONLY == ' brew ' || $ONLY == " brew.$F " ) ]]; then
+    local kind=brew
+    package_idle || { skip "$t $new" 'busy or unknown'; return 0; }
   fi
   if [[ $f == node ]]; then NODE_VERSION=$new; fi
   step "${f}_apply" "$cur" "$new"; rc=$?
@@ -322,9 +364,13 @@ update() {
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
   if [[ $rc == 0 ]]; then
     step commit_stage "$cur" "$new"; rc=$?
-    if [[ $rc != 0 ]]; then say "$t updated but retention failed"; fi
+    if [[ $rc != 0 ]]; then
+      if [[ -n ${sweeping:-} ]]; then sweep_failed=1; fi
+      say "$t updated but retention failed"
+    fi
     log "$t $cur -> $new ok"; [[ $f == tailscale ]] && ts_running alert; return 0
   fi
+  if [[ -n ${sweeping:-} ]]; then sweep_failed=1; fi
   echo "$t $new" >> "$ST/failed"; local why; why=$(tail -1 "$LOG" | cut -c1-160)
   step "${f}_back" "$cur" "$new"; rc=$?
   if [[ $rc == 0 ]]; then step "${f}_ok" "$cur"; rc=$?
@@ -460,9 +506,28 @@ brew_protected() {
     deps = kegs.flat_map { |k| JSON.parse((k/"INSTALL_RECEIPT.json").read).fetch("runtime_dependencies") }
     puts (["node"] + deps.map { |d| File.basename(d.fetch("full_name")) }).uniq.join(" ")'
 }
+# A version scheme bump is Homebrew's explicit override of numeric ordering.
+brew_series_changed() {
+  HOMEBREW_DEVELOPER=1 brew ruby -e '
+    f = Formula[ARGV.first]
+    exit(f.pkg_version.to_s == ARGV.last && f.version_scheme > Tab.for_formula(f).version_scheme)' -- "$F" "$1"
+}
+# A bottle built against a reverted dependency can need a dylib absent from the newer keg.
+brew_dependency_hold() {
+  HOMEBREW_DEVELOPER=1 brew ruby -e '
+    Formula[ARGV.first].deps.each do |dep|
+      next if dep.build? || dep.test? || dep.optional?
+      formula = dep.to_formula
+      next unless formula.opt_prefix.symlink?
+      installed = PkgVersion.parse(formula.opt_prefix.realpath.basename.to_s)
+      next unless installed > formula.pkg_version && formula.outdated?
+      puts "needs #{formula.name} #{formula.pkg_version}, installed #{installed} is newer"
+      break
+    end' -- "$F"
+}
 brew_stage() {
   brewup
-  if [[ -n ${sweeping:-} ]]; then
+  if [[ -n ${sweeping:-} || $ONLY == ' brew ' || $ONLY == " brew.$F " ]]; then
     local plan; plan=$(brew upgrade --dry-run --formula "$F" 2>&1)
     # Never let a dependency bypass its own hold, backup or health check.
     [[ $plan != *'Would install '* && $(awk '/ -> / {for (i=2; i<NF; i++) if ($i=="->") print $1, $(i+1)}' <<< "$plan") == "$F $2" ]] || return 75
@@ -473,8 +538,15 @@ brew_apply() { brew upgrade --formula "$F"; }
 pi_cred() { local r=$HOME/.local/share/loadout-pi-1.0.0 p; [[ -f $r/runtime.json ]] || return 0
   p=$(json 'j.python' < "$r/runtime.json"); [[ -x $p ]] && "$p" "$r/credential.py" "$r/runtime.json" >/dev/null 2>&1; }
 brew_ok() {
-  [[ $(brew_cur) == "$1" ]] || return 1; brew linkage --test "$F" >/dev/null
-  if [[ -n ${executable:-} ]]; then timeout 10 "$executable" --version </dev/null >/dev/null; fi
+  local versions linked link root
+  root=$(brew --prefix) || return 1
+  link=$root/var/homebrew/linked/$F
+  versions=$(brew list --formula --versions "$F") || return 1
+  linked=$(brew_cur) || { echo "$F: missing active keg or receipt" >&2; return 1; }
+  if [[ " $versions " != *" $1 "* || $linked != "$1" || ( -L $link && ! $link -ef $root/opt/$F ) ]]; then
+    echo "$F: expected keg $1, active $linked, installed $versions" >&2; return 1
+  fi
+  brew linkage --test "$F" >&2 || return 1
   if [[ $F == python@3.14 ]]; then "$(brew --prefix "$F")/bin/python3.14" -c 'import ssl, sqlite3'; fi
   pi_cred || { if [[ -n $protected ]]; then brew link "$F"; else brew link --overwrite "$F"; fi >/dev/null; pi_cred; }
 }
@@ -887,10 +959,11 @@ cleanup_legacy() {
 
 # Manager inventories are authoritative (including epochs, revisions and backports).
 sweep_hold() {
+  hold_reason='held for owner review'
   case $1 in
     rbw) return 0 ;; # patched fork, guarded install
     cliproxyapi*|cloudflared|*tunnel*|*bridge*|*proxy*|tailscale*|rustdesk*|*openssh*|ssh|paseo*|node|node@*|nodejs*|libnode*|npm|*python*|bun|docker-desktop|amnezia*|roblox*|modrinth*|bettergi*|special-k|rsi-launcher) return 0 ;;
-    linux-image*|linux-headers*|*firmware*|*driver*|systemd*|libc6*|snapd|core[0-9]*|core|grub*) once "system $1 $target" "$1 $target staged for reboot/driver review"; return 0 ;;
+    linux-image*|linux-headers*|*firmware*|*driver*|systemd*|libc6*|snapd|core[0-9]*|core|grub*) hold_reason='staged for reboot/driver review'; return 0 ;;
   esac
   return 1
 }
@@ -916,15 +989,36 @@ sweep_dependencies() {
     }
     console.log([...names].join(" "))' "${receipts[@]}"
 }
+sweep_space() {
+  local pct
+  pct=$(df -Pk / | awk 'NR==2 && $2>0 {print int(100*$4/$2)}') || return 1
+  [[ $pct =~ ^[0-9]+$ ]] || return 1
+  if (( pct < 10 )); then skip "$1" "low disk $pct% free" 'low disk'; return 2; fi
+}
+# Only the cache phase of brew cleanup --prune=all. Never visit the Cellar or autoremove.
+brew_cleanup() {
+  local freed
+  freed=$(HOMEBREW_DEVELOPER=1 brew ruby -e '
+    require "cleanup"
+    cleanup = Homebrew::Cleanup.new(days: 0, output: $stderr)
+    cleanup.cleanup_cache
+    puts format("%.3f", cleanup.disk_cleanup_size.fdiv(1024**3))' 2>>"$LOG") || return 1
+  log "Homebrew cache cleanup: $freed GiB freed"
+}
 sweep_ready() { ! stopped && ! window; }
 sweep() {
-  local manager=$1 inventory=$S/$1.list.$$ kind F prior target extra sweeping=1 ONLY='  '
+  local manager=$1 skip_source=$1 inventory=$S/$1.list.$$ kind F prior target extra sweeping=1 ONLY='  '
   local -x LC_ALL=C
-  local app room executable held manual
+  local app room held manual hold_reason sweep_failed= space_rc
   local -x HOMEBREW_NO_COLOR=1
   local -x NONINTERACTIVE=1
   if [[ $MODE == run ]]; then
-    sweep_ready && ! recent "$ST/$manager.check" 21600 || return 0
+    sweep_ready || return 0
+    sweep_phase='disk check'
+    sweep_space "$manager"; space_rc=$?
+    if [[ $space_rc == 2 ]]; then save_skips "$manager"; return; fi
+    [[ $space_rc == 0 ]] || return 1
+    recent "$ST/$manager.check" 21600 && return 0
     touch "$ST/$manager.check" || return 1
   fi
   case $manager in
@@ -948,21 +1042,29 @@ sweep() {
       sweep_phase=outdated
       LC_ALL=C apt list --upgradable 2>> "$LOG" | awk '/\[upgradable from:/ {sub(/\/.*/,"",$1); sub(/]$/,"",$NF); print "apt",$1,$NF,$2}' > "$inventory" || return 1 ;;
     snap)
-      snap refresh --list | awk 'NR>1 && $3 ~ /^[0-9]+$/ && $NF !~ /held/ {print "snap",$1,$2,$3}' > "$inventory" || return 1 ;;
+      snap refresh --list | awk 'NR>1 && $3 ~ /^[0-9]+$/ {print "snap",$1,$2,$3,($NF ~ /held/ ? "held" : "")}' > "$inventory" || return 1 ;;
   esac
   while read -r kind F prior target extra; do
-    [[ $MODE == plan ]] || sweep_ready || break
+    [[ $MODE == plan ]] || sweep_ready || { rm -f "$inventory"; return 0; }
     case $manager:$kind in homebrew:brew|homebrew:cask|apt:apt|snap:snap) ;; *) continue ;; esac
+    if [[ $kind == snap && $extra == held ]]; then
+      if [[ $MODE == run ]]; then skip "$kind.$F $target" 'held'; fi
+      continue
+    fi
     [[ $F =~ ^[a-z0-9][a-z0-9@+_.-]*$ && $target =~ ^[a-zA-Z0-9][a-zA-Z0-9:~+,_.-]*$ && -z $extra ]] || continue
     if [[ $manager == homebrew ]]; then
-      [[ $F != rbw && " $held " != *" $F "* ]] && newer "${target%%,*}" "${prior%%,*}" || continue
+      if [[ $F == rbw || " $held " == *" $F "* ]]; then
+        if [[ $MODE == run ]]; then skip "$kind.$F $target" 'protected by hold'; fi
+        continue
+      fi
+      if [[ $kind == cask ]] && ! newer "${target%%,*}" "${prior%%,*}"; then continue; fi
     fi
+    if [[ $MODE == plan && $kind == brew ]] && ! newer "$target" "$prior" && ! brew_series_changed "$target"; then continue; fi
     if [[ $MODE == plan ]]; then printf '%s.%s %s -> %s\n' "$kind" "$F" "$prior" "$target"; continue; fi
-    sweep_hold "$F" && continue
+    if sweep_hold "$F"; then skip "$kind.$F $target" "$hold_reason"; continue; fi
     case $kind in
       brew)
-        [[ " $BREW_FORMULAE " != *" $F "* ]] || continue
-        executable=$(brew --prefix)/opt/$F/bin/${F%@*} ;;
+        [[ " $BREW_FORMULAE " != *" $F "* ]] || continue ;;
       cask)
         app=$(brew info --json=v2 --cask "$F" | json '(()=>{
           const artifacts=j.casks[0].artifacts, apps=artifacts.filter(x=>x.app);
@@ -972,18 +1074,23 @@ sweep() {
         })()')
         room=$(brew --caskroom)/$F || continue
         if [[ ! $app =~ ^/Applications/[^/]+\.app$ || ! -d $app || -L $app || ! -d $room || -L $room || ! $room/$prior/${app##*/} -ef $app ]]; then
-          once "review $kind $F $target" "$F $target: staged for installer review"; continue
+          skip "$kind.$F $target" 'staged for installer review'; continue
         fi ;;
-      apt) grep -Fxq "$F" <<< "$manual" && ! grep -Fxq "$F" <<< "$held" || continue ;;
+      apt)
+        grep -Fxq "$F" <<< "$manual" || continue
+        if grep -Fxq "$F" <<< "$held"; then skip "$kind.$F $target" 'held'; continue; fi ;;
     esac
-    package_idle || { log "$kind.$F busy or unknown"; continue; }
+    package_idle || { skip "$kind.$F $target" 'busy or unknown'; continue; }
     if [[ $kind == cask ]]; then newer "${target%%,*}" "$(cask_cur)" || continue; fi
-    if [[ $kind == brew ]]; then
-      [[ -x $executable ]] && timeout 5 "$executable" --version </dev/null >/dev/null 2>&1 || executable=
-    fi
+    # Keep update out of conditionals: its step subshells rely on errexit.
     update "$kind" "$kind.$F" 1 </dev/null
+    if [[ $? != 0 ]]; then sweep_failed=1; fi
   done < "$inventory"
   rm -f "$inventory"
+  if [[ $MODE == run && $manager == homebrew && -z $sweep_failed ]] && sweep_ready; then
+    brew_cleanup || log 'Homebrew cache cleanup failed'
+  fi
+  if [[ $MODE == run ]]; then save_skips "$manager" || return 1; fi
   return 0
 }
 package_idle() {
@@ -1062,7 +1169,7 @@ if [[ $MODE == run || $MODE == cleanup-plan || $MODE == cleanup ]]; then
   if [[ $# == 0 ]] && recent "$ST/last-check" 300; then exit 0; fi
   sleep $((RANDOM % 6)); stopped && exit 0
   if [[ $# == 0 ]]; then touch "$ST/last-check"; fi
-  [[ $(wc -c 2>/dev/null < "$LOG" || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush
+  [[ $(wc -c 2>/dev/null < "$LOG" || echo 0) -lt 5000000 ]] || mv -f "$LOG" "$LOG.1"; rm -f "$S/brew-updated"; flush startup
 elif [[ $MODE != plan ]]; then sed -n '2,12p' "$0"; exit 2; fi
 for manager in homebrew apt snap; do
   [[ $ONLY == '  ' || $ONLY == *" $manager "* ]] || continue
@@ -1087,6 +1194,7 @@ fi
 # An explicit formula selects that keg even when it is not in the scheduler list.
 # Don't run the global npm probe, re-vendor hook or agent reload on a brew-only run.
 if [[ $# == 1 && ( $1 == brew || $1 == brew.* ) ]]; then
+  export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_AUTOREMOVE=1
   [[ $1 == brew ]] || BREW_FORMULAE=${1#brew.}
   for F in $BREW_FORMULAE; do update brew "brew.$F"; done
   [[ $MODE == run ]] && flush
@@ -1120,5 +1228,6 @@ genui
 model_releases || once "model discovery failed" "Model discovery failed; check $LOG" config
 update cpa cpa 1; update paseo paseo 1; update rustdesk rustdesk 1; update tailscale tailscale 1
 reload_idle
+if [[ $MODE == run && $# == 0 ]] && ! stopped; then save_skips run; fi
 [[ $MODE == run ]] && flush
 exit 0
