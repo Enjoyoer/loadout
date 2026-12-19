@@ -7,7 +7,7 @@ Skips, holds and staging deferrals go to the log with versions and diagnostics. 
 replaces its own list in `skips.d`, separate from the full tool run and split by scope for WinGet.
 At the end of a run, the sorted union of package IDs and reasons goes to the host outbox as one line
 only if nonempty and different from the last summary, at most once per 24 hours. The file
-`skip-summary` stores that set and its modification time records when it was queued. A version that failed is not tried again; the next release is.
+`skip-summary` stores that set and its modification time records when it was queued. Failed versions are skipped. Later releases are eligible except for the Paseo hold below.
 
 Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
@@ -21,7 +21,8 @@ The scheduler starts `run` every 15 minutes and on startup or reconnect where su
 on the host lock. After locking, a full run skips if the previous full check started less than five minutes
 ago (`last-check`). Explicit tool selections bypass this debounce. A run waits a random 0 to 5 seconds before checking sources; plans do not wait.
 Shared services (`cpa`, `paseo`, `rustdesk`, `tailscale`) restart in the same run. On macOS and Linux they skip
-weekdays 08:00 to 09:30 America/New_York.
+weekdays 08:00 to 09:30 America/New_York. Paseo also holds below 10% free on its install volume or while `failed` lists a newer Paseo than installed.
+Its detached switch allows 300 seconds for readiness, checks health, rolls back on failure and retries the old start if recovery fails.
 
 | Tool | Latest | Backup and switch | Health |
 |---|---|---|---|
