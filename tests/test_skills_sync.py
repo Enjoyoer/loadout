@@ -350,7 +350,7 @@ class SkillsSyncTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_sync(self, *args):
-        done = subprocess.run(with_fake_ssh(SCRIPTS / "skills_sync.py", self.ssh, "--skills", "handoff,call-coach", *args),
+        done = subprocess.run(with_fake_ssh(SCRIPTS / "skills_sync.py", self.ssh, "--skills", "repo-lessons,call-coach", *args),
                               env=self.env, capture_output=True, text=True, timeout=120)
         return done.returncode, done.stdout + done.stderr
 
@@ -369,7 +369,7 @@ class SkillsSyncTest(unittest.TestCase):
         self.bin_file("common", "hello-fleet")
         doc = fleet.load(self.fleet)
         host = doc["hosts"][1]
-        host.update(include_skills=["handoff", "mine"], bin=False)
+        host.update(include_skills=["repo-lessons", "mine"], bin=False)
         state = skills_sync.preflight(doc, self.fleet, True, lambda msg: None)
         result = {"status": "same", "clients": {}, "added": [], "changed": []}
         with mock.patch.object(fleet, "run_node", return_value=(result, "")) as remote:
@@ -378,7 +378,7 @@ class SkillsSyncTest(unittest.TestCase):
                 return remote.call_args.args[3]
 
             full = payload()
-            self.assertEqual({p.split("/")[0] for p in full["files"]}, {"handoff", "mine"})
+            self.assertEqual({p.split("/")[0] for p in full["files"]}, {"repo-lessons", "mine"})
             self.assertTrue({"other", "call-coach"} <= set(full["keep"]))
             self.assertEqual(full["global"]["targets"], doc["global"])
             self.assertEqual(full["bin"], {})
@@ -424,12 +424,12 @@ class SkillsSyncTest(unittest.TestCase):
         target = self.installed("laptop", ".local/bin/hello-fleet")
         target.parent.mkdir(parents=True)
         target.write_bytes(data)
-        code, out = self.run_sync("--skills", "handoff", "--host", "laptop")
+        code, out = self.run_sync("--skills", "repo-lessons", "--host", "laptop")
         self.assertEqual(code, 0, out)
         self.assertNotIn("bin/hello-fleet", out)
         record = json.loads(self.installed("laptop", ".config/loadout/global-sync.json").read_text())
         self.assertEqual(record["bin"], {"hello-fleet": sha(data)})
-        code, out = self.run_sync("--skills", "handoff", "--host", "laptop")
+        code, out = self.run_sync("--skills", "repo-lessons", "--host", "laptop")
         self.assertEqual(code, 0, out)
         self.assertIn("skills same", out)
         self.assertEqual(target.read_bytes(), data)
@@ -442,18 +442,18 @@ class SkillsSyncTest(unittest.TestCase):
             original.chmod(0o600)
             link = target.parent / "helper.py"
             link.symlink_to(original)
-            code, out = self.run_sync("--skills", "handoff", "--host", "laptop", "--dry-run")
+            code, out = self.run_sync("--skills", "repo-lessons", "--host", "laptop", "--dry-run")
             self.assertEqual(code, 0, out)
             self.assertIn("skills would update", out)
             self.assertTrue(link.is_symlink())
             self.assertEqual(stat.S_IMODE(original.stat().st_mode), 0o600)
-            code, out = self.run_sync("--skills", "handoff", "--host", "laptop")
+            code, out = self.run_sync("--skills", "repo-lessons", "--host", "laptop")
             self.assertEqual(code, 0, out)
             self.assertIn("skills updated", out)
             self.assertFalse(link.is_symlink())
             self.assertEqual((link.read_bytes(), stat.S_IMODE(link.stat().st_mode)), (linked_data, 0o644))
             self.assertEqual((original.read_bytes(), stat.S_IMODE(original.stat().st_mode)), (linked_data, 0o600))
-            code, out = self.run_sync("--skills", "handoff", "--host", "laptop")
+            code, out = self.run_sync("--skills", "repo-lessons", "--host", "laptop")
             self.assertEqual(code, 0, out)
             self.assertIn("skills same", out)
 
@@ -483,11 +483,11 @@ class SkillsSyncTest(unittest.TestCase):
         code, out = self.run_sync()
         self.assertEqual(code, 0, out)
         manifest = json.loads((REPO / "MANIFEST.json").read_text())
-        handoff = [e for e in manifest["files"] if e["skill"] == "handoff"]
-        for e in handoff:
+        lessons = [e for e in manifest["files"] if e["skill"] == "repo-lessons"]
+        for e in lessons:
             rel = "/".join(e["path"].split("/")[3:])
             for root in ("hosts/desktop/.codex/skills", "hosts/desktop/.claude/skills", "hosts/laptop/.claude/skills"):
-                data = (self.root / root / "handoff" / rel).read_bytes()
+                data = (self.root / root / "repo-lessons" / rel).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), e["sha256"])
         self.assertTrue(self.installed("desktop", ".claude/skills/call-coach/SKILL.md").exists())
         self.assertFalse(self.installed("laptop", ".claude/skills/call-coach").exists(), "excluded on laptop")
@@ -504,12 +504,12 @@ class SkillsSyncTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out.count("skills would update"), 2, out)
         self.assertFalse(self.installed("desktop", ".claude/skills").exists())
-        target = self.installed("desktop", ".claude/skills/handoff/SKILL.md")
+        target = self.installed("desktop", ".claude/skills/repo-lessons/SKILL.md")
         target.parent.mkdir(parents=True)
         target.write_text("edited")
         code, out = self.run_sync("--host", "desktop")
         self.assertEqual(code, 1)
-        self.assertIn("desktop: skills conflict: local edits, nothing written: claude:handoff/SKILL.md", out)
+        self.assertIn("desktop: skills conflict: local edits, nothing written: claude:repo-lessons/SKILL.md", out)
 
     def overlay(self, rel, data):
         path = self.fleet / "skills" / rel
@@ -522,7 +522,7 @@ class SkillsSyncTest(unittest.TestCase):
         code, out = self.run_sync("--dry-run")
         self.assertEqual(code, 0, out)
         self.assertFalse((self.fleet / "skills/.loadout-overlay.json").exists(), "dry run records nothing")
-        done = subprocess.run(with_fake_ssh(SCRIPTS / "skills_sync.py", self.ssh, "--skills", "handoff,mine"),
+        done = subprocess.run(with_fake_ssh(SCRIPTS / "skills_sync.py", self.ssh, "--skills", "repo-lessons,mine"),
                               env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("2 skills selected (1 from the private overlay)", done.stdout)
@@ -635,7 +635,7 @@ class SkillsSyncTest(unittest.TestCase):
         cfg = self.installed("desktop", ".paseo/config.json"); cfg.parent.mkdir(parents=True)
         cfg.write_text(json.dumps({"agents": {"providers": {"pi": {"command": ["node", str(runtime / "launch.mjs")]}}}}))
         self.legacy_install("desktop", ("pi-runtime/agent/skills",), "old", b"old")
-        overlays = {"pm-agent-0001": {"skillsExclude": ["old", "handoff"]}, "worker-agent-0002": {"skillsExclude": ["handoff"]}}
+        overlays = {"pm-agent-0001": {"skillsExclude": ["old", "repo-lessons"]}, "worker-agent-0002": {"skillsExclude": ["repo-lessons"]}}
         for agent, overlay in overlays.items():
             (runtime / "agents" / agent).mkdir(parents=True)
             (runtime / "agents" / agent / "settings.overlay.json").write_text(json.dumps(overlay))
@@ -654,11 +654,11 @@ class SkillsSyncTest(unittest.TestCase):
         self.assertIn("hosts.json", fleet.fleet_files(self.fleet))
 
     def test_overlay_name_clash_and_missing_skill_md(self):
-        self.overlay("handoff/SKILL.md", "shadow")
+        self.overlay("repo-lessons/SKILL.md", "shadow")
         code, out = self.run_sync()
         self.assertEqual(code, 1)
-        self.assertIn("overlay skill handoff has the same name as a published skill", out)
-        shutil.rmtree(self.fleet / "skills/handoff")
+        self.assertIn("overlay skill repo-lessons has the same name as a published skill", out)
+        shutil.rmtree(self.fleet / "skills/repo-lessons")
         self.overlay("bare/notes.md", "x")
         code, out = self.run_sync()
         self.assertEqual(code, 1)
@@ -669,7 +669,7 @@ class SkillsSyncTest(unittest.TestCase):
         self.overlay("mine/SKILL.md", "v1")
         self.overlay("mine/notes:v1.md", "x")
         with self.assertRaisesRegex(fleet.FleetError, "overlay path is not portable to every host: mine/notes:v1.md"):
-            skills_sync.overlay_files(self.fleet, {"handoff"}, {})
+            skills_sync.overlay_files(self.fleet, {"repo-lessons"}, {})
 
     def test_moved_skill_replaces_its_last_published_copy(self):
         class Pub:
@@ -678,7 +678,7 @@ class SkillsSyncTest(unittest.TestCase):
         by_dest = skills_sync.published_prior_by_dest(Pub())
         self.assertEqual(by_dest, {"moved/SKILL.md": {sha(b"published")}})
         self.overlay("moved/SKILL.md", "private")
-        files = skills_sync.overlay_files(self.fleet, {"handoff"}, by_dest)
+        files = skills_sync.overlay_files(self.fleet, {"repo-lessons"}, by_dest)
         self.assertEqual(files["moved/SKILL.md"]["prior"], [sha(b"published")])
 
     def test_unknown_skill_and_host(self):

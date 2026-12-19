@@ -8,7 +8,7 @@ New here and want to copy a few skills? Read [START-HERE.md](START-HERE.md) firs
 
 Agent skills for Claude Code and Codex, a fleet sync that keeps them identical across machines, and plugins for the [Paseo](https://paseo.sh) agent daemon. Together they run coding agents as a small team: you give a project manager (PM) agent an outcome; it delegates bounded work to workers, reviews their changes, lands approved work, and syncs the fleet. You remain the owner who sets scope and approves decisions.
 
-- **20 skills** for resource attribution, multi-agent orchestration, project memory and handoffs, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
+- **18 skills** for resource attribution, multi-agent orchestration, project memory and handoffs, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
 - **Fleet sync**: one command installs verified skills (every file checked against a SHA256 manifest) on every host over SSH, and never overwrites a local edit.
 - **Paseo plugins**: composer controls, PM reminders, workspace titles, archived history access, usage-limit recovery, worker and orphan project cleanup, and idle-agent compaction.
 
@@ -16,7 +16,7 @@ Each skill lives at `skills/<category>/<name>`. The repository contains no crede
 
 ## Installation
 
-Pick one method per agent to avoid duplicates. Both plugins install all 20 skills together. Fleet sync is optional.
+Pick one method per agent to avoid duplicates. Both plugins install all 18 skills together. Fleet sync is optional.
 
 **Claude Code**
 
@@ -40,7 +40,7 @@ Codex checks for plugin updates at startup.
 npx skills@latest add Enjoyoer/loadout
 ```
 
-Choose your agent and skills. For the PM workflow select **all skills** so the PM set (`orchestrate`, `wo`, `repo-lessons`, `handoff`, `reassign-pm`, `unstuck`) and its helpers stay together. For standalone tools, pick only what you need. Update copies with `npx skills@latest update`.
+Choose your agent and skills. For the PM workflow select **all skills** so the PM set (`orchestrate`, `wo`, `repo-lessons`, `unstuck`) and its helpers stay together. For standalone tools, pick only what you need. Update copies with `npx skills@latest update`.
 
 ### Supported versions
 
@@ -112,7 +112,7 @@ Invoke an installed skill by asking the agent to **use its name**. Codex also ac
 | [`wo`](skills/orchestration/wo/SKILL.md) | "Use wo" or "what's open?" Lists owner decisions as short numbered questions with recommendations; replies map back in order. `/wo` works in Claude Code and Codex; Pi uses `/skill:wo`. |
 | [`repo-lessons`](skills/orchestration/repo-lessons/SKILL.md) | "Use repo-lessons to update project memory." Keeps current state in root `STATUS.html` and durable facts in `LESSONS.md`, so the team can resume without replaying a chat. |
 | [`personal-skills`](skills/orchestration/personal-skills/SKILL.md) | "Use personal-skills to sync my fleet." Reviews a dry run, then installs verified packages and opted-in configuration across hosts without overwriting unknown edits. |
-| [`handoff`](skills/orchestration/handoff/SKILL.md) / [`reassign-pm`](skills/orchestration/reassign-pm/SKILL.md) | Ask the outgoing PM to "use handoff" to update and commit its memory pair, then ask the replacement to "use reassign-pm" to take over, retain workers, and archive the previous PM after verification. |
+| [Handoff](skills/orchestration/repo-lessons/SKILL.md#handoff) / [PM takeover](skills/orchestration/orchestrate/references/reassign-pm.md) | Ask the outgoing PM for a handoff with `repo-lessons`. The designated successor uses `orchestrate` to retain workers and archive the previous PM after verification. |
 | [`unstuck`](skills/orchestration/unstuck/SKILL.md) | "Why isn't this done?" or "scope explosion". A fresh PM on a strong model reviews a stalled project without touching it: numbers, scope timeline, one-line cause, minimal path, and owner decisions with defaults. |
 | [`trial`](skills/orchestration/trial/SKILL.md) | "Trial this idea" or "replay". Tests a proposed rule or workflow change against the last 14 days of real work, replays up to 3 cases in scratch copies, and reports Adopt, Adopt modified or Drop per rule without adopting anything. |
 | [`attribution`](skills/orchestration/attribution/SKILL.md) | "Where does this turn spend its time?" Maps latency, storage, spend or ownership to components and users. Proposes cuts without making changes. |
@@ -135,7 +135,7 @@ Keep secrets in a secrets manager and authenticate locally. Never commit credent
 | Category (`skills/<category>`) | Packages |
 |---|---|
 | Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` |
-| Orchestration (`orchestration`) | `attribution`, `handoff`, `hill-climb`, `orchestrate`, `personal-skills`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` |
+| Orchestration (`orchestration`) | `attribution`, `hill-climb`, `orchestrate`, `personal-skills`, `repo-lessons`, `trial`, `unstuck`, `wo` |
 | Planning and writing (`planning-writing`) | `call-coach` |
 | Research and documentation (`research-docs`) | `liteparse`, `tco-search` |
 | Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design` |

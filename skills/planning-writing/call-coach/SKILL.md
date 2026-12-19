@@ -1,11 +1,13 @@
 ---
 name: call-coach
-description: "Live phone/video coaching: prep page stays open; one-line prompts as transcripts arrive. For \"coach me on this call\" or \"live edit\" a call page."
+description: "Coach me on this call, live phone/video coaching or live edit a call page."
 metadata:
   version: "1.7.0"
 ---
 
 # Call coach
+
+Keep the prep page open and give one-line prompts as transcripts arrive.
 
 One coach posts prep URL, coaches, edits, operates poller and stops. No second coach or lookup helper. Workers ask owning PM to launch; Paseo PM gives user verified worker title/host/ID and resumes work. Never join, speak on or record the call. User starts transcription.
 
