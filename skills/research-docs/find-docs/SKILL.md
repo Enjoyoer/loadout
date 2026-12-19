@@ -11,7 +11,7 @@ Retrieve current documentation and code examples for any library using the Conte
 
 - OpenAI products and APIs: `$openai-docs`.
 - Exact non-OpenAI library, framework, SDK, CLI, or cloud API docs: this skill.
-- General web discovery, comparisons, opinions, news, URLs, and repository/code search: `$agent-reach`.
+- General web discovery: use `web_search` for public queries and cite source URLs. If unavailable, ask the owning PM for `$browser`.
 
 Use one primary route. Fall back to another only after reporting why the primary route failed.
 
