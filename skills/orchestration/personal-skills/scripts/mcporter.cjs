@@ -21,10 +21,10 @@ if(process.argv[2]==='--run'){
   const gate={whatsapp:['draft','send_message','text'],phone:['draft_sms','send_sms','message'],email:['draft','send','body']}[name];
   if(server==='bland-phone'&&tool==='phone_'+gate[1])tool=gate[1];
   const drafts=path.join(os.homedir(),'.cache','send-drafts',name);
+  if(name==='email'){delete args._draftProject;delete args.project}
   if(gate&&tool===gate[0]){
     if(!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
     const {text,verbatim,...call}=args;
-    if(name==='email'){delete call._draftProject;delete call.project}
     (verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
       call[gate[2]]=out.text;
       const meta={voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})};
@@ -95,7 +95,7 @@ function dispatch(server,tool,args,sent,meta){
       if(draft)out=JSON.stringify({draft,...meta,...fields});
     }
     if(out)console.log(out);else console.error((r.stdout||'')+(r.stderr||'')||'no result');
-    process.exitCode=r.status??1;
+    process.exitCode=out?r.status??1:(r.status||1);
     if(sent&&r.status===0)fs.rmSync(sent,{force:true});
   }finally{if(dir)fs.rmSync(dir,{recursive:true,force:true})}
 }
