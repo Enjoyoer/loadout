@@ -7,7 +7,7 @@ Skips, holds and staging deferrals go to the log with versions and diagnostics. 
 replaces its own list in `skips.d`, separate from the full tool run and split by scope for WinGet.
 At the end of a run, the sorted union of package IDs and reasons goes to the host outbox as one line
 only if nonempty and different from the last summary, at most once per 24 hours. The file
-`skip-summary` stores that set and its modification time records when it was queued. A version that failed is not tried again; the next release is.
+`skip-summary` stores that set and its modification time records when it was queued. Failed versions are skipped. Later releases are eligible except for the Paseo hold below.
 
 Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
@@ -23,6 +23,10 @@ ago (`last-check`). Explicit tool selections bypass this debounce. A run waits a
 Shared services (`cpa`, `paseo`, `rustdesk`, `tailscale`) restart in the same run. On macOS and Linux they skip
 weekdays 08:00 to 09:30 America/New_York.
 
+On macOS and Linux, Paseo holds below 10% free on its install volume or while `<state>/failed` lists a newer Paseo than installed. Remove the `paseo <ver>` line to clear that failure hold.
+Both fleet GPT and Claude must return `OK` through Pi (60 seconds per turn, probes deleted). A failed baseline skips the switch; a failed candidate rolls back, retrying the old start if recovery fails.
+The detached switch allows 300 seconds for readiness and ignores HUP, INT and TERM. SIGKILL and OOM are not covered.
+
 | Tool | Latest | Backup and switch | Health |
 |---|---|---|---|
 | Claude Code | `downloads.claude.ai` latest, checksum from its manifest | binary per version, link swap (Windows: file swap) | `--version` |
@@ -35,7 +39,7 @@ weekdays 08:00 to 09:30 America/New_York.
 | Homebrew formulae (`UPDATE_BREW`, default `bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
-| Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
+| Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running; GPT and Claude turns on macOS and Linux |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
