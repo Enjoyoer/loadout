@@ -4,16 +4,16 @@
     "name": "Enjoyoer",
     "url": "https://github.com/Enjoyoer"
   },
-  "description": "Agent skills for engineering, orchestration, research, writing and browser work.",
+  "description": "Agent skills for orchestration, research, writing and browser work.",
   "plugins": [
     {
       "name": "loadout-skills",
       "source": "./",
-      "description": "Agent skills for engineering, orchestration, research, writing and browser work.",
-      "category": "engineering",
+      "description": "Agent skills for orchestration, research, writing and browser work.",
+      "category": "productivity",
       "keywords": [
         "skills",
-        "engineering",
+        "research",
         "orchestration",
         "productivity"
       ]

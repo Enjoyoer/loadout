@@ -8,7 +8,7 @@ New here and want to copy a few skills? Read [START-HERE.md](START-HERE.md) firs
 
 Agent skills for Claude Code and Codex, a fleet sync that keeps them identical across machines, and plugins for the [Paseo](https://paseo.sh) agent daemon. Together they run coding agents as a small team: you give a project manager (PM) agent an outcome; it delegates bounded work to workers, reviews their changes, lands approved work, and syncs the fleet. You remain the owner who sets scope and approves decisions.
 
-- **23 skills** for resource attribution, multi-agent orchestration, project memory and handoffs, architecture, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
+- **20 skills** for resource attribution, multi-agent orchestration, project memory and handoffs, PDFs, total-cost shopping research, frontend design, browser automation, public X and Reddit reading, live call coaching, and interactive setup wizards.
 - **Fleet sync**: one command installs verified skills (every file checked against a SHA256 manifest) on every host over SSH, and never overwrites a local edit.
 - **Paseo plugins**: composer controls, PM reminders, workspace titles, archived history access, usage-limit recovery, worker and orphan project cleanup, and idle-agent compaction.
 
@@ -16,7 +16,7 @@ Each skill lives at `skills/<category>/<name>`. The repository contains no crede
 
 ## Installation
 
-Pick one method per agent to avoid duplicates. Both plugins install all 23 skills together. Fleet sync is optional.
+Pick one method per agent to avoid duplicates. Both plugins install all 20 skills together. Fleet sync is optional.
 
 **Claude Code**
 
@@ -134,12 +134,11 @@ Keep secrets in a secrets manager and authenticate locally. Never commit credent
 
 | Category (`skills/<category>`) | Packages |
 |---|---|
-| Engineering (`engineering`) | `improve-codebase-architecture`, `uv-python` |
 | Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` |
 | Orchestration (`orchestration`) | `attribution`, `handoff`, `hill-climb`, `orchestrate`, `personal-skills`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` |
 | Planning and writing (`planning-writing`) | `call-coach` |
 | Research and documentation (`research-docs`) | `liteparse`, `tco-search` |
-| Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design`, `playwright` |
+| Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design` |
 
 Some packages need an external CLI, connected service, or local credential. Read each `SKILL.md` before using it. Personal, account-bound, or credential-bearing skills are not published here; keep them in your private skill overlay (see [step 2](#2-make-a-private-fleet-then-sync)).
 
@@ -188,4 +187,4 @@ Issues and pull requests are welcome, and every new one is triaged within 7 days
 
 ## License
 
-Original material is licensed under [MIT](LICENSE). `frontend-design` and `playwright` retain their bundled Apache-2.0 licenses; `playwright` also retains its upstream notice. `improve-codebase-architecture` and `wizard` are adapted from Matt Pocock's MIT-licensed skills; each carries its upstream `LICENSE.txt`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). These package-level terms take precedence for those files.
+Original material is licensed under [MIT](LICENSE). `frontend-design` and the Playwright CLI wrapper in `browser` retain their bundled Apache-2.0 licenses. `wizard` is adapted from Matt Pocock's MIT-licensed skills and carries its upstream `LICENSE.txt`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). These package-level terms take precedence for those files.
