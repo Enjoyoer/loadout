@@ -154,7 +154,7 @@ function validWeeklyStop(doc) {
 }
 
 export function validBurn(doc) {
-  return ['claude', 'codex', 'antigravity', 'off'].includes(doc?.provider) &&
+  return ['claude', 'codex', 'off'].includes(doc?.provider) &&
     (exactKeys(doc, ['provider']) || (exactKeys(doc, ['provider', 'until']) && utcTime(doc.until) != null));
 }
 

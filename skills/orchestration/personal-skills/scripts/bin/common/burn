@@ -1,0 +1,2 @@
+#!/bin/sh
+exec node "${CODEX_HOME:-$HOME/.codex}/skills/orchestrate/scripts/burn" "$@"

@@ -27,7 +27,7 @@ Compare `opc.row` and `opc.rung` launch labels against tool outcomes by agent ID
 
 - Cursor-host overflow (`*-GRK`): eligible code takes `grok-xsub/grok-4.7` (mode `default`, ACP `auto_accept`), only while the `grok-xsub` usage report's `weekly` window reads under 98%. Never route another model to `grok-xsub`.
 
-On the publisher, `node scripts/route.mjs --burn claude|codex|antigravity|off [--until ISO]` writes `~/.config/opc/burn.json`. The change takes effect after publication for new resolutions, not running sessions.
+On the publisher, fleet sync installs `burn` in `~/.local/bin` and its script under `${CODEX_HOME:-~/.codex}/skills/orchestrate/scripts/`. `burn` shows the manual setting and published burn. `burn codex|claude|off [until]` writes `~/.config/opc/burn.json` (optional UTC timestamp). Manual burn, including off, overrides automatic reset burn until expiry. Publication affects new routes only. Classes without a burn row, including review, review-security, plan and main-pm, use their ordinary routes.
 
 ## Launch
 
