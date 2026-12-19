@@ -66,13 +66,17 @@ Process matching is best effort, not an installer sandbox.
 - **WinGet:** `upgrade --all` has no exclusion flag. Use Installed Scope from the detailed inventory: the
   elevated task handles machine installs and the Limited task handles user installs, with independent
   six-hour stamps. Bind upgrade, verification and rollback to that scope. Defer ambiguous scope and
-  hold self-updating Edge, Chrome, Zoom and Fusion. Run silent,
+  hold self-updating Edge, Chrome and Zoom. Log scope-less MSIX entries as Store-managed instead of
+  summarizing them. WSL remains forbidden even without scope (optional host label: UPDATE_HOST_ALIAS).
+  Run silent,
   noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
-  versions. For a missing location, look for one uninstall entry across machine and user registry views
-  by product code or, without a code, exact display name. Use its install directory or an existing local
-  uninstaller's parent. Skip unknown or shared roots and defer if a process image or loaded module is under
+  versions. For a missing location, require one uninstall entry in the installed scope by product code,
+  related MSI product or exact display name and publisher. Use its install directory, the common directory
+  of MSI executable components, or an existing uninstaller or display icon's directory under Program Files
+  (also LocalAppData for user installs). Skip unknown or shared roots and defer if a process image or loaded module is under
   the installation directory. Stage shared runtimes (Visual C++, .NET, Windows App Runtime) and reboot
-  results for review. Stop pre-install commands after 90 seconds; alert but never kill an installer after
+  results for review. Allow ten minutes for downloads and 90 seconds for other pre-install commands;
+  alert but never kill an installer after
   ten minutes. Require the exact ID to be installed with no applicable upgrade remaining, not an exact
   match between installer and catalog version strings. Paseo desktop waits for exit, uses the
   EXE version even if registration is stale, relies on WinGet's installer hash and verifies the EXE
@@ -80,9 +84,15 @@ Process matching is best effort, not an installer sandbox.
   report the pin if unavailable or unverified. This does not update the Paseo daemon.
   Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
   When WinGet omits the directory, use an unambiguous PythonCore InstallPath from HKLM/HKCU or the
-  installed `py.exe` launcher path. Summarize after four consecutive busy sweeps; smoke-test interpreters
+  installed `py.exe` launcher path. Summarize repeatedly busy interpreters after four sweeps; smoke-test them
   with `import ssl, sqlite3`.
-  Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
+  Explicit targeting is allowed for Fusion, Oracle JDK and Android Studio. For these, AutoHotkey and
+  Python Launcher, stage busy IDs by scope instead of reporting them as skips. The first scheduled run
+  in a new logon session retries them before other tools, bypassing jitter and the normal sweep interval.
+  Retry once per logon. A failed retry stops the run because an installer may still be running.
+  Re-read inventory, scope, current target and busy state; never execute a command from the queue.
+  Logon does not guarantee ordering ahead of startup apps. If an app wins the race, leave it running
+  and requeue. Normal idle sweeps still apply. Plans show both scopes before installer review.
 - **Microsoft.OpenSSH.Preview:** automatic exception to the idle and rollback rules. Live sessions and
   tunnels can drop. Require a fresh login via `UPDATE_PM_HOST` (`ssh://alias`; relay trusts the computer
   name), online Paseo hosts and existing inbound SSH rules. Record the prior version and one private,
@@ -132,7 +142,8 @@ installed receipts from Homebrew's install plan. This is not a sandbox for arbit
 The CLIProxyAPI fork keeps its local catalog edits: rows the old version's catalog files had and the new ones lack are
 added back after the restart. A patch that no longer applies to a new tag reports once that the fork needs a rebase.
 
-Optional environment: `UPDATE_PM_HOST` (`ssh://<alias>` of the PM's daemon), `UPDATE_PM_PROJECT` (default `config`),
+Optional environment: `UPDATE_HOST_ALIAS` (host label in policy messages),
+`UPDATE_PM_HOST` (`ssh://<alias>` of the PM's daemon), `UPDATE_PM_PROJECT` (default `config`),
 `UPDATE_BREW`, `UPDATE_LOADOUT`, `UPDATE_CPA_PATCH`, `UPDATE_CPA_MODEL` (default `claude-opus-5-5`), and
 `UPDATE_PASEO_HOOK` (run with the new Paseo install folder and version before the switch, for local patches).
 
@@ -261,10 +272,12 @@ if ($action.Execute -like '*conhost.exe' -and $psArgs -match '^--headless powers
 } elseif ((Split-Path -Leaf $action.Execute) -ne 'powershell.exe') { throw 'Review custom task wrapper' }
 $action.Execute = 'C:\Windows\System32\conhost.exe'
 $action.Arguments = '--headless powershell.exe -NonInteractive ' + ($psArgs -replace '^-NonInteractive +','')
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $task.Principal.UserId
+$logon.Delay = 'PT1M'
 $t = @(
   New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
   New-ScheduledTaskTrigger -AtStartup
-  New-ScheduledTaskTrigger -AtLogOn -User $task.Principal.UserId
+  $logon
 )
 $channel = 'Microsoft-Windows-NetworkProfile/Operational'
 $logInfo = Get-WinEvent -ListLog $channel -ErrorAction SilentlyContinue
@@ -294,7 +307,9 @@ $account = (Get-ScheduledTask -TaskName loadout-auto-update -TaskPath '\').Princ
 $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
 $action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $script + '" run msys2')
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(7) -RepetitionInterval (New-TimeSpan -Minutes 15)
-Register-ScheduledTask -TaskName loadout-auto-update-msys2 -Action $action -Trigger $trigger -Principal $principal -Force
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $account
+$logon.Delay = 'PT1M'
+Register-ScheduledTask -TaskName loadout-auto-update-msys2 -Action $action -Trigger $trigger,$logon -Principal $principal -Force
 ```
 
 The updater itself registers the detached OpenSSH SYSTEM task in session 0. Its action is shown for
@@ -313,12 +328,15 @@ Native CLI calls inherit the headless console. WinGet, MSYS2 bash and batch-mode
 rollback. Stage installers requiring interaction; never retry in interactive mode.
 
 Before upgrade or rollback, inspect the exact WinGet version. Download executable installers for PE
-inspection. Stage console or unrecognized installers and self-installers (TaskSlinger or manifests with
+inspection. Require an explicit silent switch for generic EXE installers; typed installers can use
+WinGet's built-in silent switches. Stage console or unrecognized installers and self-installers (TaskSlinger or manifests with
 `--internal-install`) for review. Portable binaries are copied, not run. After an idle package's installer
 exits, stop and log new processes in its installation directory in the updater's interactive session.
 Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
 and after its existing service delay, preserving pre-existing roles and the server.
 
+Delay both logon triggers by one minute so startup apps can start before the busy check.
+Apps already running at that check are staged again.
 Cleanup cannot prevent an initial flash or distinguish a manual launch during installation. It can miss
 late launches or processes outside the installation directory. Check vendor installers that ignore silent
 flags, start apps or trigger OS prompts, Cursor's downloaded script, CLI self-updates, npm and pacman
