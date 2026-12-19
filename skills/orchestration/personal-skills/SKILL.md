@@ -5,115 +5,70 @@ description: "Sync Loadout repo skills, Paseo plugins and provider settings flee
 
 # Personal skills
 
-Use the repository root `README.md` for the current manifest format, installation destinations, and validation steps. The user chooses the packages. Target hosts come from the user's private fleet directory (see Fleet). Without one nothing syncs; to sync only the current host, create a one-host fleet.
+Use root README.md for manifest, destinations and validation. User chooses packages. Run commands beside this SKILL.md.
 
 ## Sync the fleet
 
-To sync the fleet, run `python3 scripts/sync.py --dry-run` beside this `SKILL.md`, show the user its table, then run `python3 scripts/sync.py` once they agree. That is the only sync path.
+**Only sync path:** `python3 scripts/sync.py --dry-run`, show table, then on agreement `python3 scripts/sync.py`. Same scope both times. Default all eligible hosts and their sync scopes; narrow on request with --host NAME or --only fleet,skills,...; --update-claude permits claude update below minVersion. Component scripts for diagnosis, except approved pre-stage below.
 
-- It runs, in order: fleet validate, fleet push, skills, plugins, providers, client-config. Each host takes only the scopes in its `sync` list.
-- It ends with one table of host by scope: `same`, `updated`, `would update`, `conflict`, `blocked`, `skipped`, `stopped`, `source`, or `FAILED`.
-- A fleet push failure stops the later scopes for that host only. Report those hosts and their files.
-- Any other error, or a host that stops answering (SSH keepalives, then a per-step time limit: 3 minutes for the fleet push, 5 for skills, providers, and client-config, 15 for client-config with `--update-claude`, 20 for plugins), is `FAILED` for that host and step; the next host still runs. An error that is not a fleet error also prints its traceback. Each step's shared setup (publication, overlay, catalog, token) runs once, and an error there is one failure report for that shared setup that fails the step for every host and stops their later scopes.
-- `--host <name>` narrows it to one host, and `--only fleet,skills,...` to some steps. `--update-claude` lets client-config run `claude update` below `minVersion`.
-- Exit status is 0 only when no host is `conflict`, `blocked`, or `FAILED`.
-- The per-step scripts (`fleet.py`, `skills_sync.py`, `plugins_sync.py`, `paseo_providers.py`, `client_config.py`) are its building blocks, for diagnosing one step.
+Order: fleet validate → fleet push → skills → plugins → providers → client-config. Start report with printed fleet source. Show host × scope results (same, updated, would update, conflict, blocked, skipped, stopped, source, FAILED). Conflict, blocked or FAILED mean nonzero. Report files and blockers per host; unreachable stays outstanding, never omit or claim success without verification. Out-of-scope or absent = skipped.
 
-## Source and selection
-
-- Resolve an ordinary local Git checkout of this repository. Resolve its HEAD to one commit ID once and read `MANIFEST.json` from that commit. Require the documented schema (`schema_version: 3`) and `hash_basis: git-blob`.
-- Select package names from the manifest. Source files live at `skills/<category>/<skill-name>/<file>` and install flat at `<client-home>/skills/<skill-name>/<file>`.
-- Private skills come from the fleet directory's `skills/<skill-name>/` overlay (see [Private skills](fleet/README.md#private-skills)). They are selected and installed like published packages, never committed, and a name clash with a published package stops the run.
-- Read every selected file from that same commit through one `git cat-file --batch` per run. Verify the manifest byte count and SHA256 before considering a destination.
-
-## Destinations
-
-- Codex: `${CODEX_HOME:-$HOME/.codex}/skills/<skill-name>`.
-- Claude Code: `~/.claude/skills/<skill-name>`.
-- Configured official Loadout Pi: `<runtime-root>/agent/skills/<skill-name>`, discovered from the host provider command. It receives the same skills and global instructions as the other clients. Generated settings point to this directory; per-agent homes copy the synced AGENTS.md.
-- Packages may ship `slash/<name>.md` (a lowercase, hyphenated command name). Sync installs these flat at `${CODEX_HOME:-$HOME/.codex}/prompts/<name>.md` and `<runtime-root>/agent/prompts/<name>.md`, on every OS. Prompt names must be unique across selected packages. Codex invokes them as `/prompts:<name>` (custom prompts are deprecated); Pi as `/<name>`, after `/reload` in an active session. Claude Code already invokes user skills as `/<skill-name>`, so it gets no duplicate command file.
-- `wo` uses the skill as its only slash entry: Claude Code and Codex `/wo`, Pi `/skill:wo`. It ships no separate prompt file.
-- Resolve home directories and path syntax on the target host. A client is present when its binary or skills root exists; skip and report an absent client.
-- Install `scripts/bin/` and [private fleet helpers](fleet/README.md#helpers-in-bin) (`common/` and host OS) flat into `~/.local/bin`. Private names win.
-- Skill sync installs global instructions only from the user's fleet description, and never installs credentials, model settings, or other agent-client configuration.
-
-## Antigravity customizations
-
-Only a host with `antigravity_customizations: true` gets the native plugin `~/.gemini/config/plugins/loadout/` (Windows: under the user profile). A full skills run installs the same selected skills, including orchestrate, wo, repo-lessons and handoff, plus private `references/local.md` from the source fleet's [local notes](fleet/README.md), and the global instructions as `rules/AGENTS.md`. A narrowed `--skills` run skips the bundle. Keep personal hooks and customizations outside it. Discovery defaults on; sync refuses a disabled plugin, a foreign directory or local edits. It writes the discovery marker last, never changes user settings, and never registers organization policy.
-
-For initial rollout, install compatible stock readers before changing the fleet. Hold launches externally. Back up the exact bundle and `loadout/global-sync.json` (including absence and modes) with concurrent sync stopped. Run `python3 scripts/skills_sync.py --host NAME --antigravity-only --dry-run`, then the same command without `--dry-run` for an approved pre-stage. This one-host exception needs no enabled provider, targets only the bundle and its ownership records, and does not push fleet files. Verify a plain enabled provider (stock command or absolute native executable followed only by `acp`), plugin settings and hashes before admitting a proof turn. Require first-turn rule and skill readback and a benign control before releasing the hold. To undo, with launches and sync still held, verify no intervening edits, restore both preimages or remove only newly created items, then verify hashes and permissions. Restore any provider change separately.
+Invalid fleet stops all. Shared setup failure fails that step for all and stops later scopes. Fleet push failure stops that host's later scopes; conflict means hand edits, name files. Other errors/timeouts fail that host/step; continue other hosts. SSH keepalives; limits in minutes: push 3, skills/providers/client-config 5, client-config with update 15, plugins 20.
 
 ## Fleet
 
-- Resolve the fleet directory with `python3 scripts/fleet.py resolve` beside this `SKILL.md` (rule: [Where the fleet lives](fleet/README.md#where-the-fleet-lives); `$LOADOUT_FLEET`, else `${XDG_CONFIG_HOME:-~/.config}/loadout/fleet/`, `%APPDATA%\loadout\fleet\` on Windows). Start the sync report with the source used, as the script prints it. Without one it reports `fleet: none (current host only)` and nothing syncs.
-- The fleet directory is the user's private fleet: never commit, publish, or quote it into a public file, and never send it to Git or a public service. Sync never overwrites or removes it.
-- `fleet/README.md` defines the format and `fleet/example/` shows a made-up fleet to copy and edit. Never treat the example as a real target.
-- An invalid fleet stops the whole run. Hosts outside a step's scope are reported as skipped for it, not failed.
-- Sync every eligible host by default unless the user narrows it. Each host resolves its own paths and shell, syncs the clients present, and reports absent clients as skipped.
-- Report each host separately. A blocker stops only that host. Report an unreachable host as an outstanding gap; never report a host as synced until it is verified, and never drop an unreached host from the report.
-- Edit the fleet only on the source host. Every run starts with the [fleet push](fleet/README.md#fleet-push), which reports `same`, `updated`, `conflict`, or `FAILED` per host. A conflict is a hand edit on that host. Report the files. Token files, pairing offers, backups, and every other unpublished file stay on the source host; a token reaches only the hosts that name it, through the client-config step.
-- The fleet push, skills, plugins, and client-config steps each run one Node program per host. The program and its payload travel together on SSH stdin as one envelope; the command line holds only a short fixed boot and the envelope's SHA256, and nothing runs unless the envelope matches it. So the command stays below the 8,191-character `cmd.exe` limit, and secrets never reach a command line. Each program first clears the inherited `PASEO_HOST`, `PASEO_HOME`, `PASEO_AGENT_ID`, and `PASEO_AGENT_CWD`, then sets `PASEO_HOME` to the host's `paseo_home` from `hosts.json` when there is one, so every config read, daemon gate, install, reload, and confirmation addresses that home (or the default `~/.paseo`) and its daemon.
+Resolve via `python3 scripts/fleet.py resolve`: $LOADOUT_FLEET else `${XDG_CONFIG_HOME:-~/.config}/loadout/fleet/` or `%APPDATA%\loadout\fleet\` on Windows. No fleet means no sync despite “current host only”; create a one-host fleet for local. See [format](fleet/README.md); example never a target. Edit only at source; never overwrite/remove via sync, publish, quote publicly, commit or send to Git/public services. Unpublished files (offers, backups, token files) stay at source; tokens only to named client-config hosts. Never commit catalog, router URLs or offers.
 
-## Paseo plugins
+Use target paths/shell, local source and SSH remotes. Node payloads over stdin, verify SHA256 envelope before execution, no command-line secrets. Clear inherited PASEO_HOST, PASEO_HOME, PASEO_AGENT_ID and PASEO_AGENT_CWD; target only configured paseo_home or ~/.paseo and corresponding daemon (offer reload sets only target offer as PASEO_HOST).
 
-Plugins live at `plugins/<id>/` and are listed in the manifest's `plugins` and `plugin_files`. They are trusted, unsandboxed code that runs inside a daemon, so each host goes through three separate steps, and each needs its own authorization in the host's `paseo` entry or from the user:
+## Source and selection
 
-1. **Stage source.** For each ID in `stage`, send the plugin files over the fleet transport and write them to `<plugin_root>/<id>/`. Run `npm ci` and the package's `check` script (or `typecheck` when it has no `check`) on the host. A failure stops that plugin on that host.
-2. **Install on the daemon.** Only for IDs in `install`. Read the running daemon's version with `paseo daemon status --json` (`daemonVersion`) on the host, not the CLI version, and require it to satisfy the plugin's `paseo` pin from the manifest; a daemon outside the pin is a blocker, not a reason to edit the pin. Raise a pin only in a published package change after live verification against the new Paseo version. Read the root `pluginsEnabled` in the daemon's `<PASEO_HOME>/config.json`; missing means `false`. If it is not `true`, stop and follow the `paseo-plugin` skill: the user must explicitly allow trusted plugins on that daemon before anything is enabled. Otherwise run `paseo plugin install <plugin_root>/<id>` on the host, or `paseo plugin reload <id>` when it is already installed from that directory.
-3. **Confirm.** Require `paseo plugin ls` on the host to report the plugin `running` and enabled, and read `paseo plugin logs <id>` for load errors.
+Pin ordinary local checkout HEAD once. Read MANIFEST.json (schema_version 3, hash_basis git-blob) and selected published files at same commit via one git cat-file --batch for blobs. Verify bytes and SHA256 **before** destination checks. Checkout-less recipients must reverify before writing. Private [overlay](fleet/README.md#private-skills) skills/<name>/ installs identically; published-name collision stops run. Never commit overlay.
 
-The plugins step (`scripts/plugins_sync.py`) implements these steps. Per staged directory, the host's `loadout/plugins-sync.json` (in the config directory from Fleet) records the source last checked with its result, and separately the source the daemon was last confirmed running.
+## Destinations
 
-- It skips `npm ci` and the check only when staged source is unchanged, `node_modules` exists, and a passed check is recorded for that source.
-- A passed check is not an activation: an installed plugin is reloaded unless the record shows the daemon confirmed running this exact source. Before it installs or reloads, the step records the reload as owed and clears that only once the plugin is confirmed running, so a failed reload, a daemon gate, or a lost connection leaves it owed for the next run, reported as `reloaded (reload owed: <why>)`. A host with no activation recorded reloads each installed plugin once, since `paseo plugin ls` does not show which source a daemon loaded.
-- Files never published there, such as `node_modules`, are left alone.
-- `--dry-run` shows the checks that would run again and the files that would be removed. It reports `blocked` when a daemon gate fails or a plugin is installed from another directory.
+Flatten skills/<category>/<name>/ under skills/<name>/ in CODEX_HOME (default ~/.codex), ~/.claude and configured official Pi provider's <runtime-root>/agent. Client present if binary or skills root exists. Pi generated settings point there; per-agent homes copy AGENTS.md. Skills stage installs global instructions only from fleet, never credentials, model settings or other client config. Install `scripts/bin/` and [private fleet helpers](fleet/README.md#helpers-in-bin) (`common/` and host OS) flat into `~/.local/bin`. Private names win.
 
-A plugin installed from another directory (for example after changing `plugin_root`) is reported `blocked: installed from <path>`. Move it by hand: `paseo plugin remove` deletes `<PASEO_HOME>/plugin-settings/<id>`, which holds the plugin's arming. After removal, sync, then run `paseo plugin reload <id>`.
-
-## Paseo provider pickers
-
-For hosts whose `sync` includes `providers`, the providers step (`scripts/paseo_providers.py`) merges the pinned provider rows in `<fleet>/paseo-providers.json` into `<PASEO_HOME>/config.json` (default `~/.paseo/config.json`), then reloads that daemon. It keeps every other provider and host-local field and checks that the picker labels read back exactly as pinned. Optional `launch` settings route only Paseo-launched Claude Code and Codex (see [paseo-providers.json](fleet/README.md#paseo-providersjson)).
-
-- The source host runs locally. `ssh` hosts run the merge and reload over SSH, or reload over their `paseo_offer` when set. Inherited Paseo variables (`PASEO_HOST`, `PASEO_HOME`, `PASEO_AGENT_ID`, `PASEO_AGENT_CWD`) are removed from every call, so a host's write and reload address its own daemon at its `paseo_home` (or the default home); an offer reload adds only that host's own offer as `PASEO_HOST`.
-- The merge program travels gzip and base64 encoded in a SHA256-verified envelope on stdin. Hosts need `node`. A dry run does not change configuration or reload.
-- Each host reports the write and the reload on separate lines. A reload can time out after a successful write; report that as a reload failure, not a failed write, and do not undo the write.
-- The next run retries an owed reload even when the config is unchanged, reported as `reload (owed since <stamp>)`; a retry that fails again is `FAILED`, and `--dry-run` shows it as `would update`. With an unchanged write and no reload owed, a reload failure is only a warning and the host stays `same`.
-- Never put the catalog, router URLs, or offers in this repository.
-
-Pi providers use the same fleet rows, generated during this step; see [Pi surface on stock Paseo](fleet/README.md#pi-surface-on-stock-paseo). Install the pinned package with the reviewed host-specific apply script before syncing its runtime. The generated runtime ships `fleet-routing.mjs`. A provider model default does not select a provider in every UI client; each client selects Pi in its picker.
-
-## Client config
-
-For hosts whose `sync` includes `client-config`, the client-config step (`scripts/client_config.py`) writes only the managed Codex `config.toml` and Claude Code `settings.json` keys from `<fleet>/client-config.json`, and removes only the keys listed in `removeTop` and `removeEnv` (on a host with the `providers` scope, only once that host's current provider settings are written and reloaded; until then the host reports `held`). See [client-config.json](fleet/README.md#client-configjson). The source host runs locally and other hosts over SSH. A secret from `token_file` travels only on SSH stdin and is never printed. Report each client per host, the host-local `reportOnly` values, and the Claude Code version against `minVersion`.
-
-`client-config.json` may also declare Streamable HTTP `mcpServers` (see [Fleet MCP servers](fleet/README.md#fleet-mcp-servers)); every listed host needs both the `client-config` and `providers` scopes, and the providers step must install the launcher first. No MCP token value is put in any configuration, and during a rollout sync twice (providers, client-config, providers). Always dry-run both `providers` and `client-config` before an approved rollout.
+Unique lowercase hyphenated slash/<name>.md → Codex and Pi prompts/<name>.md on every OS. Codex /prompts:<name> deprecated; Pi /<name> after /reload; Claude /<skill-name> natively, no duplicate. wo has no separate prompt: Claude/Codex /wo, Pi /skill:wo.
 
 ## Skill installation and retirement
 
-The skills step (`scripts/skills_sync.py`) installs skills and global instructions.
+skills_sync.py skips exclude_skills and MAINTAINER_ONLY (published for CI, never installed). Leave unselected files. Only full runs retire obsolete files including former maintainer copies and vanished packages, then empty directories; never excluded packages or on --skills. Dry-run lists removals and keeps per client directory. Report retired Pi names in agent settings.overlay.json skillsExclude; launcher warns and skips unknowns, sync never writes agents/. Run available validators. Report packages, commits, destinations, written/current files, skipped clients and blockers.
 
-- It reads blobs from the commit it read the manifest from. It skips each host's `exclude_skills`.
+## Antigravity customizations
 
-**Retirement.** Full runs consider skills no longer published or in the overlay, except those in the host’s `exclude_skills`. A run narrowed with `--skills` retires nothing. `--dry-run` lists what would be retired and kept.
+Only antigravity_customizations: true and full skills run: native ~/.gemini/config/plugins/loadout/ (Windows user profile), all selected skills, private references/local.md and rules/AGENTS.md. No personal hooks/customizations. Discovery defaults on; refuse disabled plugin, foreign directory or edits. Write marker last; never change settings or register policy.
 
-- On a full run, removals include obsolete skill files and directories left empty. A narrowed run and an excluded package retire no file. Each host prints the full list per client skill directory, so `--dry-run` shows every file a full run would remove.
-- Maintainer-only files are published, so CI runs them, but never installed: `MAINTAINER_ONLY` in `scripts/skills_sync.py` lists `orchestrate/scripts/validate-opn.py`, `orchestrate/scripts/test_validate_opn.py` and `orchestrate/scripts/validate-opc.mjs`. Copies an earlier sync installed retire as above.
+For initial rollout, install compatible stock readers before changing the fleet. Hold launches externally. Back up the exact bundle and `loadout/global-sync.json` (including absence and modes) with concurrent sync stopped. Run `python3 scripts/skills_sync.py --host NAME --antigravity-only --dry-run`, then the same command without `--dry-run` for an approved pre-stage. This one-host exception needs no enabled provider, targets only the bundle and its ownership records, and does not push fleet files. Verify a plain enabled provider (stock command or absolute native executable followed only by `acp`), plugin settings and hashes before admitting a proof turn. Require first-turn rule and skill readback and a benign control before releasing the hold. To undo, with launches and sync still held, verify no intervening edits, restore both preimages or remove only newly created items, then verify hashes and permissions. Restore any provider change separately.
 
-- On a host with a configured Loadout Pi, a run that retires a skill also prints one line listing each Pi agent whose `<runtime-root>/agents/<agent id>/settings.overlay.json` names it in `skillsExclude`. It only reports: the Pi launcher skips an unknown `skillsExclude` name with a warning, and the sync never writes under `agents/`.
+## Paseo plugins
 
-Leave unselected files untouched.
+Trusted unsandboxed daemon code. Require separate host paseo or explicit user authorization for **each** step in plugins_sync.py:
 
-Write verified bytes and run the available package validators. Report selected packages, commit IDs, destinations, files written, files already current, skipped clients, and blockers. A host without its own checkout may receive verified bytes from another eligible checkout, but must reverify them before writing them.
+1. stage IDs: manifest plugins/plugin_files at plugins/<id>/ → <plugin_root>/<id>/. Run npm ci and package check (fallback typecheck) there. Stop failed plugin on that host. Skip checks only with unchanged source, node_modules present and recorded pass. Preserve unpublished files.
+2. install IDs only: check daemonVersion via `paseo daemon status --json`, never CLI version. Enforce manifest paseo pin; block mismatch, raise only via published change after live verification. Require root pluginsEnabled true in daemon config.json (missing false); otherwise stop, follow paseo-plugin and require explicit user permission. `paseo plugin install <plugin_root>/<id>` or `paseo plugin reload <id>` if installed there.
+3. Confirm enabled and running via paseo plugin ls and check paseo plugin logs <id> for load errors.
 
-## Fleet auto-update
+loadout/plugins-sync.json tracks checked source/result separately from confirmed activation. Reload unless exact source confirmed (including missing record); record owed before install/reload, clear only on confirmation. Retry owed next run. Dry-run shows checks/removals and blocks failed gates or another install directory. Move manually: paseo plugin remove deletes plugin-settings/<id> arming; after removal sync then reload.
 
-`scripts/auto-update/` holds one scheduled script per host (`update.sh` on macOS and Linux, `update.ps1` on Windows) that brings every stack tool to its latest stable release with one backup, a health check and one rollback. The sync never installs or schedules it. See `scripts/auto-update/README.md`.
+## Paseo provider pickers
 
-## Git maintenance
+paseo_providers.py merges pinned [provider rows](fleet/README.md#paseo-providersjson) into target config.json, preserving other providers/local fields. Reload via local/SSH or configured paseo_offer; verify exact picker labels. Dry run neither writes nor reloads. Optional launch routes only Paseo-launched Claude Code and Codex.
 
-`scripts/git-maintenance/` holds a gated weekly runner: per git checkout under the given folders it skips busy repos, checks fsck and every ref before and after `git gc` (reflogs and worktree records kept), and stops on any difference. A host scheduler starts it; the sync never installs or schedules it. See `scripts/git-maintenance/README.md`.
+Report write and reload separately. Never undo successful write on reload failure. Retry owed reload even unchanged (dry-run would update; repeated failure FAILED). Unchanged with nothing owed: reload failure warns, stays same.
+
+[Pi](fleet/README.md#pi-surface-on-stock-paseo) uses same rows. Install pinned package via reviewed host-specific apply script before runtime sync. Generated runtime includes fleet-routing.mjs; choose Pi in each client picker, model defaults insufficient.
+
+## Client config
+
+client_config.py writes only [managed keys](fleet/README.md#client-configjson) in Codex config.toml and Claude settings.json, removes only removeTop/removeEnv. With providers scope hold only routing removals (report held), not other managed writes, until current providers are written and reloaded. token_file secret over SSH stdin only, never print. Report each client per host, local reportOnly values and Claude version versus minVersion.
+
+[Streamable HTTP MCP](fleet/README.md#fleet-mcp-servers): require both scopes per listed host, launcher from providers first, no tokens in config. Dry-run both before approved rollout; sync twice (providers, client-config, providers).
+
+## Scheduled maintenance
+
+Sync never installs or schedules [stable updates](scripts/auto-update/README.md) (one backup, health check, one rollback) or [weekly Git maintenance](scripts/git-maintenance/README.md) (skip busy repos, fsck and compare all refs before/after gc, preserve reflogs/worktrees, stop on differences).
 
 ## Publishing a package change
 
-This covers skills and plugins. Commit package content first. Generate the manifest from that committed tree, then commit the manifest separately. The manifest records no commit ID and no totals, so pull requests that change different files merge without a manifest conflict. Verify that the complete active `skills/` and `plugins/` trees match manifest paths, byte counts, and SHA256 values. Review the diff before publishing. The public repository has its own clean history; do not import another repository's history or machine-local state.
+Commit skills/plugins first. Generate manifest from that commit, commit separately. Verify all active paths, bytes and SHA256 in both trees; review diff before publishing. Never import foreign history or local state.
