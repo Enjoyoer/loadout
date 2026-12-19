@@ -2,8 +2,12 @@
 
 One script per host, started by the host's scheduler, brings every stack tool to its latest stable release. For each
 tool it compares the installed version with the latest, keeps the replaced version as the one backup, upgrades, checks
-health, and on a failed check rolls back once. It sends the owning PM one line per failure, rollback or blocked
-version, and nothing on success. A version that failed is not tried again; the next release is.
+health, and on a failed check rolls back once. It alerts the owning PM immediately on failed updates, failed rollbacks or lost access.
+Skips, holds and staging deferrals go to the log with versions and diagnostics. Each completed sweep
+replaces its own list in `skips.d`, separate from the full tool run and split by scope for WinGet.
+At the end of a run, the sorted union of package IDs and reasons goes to the host outbox as one line
+only if nonempty and different from the last summary, at most once per 24 hours. The file
+`skip-summary` stores that set and its modification time records when it was queued. A version that failed is not tried again; the next release is.
 
 Except for a single manager or Homebrew formula selector, each run then reloads (`paseo agent reload`) each idle agent on this host whose CLI (Claude Code, Codex, Pi,
 Antigravity) changed after the agent last started: daemon start, agent creation, or this script's last reload of it.
@@ -42,21 +46,31 @@ weekdays 08:00 to 09:30 America/New_York.
 A full run includes `homebrew` (macOS), `winget` and `msys2` (Windows), or `apt` and `snap` (Linux, if installed).
 Use those selectors alone for a manager-only inventory (`plan`) or sweep (`run`). Plans show candidates,
 not a promise to install. Each manager has its own six-hour `<manager>.check` start stamp under the same
-lock, STOP and fleet switch as the 15-minute run. Sweeps skip the weekday restart window above. They
+lock, STOP and fleet switch as the 15-minute run. Below 10% free on the system volume, each manager
+skips its sweep without advancing the stamp and logs the free percentage and summarizes the low-disk hold. Sweeps skip the weekday restart window above. They
 record `<kind>.<package>.prior` before changing a package and leave running applications for a later sweep.
 No application launch for verification, forced exit of pre-existing apps or automatic reboot. Windows
 stops new post-install relaunches as described below. The SSH exception can interrupt sessions.
 Process matching is best effort, not an installer sandbox.
 
 - **Homebrew:** unpinned formulae (including ripgrep and fd) use the previous-keg transaction below,
-  linkage and a same-name binary's `--version` when supported before upgrade. Defer multi-package plans so
-  dependencies get their own checks. Skip version decreases and runtime dependencies recorded in the installed
+  `brew list --versions`, active keg, receipt and `brew linkage --test`, not a guessed executable.
+  Failed steps log their last stderr line, including linkage diagnostics. Defer multi-package plans and bottles
+  whose runtime dependencies need to move back to a published series. A lower formula version is eligible
+  only when Homebrew raised `version_scheme` since the installed receipt and confirms that exact target.
+  After a successful sweep under the lock, run only the cache phase of `brew cleanup --prune=all` and log
+  GiB freed. This clears downloads without cleaning kegs or running autoremove. Skip dependencies in the installed
   receipts of held, pinned or separately managed kegs. Casks include auto-updaters via `--greedy-auto-updates`, not unversioned
   latest releases. Only idle single-app bundles with simple artifacts use `--no-quit`; save the app and
   Caskroom metadata and verify bundle version and signature. Complex installers need review.
-- **WinGet:** `upgrade --all` has no exclusion flag. Enumerate the winget source once and run silent,
+- **WinGet:** `upgrade --all` has no exclusion flag. Use Installed Scope from the detailed inventory: the
+  elevated task handles machine installs and the Limited task handles user installs, with independent
+  six-hour stamps. Bind upgrade, verification and rollback to that scope. Defer ambiguous scope and
+  hold self-updating Edge, Chrome, Zoom and Fusion. Run silent,
   noninteractive exact-ID upgrades with both agreement flags and no dependency expansion. No unknown
-  versions. Skip missing installation directories and defer if a process image or loaded module is under
+  versions. For a missing location, look for one uninstall entry across machine and user registry views
+  by product code or, without a code, exact display name. Use its install directory or an existing local
+  uninstaller's parent. Skip unknown or shared roots and defer if a process image or loaded module is under
   the installation directory. Stage shared runtimes (Visual C++, .NET, Windows App Runtime) and reboot
   results for review. Stop pre-install commands after 90 seconds; alert but never kill an installer after
   ten minutes. Require the exact ID to be installed with no applicable upgrade remaining, not an exact
@@ -66,7 +80,7 @@ Process matching is best effort, not an installer sandbox.
   report the pin if unavailable or unverified. This does not update the Paseo daemon.
   Python 3.13, 3.14 and Python Launcher take only same-minor patches and wait for interpreters to exit.
   When WinGet omits the directory, use an unambiguous PythonCore InstallPath from HKLM/HKCU or the
-  installed `py.exe` launcher path. Alert once after four consecutive busy sweeps; smoke-test interpreters
+  installed `py.exe` launcher path. Summarize after four consecutive busy sweeps; smoke-test interpreters
   with `import ssl, sqlite3`.
   Fusion, Oracle JDK and Android Studio (explicitly targeted) also wait while in use.
 - **Microsoft.OpenSSH.Preview:** automatic exception to the idle and rollback rules. Live sessions and
@@ -96,10 +110,10 @@ Never sweep the following. These exclusions also apply where a tool has a separa
 - CLIProxyAPI, bridges, tunnels, other OpenSSH packages, Chrome Remote Desktop, Tailscale and RustDesk: protect remote access.
   Node, Bun and Python outside the Windows patch paths above: live runtimes. Paseo on Linux: CLI/daemon owner.
 - Docker Desktop on macOS and virtualization on Windows (including WSL): system policy. AmneziaVPN: VPN owner.
-- Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): alert only.
+- Hardware and drivers (iCUE, G HUB, FanControl, PawnIO, OpenRGB, PhysX, GPU drivers, PowerPanel): hold for review.
   Games, launchers and anti-cheat (Roblox, RSI, Modrinth, Special K, BetterGI): skip.
 - Sign-in, licence clicks, elevation, restart requirements and unapproved explicit-target installers: stage for review
-  in the deduplicated Config outbox, not unattended interaction. Linux kernel and firmware changes stay
+  in the daily skip summary, not unattended interaction. Linux kernel and firmware changes stay
   with system maintenance.
 
 ### Guarded updates
@@ -267,10 +281,12 @@ $settings.MultipleInstances = (New-ScheduledTaskSettingsSet -MultipleInstances I
 Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $action -Trigger $t -Settings $settings
 ```
 
-Keep the main principal, working directory, script arguments and environment assignments. On MSYS2 hosts the operator also registers a separate
+Keep the main principal, working directory, script arguments and environment assignments. On hosts with user-scope WinGet packages or MSYS2, also register a separate
 **standard-user** task from the installed updater directory. Use the same interactive account and user
 environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
-the standard task still respects the six-hour stamp; a missing prior archive is fetched with its signature from repo.msys2.org; if still missing, non-core packages update without rollback (alert only on failure) and pacman, bash, msys2-runtime, gnupg and their dependencies wait with one alert. A failed update rolls back what it can and alerts with any packages still changed.
+the standard task's existing `run msys2` action includes user-scope WinGet even without MSYS2 installed.
+Pacman needs a signed prior archive (cache or repo.msys2.org) for pacman, bash, msys2-runtime, gnupg and their
+dependencies; other packages without one update without rollback and alert only on failure.
 
 ```powershell
 $script = (Resolve-Path -LiteralPath .\update.ps1).Path
@@ -299,7 +315,7 @@ rollback. Stage installers requiring interaction; never retry in interactive mod
 Before upgrade or rollback, inspect the exact WinGet version. Download executable installers for PE
 inspection. Stage console or unrecognized installers and self-installers (TaskSlinger or manifests with
 `--internal-install`) for review. Portable binaries are copied, not run. After an idle package's installer
-exits, stop and report new processes in its installation directory in the updater's interactive session.
+exits, stop and log new processes in its installation directory in the updater's interactive session.
 Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
 and after its existing service delay, preserving pre-existing roles and the server.
 
