@@ -104,8 +104,8 @@
       "path": "skills/orchestration/orchestrate/SKILL.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4943,
-      "sha256": "2bf6309386e9dba3288b107a33df508f8d714c51cb505c8681c0e148a473b9ac"
+      "bytes": 4989,
+      "sha256": "228591bf3570dd7522be8a8e70f061b3d9c49b03cee2f89a1bf03cc74137539c"
     },
     {
       "path": "skills/orchestration/orchestrate/agents/openai.yaml",
@@ -118,8 +118,8 @@
       "path": "skills/orchestration/orchestrate/delivery-code.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 4001,
-      "sha256": "9e01d4c001a038ef4674f8f5b49a07f7d9c90ee04576d93a824aefe32f6af823"
+      "bytes": 4031,
+      "sha256": "1cd801d9cb12bf5d3500c0a1893dcca299a7891d8f23a4e6a225437ca4e21ebb"
     },
     {
       "path": "skills/orchestration/orchestrate/delivery-noncode.md",

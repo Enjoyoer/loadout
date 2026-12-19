@@ -38,7 +38,7 @@ Verify agent/workspace identity, path, branch, commits, base ancestry, and exact
 
 ## 6. Verify
 
-Independently check required behavior and final committed deliverable bytes using the execution mechanics. [Review rules](references/web-reviewer.md#review-rules "branch:review") bind every review. Security-sensitive diffs review on `review-security`. A small PR (not security-sensitive, changing no live system, and under about 50 changed lines) gets no review agent unless the user asks: the Worker's own checks and the PM's readback cover it. Unrun platform or browser checks remain unverified.
+Independently check required behavior and final committed deliverable bytes using the execution mechanics. [Review rules](references/web-reviewer.md#review-rules "branch:review") bind every review. Independent review is required for security, secrets, money, outward sends, shared services or irreversible changes (security on `review-security`). Other reversible changes merge on the Worker's live check and PM readback; run the simplifier after incidents or a manifest growth trigger. Unrun platform checks remain unverified.
 
 ## 7. Merge and cleanup
 
