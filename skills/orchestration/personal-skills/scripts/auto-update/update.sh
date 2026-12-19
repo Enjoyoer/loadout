@@ -281,6 +281,9 @@ sign() {
 }
 brewup() { [[ -e $S/brew-updated ]] || { brew update -q && touch "$S/brew-updated"; }; }
 
+rollout() { node "$(dirname "${BASH_SOURCE[0]}")/rollout.mjs" "$@"; }
+turns() { rollout gate "$(readlink "$PS")" "$ST"; }
+
 # update FN LABEL SERVICE: FN_cur prints the installed version (nothing: not on this host), FN_new the latest stable,
 # FN_stage prepares it without touching the live install, FN_apply backs up and switches, FN_ok checks health and
 # FN_back restores the backup. SERVICE=1 restarts a shared service, never weekdays 08:00-09:30 ET.
@@ -289,7 +292,8 @@ update() {
   [[ $ONLY == "  " || $ONLY == *" $f "* || $ONLY == *" $t "* ]] || return 0
   cur=$("${f}_cur" 2>/dev/null); [[ -n $cur ]] || return 0
   if [[ $f == node ]]; then NODE_VERSION=$cur; fi
-  if [[ -n ${sweeping:-} ]]; then new=$target; else new=$("${f}_new" 2>/dev/null); fi
+  if [[ $ONLY == *' rollback-only '* ]]; then new=rollback-only
+  elif [[ -n ${sweeping:-} ]]; then new=$target; else new=$("${f}_new" 2>/dev/null); fi
   if [[ $f == brew || $f == cask ]]; then
     [[ $F != rbw && -n $new && $new != "$cur" ]] || return 0
     if ! newer "${new%%,*}" "${cur%%,*}"; then
@@ -297,8 +301,37 @@ update() {
       if [[ $MODE == run ]]; then log "$t installed $cur no longer published; moving to current $new"; fi
     fi
   fi
-  if [[ $MODE == plan ]]; then printf '%-14s %-14s %s\n' "$t" "$cur" "${new:-?}"; return 0; fi
+  local shared= decision= budget=300 prior
+  if [[ $MODE == plan ]]; then
+    case $f in paseo|pi|codex|claude) decision=" ($(rollout plan "$f" "$cur" "$new" || echo 'cannot read rollout state'))" ;; esac
+    printf '%-14s %-14s %s%s\n' "$t" "$cur" "${new:-?}" "$decision"; return 0
+  fi
   log "$t installed=$cur latest=${new:-?}"
+  case $f in
+    paseo|pi|codex|claude)
+      shared=1
+      decision=$(rollout decide "$f" "$cur" "$new" 2>>"$LOG") || { skip "$t" 'cannot read rollout state'; return; }
+      case $decision in
+        back\ *)
+          prior=${decision#back }
+          if [[ $f == paseo ]]; then step pswitch "$PSR" "$(proot "$prior" "$cur")"
+          else step "${f}_back" "$prior" "$cur"; fi
+          local status=$?
+          if [[ $status == 0 ]]; then step "${f}_ok" "$prior"; status=$?; fi
+          if [[ $status == 0 ]]; then log "$t $cur withdrawn; restored $prior"
+          else say "$t $cur rollback to $prior FAILED"; fi
+          return ;;
+        current) return ;;
+        apply\ *) budget=${decision#apply } ;;
+        *) skip "$t" "rollout: $decision"; return ;;
+      esac
+      if [[ $cur == "$new" ]]; then
+        step turns; local status=$?
+        if [[ $status == 0 ]]; then step rollout pass "$f" "$new" "$cur"
+        else step rollout fail "$f" "$new"; say "$t $new failed rollout gates"; fi
+        return
+      fi ;;
+  esac
   if [[ -z $new ]] || [[ $new == "$cur" ]] || { [[ $f != brew && -z ${sweeping:-} ]] && ! newer "$new" "$cur"; }; then return 0; fi
   if [[ $f == brew && $F != node ]]; then
     local reason
@@ -385,13 +418,19 @@ apply_update() {
   fi
   if [[ -n $candidate && -e $candidate && ! -L $candidate ]]; then candidate_id=$(identity "$candidate") || candidate_id=; fi
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
+  if [[ $rc == 0 && $shared ]]; then step turns; rc=$?; fi
   if [[ $rc == 0 ]]; then
     step commit_stage "$cur" "$new"; rc=$?
     if [[ $rc != 0 ]]; then
       if [[ -n ${sweeping:-} ]]; then sweep_failed=1; fi
       say "$t updated but retention failed"
     fi
-    log "$t $cur -> $new ok"; [[ $f == tailscale ]] && ts_running alert; return 0
+    if [[ $shared && $rc == 0 ]]; then
+      step rollout pass "$f" "$new" "$cur"; rc=$?
+    else rc=0; fi
+    if [[ $rc == 0 ]]; then
+      log "$t $cur -> $new ok"; [[ $f == tailscale ]] && ts_running alert; return 0
+    fi
   fi
   if [[ -n ${sweeping:-} ]]; then sweep_failed=1; fi
   echo "$t $new" >> "$ST/failed"; local why; why=$(tail -1 "$LOG" | cut -c1-160)
@@ -407,6 +446,7 @@ apply_update() {
     say "$t $new failed ($why); rolled back to $cur"
   else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
   if [[ $f == paseo && $rc != 0 ]]; then step paseo_start "$PSR"; fi
+  if [[ $shared ]]; then step rollout fail "$f" "$new"; if [[ $? != 0 ]]; then say "$t $new failure broadcast incomplete"; fi; fi
   if [[ $f == tailscale ]]; then ts_running alert; fi
 }
 
@@ -754,7 +794,7 @@ PSR=$(readlink "$PS" 2>/dev/null); PSR=${PSR%%/node_modules/*}
 P() { timeout 90 node "$1/node_modules/@getpaseo/cli/bin/paseo" "${@:2}"; }
 proot() { if [[ $PSR == *"$2"* ]]; then echo "${PSR//$2/$1}"; else echo "${PSR//${2//./}/${1//./}}"; fi; }  # proot NEW CUR
 ptop() { local p=$1; while [[ ${p##*/} != paseo-* && $p == */* ]]; do p=${p%/*}; done; echo "$p"; }
-paseo_cur() { [[ -L $PS ]] && P "$PSR" daemon status --json | json 'j.daemonVersion'; }
+paseo_cur() { [[ -L $PS ]] && P "$PSR" --version; }
 paseo_new() { npm view @getpaseo/cli version; }
 paseo_stage() {
   local n; n=$(proot "$2" "$1")
@@ -769,7 +809,7 @@ paseo_ready() {
   local tool version
   if [[ -e $ST/failed ]]; then
     while read -r tool version; do
-      if [[ $tool == paseo ]] && newer "$version" "$1"; then skip paseo "unresolved failure $version"; return 1; fi
+      if [[ $tool == paseo ]] && newer "$version" "$1" && ! newer "$new" "$version"; then skip paseo "unresolved failure $version"; return 1; fi
     done < "$ST/failed" || return 1
   fi
   sweep_space paseo "$PSR" || {
@@ -778,8 +818,9 @@ paseo_ready() {
   }
 }
 paseo_start() {
+  date +%s > "$K/start"
   if systemctl --user cat paseo-daemon >/dev/null 2>&1; then systemctl --user start paseo-daemon
-  else node "$1/node_modules/@getpaseo/cli/bin/paseo" daemon start --timeout 300; fi
+  else node "$1/node_modules/@getpaseo/cli/bin/paseo" daemon start --timeout "$budget"; fi
 }
 paseo_stopped() { ! curl -fsS -m 2 -o /dev/null http://127.0.0.1:6767/api/health 2>/dev/null; }
 pswitch() {  # pswitch FROM TO (install folders)
@@ -824,17 +865,18 @@ paseo_turn() (
 paseo_probes() { paseo_turn "$1" gpt-6.3-astra && paseo_turn "$1" claude-sonnet-5-5; }
 paseo_ok() {
   local r i v; r=$(readlink "$PS"); r=${r%%/node_modules/*}
-  local deadline=$((SECONDS + 300))  # systemd can return before readiness; Pi models may take longer
+  local startup=$(( $(cat "$K/start") + budget )) deadline=$((SECONDS + 300)) ready=
   for i in $(seq 60); do
     v=$(P "$r" daemon status --json | json "j.connectedDaemon==='reachable'&&j.daemonVersion" || true)
+    if [[ -z $ready ]]; then
+      (( $(date +%s) <= startup )) || return 1
+      if [[ $v == "$1" ]]; then ready=1; fi
+    fi
     [[ $v == "$1" ]] && [[ $(P "$r" provider models pi --json | json 'j.length') -gt 0 ]] && break
     (( SECONDS >= deadline )) && break; sleep 10
   done
   [[ $(P "$r" daemon status --json | json 'j.daemonVersion') == "$1" ]] || return 1; sleep 30
   [[ $(P "$r" plugin ls --json | json 'j.filter(p=>p.status==="running").length') -ge $(cat "$B/paseo-plugins") ]] || return 1
-  if [[ $r != "$PSR" ]]; then
-    paseo_probes "$r"
-  fi
 }
 paseo_back() { pswitch "$(proot "$2" "$1")" "$PSR"; }
 
