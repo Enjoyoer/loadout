@@ -678,8 +678,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 159532,
-      "sha256": "572bcafcbf11a46dd1c52ccfe5202f652a69fa1735fcbabf2ccff694674dbf54"
+      "bytes": 161831,
+      "sha256": "2ded3d1e4d76b6ec136aa9b9c8bdf085aac971619f4aa656d865aeecaeb47280"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
@@ -4052,14 +4052,14 @@
     {
       "path": "plugins/usage-limit-auto-resume/README.md",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 53572,
-      "sha256": "6b6916989defa654ee09545680720cb7195e85a5bbd0ec5f1fe7e03c44a9a6d0"
+      "bytes": 53925,
+      "sha256": "6829a4db999ad11d26442cff2935b58e9af96cf8c79fc1ad2363afe3edfbff91"
     },
     {
       "path": "plugins/usage-limit-auto-resume/index.server.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 119320,
-      "sha256": "87685ed8a3f5adb36f1ace43257e554e66dc382ae86411c28f422167aa14552c"
+      "bytes": 124326,
+      "sha256": "cbe107469ca6997299a9ab5a701b192a1b80f039030eac8c9cb7cd5ff437e862"
     },
     {
       "path": "plugins/usage-limit-auto-resume/package-lock.json",
@@ -4082,8 +4082,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/alert.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 16904,
-      "sha256": "67640db83a85d0258fb1e1fd788f2d500398d26d8c4f1b8d38b1beab6f8d1220"
+      "bytes": 17922,
+      "sha256": "06f6d52ac83654d164e9cf893b939e0f6e7375fcc07833563adefcf7b5120169"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/config.ts",
@@ -4196,8 +4196,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/weekly-stop.ts",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 5046,
-      "sha256": "deb28be35c3b82b4b7bc5397205bb8e9b7b4ee6e76db1706ce1ec9c9d5fe953f"
+      "bytes": 5095,
+      "sha256": "83e8366ea6741efa7b497404eecd1be80802f1e5d0949412bba2ab4b5c4487db"
     },
     {
       "path": "plugins/usage-limit-auto-resume/test/acquire-race.test.ts",
