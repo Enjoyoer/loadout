@@ -89,7 +89,7 @@ Process matching is best effort, not an installer sandbox.
   Explicit targeting is allowed for Fusion, Oracle JDK and Android Studio. For these, AutoHotkey and
   Python Launcher, stage busy IDs by scope instead of reporting them as skips. The first scheduled run
   in a new logon session retries them before other tools, bypassing jitter and the normal sweep interval.
-  Space retry attempts at least 30 minutes apart. A failed retry does not stop other tool updates.
+  Retry once per logon. A failed retry stops the run because an installer may still be running.
   Re-read inventory, scope, current target and busy state; never execute a command from the queue.
   Logon does not guarantee ordering ahead of startup apps. If an app wins the race, leave it running
   and requeue. Normal idle sweeps still apply. Plans show both scopes before installer review.
@@ -272,10 +272,12 @@ if ($action.Execute -like '*conhost.exe' -and $psArgs -match '^--headless powers
 } elseif ((Split-Path -Leaf $action.Execute) -ne 'powershell.exe') { throw 'Review custom task wrapper' }
 $action.Execute = 'C:\Windows\System32\conhost.exe'
 $action.Arguments = '--headless powershell.exe -NonInteractive ' + ($psArgs -replace '^-NonInteractive +','')
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $task.Principal.UserId
+$logon.Delay = 'PT1M'
 $t = @(
   New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
   New-ScheduledTaskTrigger -AtStartup
-  New-ScheduledTaskTrigger -AtLogOn -User $task.Principal.UserId
+  $logon
 )
 $channel = 'Microsoft-Windows-NetworkProfile/Operational'
 $logInfo = Get-WinEvent -ListLog $channel -ErrorAction SilentlyContinue
@@ -333,8 +335,8 @@ exits, stop and log new processes in its installation directory in the updater's
 Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
 and after its existing service delay, preserving pre-existing roles and the server.
 
-On logon retries, restrict relaunch cleanup to updater descendants and processes whose immediate
-parent is no longer in the process snapshot. This preserves unrelated launches with a live parent.
+Delay both logon triggers by one minute so startup apps can start before the busy check.
+Apps already running at that check are staged again.
 Cleanup cannot prevent an initial flash or distinguish a manual launch during installation. It can miss
 late launches or processes outside the installation directory. Check vendor installers that ignore silent
 flags, start apps or trigger OS prompts, Cursor's downloaded script, CLI self-updates, npm and pacman

@@ -503,10 +503,8 @@ if ($Mode -eq 'run') {
     if ($logon -notmatch '^S-1-5-5-\d+-\d+$') { Log 'unknown session; skipping logon retry'; $logon = $null }
     elseif (Test-Path $queue) {
       $pendingIds = @([IO.File]::ReadAllLines($queue))
-      $attempt = "$queue.attempt"
-      if ($pendingIds.Count -gt 1 -and $pendingIds[0] -ne $logon -and -not ((Test-Path $attempt) -and (Recent $attempt 1800))) {
+      if ($pendingIds.Count -gt 1 -and $pendingIds[0] -ne $logon) {
         $retryIds = @($pendingIds[1..($pendingIds.Count-1)])
-        [IO.File]::WriteAllText($attempt,'')
       }
     }
   }
@@ -857,17 +855,7 @@ function Stop-Relaunch($rows,$since,$key) {
     } catch { Once "relaunch error $key" "$key could not stop post-install relaunch: $_" }
   }
 }
-function Owned($row,$procs) {
-  $p = $row.ParentProcessId
-  if (-not ($procs | Where-Object ProcessId -eq $p)) { return $true }
-  for ($i = 0; $p -and $i -lt 16; $i++) {
-    if ($p -eq $PID) { return $true }
-    $up = $procs | Where-Object ProcessId -eq $p | Select-Object -First 1
-    $p = if ($up) { $up.ParentProcessId } else { 0 }
-  }
-  $false
-}
-function Winget-Apply($options,$dir,$key,[bool]$ownedOnly) {
+function Winget-Apply($options,$dir,$key) {
   $prefix = $dir.TrimEnd('\') + '\'
   $since = [datetime]::UtcNow
   $failure = $null
@@ -876,10 +864,8 @@ function Winget-Apply($options,$dir,$key,[bool]$ownedOnly) {
     $failure = $_
   }
   try {
-    $procs = @(Get-CimInstance Win32_Process)
-    $rows = $procs | Where-Object {
-      $_.ExecutablePath -and ($_.ExecutablePath.StartsWith($prefix,'OrdinalIgnoreCase') -or $_.ExecutablePath -eq $dir) -and
-        (-not $ownedOnly -or (Owned $_ $procs))
+    $rows = Get-CimInstance Win32_Process | Where-Object {
+      $_.ExecutablePath -and ($_.ExecutablePath.StartsWith($prefix,'OrdinalIgnoreCase') -or $_.ExecutablePath -eq $dir)
     }
     Stop-Relaunch $rows $since $key
   } catch { Once "relaunch error $key" "$key cannot check post-install relaunch: $_" }
@@ -1349,7 +1335,7 @@ function Winget-Sweep([string[]]$retry = @()) {
     catch { Skip-Package "$id $new" "busy check failed: $_" 'busy check failed'; continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
-      Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key ([bool]$retry.Count)
+      Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key
       Winget-Check $id $new $dir $false $scope; Log "$id $old -> $new ok"
     } catch {
       Log "$key failed: $_"
@@ -1366,7 +1352,7 @@ function Winget-Sweep([string[]]$retry = @()) {
           $review = Winget-Review $id $old $scope
           if ($review) { throw "rollback staged: $review" }
           if ((Winget-Busy $id) -or (In-Use $dir)) { throw 'busy' }
-          Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key ([bool]$retry.Count)
+          Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key
           Winget-Check $id $old $dir $true $scope
         }
         Say "$id $new failed; verified prior $old"
@@ -1439,7 +1425,10 @@ if ($Mode -eq 'run' -and (Elevated) -and (Test-Path "$sshRoot\pending.json")) {
   if (Test-Path "$sshRoot\pending.json") { exit 0 }
 }
 if ($Mode -eq 'run' -and $retryIds.Count) {
-  try { Winget-Sweep $retryIds } catch { Sweep-Failure WinGet $_ }
+  try { Winget-Sweep $retryIds } catch {
+    [IO.File]::WriteAllLines($queue,[string[]](@($logon) + $retryIds))
+    Sweep-Failure WinGet $_; Flush; exit 1
+  }
 }
 foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
