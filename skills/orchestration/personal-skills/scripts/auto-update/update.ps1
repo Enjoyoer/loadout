@@ -4,7 +4,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 plan|run [tool ...]
 # Tools: claude codex pi agy cursor mcporter node paseo rustdesk tailscale winget msys2. Run elevated except for msys2 (standard user).
 # Stop: create <state>\STOP, or make the fleet's auto-update\switch.json say anything but "apply": "allowed".
-# Optional env: UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
+# Optional env: UPDATE_HOST_ALIAS (host label in policy messages),
+# UPDATE_PM_HOST (ssh://<alias> of the PM's daemon), UPDATE_PM_PROJECT (default config),
 # UPDATE_PASEO_HOOK (a .ps1 run with the new Paseo install folder and version before the switch, for local patches).
 param([string]$Mode = 'plan', [Parameter(ValueFromRemainingArguments = $true)][string[]]$Only = @())
 Set-StrictMode -Version Latest
@@ -497,11 +498,16 @@ if ($Mode -eq 'run') {
   if (-not $Only.Count -or $Only -contains 'winget' -or ($Only -contains 'msys2' -and -not (Elevated))) {
     $scope = if (Elevated) { 'machine' } else { 'user' }
     $queue = "$St\winget.$scope.logon"
-    $logon = "$(X whoami.exe /logonid)".Trim()
-    if ($logon -notmatch '^S-1-5-5-\d+-\d+$') { throw 'unknown logon session' }
-    if (Test-Path $queue) {
+    $logon = $null
+    try { $logon = "$(X whoami.exe /logonid)".Trim() } catch { Log "logon lookup failed: $_" }
+    if ($logon -notmatch '^S-1-5-5-\d+-\d+$') { Log 'unknown session; skipping logon retry'; $logon = $null }
+    elseif (Test-Path $queue) {
       $pendingIds = @([IO.File]::ReadAllLines($queue))
-      if ($pendingIds.Count -gt 1 -and $pendingIds[0] -ne $logon) { $retryIds = @($pendingIds[1..($pendingIds.Count-1)]) }
+      $attempt = "$queue.attempt"
+      if ($pendingIds.Count -gt 1 -and $pendingIds[0] -ne $logon -and -not ((Test-Path $attempt) -and (Recent $attempt 1800))) {
+        $retryIds = @($pendingIds[1..($pendingIds.Count-1)])
+        [IO.File]::WriteAllText($attempt,'')
+      }
     }
   }
   if (-not $retryIds.Count) {
@@ -813,7 +819,17 @@ function Stop-Relaunch($rows,$since,$key) {
     } catch { Once "relaunch error $key" "$key could not stop post-install relaunch: $_" }
   }
 }
-function Winget-Apply($options,$dir,$key) {
+function Owned($row,$procs) {
+  $p = $row.ParentProcessId
+  if (-not ($procs | Where-Object ProcessId -eq $p)) { return $true }
+  for ($i = 0; $p -and $i -lt 16; $i++) {
+    if ($p -eq $PID) { return $true }
+    $up = $procs | Where-Object ProcessId -eq $p | Select-Object -First 1
+    $p = if ($up) { $up.ParentProcessId } else { 0 }
+  }
+  $false
+}
+function Winget-Apply($options,$dir,$key,[bool]$ownedOnly) {
   $prefix = $dir.TrimEnd('\') + '\'
   $since = [datetime]::UtcNow
   $failure = $null
@@ -822,8 +838,10 @@ function Winget-Apply($options,$dir,$key) {
     $failure = $_
   }
   try {
-    $rows = Get-CimInstance Win32_Process | Where-Object {
-      $_.ExecutablePath -and ($_.ExecutablePath.StartsWith($prefix,'OrdinalIgnoreCase') -or $_.ExecutablePath -eq $dir)
+    $procs = @(Get-CimInstance Win32_Process)
+    $rows = $procs | Where-Object {
+      $_.ExecutablePath -and ($_.ExecutablePath.StartsWith($prefix,'OrdinalIgnoreCase') -or $_.ExecutablePath -eq $dir) -and
+        (-not $ownedOnly -or (Owned $_ $procs))
     }
     Stop-Relaunch $rows $since $key
   } catch { Once "relaunch error $key" "$key cannot check post-install relaunch: $_" }
@@ -1131,7 +1149,12 @@ function Registry-Location($entry) {
   foreach ($dir in $paths) {
     if (-not $dir -or [IO.Path]::GetFullPath($dir) -ne $dir) { continue }
     foreach ($base in $bases) {
-      if ($base -and $dir.StartsWith("$base\",'OrdinalIgnoreCase')) { return $dir }
+      if (-not $base -or -not $dir.StartsWith("$base\",'OrdinalIgnoreCase')) { continue }
+      $under = '^"?' + [regex]::Escape($dir) + '(?:\\|"?$)'
+      foreach ($other in $all) {
+        if ($other.Name -ne $key.Name -and @($other.GetValue('InstallLocation'),$other.GetValue('DisplayIcon'),$other.GetValue('UninstallString')) -match $under) { return }
+      }
+      return $dir
     }
   }
 }
@@ -1288,7 +1311,7 @@ function Winget-Sweep([string[]]$retry = @()) {
     catch { Skip-Package "$id $new" "busy check failed: $_" 'busy check failed'; continue }
     Set-Content -LiteralPath "$St\winget.$id.prior" -Value $old
     try {
-      Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key
+      Winget-Apply (@('upgrade') + $options + @('--version',$new)) $dir $key ([bool]$retry.Count)
       Winget-Check $id $new $dir $false $scope; Log "$id $old -> $new ok"
     } catch {
       Log "$key failed: $_"
@@ -1305,7 +1328,7 @@ function Winget-Sweep([string[]]$retry = @()) {
           $review = Winget-Review $id $old $scope
           if ($review) { throw "rollback staged: $review" }
           if ((Winget-Busy $id) -or (In-Use $dir)) { throw 'busy' }
-          Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key
+          Winget-Apply (@('install') + $options + @('--version',$old,'--force')) $dir $key ([bool]$retry.Count)
           Winget-Check $id $old $dir $true $scope
         }
         Say "$id $new failed; verified prior $old"
@@ -1313,9 +1336,8 @@ function Winget-Sweep([string[]]$retry = @()) {
     }
   }
   if ($Mode -eq 'plan') { "Expected WinGet summary before installer review: $($skips.Count)"; return }
-  [IO.File]::WriteAllLines($queue,[string[]](@($logon) + $deferred.ToArray()))
+  if ($logon) { [IO.File]::WriteAllLines($queue,[string[]](@($logon) + $deferred.ToArray())) }
   if (-not $retry.Count) { Save-Skips "winget.$scope" }
-  elseif ($skips.Count) { Once "logon $($skips.Keys)" "WinGet logon retry blocked: $($skips.Keys)" }
 }
 
 function Update-One {
@@ -1379,7 +1401,7 @@ if ($Mode -eq 'run' -and (Elevated) -and (Test-Path "$sshRoot\pending.json")) {
   if (Test-Path "$sshRoot\pending.json") { exit 0 }
 }
 if ($Mode -eq 'run' -and $retryIds.Count) {
-  try { Winget-Sweep $retryIds } catch { Sweep-Failure WinGet $_; Flush; exit 1 }
+  try { Winget-Sweep $retryIds } catch { Sweep-Failure WinGet $_ }
 }
 foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }

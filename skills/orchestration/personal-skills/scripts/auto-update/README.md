@@ -89,6 +89,7 @@ Process matching is best effort, not an installer sandbox.
   Explicit targeting is allowed for Fusion, Oracle JDK and Android Studio. For these, AutoHotkey and
   Python Launcher, stage busy IDs by scope instead of reporting them as skips. The first scheduled run
   in a new logon session retries them before other tools, bypassing jitter and the normal sweep interval.
+  Space retry attempts at least 30 minutes apart. A failed retry does not stop other tool updates.
   Re-read inventory, scope, current target and busy state; never execute a command from the queue.
   Logon does not guarantee ordering ahead of startup apps. If an app wins the race, leave it running
   and requeue. Normal idle sweeps still apply. Plans show both scopes before installer review.
@@ -141,7 +142,8 @@ installed receipts from Homebrew's install plan. This is not a sandbox for arbit
 The CLIProxyAPI fork keeps its local catalog edits: rows the old version's catalog files had and the new ones lack are
 added back after the restart. A patch that no longer applies to a new tag reports once that the fork needs a rebase.
 
-Optional environment: `UPDATE_PM_HOST` (`ssh://<alias>` of the PM's daemon), `UPDATE_PM_PROJECT` (default `config`),
+Optional environment: `UPDATE_HOST_ALIAS` (host label in policy messages),
+`UPDATE_PM_HOST` (`ssh://<alias>` of the PM's daemon), `UPDATE_PM_PROJECT` (default `config`),
 `UPDATE_BREW`, `UPDATE_LOADOUT`, `UPDATE_CPA_PATCH`, `UPDATE_CPA_MODEL` (default `claude-opus-5-5`), and
 `UPDATE_PASEO_HOOK` (run with the new Paseo install folder and version before the switch, for local patches).
 
@@ -330,6 +332,8 @@ exits, stop and log new processes in its installation directory in the updater's
 Tailscale uses `TS_NOLAUNCH=1`. RustDesk checks for newly introduced main and tray roles immediately
 and after its existing service delay, preserving pre-existing roles and the server.
 
+On logon retries, restrict relaunch cleanup to updater descendants and processes whose immediate
+parent is no longer in the process snapshot. This preserves unrelated launches with a live parent.
 Cleanup cannot prevent an initial flash or distinguish a manual launch during installation. It can miss
 late launches or processes outside the installation directory. Check vendor installers that ignore silent
 flags, start apps or trigger OS prompts, Cursor's downloaded script, CLI self-updates, npm and pacman
