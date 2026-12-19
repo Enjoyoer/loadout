@@ -361,12 +361,13 @@ update() {
   fi
   if [[ $f == node ]]; then NODE_VERSION=$new; fi
   if [[ $f == paseo ]]; then
+    if ! step paseo_probes "$PSR"; then skip paseo 'Pi baseline failed'; return 0; fi
     paseo_ready "$cur" || return 0
     # Separate process group, nohup and no session FDs. Keep the lock if the updater dies.
     trap - EXIT
     set -m
     (
-      set +m; trap '' HUP
+      set +m; trap '' HUP INT TERM
       sh -c 'echo "$PPID"' > "$K/pid" || exit 1
       trap 'echo $$ > "$K/pid"' EXIT
       apply_update
@@ -377,6 +378,11 @@ update() {
 }
 apply_update() {
   step "${f}_apply" "$cur" "$new"; rc=$?
+  if [[ $f == paseo && $rc == 75 ]]; then
+    skip paseo 'stop unconfirmed'
+    step paseo_start "$PSR" || say 'Paseo: cannot confirm old daemon restart, needs a person'
+    return 0
+  fi
   if [[ -n $candidate && -e $candidate && ! -L $candidate ]]; then candidate_id=$(identity "$candidate") || candidate_id=; fi
   if [[ $rc == 0 ]]; then step "${f}_ok" "$new"; rc=$?; fi
   if [[ $rc == 0 ]]; then
@@ -400,7 +406,7 @@ apply_update() {
     step retire_candidate; if [[ $? != 0 ]]; then say "$t: failed install retained: $candidate"; fi
     say "$t $new failed ($why); rolled back to $cur"
   else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
-  if [[ $f == paseo && $rc != 0 ]]; then step node "$PSR/node_modules/@getpaseo/cli/bin/paseo" daemon start; fi
+  if [[ $f == paseo && $rc != 0 ]]; then step paseo_start "$PSR"; fi
   if [[ $f == tailscale ]]; then ts_running alert; fi
 }
 
@@ -766,16 +772,30 @@ paseo_ready() {
       if [[ $tool == paseo ]] && newer "$version" "$1"; then skip paseo "unresolved failure $version"; return 1; fi
     done < "$ST/failed" || return 1
   fi
-  sweep_space paseo "$PSR"
+  sweep_space paseo "$PSR" || {
+    if [[ $? == 1 ]]; then skip paseo 'cannot read free disk space'; fi
+    return 1
+  }
 }
+paseo_start() {
+  if systemctl --user cat paseo-daemon >/dev/null 2>&1; then systemctl --user start paseo-daemon
+  else node "$1/node_modules/@getpaseo/cli/bin/paseo" daemon start --timeout 300; fi
+}
+paseo_stopped() { ! curl -fsS -m 2 -o /dev/null http://127.0.0.1:6767/api/health 2>/dev/null; }
 pswitch() {  # pswitch FROM TO (install folders)
-  local u=paseo-daemon i; if systemctl --user cat "$u" >/dev/null 2>&1; then
-    systemctl --user stop "$u"; grep -lF "$1" "$HOME/.config/systemd/user/$u.service.d"/*.conf | xargs sed -i "s#$1#$2#g"; systemctl --user daemon-reload
-  else P "$1" daemon stop || true; for i in $(seq 30); do curl -fsS -m 2 -o /dev/null http://127.0.0.1:6767/api/health || break; sleep 3; done; fi
+  local u=paseo-daemon unit='' stopped=''
+  if systemctl --user cat "$u" >/dev/null 2>&1; then
+    unit=1; systemctl --user stop "$u" && stopped=1
+  else P "$1" daemon stop && stopped=1; fi
+  if [[ -z $stopped ]] || ! paseo_stopped; then
+    P "$1" daemon stop --force && paseo_stopped || return 75
+  fi
+  if [[ -n $unit ]]; then
+    grep -lF "$1" "$HOME/.config/systemd/user/$u.service.d"/*.conf | xargs sed -i "s#$1#$2#g"; systemctl --user daemon-reload
+  fi
   if [[ -w ${PS%/*} ]]; then relink "$2/node_modules/@getpaseo/cli/bin/paseo" "$PS"
   else sudo -n ln -sfn "$2/node_modules/@getpaseo/cli/bin/paseo" "$PS.new"; sudo -n mv -f "$PS.new" "$PS"; fi
-  if systemctl --user cat "$u" >/dev/null 2>&1; then systemctl --user start "$u"
-  else node "$2/node_modules/@getpaseo/cli/bin/paseo" daemon start --timeout 300; fi
+  paseo_start "$2"
 }
 paseo_apply() { pswitch "$PSR" "$(proot "$2" "$1")"; }
 paseo_turn() (
@@ -801,18 +821,19 @@ paseo_turn() (
   timeout -k 2 15 node "$cli" logs "$id" --json --filter text |
     json 'j.items.filter(x=>x.type==="assistant_message").at(-1)?.text.trim()==="OK"' | grep -x true >/dev/null
 )
+paseo_probes() { paseo_turn "$1" gpt-6.3-astra && paseo_turn "$1" claude-sonnet-5-5; }
 paseo_ok() {
   local r i v; r=$(readlink "$PS"); r=${r%%/node_modules/*}
   local deadline=$((SECONDS + 300))  # systemd can return before readiness; Pi models may take longer
   for i in $(seq 60); do
     v=$(P "$r" daemon status --json | json "j.connectedDaemon==='reachable'&&j.daemonVersion" || true)
     [[ $v == "$1" ]] && [[ $(P "$r" provider models pi --json | json 'j.length') -gt 0 ]] && break
-    [[ $v != "$1" ]] && (( SECONDS >= deadline )) && break; sleep 10
+    (( SECONDS >= deadline )) && break; sleep 10
   done
   [[ $(P "$r" daemon status --json | json 'j.daemonVersion') == "$1" ]] || return 1; sleep 30
   [[ $(P "$r" plugin ls --json | json 'j.filter(p=>p.status==="running").length') -ge $(cat "$B/paseo-plugins") ]] || return 1
   if [[ $r != "$PSR" ]]; then
-    paseo_turn "$r" gpt-6.3-astra && paseo_turn "$r" claude-sonnet-5-5
+    paseo_probes "$r"
   fi
 }
 paseo_back() { pswitch "$(proot "$2" "$1")" "$PSR"; }

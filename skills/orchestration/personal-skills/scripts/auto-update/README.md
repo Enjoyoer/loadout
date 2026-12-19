@@ -21,8 +21,11 @@ The scheduler starts `run` every 15 minutes and on startup or reconnect where su
 on the host lock. After locking, a full run skips if the previous full check started less than five minutes
 ago (`last-check`). Explicit tool selections bypass this debounce. A run waits a random 0 to 5 seconds before checking sources; plans do not wait.
 Shared services (`cpa`, `paseo`, `rustdesk`, `tailscale`) restart in the same run. On macOS and Linux they skip
-weekdays 08:00 to 09:30 America/New_York. Paseo also holds below 10% free on its install volume or while `failed` lists a newer Paseo than installed.
-Its detached switch allows 300 seconds for readiness. The candidate must also return `OK` through Pi on both fleet GPT and Claude routes (60 seconds per turn, probes deleted). Failure rolls back, retrying the old start if recovery fails.
+weekdays 08:00 to 09:30 America/New_York.
+
+On macOS and Linux, Paseo holds below 10% free on its install volume or while `<state>/failed` lists a newer Paseo than installed. Remove the `paseo <ver>` line to clear that failure hold.
+Both fleet GPT and Claude must return `OK` through Pi (60 seconds per turn, probes deleted). A failed baseline skips the switch; a failed candidate rolls back, retrying the old start if recovery fails.
+The detached switch allows 300 seconds for readiness and ignores HUP, INT and TERM. SIGKILL and OOM are not covered.
 
 | Tool | Latest | Backup and switch | Health |
 |---|---|---|---|
@@ -36,7 +39,7 @@ Its detached switch allows 300 seconds for readiness. The candidate must also re
 | Homebrew formulae (`UPDATE_BREW`, default `bun python@3.14`) | formulae.brew.sh | the previous keg | `brew linkage --test`; Python also imports ssl and sqlite3 |
 | Node | latest LTS, SHASUMS256 | `bin/node` and npm of the prefix in use (Windows: MSI, with the Paseo daemon stopped and started around it) | version, npm, native packages of the Paseo install load, Pi starts (Windows: daemon reachable) |
 | CLIProxyAPI fork (`UPDATE_CPA_PATCH`) | GitHub release; the tag plus the fork patch is built with Go | binary and catalog files; restart | version, every model served before, a tiny chat |
-| Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running |
+| Paseo | npm | install folder per version; link, systemd drop-in or task and npm shims; restart | reachable, version, Pi models, plugins running; GPT and Claude turns on macOS and Linux |
 | RustDesk | GitHub release, sha256 digest | app, `.deb` or installer of the replaced version; restart | version, service running |
 | Tailscale | pkgs.tailscale.com (macOS: the Homebrew formula's binaries in `/usr/local/bin`) | replaced `.deb`, MSI or binaries; restart | running, same tailnet IPs, same serve config |
 | Models (source checkout via `UPDATE_LOADOUT`, run only) | bridge and CPA lists, Codex cache | seed `model-seen.json` silently per source; alert Config on new uncatalogued IDs (first five plus overflow and rejected counts) | no model calls or catalog changes |
