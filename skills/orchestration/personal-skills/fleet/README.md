@@ -46,6 +46,8 @@ The optional private `bin/` holds portable plain files only. The skills step ins
 
 For an existing mcporter setup, copy the generic [adapter](../scripts/mcporter.cjs) into the source fleet's `bin/common/mcporter.cjs` before running [sync](../SKILL.md). The fleet push and skills step above distribute it alongside the existing wrappers, private `mcporter.json` and platform-specific `secret-run`. The adapter is not enabled by installing this skill alone. On macOS and Linux, `--run` sends the request over stdin and receives only the checked result on fd 3. Windows PowerShell does not pass fd 3 to native children, so forced termination on Windows can still leave temporary request and result files. The Gmail, phone and WhatsApp send servers store their own approval drafts.
 
+For WhatsApp, repeat `draft` with `confirm_jid=<resolved_jid>` if confirmation is required. Show `target` for approval. Preflight refusals keep the draft; retry is safe. After claim, even a timeout consumes the draft. Check the chat before retrying.
+
 ## Private skills
 
 Put skills that must stay private (personal, account-bound, or holding credentials) in `skills/<name>/` inside the fleet directory on the source host, laid out like any installed package with a `SKILL.md`. The skills step installs them with the published ones, with the same `--skills` and `exclude_skills` selection:
