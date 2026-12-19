@@ -188,8 +188,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 9054,
-      "sha256": "b56a42eca9b7311f3c9e2af91a28dde9837773ed4168daf3c1860bbf2a5096f5"
+      "bytes": 9342,
+      "sha256": "7fcb99de925da555362c1dfd6b3356f2fe0820551577280fc42128d04bbdf7f3"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -227,6 +227,13 @@
       "sha256": "b3064407cab2a036c3c35b095ceb9c0a9fc6072a902163581c0e01edc8e5347c"
     },
     {
+      "path": "skills/orchestration/orchestrate/scripts/burn",
+      "category": "orchestration",
+      "skill": "orchestrate",
+      "bytes": 909,
+      "sha256": "8e91dc17e4c6664c34898c42110e0c605e0f75a54c008f4c33a2762cc049e906"
+    },
+    {
       "path": "skills/orchestration/orchestrate/scripts/delivery.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
@@ -251,15 +258,15 @@
       "path": "skills/orchestration/orchestrate/scripts/route-bench.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2679,
-      "sha256": "75e160995e629847e10502e4adf4c84d49e5cba8c26b9f611d1c628e989e0c60"
+      "bytes": 2603,
+      "sha256": "b692ebd87bb55ede84573ef1387e9b6f7a0568b3210c472bac4377b346eca196"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-inputs.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 24315,
-      "sha256": "48bb58a2731c467713549109fbc3fcc450824ab3c926ecb77b48668283ccf5ab"
+      "bytes": 24300,
+      "sha256": "5efe3299fc2880f03c77c422eec0fae7e7b3a545bedd791db059871618b87457"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-ladders.mjs",
@@ -279,15 +286,15 @@
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 27162,
-      "sha256": "aff1884a43e4e0ae23445d40f53cd9e4a35204c0ef96d7d51542afd757af8270"
+      "bytes": 25929,
+      "sha256": "debd819b1f1b959573392e21a891ee793e7a2812c488aab7258dbf1dbb856da3"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 78270,
-      "sha256": "6a99c231f349f3f61f23065d96e0cf3929d6a0ae105e7665bc29bbfb860fb33c"
+      "bytes": 76861,
+      "sha256": "dd9b96532de77e2c52ad1a7cc57f6e44f23b891e79990f2b3ef526e2cdfcc546"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/run-pq.mjs",
@@ -451,6 +458,13 @@
       "sha256": "085bd2c6d8c51b47b0beff5700c6bf6d1f4bec4c0237ed69699e22b92d57a98b"
     },
     {
+      "path": "skills/orchestration/personal-skills/scripts/bin/common/burn",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 87,
+      "sha256": "f67d48722ed094f0e2d9d8b78c0dde3f2744de5fe369f29b5ac5e4884ddd4292"
+    },
+    {
       "path": "skills/orchestration/personal-skills/scripts/bin/common/websearch",
       "category": "orchestration",
       "skill": "personal-skills",
@@ -463,6 +477,13 @@
       "skill": "personal-skills",
       "bytes": 3272,
       "sha256": "45d09b6812542d982bae7de1c717b6f5ccd67f0e0b20291090b24f9ffa656352"
+    },
+    {
+      "path": "skills/orchestration/personal-skills/scripts/bin/windows/burn.cmd",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 131,
+      "sha256": "6c254372b0feb15d9536907fcbc8140220bacddbe8e8c8a42fd276f70733b994"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/bin/windows/websearch.cmd",
@@ -4157,8 +4178,8 @@
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/route-inputs.mjs",
       "plugin": "usage-limit-auto-resume",
-      "bytes": 24315,
-      "sha256": "48bb58a2731c467713549109fbc3fcc450824ab3c926ecb77b48668283ccf5ab"
+      "bytes": 24300,
+      "sha256": "5efe3299fc2880f03c77c422eec0fae7e7b3a545bedd791db059871618b87457"
     },
     {
       "path": "plugins/usage-limit-auto-resume/server/vendor/run-pq.mjs",
