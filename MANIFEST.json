@@ -860,8 +860,8 @@
       "path": "skills/planning-writing/call-coach/SKILL.md",
       "category": "planning-writing",
       "skill": "call-coach",
-      "bytes": 29098,
-      "sha256": "b38fd84680e47c44bd2ee35721099d5db9212942fa26effc07f0b8a8e6df4651"
+      "bytes": 15153,
+      "sha256": "e22ef1b99dc306b191bda4209bae673e529c6bf79caa2bc5c2f978ef218f23bd"
     },
     {
       "path": "skills/planning-writing/call-coach/agents/openai.yaml",
