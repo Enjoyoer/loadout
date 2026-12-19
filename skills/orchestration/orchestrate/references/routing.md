@@ -4,7 +4,7 @@ Run from the `orchestrate` skill directory. Choose a class in [lane operation](l
 
 ## Launch
 
-Launch every agent, PMs included, with `node scripts/route.mjs --class CLASS [--project NAME] [--host ssh://ALIAS] [--cwd DIR] --title TITLE [--label K=V]... (--brief-file FILE | "PROMPT")`. The required title starts with `MPM: ` for `main-pm`, `PPM: ` for `pm`, or `Worker: ` for all other launches, including `--class pm --named unstuck`. It resolves the route, runs `paseo run` with it, sets `role` (and `project`), links the parent across hosts, and prints the new agent ID. Never pass a provider, model, effort or mode yourself. The worker host's merged-worker-archiver must list the parent's host in `peerHosts`.
+Launch every agent, PMs included, with `node scripts/route.mjs --class CLASS [--project NAME] [--host ssh://ALIAS] [--cwd DIR] --title TITLE [--label K=V]... (--brief-file FILE | "PROMPT")`. `--title` is required. Use `MPM: ` for `main-pm`. The `pm` class accepts `PPM: ` for project PMs or `Worker: ` for probes, canaries and unstuck reviewers. All other classes require `Worker: `. It resolves the route, runs `paseo run` with it, sets `role` (and `project`), links the parent across hosts, and prints the new agent ID. Never pass a provider, model, effort or mode yourself. The worker host's merged-worker-archiver must list the parent's host in `peerHosts`.
 
 ## Quota ladders
 
