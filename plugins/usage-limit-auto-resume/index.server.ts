@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { watch } from 'node:fs/promises';
 import { isAbsent } from './server/vendor/fs-probe.ts';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -15,10 +16,10 @@ import { readStoredProfiles, readStoredUserMessageAt } from "./server/stored-age
 import { daemonRun, sameDaemonRun } from "./server/daemon-run.ts";
 import { createFallbackRunner } from "./server/fallback-runner.ts";
 import { agentPool, QuotaReader, type PoolQuota, type QuotaPool } from "./server/quota.ts";
-import { weeklyUserPrompt, weeklyStopPool, afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
+import { weeklyUserPrompt, weeklyStopPool, afterTransientFailure, applyClaimTurn, attemptCount, carryBackoff, buildFailedTransientRecord, buildRecord, buildTransientRecord, boundUser, cancelClaim, closeDecision, failureSignature, restartSettle, resumeInterrupted, holdsClaim, isActive, RESTART_SETTLE_MS, isExpectedUser, isOwnLatestMessage, isOptedOut, isRpcTimeoutWaiting, lastInput, endedTurnRows, turnInput, verifyUsageInput, isSameAgentAndSession, isTransientAssistantText, isUsageLimitAssistantText, isPark, messageId, presendCancel, quotaDecision, releaseClaim, resumePrompt, rpcTimeoutDecision, runsOwnTurn, scheduleUsage, shouldResume, supersedeForNewUserTurn, transientRejectionState, turnMark, turnText, USAGE_ENDING_GATES, verificationDecision, verifyTransientTimeline, staleFailure, type AgentClose, type AgentSnapshot, type ClaimCancel, type ResumeRecord, type ResumeState, type InFlightClaim, type TimelineEntry, type TurnInput } from "./server/model.ts";
 import { ResumeStore, StateUnreadableError, TurnLedger, TurnsUnreadableError, type RunningTurn } from "./server/store.ts";
 import { endedReads, killAgent } from "./server/vendor/ended-read.ts";
-import { readWeeklyStop, routeProfile, type WeeklyStop } from "./server/weekly-stop.ts";
+import { piRoot, readWeeklyStop, routeProfile, type WeeklyStop } from "./server/weekly-stop.ts";
 import { AlertStore, createAlerter, errorCause, type AlertPlan } from "./server/alert.ts";
 import { registerGrokUsage } from "./server/grok-usage.ts";
 
@@ -1156,7 +1157,54 @@ export default function contribute(server: PluginServerContext, openClient: () =
     return marked;
   }
 
+  // Pi's request guard surfaces as an ordinary aborted turn. Only the guard's session-specific
+  // latch authorizes a reload. A slash command acknowledgement is not compaction success:
+  // Pi clears the latch after saving, or marks it failed in session_compact_failed.
+  const checkpointStop = new AbortController();
+  async function repairCheckpoint(api: PaseoApi, agent: AgentSnapshot, cfg: Config, current: () => boolean, turn: string | null) {
+    const id = agent.id, session = agent.persistence?.sessionId;
+    if (agent.provider !== 'pi' || !session || ![id, session].every(key => /^[a-z0-9-]+$/i.test(key))) return false;
+    const file = join(piRoot(), 'agents', id, 'checkpoint-' + session);
+    const state = () => {
+      try { return readFileSync(file, 'utf8'); }
+      catch (error) { if (!isAbsent(error)) throw error; return null; }
+    };
+    const initial = state();
+    if (initial === null) return false;
+    if (!current()) return true;
+    const active = await store.activeForAgent(id);
+    if (active?.persistenceSessionId === session && current()) await store.update(active.recordId, value =>
+      current() && isActive(value) ? { ...value, state: 'superseded', terminalReason: 'checkpoint-required', updatedAt: new Date().toISOString() } : value);
+    if (turn) await store.markHandled({ agentId: id, sourceTurnId: turn, persistenceSessionId: session });
+    if (initial !== 'required' || !cfg.armed || isOptedOut(agent, cfg)) return true;
+    const ready = (a?: AgentSnapshot | null) => current() && a?.provider === 'pi' && a.persistence?.sessionId === session &&
+      a.model === agent.model && !a.archivedAt && !a.activeTurn && !a.pendingPermissions?.length && ['error', 'idle'].includes(a.status);
+    const handle = api.agents.ref(id);
+    if (!ready(await fetchAgent(api, id)) || state() !== 'required') return true;
+    writeFileSync(file, 'retrying', { flag: 'r+' });
+    try {
+      if (!ready((await handle.reload())?.agent) || state() !== 'retrying') throw Error('reload not confirmed');
+      const cancel = new AbortController();
+      const signal = AbortSignal.any([cancel.signal, checkpointStop.signal, AbortSignal.timeout(20 * 60_000)]);
+      // Start observing before dispatch; a short summary can finish before send resolves.
+      const saved = async () => {
+        for await (const _ of watch(join(piRoot(), 'agents', id), { signal })) if (state() !== 'retrying') return;
+      };
+      try { await Promise.all([saved(), handle.send('/compact')]); }
+      finally { cancel.abort(); }
+      if (state() !== null) throw Error('checkpoint failed');
+      log('checkpoint-recovered agentId=' + id);
+    } catch {
+      log('checkpoint-unconfirmed agentId=' + id);
+      if (!stopped && cfg.failureAlerts) await alerter.failed(id, 'Pi checkpoint retry failed or unconfirmed. History retained.',
+        { kind: 'gave-up', reason: 'inspect /compact', cause: 'checkpoint-required' }, cfg);
+    }
+    return true;
+  }
+
   const removeTurnEnded = server.on("agent.turn_ended", (event, context) => {
+    let checkpoint = false;
+    const lifecycle = lifecycles.get(event.agent.id);
     const weekly = event.outcome.kind === "failed" && weeklyStopPool(event.outcome.error.message);
     const id = event.agent.id;
     if (weekly && (weeklyTurns.get(id) === event.turnId || event.turnId && lastEnded.get(id) === event.turnId)) return;
@@ -1231,6 +1279,12 @@ export default function contribute(server: PluginServerContext, openClient: () =
       if (claim) await claim.settled;
       const currentConfig = await config();
       if (!currentConfig) return;
+      if (event.outcome.kind === 'failed' && event.agent.provider === 'pi') {
+        const agent = await fetchAgent(context.paseo, id);
+        if (agent) checkpoint = await repairCheckpoint(context.paseo, agent, currentConfig,
+          () => !stopped && !newerTurn() && lifecycles.get(id) === lifecycle, event.turnId);
+        if (checkpoint) return;
+      }
       // A PM's CPA 503 is counted before its record is handled, so that record's first send sees the run.
       if (event.turnId) await fallback.noteTurn(event.agent.id, event.outcome, endedAt, event.turnId).catch((error) => failed("pm-fallback-note-failed", error));
       let active = await store.activeForAgent(event.agent.id);
@@ -1454,7 +1508,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     // After the resume decision for this turn is stored: a PM fallback swap or a due restore, then a sweep so a
     // waiting record resumes on the profile now in place.
     const fallbackDone = handled.then(async () => {
-      if (stopped || weekly && duplicate) return;
+      if (stopped || checkpoint || weekly && duplicate) return;
       const currentConfig = await config();
       if (!currentConfig) return;
       // The runner decides from the outcome itself (turnSwapEvidence): only a failed turn refused for quota can swap.
@@ -1481,7 +1535,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
     track(fallbackDone);
     // Last, once the resume and fallback decisions for this turn are stored: the failure alert or the recovery line.
     track(fallbackDone.then(async (normalReply) => {
-      if (stopped) return;
+      if (stopped || checkpoint) return;
       const currentConfig = await config();
       if (!currentConfig) return;
       if (event.outcome.kind === "completed" && normalReply) await alerter.recovered(event.agent.id, currentConfig);
@@ -1708,6 +1762,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
 
   const cleanup = () => {
     stopped = true;
+    checkpointStop.abort();
     clearTimeout(wakeTimer);
     removeTurnStarted();
     removeTurnEnded();

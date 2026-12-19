@@ -42,15 +42,19 @@ export function routeArgs(agent: AgentSnapshot): string[] {
   return ["--class", labels["opc.class"] || labels.class || labels["opc.kind"] || labels.kind || "code"];
 }
 
+export function piRoot() {
+  return process.env.LOADOUT_PI_ROOT || (process.platform === "win32"
+    ? path.join(process.env.LOCALAPPDATA || path.join(homedir(), "AppData", "Local"), "loadout", "pi-1.0.0")
+    : path.join(homedir(), ".local", "share", "loadout-pi-1.0.0"));
+}
+
 export async function routeProfile(agent: AgentSnapshot): Promise<Profile | string> {
   const args = routeArgs(agent);
   const kind = args[1];
   if (!kind || !/^[a-z][a-z0-9-]*$/.test(kind) || (args.length > 2 && !/^[a-z0-9_-]+$/.test(args[3] ?? ""))) return "route-invalid-labels";
   const refused = agentPool(agent.provider, agent.model);
   if (refused) args.push("--refused-pool", refused);
-  const root = process.env.LOADOUT_PI_ROOT || (process.platform === "win32"
-    ? path.join(process.env.LOCALAPPDATA || path.join(homedir(), "AppData", "Local"), "loadout", "pi-1.0.0")
-    : path.join(homedir(), ".local", "share", "loadout-pi-1.0.0"));
+  const root = piRoot();
   const script = path.join(root, "agent", "skills", "orchestrate", "scripts", "route.mjs");
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [script, ...args], { timeout: 30_000, windowsHide: true });

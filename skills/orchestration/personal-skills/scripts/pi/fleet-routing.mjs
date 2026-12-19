@@ -2288,31 +2288,49 @@ export default function(pi) {
   };
   // ctx.compact aborts a running turn. Only wait for it at idle boundaries; Pi awaits
   // model_select after assigning the model and before acknowledging set_model. Same-id
-  // restarts do not emit that event. A failed attempt stays latched until manual recovery.
-  let blocked = false, pending, incoming = 0;
-  const refuse = (ctx, error) => {
+  // restarts do not emit that event. Keep the latch across the resume plugin's reload:
+  // session_start must not compact a second time before the out-of-band /compact.
+  let blocked = false, pending, incoming = 0, latch;
+  function checkpointState(state) {
+    if (!latch) return;
+    try {
+      if (state === 'clear') rmSync(latch, { force: true });
+      else if (state) writeFileSync(latch, state, { mode: 0o600, flag: state === 'required' ? 'wx' : 'w' });
+      else return readFileSync(latch, 'utf8');
+    } catch (error) {
+      if (!state && error.code === 'ENOENT') return;
+      if (state === 'required' && error.code === 'EEXIST') return;
+      record({ event: 'checkpoint-state-error', code: error.code });
+      return 'unknown';
+    }
+  }
+  const refuse = (ctx, error, local = false) => {
+    if (blocked) return;
     blocked = true;
+    checkpointState('required');
     const reason = /^(Nothing to compact|Already compacted)/.test(error?.message) ? 'no-prefix' : 'checkpoint-required';
-    record({ event: 'compact_failed', reason, fallback: 'none', ...compactFailure({ errorMessage: error?.message }) });
+    record({ event: 'compact_failed', at: Date.now(), reason, fallback: 'none',
+      ...(local ? { errorKind: 'request-guard' } : compactFailure({ errorMessage: error?.message })) });
     try { ctx.ui.notify(reason === 'no-prefix' ? 'No compactable prefix. Stop and inspect the retained session before resuming.'
       : checkpointError().message, 'error'); } catch {}
   };
-  async function preflight(ctx, extra = 0, modelSelected = false) {
+  async function preflight(ctx, extra = 0, idle = false) {
     try {
       if (pending) await pending;
-      if (!guarded(ctx.model) || !ctx.isIdle() || (blocked && !modelSelected)) return;
+      if (!guarded(ctx.model) || !ctx.isIdle() || blocked) return;
       const budget = windowBudget(pi, ctx);
-      if (budget.tokens + extra <= budget.room) {
-        blocked = false;
-        return;
-      }
-      if (blocked) return;
+      // A settled, metered turn leaves room for the next tool burst without waiting for cache expiry.
+      const threshold = idle && budget.measured >= 0 ? Math.floor(budget.room * 0.7) : budget.room;
+      if (budget.tokens + extra <= threshold) return;
       incoming = extra;
       pending = new Promise((onComplete, onError) => ctx.compact({ onComplete, onError }));
       try { await pending; } finally { pending = undefined; incoming = 0; }
     } catch (error) { refuse(ctx, error); }
   }
-  pi.on('model_select', (_event, ctx) => preflight(ctx, 0, true));
+  pi.on('model_select', (_event, ctx) => preflight(ctx));
+  pi.on('agent_settled', (event, ctx) => {
+    if (!event.aborted && !ctx.hasPendingMessages?.()) return preflight(ctx, 0, true);
+  });
   pi.on('input', (event, ctx) => {
     limit.input(event?.text);
     if (guarded(ctx?.model)) return preflight(ctx, requestSize([event.text, event.images]));
@@ -2357,6 +2375,7 @@ export default function(pi) {
     }
   });
   pi.on('session_compact', (event, ctx) => {
+    checkpointState('clear');
     blocked = false;
     credential.compactionEnd(event);
     // A saved summary: its size and its output tokens (reasoning included), never its text.
@@ -2370,6 +2389,7 @@ export default function(pi) {
       summaryChars: typeof entry?.summary === 'string' ? entry.summary.length : null, tokensBefore: entry?.tokensBefore ?? null });
   });
   pi.on('session_compact_failed', (event, ctx) => {
+    if (event.reason === 'manual' && checkpointState() === 'retrying') checkpointState('failed');
     credential.compactionEnd(event);
     used.delete(event?.reason);
     // A failed compaction saves nothing, so make it visible. Upstream error text can echo a credential or quote request
@@ -2382,7 +2402,9 @@ export default function(pi) {
   pi.on('session_tree', () => credential.summaryEnd());
   pi.on('session_shutdown', () => { credential.shutdown(); limit.shutdown(); });
   pi.on('session_start',async (_event,ctx)=>{
-    blocked = false;
+    const dir = process.env.PI_CODING_AGENT_DIR, session = ctx.sessionManager.getSessionId();
+    latch = dir && process.env.PASEO_AGENT_ID && /^[a-z0-9-]+$/i.test(session) ? join(dir, 'checkpoint-' + session) : undefined;
+    blocked = checkpointState() != null;
     privacy.start(ctx);
     const check = enforceCodemode(pi);
     const evidence = { event: 'codemode-check', ...check, sessionId: ctx.sessionManager.getSessionId(), extensionSha256: EXTENSION_SHA256 };
@@ -2460,7 +2482,7 @@ export default function(pi) {
       const input = Math.max(tokens, requestSize(payload, measured < 0 ? 1 : 3.5));
       if (cap > 0 && input + cap + WINDOW_MARGIN <= window) return payload;
     } catch {}
-    try { refuse(ctx, checkpointError()); ctx.abort(); } catch {}
+    try { refuse(ctx, checkpointError(), true); ctx.abort(); } catch {}
     return { toJSON() { throw checkpointError(); } };
   });
   pi.on('before_provider_headers',(event,ctx)=>{
