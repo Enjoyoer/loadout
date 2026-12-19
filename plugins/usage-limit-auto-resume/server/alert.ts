@@ -15,7 +15,7 @@ export type AlertPlan = { kind: "soon" } | { kind: "hold"; until: string; cause:
 
 export type AlertConfig = { failureAlerts: boolean; failureAlertMaxPerHour: number };
 
-type Recipient = { serverId: string | null; agentId: string; via: "parent" | "project-pm" | "config-pm" };
+type Recipient = { serverId: string | null; agentId: string; via: "parent" | "project-pm" | "config-pm" | "loadout-pm" };
 type Candidate = Recipient & { status: string };
 type Open = { agentId: string; cause: string; at: string; recipient: Recipient };
 // Each alert sent in the last hour, with its failing agent and recipient, for the caps.
@@ -109,7 +109,8 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
     await scan(api, self);
     if (!api.hosts) return found;
     const directory = await api.hosts.list().catch(() => null);
-    for (const host of directory?.hosts ?? []) {
+    if (!directory) return null;
+    for (const host of directory.hosts ?? []) {
       if (host.status !== "online" || !host.serverId || host.serverId === self) continue;
       try {
         const remote = await api.hosts.client(host.serverId);
@@ -140,8 +141,15 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
   // The parent, else the single project PM, else the single config PM; never the failing agent itself (a project PM
   // failing goes on to the config PM; the config PM failing gets nothing) and never a recipient in error (it goes on to
   // the next candidate).
-  async function resolve(api: Api, agent: AgentSnapshot, self: string | null): Promise<Recipient | { skip: string }> {
+  async function resolve(api: Api, agent: AgentSnapshot, self: string | null, checkpoint: boolean): Promise<Recipient | { skip: string }> {
     const labels = agent.labels ?? {};
+    if (checkpoint && labels.role === "mpm" && labels.project === "config") {
+      const found = await matches(api, { role: "pm", project: "loadout" }, self).catch(() => null); // probe-ok: lookup failure prevents delivery; expires 2027-06-19
+      if (!found || found.length !== 1) return { skip: `loadout-pm-count=${found?.length ?? "unknown"}` };
+      const [only] = found;
+      if (!only || only.agentId === agent.id || await errored(only, self)) return { skip: "loadout-pm-unavailable" };
+      return { serverId: only.serverId, agentId: only.agentId, via: "loadout-pm" };
+    }
     const parentId = nonEmpty(labels["paseo.parent-agent-id"]);
     const parentServer = nonEmpty(labels["paseo.parent-server-id"]);
     if (parentId && parentServer && parentId !== agent.id) {
@@ -208,7 +216,7 @@ export function createAlerter(deps: { store: AlertStore; acquire: () => Promise<
     const checkpoint = plan.cause === "checkpoint-required";
     if (!agent || agent.archivedAt || (agent.status === "running" && !checkpoint)) return;
     const self = await selfServer(api);
-    const recipient = await resolve(api, agent, self.serverId);
+    const recipient = await resolve(api, agent, self.serverId, checkpoint);
     if ("skip" in recipient) { log(`failure-alert-skipped agentId=${agentId} cause=${plan.cause} reason=${recipient.skip}`); return; }
     const at = new Date(now()).toISOString();
     const claimed = await store.update((current) => {
