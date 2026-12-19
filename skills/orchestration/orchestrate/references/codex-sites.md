@@ -6,8 +6,6 @@ Codex Sites is OpenAI's hosted deployed-web-app surface in Codex, invoked with `
 
 Resolve the route with `node scripts/route.mjs --class sites` (the `sites` class; never `browser`). The owning PM launches `Worker: <plain task>` with the returned settings. When it may edit repository files, launch it under the managed worktree, unattended permission, and notification requirements in the [Worker placement](imp-execution.md#worker-placement "runtime"). This fixed contract applies only to Sites interaction.
 
-While Codex is weekly-stopped the route is native Codex Terra medium, Fast off (row `SITES-STOP`), and the launch adds `settings.systemPrompt` with the line `opc-lane: sites`; the stop gate admits only Terra medium requests that carry it.
-
 Without Sites tools, edit and test only the local project; hosted operations go to the user.
 
 ## Fallback boundary

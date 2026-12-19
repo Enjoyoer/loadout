@@ -16,11 +16,6 @@ function ladder(...pairs) {
 const browser = ladder(['native', 'Terra high', 'Terra medium'], ['claude', 'Sonnet medium', 'Sonnet low'], ['agy', 'Sonnet medium', 'Sonnet low']);
 const research = ladder(['codex', 'Terra high', 'Terra medium'], ['claude', 'Opus medium'], ['agy', 'Opus medium']);
 const opus = ladder(['claude', 'Opus medium', 'Sonnet medium'], ['codex', 'Astra medium', 'Terra low'], ['agy', 'Sonnet medium', 'Sonnet low']);
-// Previous normal-band rungs remain valid for recorded lanes, never fresh selection.
-export const FORMER_REVIEW_RUNGS = Object.freeze({
-  'REV-1': ladder(['claude', 'Opus xhigh'])[0],
-  'REV-SOL-1': ladder(['codex', 'Sol high'])[0],
-});
 export const LADDERS = Object.freeze({
   'CODE-ORD': ladder(['codex', 'Astra medium', 'Terra high'], ['claude', 'Opus xhigh', 'Opus high'], ['agy', 'Opus high']),
   REV: ladder(['claude', 'Sonnet xhigh'], ['agy', 'Sonnet high']),

@@ -95,7 +95,6 @@
 "test_opc_delivery.OpcDeliveryTest.test_recorded_review_security_xhigh_route_rebuilds": 1.0,
 "test_opc_delivery.OpcDeliveryTest.test_recorded_route_missing_from_catalog_is_refused": 0.94,
 "test_opc_delivery.OpcDeliveryTest.test_recorded_route_reads_and_updates_after_class_table_change": 1.17,
-"test_opc_delivery.OpcDeliveryTest.test_recorded_sol_fast_on_plan_route_rebuilds": 0.93,
 "test_opc_delivery.OpcDeliveryTest.test_recorded_ui_route_not_fable_high_fast_off_is_refused": 2.07,
 "test_opc_delivery.OpcDeliveryTest.test_remote_agy_ladder_and_bound_remote_sol_backup": 1.55,
 "test_opc_delivery.OpcDeliveryTest.test_review_38d34a0_blocker_repros": 5.42,

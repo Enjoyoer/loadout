@@ -451,12 +451,9 @@ class OpcDeliveryTest(unittest.TestCase):
                                      ("gpt-6.2-sol", "Sol"))]
 
     def test_review_security_lanes_recorded_before_decision_332_rebuild(self):
-        # PM-specified (decision 332 repair): the former Opus high default and owner-named non-GPT high routes rebuild; a
-        # Sol default recorded Fast off never existed and is refused; an owner-named Sol Fast off route stays valid.
+        # Recorded owner-named non-GPT high routes rebuild; a Sol default recorded Fast off is refused.
         owner = {"role": "worker", "source": "owner-explicit", "effort": "high", "fastMode": False}
-        lanes = {"opus-default": {**PRE_730_CODE_ROUTE, "kind": "review-security", "effort": "high",
-                                  "reason": "review-security default Opus high, Fast off"},
-                 "opus-owner": {**owner, "model": "fleet/claude-opus-5-5"},
+        lanes = {"opus-owner": {**owner, "model": "fleet/claude-opus-5-5"},
                  "sonnet-owner": {**owner, "model": "fleet/claude-sonnet-5-5"},
                  "fable-owner": {**owner, "model": "fleet/claude-fable-5-2"},
                  "sol-owner-off": {**owner, "model": "fleet/gpt-6.2-sol", "effort": "xhigh"},
@@ -528,17 +525,6 @@ class OpcDeliveryTest(unittest.TestCase):
     def gpt_catalog(self):
         return [{"id": f"fleet/{model}", "label": label, "thinkingOptions": [{"id": "low"}, {"id": "medium"}, {"id": "high"}, {"id": "xhigh"}]}
                 for model, label in (("gpt-6.1-terra", "Terra"), ("gpt-6.2-sol", "Sol"), ("gpt-6-luna", "Luna"))]
-
-    def test_recorded_sol_fast_on_plan_route_rebuilds(self):
-        # Decision 452: the record stays readable and rebuilds, but a non-Luna task default launches Fast off.
-        sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
-               "fastMode": True, "reason": "plan default Sol high, Fast on"}
-        self.write_routes(self.task, {"plan-lane": sol})
-        built = self.launch(self.task, "plan-lane", "recorded['plan-lane'].route", self.gpt_catalog(), task_class="plan")
-        self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.2-sol", built["request"])
-        self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "high"})
-        self.assertIsNone(built["request"]["labels"].get("opc.service-tier"))
-        self.assertIn("Repair the lane", built["brief"])
 
     def test_fresh_sol_plan_default_is_refused(self):
         sol = {"role": "worker", "source": "task-default", "kind": "plan", "model": "fleet/gpt-6.2-sol", "effort": "high",
@@ -1005,7 +991,7 @@ class OpcDeliveryTest(unittest.TestCase):
                 assert.equal(rDown.route.model, 'fleet/claude-fable-5-2');
               }}
             }}
-            // A hand-crafted local replacement record with a non-local daemon fails at launch.
+            // A forged replacement record is rejected because its source is no longer recognized.
             const fakePlanTask = readTask(taskPath);
             const forgedPlanRoute = {{
               role: 'worker', source: 'replacement', kind: 'plan', model: 'gemini-4-neon', effort: 'high',
@@ -1019,7 +1005,7 @@ class OpcDeliveryTest(unittest.TestCase):
             assert.throws(() => buildDelegatedBrief({{
               role: 'worker', route: forgedPlanRoute, reason: forgedPlanRoute.reason, brief: 'Inspect',
               task: forgedTask, lane: 'forged-plan', taskClass: 'plan', catalog,
-            }}), /Worker replacement retired/);
+            }}), /recorded owner or task-default route required for worker/);
 
             // 5. Non-Claude classes stay unchanged while forced on.
             const nonTask = {{ ...readTask(taskPath), pushingAgent: {{provider:'pi', model:'fleet/gpt-6.3-astra'}} }};
@@ -1741,37 +1727,6 @@ class OpcDeliveryTest(unittest.TestCase):
             self.assertEqual(denied.stdout, "")
             self.assertEqual(denied.stderr, "browser-hard is retired; use --class screen\n")
 
-    def test_retired_replacement_records_do_not_strand_other_lanes(self):
-        path = Path(self.task)
-        task_id = json.loads(path.read_text())['id']
-        watch = dict(role='worker', source='task-default', kind='research', model='fleet/gpt-6.1-terra',
-                     effort='high', fastMode=False, reason='research default Terra high, Fast off')
-        routes = {'watch': watch}
-        for lane, provider, model in [('neon', 'agy-opc', 'gemini-4-neon-high'),
-                                      ('opus', 'agy-opc', 'claude-opus-5-5-high'),
-                                      ('native', 'antigravity', 'gemini-4-neon')]:
-            routes[lane] = dict(role='worker', source='replacement', kind='code', model=model, effort='high',
-                fastMode=False, reason=f'code replacement {model} high, Fast off (codex weekly stop)',
-                receipt=dict(provider=provider, mode='auto', target='srv-example', task=task_id, lane=lane,
-                             placement=f'opc/{lane}-0123456789abcdef'))
-        self.write_routes(self.task, routes)
-        record = json.loads(path.read_text())
-        record['routes']['opus']['rowId'] = 'CODE-STOP-OH'
-        path.write_text(json.dumps(record))
-        before = path.read_bytes()
-        cli = ['node', str(SCRIPTS / 'route.mjs'), '--task', self.task, '--lane']
-        for lane in ('neon', 'opus', 'native'):
-            denied = run(*cli, lane, '--catalog', self.task + '.missing')
-            self.assertNotEqual(denied.returncode, 0)
-            self.assertIn('Worker replacement retired', denied.stderr)
-            rebuilt = self.launch(self.task, lane, f'recorded.{lane}.route', [], task_class='code')
-            for step in ('request', 'brief'):
-                self.assertIn('Worker replacement retired', rebuilt[step]['error'])
-        self.assertEqual(json.loads(run(*cli, 'watch').stdout)['route'], watch)
-        built = self.launch(self.task, 'watch', 'recorded.watch.route', self.gpt_catalog(), task_class='research')
-        self.assertEqual(built['request']['provider'], 'pi/fleet/gpt-6.1-terra')
-        self.assertEqual(path.read_bytes(), before)
-
     def test_retired_browser_records_read_but_never_replay(self):
         hard = {"role": "worker", "source": "task-default", "kind": "browser-hard", "model": "gpt-6.3-astra",
                 "effort": "medium", "fastMode": False, "reason": "browser-hard default Astra medium, Fast off"}
@@ -1896,11 +1851,9 @@ class OpcDeliveryTest(unittest.TestCase):
               assert.deepEqual([result.rungId, result.unmetered], [rung, true]);
             }
             const historical = [
-              ['REV-1', 'fleet/claude-opus-5-5', 'xhigh', 'pi', 'claude'],
               ['REV-2', 'fleet/claude-sonnet-5-5', 'xhigh', 'pi', 'claude'],
               ['REV-3', 'claude-sonnet-5-5', 'high', 'antigravity', 'claude'],
               ['REV-4', 'claude-sonnet-5-5', 'high', 'antigravity', 'claude'],
-              ['REV-SOL-1', 'fleet/gpt-6.2-sol', 'high', 'pi', 'codex'],
               ['REV-SOL-2', 'fleet/gpt-6.3-astra', 'low', 'pi', 'codex'],
             ];
             for (const [rungId, model, effort, provider, family] of historical) {
@@ -1974,15 +1927,13 @@ class OpcDeliveryTest(unittest.TestCase):
             const codeReplay = await fresh('code', 'code-rec');
             assert.deepEqual([codeReplay.rowId, codeReplay.recordedRowId, codeReplay.route], ['REC', 'CODE-ORD', codeStop.route]);
 
-            // Old row-less receipts still derive their original rows; a lane on the former xhigh code stop row still replays.
+            // Old row-less receipts still derive their original rows.
             const terraRoute = { role: 'worker', source: 'task-default', kind: 'research', model: 'fleet/gpt-6.1-terra', effort: 'high', fastMode: false,
               reason: 'research default Terra high, Fast off (an older wording)' };
             const writeRoutes = extra => { const doc = JSON.parse(readFileSync(taskPath, 'utf8')); doc.routes = { ...doc.routes, ...extra }; writeFileSync(taskPath, JSON.stringify(doc)); };
             const rec = (route, rowId) => ({ route, reason: route.reason, recorded_at: '2026-11-01T00:00:00.000Z', ...(rowId ? { rowId } : {}) });
-            const xhStop = { ...terraRoute, kind: 'code', model: 'fleet/claude-opus-5-5', effort: 'xhigh', reason: 'code default Opus xhigh, Fast off (codex weekly stop)' };
-            writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH'), 'old-stop-xh': rec(xhStop, 'CODE-STOP-XH') });
-            for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH'],
-              ['code', 'old-stop-xh', 'CODE-STOP-XH']]) {
+            writeRoutes({ 'old-terra': rec(terraRoute), 'old-terra-id': rec(terraRoute, 'RESEARCH') });
+            for (const [cls, lane, rowId] of [['research', 'old-terra', 'RESEARCH'], ['research', 'old-terra-id', 'RESEARCH']]) {
               const replay = await fresh(cls, lane);
               assert.deepEqual([replay.rowId, replay.recordedRowId], ['REC', rowId], lane);
               assert.ok(buildDelegatedBrief({ role: 'worker', route: replay.route, brief: 'Resume', task: readTask(taskPath), lane, taskClass: cls }));
@@ -2258,9 +2209,6 @@ class OpcDeliveryTest(unittest.TestCase):
             await replayLane('review-security', 'sec', 'RSEC-SOL');
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', security, head, catalog: full,
               task: readTask(taskPath), lane: 'fresh-sec' }}), /refuse a second security reviewer/);
-            const oldReason = 'review default Sol high, Fast off';
-            write({{ ...readTask(taskPath).routes, historical: entry({{ role:'worker', source:'task-default', kind:'review', model:'fleet/gpt-6.2-sol', effort:'high', fastMode:false, reason:oldReason }}) }});
-            await replayLane('review', 'historical', 'R-REV-SOL');
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
               head, task: readTask(taskPath), lane: 'sec-again' }}), /security-escalation/);
             await assert.rejects(() => resolveWorkerRoute({{ taskClass: 'review-security', escalation: true, catalog: full,
