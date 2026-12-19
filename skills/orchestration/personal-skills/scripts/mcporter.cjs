@@ -22,12 +22,12 @@ if(process.argv[2]==='--run'){
   if(server==='bland-phone'&&tool==='phone_'+gate[1])tool=gate[1];
   const drafts=path.join(os.homedir(),'.cache','send-drafts',name);
   if(gate&&tool===gate[0]){
-    if(name!=='email'&&!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
+    if(!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
     const {text,verbatim,...call}=args;
     if(name==='email'){delete call._draftProject;delete call.project}
-    (!text||verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
-      if(text)call[gate[2]]=out.text;
-      const meta=text?{voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})}:null;
+    (verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
+      call[gate[2]]=out.text;
+      const meta={voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})};
       if(name==='email'){
         if(process.env.PASEO_AGENT_ID){
           try{
