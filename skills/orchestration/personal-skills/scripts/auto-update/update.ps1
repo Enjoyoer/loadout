@@ -654,7 +654,7 @@ function Msys-Sweep {
   $script:sweepTarget = 'inventory'
   $bash = "$env:SystemDrive\msys64\usr\bin\bash.exe"
   if (-not (Test-Path -LiteralPath $bash)) { return }
-  if ($Mode -eq 'plan') { 'msys2: standard user only, cached rollback required'; return }
+  if ($Mode -eq 'plan') { 'msys2: standard user only, signed rollback required for pacman and its dependencies'; return }
   if (Elevated) { Log 'MSYS2 (run as standard user)'; return }
   $skips = @{}
   if (-not (Sweep-Space MSYS2)) { Save-Skips msys2; return }
@@ -670,7 +670,19 @@ function Msys-Update {
   $before = @(Msys-Pacman '-Q')
   if (-not ($before -match '^msys2-runtime ')) { throw 'missing MSYS2 runtime inventory' }
   Set-Content -LiteralPath "$St\msys2.prior" -Value $before
-  $rollback = @(); $prior = @(); $current = $before
+  $rollback = @(); $prior = @(); $uncovered = @(); $current = $before
+  # pacman needs these to restore anything, so they never update without a rollback archive.
+  $core = @('pacman','bash','msys2-runtime','gnupg'); $seen = @()
+  while ($next = @($core | Where-Object { $_ -notin $seen })) {
+    $seen += $next
+    $deps = @(Msys-Pacman "-Qi $($next -join ' ')") -match '^Depends On\s*:' -replace '^Depends On\s*:\s*','' -split '\s+' |
+      ForEach-Object { $_ -replace '[<>=].*$','' } | Where-Object { $n = $_; $n -and @($before | Where-Object { $_.StartsWith("$n ") }).Count }
+    $core = @($core + $deps | Sort-Object -Unique)
+  }
+  $fetch = "$S\msys2-prior"
+  Remove-Tree $fetch
+  New-Item -ItemType Directory -Path $fetch -Force | Out-Null
+  $msysFetch = '/' + $fetch.Substring(0,1).ToLower() + ($fetch.Substring(2) -replace '\\','/')
   for ($pass = 1; $pass -le 2; $pass++) {
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Skip-Package MSYS2 'deferred'; return }
     Msys-Pacman "-Syuw --noconfirm $ignore" | Out-Null
@@ -685,8 +697,31 @@ function Msys-Update {
       $archive = @(Get-ChildItem -LiteralPath "$env:SystemDrive\msys64\var\cache\pacman\pkg" -File | Where-Object {
         $_.Name.StartsWith("$package-$version-") -and $_.Name -match '^[a-zA-Z0-9@+_.-]+-(any|x86_64|i686)\.pkg\.tar\.(xz|zst|gz)$'
       })
-      if ($archive.Count -ne 1) { Skip-Package MSYS2 "no unique rollback cache for $($old[0])" "no unique rollback cache for $package"; return }
-      $rollback += "/var/cache/pacman/pkg/$($archive[0].Name)"; $prior += $old[0]
+      $path = $null
+      # pacman -U --print accepts a missing signature, so require the .sig before asking it.
+      if ($archive.Count -eq 1 -and (Test-Path -LiteralPath "$($archive[0].FullName).sig")) {
+        try { Msys-Pacman "-U --print --noconfirm '/var/cache/pacman/pkg/$($archive[0].Name)'" | Out-Null; $path = "/var/cache/pacman/pkg/$($archive[0].Name)" }
+        catch { Log "msys2 cached $($archive[0].Name) failed signature check" }
+      }
+      if (-not $path) {
+        # MSYS2 keeps prior builds on its repository. Stage outside the pacman cache;
+        # with the .sig present, pacman -U --print rejects a mismatched signature.
+        foreach ($arch in 'x86_64','any') {
+          $name = "$package-$version-$arch.pkg.tar.zst"
+          try {
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name" -OutFile "$fetch\$name"
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://repo.msys2.org/msys/x86_64/$name.sig" -OutFile "$fetch\$name.sig"
+            Msys-Pacman "-U --print --noconfirm '$msysFetch/$name'" | Out-Null
+            $path = "$msysFetch/$name"; break
+          } catch { Remove-Item -LiteralPath "$fetch\$name","$fetch\$name.sig" -Force -ErrorAction SilentlyContinue }
+        }
+      }
+      if (-not $path) {
+        if ($package -in $core) { Skip-Package MSYS2 "no rollback archive for $($old[0])" "no rollback archive for $package"; return }
+        Log "msys2 prior $($old[0]) has no rollback archive; updating without one"
+        $uncovered += $old[0]; continue
+      }
+      $rollback += $path; $prior += $old[0]
     }
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Skip-Package MSYS2 'deferred'; return }
     try {
@@ -704,10 +739,13 @@ function Msys-Update {
     } catch {
       if ("$_" -match 'installer overrun' -or (Msys-Busy)) { throw }
       $failure = $_
-      Msys-Pacman "-U --noconfirm $($rollback -join ' ')" $true | Out-Null
+      if ($rollback.Count) { Msys-Pacman "-U --noconfirm $(($rollback | ForEach-Object { "'$_'" }) -join ' ')" $true | Out-Null }
       $restored = @(Msys-Pacman '-Q')
       if (@($prior | Where-Object { $_ -notin $restored }).Count) { throw 'MSYS2 rollback unverified' }
-      throw "MSYS2 restored prior packages: $failure"
+      $residual = @($uncovered | Where-Object { $_ -notin $restored })
+      try { Msys-Pacman '-Dk' | Out-Null; $db = 'healthy' } catch { $db = 'UNHEALTHY' }
+      if ($residual.Count) { throw "MSYS2 partial rollback, still changed: $($residual -join ', '); database $db; $failure" }
+      throw "MSYS2 restored prior packages (database $db): $failure"
     }
     $moved = @(Compare-Object $before $after | Where-Object SideIndicator -eq '=>').Count
     Log "msys2 pass=$pass packages changed since start=$moved"

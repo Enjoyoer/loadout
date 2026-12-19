@@ -285,7 +285,8 @@ Keep the main principal, working directory, script arguments and environment ass
 **standard-user** task from the installed updater directory. Use the same interactive account and user
 environment as the main task. Offset the trigger to avoid the shared lock. The elevated task skips pacman;
 the standard task's existing `run msys2` action includes user-scope WinGet even without MSYS2 installed.
-Pacman still requires cached prior versions.
+Pacman needs a signed prior archive (cache or repo.msys2.org) for pacman, bash, msys2-runtime, gnupg and their
+dependencies; other packages without one update without rollback and alert only on failure.
 
 ```powershell
 $script = (Resolve-Path -LiteralPath .\update.ps1).Path
