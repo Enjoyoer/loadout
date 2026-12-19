@@ -622,8 +622,8 @@
       "path": "skills/orchestration/personal-skills/scripts/mcporter.cjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 11482,
-      "sha256": "a7875bbdb2b048693f2fb5684a6c604175f08140d6393d0709f754e675ca1c1d"
+      "bytes": 11500,
+      "sha256": "a04b5850d0ac4054224b2366129d06acc01dd7e23b70505bc89d199a5c14d210"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/new_token_file.ps1",
