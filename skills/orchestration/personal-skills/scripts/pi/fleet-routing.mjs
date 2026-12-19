@@ -1386,9 +1386,14 @@ const checkpointError = () => Error('Context checkpoint required. Inspect compac
 
 // Pi's usage can describe the old window, a different model, or the prefix before a context edit.
 // Use it as a floor, never as the only measurement. Images have a token cost, not their base64 length.
-function requestSize(value, divisor = 1) {
+function requestSize(value, divisor = 1, api) {
   let images = 0;
-  const json = JSON.stringify(value, (key, item) => {
+  const json = JSON.stringify(value, function (key, item) {
+    // Opaque Anthropic signatures inflate the projection. Keep a charge even without a usage floor;
+    // never discount OpenAI reasoning or the serialized provider payload's signature.
+    if (api === 'anthropic-messages' && this?.type === 'thinking' && key === 'thinkingSignature' && typeof item === 'string') {
+      return item.slice(0, Math.ceil(item.length / 16));
+    }
     if ((item?.type === 'image' && (item.data || item.source)) || (item?.type === 'input_image' && item.image_url)) {
       images++; return '[image]';
     }
@@ -1407,14 +1412,14 @@ function windowBudget(pi, ctx) {
   const fixed = requestSize([ctx.getSystemPrompt(), pi.getAllTools().filter(tool => active.has(tool.name))]);
   const { entries, messages } = ctx.sessionManager.buildSessionProjection();
   // Use Pi's 3.5 heuristic only as an independent cross-check of a metered prefix.
-  // Charge unmetered additions in full, including tool calls, results and reasoning.
+  // Charge unmetered additions byte-for-byte except for opaque Anthropic signatures.
   const measured = usage?.tokens == null ? -1 : messages.findLastIndex(m => m.role === 'assistant' &&
     m.usage?.totalTokens > 0 && !['error', 'aborted'].includes(m.stopReason));
   const prefix = messages.slice(0, measured + 1);
   const tail = messages.slice(measured + 1);
-  const metered = Math.max(messages[measured]?.usage.totalTokens ?? 0, requestSize(prefix, 3.5));
-  const tokens = Math.max(usage?.tokens ?? 0, metered + (tail.length ? requestSize(tail) : 0),
-    Math.ceil(fixed / 3.5) + requestSize(messages.filter(m => m.role !== 'system'), 3.5));
+  const metered = Math.max(messages[measured]?.usage.totalTokens ?? 0, requestSize(prefix, 3.5, model.api));
+  const tokens = Math.max(usage?.tokens ?? 0, metered + (tail.length ? requestSize(tail, 1, model.api) : 0),
+    Math.ceil(fixed / 3.5) + requestSize(messages.filter(m => m.role !== 'system'), 3.5, model.api));
   return { window, room, fixed, entries, tokens, measured };
 }
 
@@ -2291,6 +2296,7 @@ export default function(pi) {
   // restarts do not emit that event. Keep the latch across the resume plugin's reload:
   // session_start must not compact a second time before the out-of-band /compact.
   let blocked = false, pending, incoming = 0, latch;
+  let early = false, earlyFailed = false;
   function checkpointState(state) {
     if (!latch) return;
     try {
@@ -2306,6 +2312,12 @@ export default function(pi) {
   }
   const refuse = (ctx, error, local = false) => {
     if (blocked) return;
+    if (early && !local) {
+      if (!earlyFailed) record({ event: 'compact_failed', at: Date.now(), reason: 'idle-early', fallback: 'none',
+        ...compactFailure({ errorMessage: error?.message }) });
+      earlyFailed = true;
+      return;
+    }
     blocked = true;
     checkpointState('required');
     const reason = /^(Nothing to compact|Already compacted)/.test(error?.message) ? 'no-prefix' : 'checkpoint-required';
@@ -2320,11 +2332,12 @@ export default function(pi) {
       if (!guarded(ctx.model) || !ctx.isIdle() || blocked) return;
       const budget = windowBudget(pi, ctx);
       // A settled, metered turn leaves room for the next tool burst without waiting for cache expiry.
-      const threshold = idle && budget.measured >= 0 ? Math.floor(budget.room * 0.7) : budget.room;
+      const threshold = idle && !earlyFailed && budget.measured >= 0 ? Math.floor(budget.room * 0.7) : budget.room;
       if (budget.tokens + extra <= threshold) return;
       incoming = extra;
-      pending = new Promise((onComplete, onError) => ctx.compact({ onComplete, onError }));
-      try { await pending; } finally { pending = undefined; incoming = 0; }
+      early = idle && budget.tokens <= budget.room;
+      pending = new Promise((onComplete, onError) => ctx.compact({ onComplete, onError })).catch(error => refuse(ctx, error));
+      try { await pending; } finally { pending = undefined; incoming = 0; early = false; }
     } catch (error) { refuse(ctx, error); }
   }
   pi.on('model_select', (_event, ctx) => preflight(ctx));
@@ -2376,6 +2389,7 @@ export default function(pi) {
   });
   pi.on('session_compact', (event, ctx) => {
     checkpointState('clear');
+    earlyFailed = false;
     blocked = false;
     credential.compactionEnd(event);
     // A saved summary: its size and its output tokens (reasoning included), never its text.
@@ -2389,6 +2403,7 @@ export default function(pi) {
       summaryChars: typeof entry?.summary === 'string' ? entry.summary.length : null, tokensBefore: entry?.tokensBefore ?? null });
   });
   pi.on('session_compact_failed', (event, ctx) => {
+    if (early) earlyFailed = true;
     if (event.reason === 'manual' && checkpointState() === 'retrying') checkpointState('failed');
     credential.compactionEnd(event);
     used.delete(event?.reason);
@@ -2404,6 +2419,7 @@ export default function(pi) {
   pi.on('session_start',async (_event,ctx)=>{
     const dir = process.env.PI_CODING_AGENT_DIR, session = ctx.sessionManager.getSessionId();
     latch = dir && process.env.PASEO_AGENT_ID && /^[a-z0-9-]+$/i.test(session) ? join(dir, 'checkpoint-' + session) : undefined;
+    earlyFailed = false;
     blocked = checkpointState() != null;
     privacy.start(ctx);
     const check = enforceCodemode(pi);
@@ -2479,7 +2495,7 @@ export default function(pi) {
       if (tokens > room) throw checkpointError();
       const payload = routeRequest(event, ctx);
       const cap = payload.max_output_tokens ?? payload.max_tokens ?? ctx.model.maxTokens;
-      const input = Math.max(tokens, requestSize(payload, measured < 0 ? 1 : 3.5));
+      const input = Math.max(tokens, requestSize(payload, measured < 0 ? 1 : 3.5, ctx.model.api));
       if (cap > 0 && input + cap + WINDOW_MARGIN <= window) return payload;
     } catch {}
     try { refuse(ctx, checkpointError(), true); ctx.abort(); } catch {}

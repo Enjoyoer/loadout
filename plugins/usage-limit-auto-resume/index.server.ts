@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'; // raw-write-ok: shared Pi latch file; expires 2027-06-19
 import { watch } from 'node:fs/promises';
 import { isAbsent } from './server/vendor/fs-probe.ts';
 import { execFile } from 'node:child_process';
@@ -1080,7 +1080,18 @@ export default function contribute(server: PluginServerContext, openClient: () =
     }
   }
 
+  // The start event has no persistence session. Snapshot before the first await, then match
+  // the refreshed session on failure, even if a successful /compact has removed the latch.
+  const checkpointTurns = new Map<string, string[]>();
   const removeTurnStarted = server.on("agent.turn_started", (event, context) => {
+    if (event.agent.provider === 'pi' && event.turnId && /^[a-z0-9-]+$/i.test(event.agent.id)) {
+      try {
+        const latches = readdirSync(join(piRoot(), 'agents', event.agent.id)).filter(name => name.startsWith('checkpoint-'));
+        if (latches.length) checkpointTurns.set(event.turnId, latches);
+      } catch (error) {
+        if (!isAbsent(error)) failed('checkpoint-start-read-failed', error);
+      }
+    }
     turnStarts.set(event.agent.id, (turnStarts.get(event.agent.id) ?? 0) + 1);
     if (event.turnId) noteRunning(event.agent.id, event.turnId, context?.paseo);
     // Synchronous, before any await. A turn before the send is invoked is another turn: the send must not go out, and
@@ -1161,6 +1172,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
   // latch authorizes a reload. A slash command acknowledgement is not compaction success:
   // Pi clears the latch after saving, or marks it failed in session_compact_failed.
   const checkpointStop = new AbortController();
+  const checkpointAttempts = new Set<string>();
   async function repairCheckpoint(api: PaseoApi, agent: AgentSnapshot, cfg: Config, current: () => boolean, turn: string | null) {
     const id = agent.id, session = agent.persistence?.sessionId;
     if (agent.provider !== 'pi' || !session || ![id, session].every(key => /^[a-z0-9-]+$/i.test(key))) return false;
@@ -1176,13 +1188,23 @@ export default function contribute(server: PluginServerContext, openClient: () =
     if (active?.persistenceSessionId === session && current()) await store.update(active.recordId, value =>
       current() && isActive(value) ? { ...value, state: 'superseded', terminalReason: 'checkpoint-required', updatedAt: new Date().toISOString() } : value);
     if (turn) await store.markHandled({ agentId: id, sourceTurnId: turn, persistenceSessionId: session });
+    if (checkpointAttempts.has(id)) return true;
+    const unconfirmed = async () => {
+      if (stopped || state() === null) return;
+      if (state() === 'retrying') writeFileSync(file, 'failed');
+      log('checkpoint-unconfirmed agentId=' + id);
+      if (cfg.failureAlerts) await alerter.failed(id, 'Pi checkpoint retry failed or unconfirmed. History retained.',
+        { kind: 'gave-up', reason: 'inspect /compact', cause: 'checkpoint-required' }, cfg);
+    };
+    if (initial === 'retrying' && state() === 'retrying') await unconfirmed();
     if (initial !== 'required' || !cfg.armed || isOptedOut(agent, cfg)) return true;
     const ready = (a?: AgentSnapshot | null) => current() && a?.provider === 'pi' && a.persistence?.sessionId === session &&
       a.model === agent.model && !a.archivedAt && !a.activeTurn && !a.pendingPermissions?.length && ['error', 'idle'].includes(a.status);
     const handle = api.agents.ref(id);
     if (!ready(await fetchAgent(api, id)) || state() !== 'required') return true;
-    writeFileSync(file, 'retrying', { flag: 'r+' });
+    checkpointAttempts.add(id);
     try {
+      writeFileSync(file, 'retrying', { flag: 'r+' });
       if (!ready((await handle.reload())?.agent) || state() !== 'retrying') throw Error('reload not confirmed');
       const cancel = new AbortController();
       const signal = AbortSignal.any([cancel.signal, checkpointStop.signal, AbortSignal.timeout(20 * 60_000)]);
@@ -1195,14 +1217,16 @@ export default function contribute(server: PluginServerContext, openClient: () =
       if (state() !== null) throw Error('checkpoint failed');
       log('checkpoint-recovered agentId=' + id);
     } catch {
-      log('checkpoint-unconfirmed agentId=' + id);
-      if (!stopped && cfg.failureAlerts) await alerter.failed(id, 'Pi checkpoint retry failed or unconfirmed. History retained.',
-        { kind: 'gave-up', reason: 'inspect /compact', cause: 'checkpoint-required' }, cfg);
+      await unconfirmed();
+    } finally {
+      checkpointAttempts.delete(id);
     }
     return true;
   }
 
   const removeTurnEnded = server.on("agent.turn_ended", (event, context) => {
+    const startedWith = event.turnId ? checkpointTurns.get(event.turnId) : undefined;
+    if (event.turnId) checkpointTurns.delete(event.turnId);
     let checkpoint = false;
     const lifecycle = lifecycles.get(event.agent.id);
     const weekly = event.outcome.kind === "failed" && weeklyStopPool(event.outcome.error.message);
@@ -1281,8 +1305,9 @@ export default function contribute(server: PluginServerContext, openClient: () =
       if (!currentConfig) return;
       if (event.outcome.kind === 'failed' && event.agent.provider === 'pi') {
         const agent = await fetchAgent(context.paseo, id);
+        checkpoint = !!startedWith && (!agent || startedWith.includes('checkpoint-' + agent.persistence?.sessionId));
         if (agent) checkpoint = await repairCheckpoint(context.paseo, agent, currentConfig,
-          () => !stopped && !newerTurn() && lifecycles.get(id) === lifecycle, event.turnId);
+          () => !stopped && !newerTurn() && lifecycles.get(id) === lifecycle, event.turnId) || checkpoint;
         if (checkpoint) return;
       }
       // A PM's CPA 503 is counted before its record is handled, so that record's first send sees the run.
