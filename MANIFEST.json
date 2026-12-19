@@ -370,8 +370,8 @@
       "path": "skills/orchestration/personal-skills/SKILL.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 17817,
-      "sha256": "02010d3ac0d17b8f7e2d24c20cb2ac5c66f43c4ca4c5dbe5888ac946346b0973"
+      "bytes": 9204,
+      "sha256": "5b5185eae44322f00a606321a5a48a39364f081b4493b73ba370dc4735b23511"
     },
     {
       "path": "skills/orchestration/personal-skills/agents/openai.yaml",
