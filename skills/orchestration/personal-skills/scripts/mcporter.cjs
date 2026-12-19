@@ -22,12 +22,12 @@ if(process.argv[2]==='--run'){
   if(server==='bland-phone'&&tool==='phone_'+gate[1])tool=gate[1];
   const drafts=path.join(os.homedir(),'.cache','send-drafts',name);
   if(gate&&tool===gate[0]){
-    if(!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
+    if(name!=='email'&&!args.text){console.error(`usage: ${name} ${gate[0]} <${gate[1]} fields> text=<what to say> [verbatim=1]`);process.exit(2)}
     const {text,verbatim,...call}=args;
     if(name==='email')delete call._draftProject;
-    (verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
-      call[gate[2]]=out.text;
-      const meta={voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})};
+    (!text||verbatim==='1'?Promise.resolve({text}):voice(name,call,text)).then(out=>{
+      if(text)call[gate[2]]=out.text;
+      const meta=text?{voice:verbatim==='1'?'verbatim':'sample',...(out.note?{note:out.note}:{})}:null;
       if(name==='email'){
         if(process.env.PASEO_AGENT_ID){
           try{
@@ -45,17 +45,16 @@ if(process.argv[2]==='--run'){
     },e=>{console.error(`${name} ${gate[0]}: ${e.message}`);process.exitCode=1});
     return;
   }
+  if(name==='email')return dispatch(server,tool,args);
   if(gate&&tool==='discard'){
     if(Object.keys(args).some(k=>k!=='draft')||!/^[0-9a-f]{12}$/.test(args.draft||'')){console.error(`${name} discard takes only draft=<id> from \`${name} ${gate[0]}\``);process.exit(2)}
-    if(name==='email')return dispatch(server,tool,args);
     const f=path.join(drafts,args.draft+'.json');
     if(!exists(f)){console.error('no such draft (sent or discarded already, or drafted on another host)');process.exit(2)}
     fs.unlinkSync(f);console.log(JSON.stringify({discarded:args.draft}));return;
   }
   let sent=null;
   if(gate&&tool===gate[1]){
-    if((name==='email'&&'dry' in args&&args.dry!=='1')||Object.keys(args).some(k=>!['draft','dry'].includes(k))||!/^[0-9a-f]{12}$/.test(args.draft||'')){console.error(`${name} ${gate[1]} takes only draft=<id> from \`${name} ${gate[0]}\` (and dry=1); show the user the draft first`);process.exit(2)}
-    if(name==='email')return dispatch(server,tool,args);
+    if(Object.keys(args).some(k=>!['draft','dry'].includes(k))||!/^[0-9a-f]{12}$/.test(args.draft||'')){console.error(`${name} ${gate[1]} takes only draft=<id> from \`${name} ${gate[0]}\` (and dry=1); show the user the draft first`);process.exit(2)}
     sent=path.join(drafts,args.draft+'.json');
     if(!exists(sent)){console.error('no such draft (sent already, or drafted on another host)');process.exit(2)}
     const d=JSON.parse(fs.readFileSync(sent,'utf8'));
@@ -85,8 +84,14 @@ function dispatch(server,tool,args,sent,meta){
       r=spawnSync('secret-run',['--',cmd],{cwd:__dirname,input,encoding:'utf8',stdio:['pipe','pipe','pipe','pipe'],maxBuffer:67108864});
       out=r.output?.[3];
     }
-    if(meta&&out&&r.status===0){
-      const {draft,...fields}=JSON.parse(out);
+    const result=out&&JSON.parse(out);
+    if(result?.isError===true){
+      console.error(out);
+      process.exitCode=r.status||1;
+      return;
+    }
+    if(meta&&result&&r.status===0){
+      const {draft,...fields}=result;
       if(draft)out=JSON.stringify({draft,...meta,...fields});
     }
     if(out)console.log(out);else console.error((r.stdout||'')+(r.stderr||'')||'no result');
@@ -138,7 +143,7 @@ function invoke(){
     adapterError='unsafe response';if([r.stdout,r.stderr].some(s=>s?.includes(env[key])))throw Error();
     adapterError='invalid response';const json=JSON.parse(r.stdout);
     if(r.status!==0&&!json?.isError){adapterError='CLI failure';throw Error()}
-    return {json,status:r.status};
+    return {json,status:r.status||(json?.isError===true?1:0)};
   }
   const schema=run(['list',server,'--schema','--json']);
   if(!tool)return schema;
