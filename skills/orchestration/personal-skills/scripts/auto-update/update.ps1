@@ -265,10 +265,12 @@ function Daemon-Start { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorActio
 function Daemon-Ok { if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
   for ($i = 0; $i -lt 36; $i++) { try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }; Start-Sleep 5 }
   throw 'Paseo daemon not reachable' }
-function Daemon-Heal {  # any installer may stop node.exe: the daemon must answer again before a tool counts as done
+function Daemon-Heal($limit = 180) {  # any installer may stop node.exe: the daemon must answer again before a tool counts as done
   if (-not (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue)) { return }
   try { if ((X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).connectedDaemon -eq 'reachable') { return } } catch { }
-  Log 'Paseo daemon not reachable; starting paseo-daemon'; Start-ScheduledTask -TaskName paseo-daemon; Daemon-Ok }
+  Log 'Paseo daemon not reachable; starting paseo-daemon'
+  $timer = [Diagnostics.Stopwatch]::StartNew(); Start-ScheduledTask -TaskName paseo-daemon; Daemon-Ok
+  if ($timer.Elapsed.TotalSeconds -gt $limit) { throw 'Paseo startup deadline exceeded' } }
 function Node-Msi($v, $dir) { $f = "node-v$v-x64.msi"; if (-not (Test-Path "$dir\$f")) {
     $sum = ((Invoke-RestMethod "https://nodejs.org/dist/v$v/SHASUMS256.txt" -TimeoutSec 30) -split "`n" | Where-Object { $_ -match " $f$" }) -split ' ' | Select-Object -First 1
     Get-File "https://nodejs.org/dist/v$v/$f" "$dir\$f" $sum }; "$dir\$f" }
@@ -377,11 +379,12 @@ function PSwitch($from, $to) {
   Set-ScheduledTask -TaskName paseo-daemon -Action $a | Out-Null
   foreach ($f in 'paseo', 'paseo.cmd', 'paseo.ps1') { $p = "$env:APPDATA\npm\$f"
     Set-Content $p ([regex]::Replace((Get-Content $p -Raw), "paseo-$([regex]::Escape($from))([\\/])release", "paseo-$to`$1release")) -NoNewline }
+  $script:started = [Diagnostics.Stopwatch]::StartNew()
   Start-ScheduledTask -TaskName paseo-daemon
 }
 function Running($v) { @((PCli $v plugin ls --json | ConvertFrom-Json) | Where-Object { $_.status -eq 'running' }).Count }
 $paseo = @{
-  cur = { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) { (X paseo.cmd daemon status --json | Out-String | ConvertFrom-Json).daemonVersion } }
+  cur = { if (Get-ScheduledTask -TaskName paseo-daemon -ErrorAction SilentlyContinue) { X paseo.cmd --version } }
   new = { X npm.cmd view '@getpaseo/cli' version }
   stage = { param($c, $n) $r = "$LA\paseo-$n\release"
     if (-not (Test-Path "$r\node_modules\@getpaseo\cli\bin\paseo")) {
@@ -392,10 +395,16 @@ $paseo = @{
     if ($env:UPDATE_PASEO_HOOK) { & $env:UPDATE_PASEO_HOOK $r $n }
     if ((PCli $n --version).Trim() -ne $n) { throw "staged Paseo is not $n" }; Set-Content "$B\paseo-plugins" (Running $c) }
   apply = { param($c, $n) PSwitch $c $n }
-  ok = { param($v) for ($i = 0; $i -lt 60; $i++) { try { $ds = PCli $v daemon status --json | ConvertFrom-Json
-        if ($ds.connectedDaemon -eq 'reachable' -and $ds.daemonVersion -eq $v -and @(PCli $v provider models pi --json | ConvertFrom-Json).Count -gt 0) { break } } catch { }
+  ok = { param($v) $ready = $false
+    for ($i = 0; $i -lt 60; $i++) {
+      $ds = try { PCli $v daemon status --json | ConvertFrom-Json } catch { $null }
+      if (-not $ready -and $started.Elapsed.TotalSeconds -gt $budget) { throw 'Paseo startup deadline exceeded' }
+      if ($ds -and $ds.connectedDaemon -eq 'reachable' -and $ds.daemonVersion -eq $v) {
+        $ready = $true
+        if (@(PCli $v provider models pi --json | ConvertFrom-Json).Count -gt 0) { break }
+      }
       Start-Sleep 10 }
-    if ((PCli $v daemon status --json | ConvertFrom-Json).daemonVersion -ne $v) { throw "Paseo daemon is not $v" }
+    if ($i -eq 60) { throw "Paseo daemon or Pi not ready on $v" }
     Start-Sleep 30; if ((Running $v) -lt [int](Get-Content "$B\paseo-plugins")) { throw 'fewer plugins running' } }
   back = { param($c, $n) PSwitch $n $c }
 }
@@ -1476,6 +1485,11 @@ function Winget-Sweep([string[]]$retry = @()) {
   if (-not $retry.Count) { Save-Skips "winget.$scope" }
 }
 
+function Rollout { X $NodeExe "$PSScriptRoot\rollout.mjs" @args }
+function Turns { Rollout gate "$(Paseo-Root)\node_modules\@getpaseo\cli\bin\paseo" $St }
+function Reject-Version {
+  try { Rollout fail $name $n } catch { Say "$name $n failure broadcast incomplete: $_" }
+}
 function Update-One {
   $retry = Join-Path $St "stage-failed.$name.$([version]$n)"
   if (Recent $retry 21600) { Skip-Package "$name $n" 'staging failed'; return }
@@ -1510,11 +1524,18 @@ function Update-One {
     if ($pending) { foreach ($dir in $pending,$work) { if (Test-Path -LiteralPath $dir) { Remove-Tree $dir } } }
     return
   }
-  try { & $t.apply $c $n; Daemon-Heal; & $t.ok $n; Log "$name $c -> $n ok" }
+  try {
+    & $t.apply $c $n
+    if ($name -ne 'paseo') { if ($shared) { Daemon-Heal $budget } else { Daemon-Heal } }
+    & $t.ok $n
+    if ($shared) { Turns }
+    Log "$name $c -> $n ok"
+  }
   catch {
     $why = "$_"; Log "$name failed: $why"; Add-Content "$St\failed" "$name $n"
     try { & $t.back $c $n; Daemon-Heal; & $t.ok $c; Say "$name $n failed ($why); rolled back to $c" }
     catch { Log "$name rollback: $_"; Say "$name $n failed ($why) and the rollback to $c FAILED ($_); backup in $B, needs a person"; return }
+    finally { if ($shared) { Reject-Version } }
     try {
       if ($pending) { Remove-Tree $pending; Remove-Tree $work }
       if ($created -and (Test-Path -LiteralPath $candidate) -and (Get-Item -LiteralPath $candidate).CreationTimeUtc.Ticks -eq $created) {
@@ -1527,7 +1548,15 @@ function Update-One {
   try {
     if ($pending) { Publish-Backup $pending $saved; Remove-Tree $work }
     Finish-Install
-  } catch { Say "$name updated but retention failed: $_" }
+  } catch { Say "$name updated but retention failed: $_"; return }
+  if ($shared) {
+    try { Rollout pass $name $n $c }
+    catch {
+      $B = $saved
+      try { & $t.back $c $n; & $t.ok $c; Say "$name $n receipt failed; restored $c" }
+      catch { Say "$name $n receipt and rollback FAILED: $_" }
+    }
+  }
 }
 
 if ($Mode -eq 'run' -and (Elevated) -and (Test-Path "$sshRoot\pending.json")) {
@@ -1548,9 +1577,32 @@ if ($Mode -eq 'run' -and $retryIds.Count) {
 foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
   $t = Get-Variable $name -ValueOnly; $c = try { "$(& $t.cur)".Trim() } catch { '' }; if (-not $c) { continue }
-  $n = try { "$(& $t.new)".Trim() } catch { '' }
-  if ($Mode -eq 'plan') { '{0,-12} {1,-14} {2}' -f $name, $c, $(if ($n) { $n } else { '?' }); continue }
+  $shared = $name -in 'paseo','pi','codex','claude'
+  $n = if ($Only -contains 'rollback-only') { 'rollback-only' } else { try { "$(& $t.new)".Trim() } catch { '' } }
+  $targetVersion = if ($n) { $n } else { '?' }
+  if ($Mode -eq 'plan') {
+    $note = if ($shared) { try { " ($(Rollout plan $name $c $targetVersion))" } catch { ' (cannot read rollout state)' } }
+    '{0,-12} {1,-14} {2}{3}' -f $name, $c, $targetVersion, $note; continue
+  }
   Log "$name installed=$c latest=$n"
+  if ($shared) {
+    try { $decision = Rollout decide $name $c $targetVersion }
+    catch { Skip-Package $name "rollout state: $_" 'cannot read rollout state'; continue }
+    if ($decision -match '^back (\d+\.\d+\.\d+)$') {
+      $prior = $Matches[1]; $budget = 300
+      try { & $t.back $prior $c; & $t.ok $prior; Log "$name $c withdrawn; restored $prior" }
+      catch { Say "$name $c rollback to $prior FAILED: $_" }
+      continue
+    }
+    if ($decision -eq 'current' -or $Only -contains 'rollback-only') { continue }
+    if ($decision -notmatch '^apply (\d+)$') { Skip-Package $name "rollout: $decision"; continue }
+    $budget = [int]$Matches[1]
+    if ($c -eq $n) {
+      try { Turns; Rollout pass $name $n $c } catch { Reject-Version; Say "$name $n failed rollout gates: $_" }
+      continue
+    }
+    if ($name -eq 'paseo' -and (Restart-Window)) { Skip-Package $name 'restart window'; continue }
+  }
   if (-not $n -or -not (Newer $n $c) -or (Has "$St\failed" "$name $n")) { continue }
   Update-One
 }
