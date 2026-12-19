@@ -1296,7 +1296,7 @@ export default function contribute(server: PluginServerContext, openClient: () =
       const items = await timeline;
       // The agent ended while its tail was read, and was put back (endedTimeline): nothing more for this turn. The close
       // or archive itself holds and ends the agent's records.
-      if (!items) return;
+      if (!items) { checkpoint = !!startedWith; return; }
       // The claim stores its outcome first: a cancelled one its decision, so this turn is handled as the agent's newest,
       // and a sent one its verification, so this turn is still the send's own.
       const claim = unsent ?? sending;
