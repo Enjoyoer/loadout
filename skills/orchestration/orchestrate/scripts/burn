@@ -1,0 +1,13 @@
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { publishedBurn, readOwnerOnlyText, utcTime } from './route-inputs.mjs';
+import { writePolicy } from './route.mjs';
+const [, , provider, until, extra] = process.argv, dir = `${homedir()}/.config/opc`, path = `${dir}/burn.json`;
+if (provider == null) {
+  const manual = readOwnerOnlyText(path);
+  try { console.log({ manual: manual?.missing ? 'automatic' : JSON.parse(manual.text), published: publishedBurn() }); }
+  catch { console.error('Cannot read burn.json: unreadable or invalid JSON'); process.exitCode = 1; }
+} else if (['claude', 'codex', 'off'].includes(provider) && extra == null && (until == null || utcTime(until) != null)) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writePolicy(path, { provider, until });
+} else { console.error('usage: burn [codex|claude|off [UTC timestamp]]'); process.exitCode = 1; }

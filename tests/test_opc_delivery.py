@@ -1954,15 +1954,11 @@ class OpcDeliveryTest(unittest.TestCase):
                 ? 'ok' : exec(cmd, args, options);
               syncBuiltinESMExports();
             }
-            for (const [provider, writer, rowId, model, effort] of [
-              ['codex', 'Opus', 'REV-SOL', 'fleet/gpt-6.3-astra', 'low'],
-              ['claude', 'Astra', 'REV', 'fleet/claude-sonnet-5-5', 'xhigh'],
-            ]) {
+            for (const [provider, writer, rowId] of [['codex', 'Astra', 'REV'], ['claude', 'Opus', 'REV-SOL']]) {
               writeRouteInputs({...buildRouteInputs(), burn:{provider}});
               const lane = 'burn-' + provider, taskClass = 'review';
-              const result = await resolveWorkerRoute({taskClass, catalog:full, task:author(writer), lane});
-              assert.deepEqual([result.rowId, result.route.model, result.effort, result.reason],
-                [rowId, model, effort, 'published burn: ' + provider]);
+              const result = await resolveWorkerRoute({taskClass, catalog:full, task:author(writer), lane, meters:meters()});
+              assert.equal(result.rungId, rowId + '-1');
               recordWorkerRoute(taskPath, {lane, ...result, taskClass, catalog:full});
               const task = readTask(taskPath), entry = task.routes[lane];
               assert.equal(entry.rowId, rowId);

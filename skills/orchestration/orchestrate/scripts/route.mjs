@@ -36,12 +36,12 @@ import {
   lastRouteInputsRead, publishedBurn, utcTime, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
-import { INPUTS, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, requireBrowserModel, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
+import { mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, requireBrowserModel, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--pushing-agent ID] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
-  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] --title T (required for launches: main-pm "MPM: "; pm "PPM: " or "Worker: "; others "Worker: ") [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
+  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] --title T (required for launches: main-pm "MPM: "; pm "PPM: " or "Worker: "; others "Worker: ") [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
 export { PARITY_OPUS_REASON };
@@ -90,7 +90,7 @@ function writeAlternation(path, doc) {
   const entries = Object.entries(doc.launchers).sort(([, a], [, b]) => utcTime(b.at) - utcTime(a.at)).slice(0, MAX_LAUNCHERS);
   writePolicy(path, { launchers: Object.fromEntries(entries) });
 }
-function writePolicy(path, doc) {
+export function writePolicy(path, doc) {
   const temporary = join(resolve(path, '..'), '.opc-' + randomUUID() + '.tmp');
   const fd = openSync(temporary, 'wx', 0o600);
   try { writeFileSync(fd, JSON.stringify(doc, null, 2) + '\n'); fsyncSync(fd); }
@@ -404,7 +404,7 @@ async function ladderRoute(selection, kind, project, catalog, meters, liveCatalo
     ? 'PM-MAIN-' + project.toUpperCase() : selection.rowId;
   const doc = meters ?? await readMeters(), now = Date.now();
   const step = selectRung(anchor, { doc, now, stopped: pool => pool === refusedPool || providerStopped(selection.inputs.weekly, pool) ||
-      (selection.burn !== 'off' && selection.burn !== (['agy', 'gemini'].includes(pool) ? 'antigravity' : pool)),
+      (selection.burn !== 'off' && selection.burn !== pool),
     native: (snapshot, pool) => nativeMeter(snapshot, pool, now) });
   const { provider, model, effort, fastMode, rungId } = step;
   requireBrowserModel(kind, model);
@@ -453,7 +453,6 @@ const PARITY_UNPLACED = 'parity agy turn cannot verify its target placement (aut
 const PREVIEW_CLOSED = 'live off-pace code decision failed closed: both agy models held and Sol medium backup unavailable';
 const SUBSET = 'remote agy capability subset does not prove agy unavailable for Sol backup; failing closed';
 const REFUSALS = Object.freeze({
-  'burn-unsupported': inputs => 'no approved ' + inputs.burn + ' burn route for ' + inputs.class + ' (' + inputs.scope + ')',
   'opn-browser-owner': () => 'opn-browser takes no owner-named route; owner decisions 412a and 452 fix its model, thinking, and Fast',
   unresolved: () => workerRouteUnresolved().message,
   'forced-target': () => 'forced code off-pace route requires a verified local or armed remote target; refusing to silently substitute Opus or Sol',
@@ -523,13 +522,6 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
     return { route: rowId === 'OWNER-PM' ? Object.freeze({ ...owner, role: 'pm' }) : owner, provider, inPlaceAllowed: rowId === 'OWNER' };
   }
 
-  if (row.source === 'burn') {
-    const { provider, model, effort } = row.output;
-    if (!servesPm(catalog, provider, model, effort)) throw Error(`${rowId}: the ${provider} catalog does not serve exactly ${model} ${effort}`);
-    const reason = 'published burn: ' + provider;
-    const route = Object.freeze({ role: kind === 'pm' ? 'pm' : 'worker', source: 'burn', kind, provider, model, effort, fastMode: false, reason });
-    return { route, reason, provider: provider + '/' + model };
-  }
   if (row.source === 'policy-default') {
     const { effort, fastMode } = row.output;
     const model = servedPi(catalog, row.output)?.id;
@@ -566,9 +558,8 @@ function materialize(selection, ev, { kind, catalog, ownerRoute, scope }) {
 // One route decision: the normalized inputs this resolution reads, the table's row for them, and its refusal.
 function decide({ kind, scope, ownerRoute, catalog, task, context, state = undefined, pre = null, localSrv, now, named = null,
   escalation = false, round = null, authors = null, quotaEligible = false, projectOverride = false }) {
-  const burn = ownerRoute || named || projectOverride || round || escalation ? 'off' : publishedBurn(now);
   const inputs = { ...staticInputs(kind, scope), owner: ownerRoute ? 'named' : 'none', named: named ?? 'none',
-    burn, weekly: publishedWeeklyStop(now), esc: escalation ? 'yes' : 'no' };
+    burn: publishedBurn(now), weekly: publishedWeeklyStop(now), esc: escalation ? 'yes' : 'no' };
   let ev = { now };
   if (!ownerRoute) {
     if (kind === 'pm') {
@@ -583,7 +574,7 @@ function decide({ kind, scope, ownerRoute, catalog, task, context, state = undef
       inputs.rev = authors.has('claude') ? 'anthropic' : 'other';
       if (round) inputs.rev = round.family === 'claude' ? 'pinned-opus' : 'pinned-sol';
       else if (kind === 'review-security') inputs.sec = securityInput(task);
-    } else if (burn === 'off' && kind === 'code' && scope === 'preserved') {
+    } else if (kind === 'code' && scope === 'preserved' && selectRow(inputs).burn === 'off') {
       const gathered = offPaceInputs({ kind, catalog, context, state, pre, now, localSrv });
       Object.assign(inputs, gathered.inputs);
       ev = { ...ev, ...gathered.ev };
@@ -734,7 +725,7 @@ async function selectInScope(options) {
   }
   if (selection.refusal) refuse(selection);
   if (kind === 'pm' && selection.burn === refusedPool) throw Error('hold: refused burn pool ' + refusedPool);
-  const ladder = (selection.burn === 'off' || ['PM-MAIN', 'OPNB'].includes(selection.rowId)) && Object.hasOwn(LADDERS, selection.rowId);
+  const ladder = (selection.burn === 'off' || selection.rowId === 'OPNB') && Object.hasOwn(LADDERS, selection.rowId);
   const built = ladder ? await ladderRoute(selection, kind, project, catalog, meters, liveCatalog, refusedPool)
     : materialize(selection, ev, { kind, catalog, ownerRoute, scope });
   const { route, step } = built;
@@ -1008,15 +999,6 @@ async function main(argv, cwd) {
       (flags.security ??= []).push({ file, line: Number(line), boundary });
     } else flags[key] = value;
   }
-  if (flags.burn != null || flags.until != null) {
-    if (!INPUTS.burn.includes(flags.burn) || Object.keys(flags).some(key => !['burn', 'until'].includes(key)) ||
-        (flags.until != null && utcTime(flags.until) == null)) throw Error(usage);
-    const dir = join(homedir(), '.config', 'opc');
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const out = { provider: flags.burn, until: flags.until };
-    writePolicy(join(dir, 'burn.json'), out);
-    return { out, summary: 'manual burn input saved; effective after Config publication' };
-  }
   const known = ['class', 'project', 'scope', 'catalog', 'owner-model', 'owner-effort', 'owner-fast', 'task', 'lane', 'named', 'escalation',
     'rows', 'inputs', 'anchor', 'refused-pool', 'pushing-agent', 'head', 'security', 'fallback-of', 'fallback-agent', 'bench'];
   const unknown = Object.keys(flags).find(key => !known.includes(key));
@@ -1063,7 +1045,7 @@ async function main(argv, cwd) {
   const pushingAgent = flags['pushing-agent'];
   if (pushingAgent && (!Object.hasOwn(primaryRows, kind) || !launcherId(pushingAgent))) throw Error('expected review pushing agent id');
   const nativePm = kind === 'main-pm' && ownerRoute?.model.startsWith('antigravity/') ||
-    !ownerRoute && !flags.named && (projectPmRow(kind, flags.project)?.output.provider === 'antigravity' || publishedBurn() === 'antigravity');
+    !ownerRoute && !flags.named && projectPmRow(kind, flags.project)?.output.provider === 'antigravity';
   const namedFable = kind === 'main-pm' && [fablePin.model, fablePin.provider].includes(ownerRoute?.model);
   const catalog = flags.named === 'persistent' ? await readPersistentCatalog(flags.catalog)
     : nativePm || namedFable ? await readPmCatalog(flags.catalog, namedFable)

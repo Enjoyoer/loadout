@@ -16,7 +16,7 @@ export const INPUTS = Object.freeze({
   owner: ['none', 'named'],
   named: ['none', 'unstuck', 'opn-code', 'persistent', 'project'], // project: a PM override's own fallback, never a CLI --named start
   devin: ['no', 'ready'],
-  burn: ['off', 'claude', 'codex', 'antigravity'],
+  burn: ['off', 'claude', 'codex'],
   opus: ['no', 'served'],
   astra: ['no', 'served'], // exact served effort for the selected policy
   sol: ['no', 'served'],
@@ -142,20 +142,12 @@ const ROWS = [
     ['OPNB', 'opn-browser', BROWSER_STOP], ['CC', 'call-coach', BROWSER_STOP]].map(([key, kind, output], i) => ({
     order: 880 + i, id: 'BURN-' + key, when: { class: [kind], burn: [] }, source: key === 'OPNB' ? 'owner-explicit' : 'task-default', output,
   })),
-  // Antigravity burn rows: plain native provider, full-access mode chosen at launch; never the retired replacements.
-  { order: 896, id: 'AGY-NEON', when: { burn: [] }, source: 'burn', output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'high', fastMode: false } },
-  { order: 897, id: 'AGY-PM', when: { burn: [] }, source: 'burn', resolverOnly: true, output: { provider: NEON_HIGH.provider, model: NEON_HIGH.model, effort: 'medium', fastMode: false } },
-  { order: 898, id: 'AGY-OPUS', when: { burn: [] }, source: 'burn', output: { provider: AGY_OPUS_HIGH.provider, model: AGY_OPUS_HIGH.model, effort: 'high', fastMode: false } },
-  { order: 899, id: 'BURN-NONE', when: { burn: [] }, refuse: 'burn-unsupported' },
   { order: 900, id: 'NONE', when: {}, refuse: 'unresolved' },
 ];
-// Burn chooses only existing class rows. Missing pairings are not permission to switch providers.
 const BURN = {
-  code: { claude: 'BURN-CODE', codex: 'CODE-ORD', antigravity: 'AGY-NEON' }, preserved: { claude: 'CP', antigravity: 'AGY-NEON' },
-  pm: { claude: 'PM', codex: 'PM-ASTRA', antigravity: 'AGY-PM' }, 'main-pm': { claude: 'PM-MAIN', antigravity: 'PM-MAIN' },
-  review: { claude: 'REV', codex: 'REV-SOL', antigravity: 'AGY-OPUS' },
-  'review-security': { claude: 'RSEC', codex: 'RSEC-SOL', antigravity: 'AGY-OPUS' }, plan: { claude: 'PLAN', antigravity: 'AGY-OPUS' },
-  research: { claude: 'BURN-RESEARCH', codex: 'RESEARCH', antigravity: 'AGY-NEON' },
+  code: { claude: 'BURN-CODE', codex: 'CODE-ORD' }, preserved: { claude: 'CP' },
+  pm: { claude: 'PM', codex: 'PM-ASTRA' },
+  research: { claude: 'BURN-RESEARCH', codex: 'RESEARCH' },
   screen: { claude: 'BURN-SCREEN', codex: 'SCREEN' }, sites: { codex: 'SITES' },
   'opn-browser': { claude: 'BURN-OPNB', codex: 'OPNB' },
   'call-coach': { claude: 'BURN-CC', codex: 'CC-TERRA' },
@@ -294,12 +286,12 @@ export function selectRow(stated) {
   const burn = inputs.burn !== 'off' && !providerStopped(inputs.weekly, inputs.burn) && inputs.recorded === 'no' && inputs.owner === 'none' &&
     inputs.named === 'none' && inputs.esc === 'no' && !inputs.rev.startsWith('pinned-');
   const id = burn && BURN[inputs.scope === 'preserved' ? 'preserved' : inputs.class]?.[inputs.burn];
-  const row = burn ? rowById(id || 'BURN-NONE') : ROUTE_ROWS.find(candidate => matches(candidate.when, inputs) &&
+  const row = id ? rowById(id) : ROUTE_ROWS.find(candidate => matches(candidate.when, inputs) &&
     (!candidate.anyOf || candidate.anyOf.some(condition => matches(condition, inputs))));
   const refusal = row.refuse ?? row.refuses?.find(entry => matches(entry.when, inputs))?.code ?? null;
   const preview = Boolean(row.resolverOnly || (row.preview && matches(row.preview, inputs)));
   return Object.freeze({
-    rowId: row.id, row, inputs, burn: burn ? inputs.burn : 'off', refusal, preview, launchable: !refusal && !preview,
+    rowId: row.id, row, inputs, burn: id ? inputs.burn : 'off', refusal, preview, launchable: !refusal && !preview,
     proofRequired: row.proof != null && inputs[row.proof] !== 'ready' && inputs[row.proof] !== 'available',
     consumes: Boolean(row.consumes) && inputs.bound !== 'none',
   });
