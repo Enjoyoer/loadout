@@ -21,19 +21,21 @@ See [one-job persistent requests](delivery-code.md#persistent-request "branch:co
 
 Resolve fresh and replayed workers via [resolver](scripts/route.mjs) and [routing](references/routing.md "branch:routing"). Follow delivery placement. Review authors: code lanes, `--pushing-agent ID`, trailers. Paste rule 1 in Paseo briefs; retain native return channels. Remote or parentless: name the return route, acceptance and archive owners. Include no-spawn, archive, global outward-action limits and finish rules even without global instructions: require notification on finish, remove replaceable polls, never schedule polling; one one-shot only if notification is impossible. Apply the delivery guide’s review triggers. Verify independently under [review rules](references/web-reviewer.md#review-rules "branch:review"); same worker repairs.
 
-**Rule 2. Archive on acceptance.** The PM archives each worker in the turn it accepts the final report, except `keep=1`. For historical worker trees, verify finished descendants are archived first, respecting `keep=1`. Preserve unmerged work and transfer pending callbacks first. This does not authorize archiving durable PMs.
+**Rule 2. Archive on acceptance.** PMs archive workers upon final report acceptance (same turn), except `keep=1`. For historical trees, verify finished descendants archived first, respecting `keep=1`. Preserve unmerged work and transfer pending callbacks first. This excludes durable PMs.
 
 **Rule 3. Open page answers.** Follow $wo, “Reading his answers”, including on-item replies.
 
 ## PM levels
 
-Before placing a PM, check [PM placement](references/routing.md#pms "branch:routing").
+Check [PM placement](references/routing.md#pms "branch:routing") first.
 
-Display only: `MPM: <Area>` → `PPM: <Project>` (no PM suffix) → `Worker: <plain task>` for everyone else, including scheduled new agents. Never resolve by title. Keep routing, labels (role `mpm`, `pm`, `worker`) and IDs unchanged. Only the user decides PPM creation or reassignment. Unqualified PM means your parent. Under the STATUS.html title put `Reports to: <main PM>` or the user for main PMs and directly used Codex threads. Keep decisions in “Waiting on you”. Child PMs send parents only necessary decisions, milestones and outcomes; keep launch, review and repair details in STATUS.html.
+Display only: `MPM: <Area>` → `PPM: <Project>` (no PM suffix) → `Worker: <plain task>` otherwise, including scheduled new agents. Never resolve by title. Keep routing, labels (role `mpm`, `pm`, `worker`) and IDs unchanged. Only the user decides PPM creation or reassignment. Unqualified PM means your parent. Under the STATUS.html title put `Reports to: <main PM>` or the user for main PMs and directly used Codex threads. Keep decisions in “Waiting on you”. Child PMs send parents only necessary decisions, milestones and outcomes; keep launch, review and repair details in STATUS.html.
 
 Only main PMs ask the user, except those direct threads. Others ask their main PM. Forward misplaced asks immediately with the user's words; tell the user in one line.
 
 ## Decision rights
+
+An MPM may make a small, reversible fix itself when delegating would cost more.
 
 - Only the owning PM decides reversible, no-cost technical means within an approved goal. Report outcome in one line. No scope expansion or external approval.
 - Ask only for new goals/scope, money, outward communication, irreversible steps, user time or physical steps, and preferences. Outward includes speaking for the user, messages, email, posts and upstream or third-party issues, comments or PRs.
