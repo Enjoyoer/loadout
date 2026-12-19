@@ -15,42 +15,7 @@ Route DOCX to `documents:documents`, XLSX/CSV to `spreadsheets:Spreadsheets`, PP
 
 ## Commands
 
-Write output to a temp file, then read the file.
-
-Text PDF (`pdftotext` comes from poppler):
-
-```powershell
-pdftotext -layout "input.pdf" "input.extracted.txt"
-```
-
-Scanned or image-only PDF, screenshots, and coordinates:
-
-```powershell
-lit parse "input.pdf" --format text -o "input.extracted.txt" --quiet
-lit parse "input.pdf" --format json -o "input.extracted.json" --quiet
-lit screenshot "input.pdf" -o "screenshots" --target-pages 1 --quiet
-```
-
-A text PDF is one where `pdftotext` returns the page's words; if it returns nothing or near nothing, treat the PDF as scanned.
-
-Useful options:
-
-| Option | Use |
-|---|---|
-| `--target-pages 1,3-5` | Parse selected pages only. |
-| `--max-pages 20` | Bound large files. |
-| `--ocr-language eng` | OCR language. |
-| `--no-ocr` | Skip OCR when you only need JSON coordinates from a text PDF. |
-
-## Helper Script
-
-For repeatable extraction, run:
-
-```powershell
-python "$env:USERPROFILE\.codex\skills\liteparse\scripts\parse_document.py" "input.pdf"
-```
-
-The script defaults to `--format text` and writes an adjacent `.liteparse.txt` file unless `--output` is provided. `--format json` and `--format markdown` stay selectable.
+Use `pdftotext -layout` for text PDFs; for scans use `lit parse --format text`, or `lit screenshot` / `lit parse --format json` for pages and coordinates. See `lit --help` for page ranges, OCR language and output options.
 
 ## Fallbacks
 

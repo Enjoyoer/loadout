@@ -134,11 +134,11 @@ Keep secrets in a secrets manager and authenticate locally. Never commit credent
 
 | Category (`skills/<category>`) | Packages |
 |---|---|
-| Engineering (`engineering`) | `codebase-design`, `improve-codebase-architecture`, `uv-python` |
+| Engineering (`engineering`) | `improve-codebase-architecture`, `uv-python` |
 | Operations and integrations (`operations-integrations`) | `bw-login`, `recover-mouse-input`, `wizard` |
 | Orchestration (`orchestration`) | `attribution`, `handoff`, `hill-climb`, `orchestrate`, `personal-skills`, `reassign-pm`, `repo-lessons`, `trial`, `unstuck`, `wo` |
 | Planning and writing (`planning-writing`) | `call-coach` |
-| Research and documentation (`research-docs`) | `find-docs`, `liteparse`, `tco-search` |
+| Research and documentation (`research-docs`) | `liteparse`, `tco-search` |
 | Web and browser (`web-browser`) | `browse-reddit`, `browse-x`, `browser`, `frontend-design`, `playwright` |
 
 Some packages need an external CLI, connected service, or local credential. Read each `SKILL.md` before using it. Personal, account-bound, or credential-bearing skills are not published here; keep them in your private skill overlay (see [step 2](#2-make-a-private-fleet-then-sync)).
@@ -188,4 +188,4 @@ Issues and pull requests are welcome, and every new one is triaged within 7 days
 
 ## License
 
-Original material is licensed under [MIT](LICENSE). `frontend-design` and `playwright` retain their bundled Apache-2.0 licenses; `playwright` also retains its upstream notice. `codebase-design`, `improve-codebase-architecture`, and `wizard` are adapted from Matt Pocock's MIT-licensed skills, and `find-docs` from Context7's MIT-licensed skill; each carries its upstream `LICENSE.txt`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). These package-level terms take precedence for those files.
+Original material is licensed under [MIT](LICENSE). `frontend-design` and `playwright` retain their bundled Apache-2.0 licenses; `playwright` also retains its upstream notice. `improve-codebase-architecture` and `wizard` are adapted from Matt Pocock's MIT-licensed skills; each carries its upstream `LICENSE.txt`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). These package-level terms take precedence for those files.

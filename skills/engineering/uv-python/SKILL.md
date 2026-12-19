@@ -7,44 +7,9 @@ description: "Manage Python dependencies in the project's workflow. Use uv for n
 
 First identify the project's existing dependency workflow from its committed files and documented commands. Preserve that workflow for existing projects. Prefer [uv](https://docs.astral.sh/uv/) for new projects, and use it for an existing project only when the user requests migration or the scoped task genuinely requires it.
 
-## New project
+## Workflow
 
-```powershell
-uv init
-uv add <package>
-```
-
-Commit `pyproject.toml` and `uv.lock`. Add `.venv/` to `.gitignore` if missing.
-
-## Existing uv project
-
-After editing `pyproject.toml` or changing dependencies:
-
-```powershell
-uv lock
-uv sync
-```
-
-On clone or a new machine, use the project's documented setup, normally:
-
-```powershell
-uv sync
-```
-
-## Existing non-uv project
-
-Keep its current requirements, lockfile, package manager, and setup commands. Do not add `pyproject.toml`, create `uv.lock`, or remove `requirements.txt` automatically. If the user requests migration, or the scoped task cannot be completed without it, agree the migration boundary first and preserve the existing dependency set while moving it to uv.
-
-For a requested or necessary `requirements.txt` migration:
-
-```powershell
-uv init
-uv add -r requirements.txt
-uv lock
-uv sync
-```
-
-Remove or archive `requirements.txt` only after the user-approved migration is committed and the new lockfile reproduces the required environment.
+For new projects use `uv init` and `uv add`; commit `pyproject.toml` and `uv.lock`, and ignore `.venv/`. For existing uv projects use the documented setup and update lock/sync after dependency changes. Preserve a non-uv workflow unless migration is requested or necessary to the scoped task; agree its boundary and preserve dependencies. Remove or archive requirements only after the approved migration is committed and the lockfile reproduces the environment. See `uv --help`.
 
 ## Rules
 

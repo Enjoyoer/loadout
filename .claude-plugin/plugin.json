@@ -14,7 +14,6 @@
     "productivity"
   ],
   "skills": [
-    "./skills/engineering/codebase-design",
     "./skills/engineering/improve-codebase-architecture",
     "./skills/engineering/uv-python",
     "./skills/operations-integrations/bw-login",
@@ -31,7 +30,6 @@
     "./skills/orchestration/unstuck",
     "./skills/orchestration/wo",
     "./skills/planning-writing/call-coach",
-    "./skills/research-docs/find-docs",
     "./skills/research-docs/liteparse",
     "./skills/research-docs/tco-search",
     "./skills/web-browser/browse-reddit",
