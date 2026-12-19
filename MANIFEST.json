@@ -13,8 +13,8 @@
       "path": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "category": "engineering",
       "skill": "improve-codebase-architecture",
-      "bytes": 2433,
-      "sha256": "52e53823ed53479151f47113bafcad5500a878924259d3c6f5f4f82b73fb524d"
+      "bytes": 2525,
+      "sha256": "eecdfb7123db9ceba625434fba2f0a5ecd89a387c1c7ced2c3bad691fc326a80"
     },
     {
       "path": "skills/engineering/improve-codebase-architecture/agents/openai.yaml",
@@ -860,8 +860,8 @@
       "path": "skills/research-docs/liteparse/SKILL.md",
       "category": "research-docs",
       "skill": "liteparse",
-      "bytes": 1357,
-      "sha256": "4ff0e8f144c1a11149b27f2c185af1542170a07ec05fe5a8ab49ebd8f12376d9"
+      "bytes": 1263,
+      "sha256": "c6c6663c0737cfde1450fe8361fe1deb3d7d805d95f003c5b6edededc32d0f66"
     },
     {
       "path": "skills/research-docs/liteparse/agents/openai.yaml",
@@ -869,13 +869,6 @@
       "skill": "liteparse",
       "bytes": 229,
       "sha256": "185ae2c43f236e7fc749e7d108b169769c4e8ca3a68bc8d6444d3b3949f46444"
-    },
-    {
-      "path": "skills/research-docs/liteparse/scripts/parse_document.py",
-      "category": "research-docs",
-      "skill": "liteparse",
-      "bytes": 1303,
-      "sha256": "cfb1bbf04a7ba846b574a30d6a03539a648a6d3e6e1af528ec8fa6594e8e5da7"
     },
     {
       "path": "skills/research-docs/tco-search/SKILL.md",
@@ -923,8 +916,8 @@
       "path": "skills/web-browser/browse-x/SKILL.md",
       "category": "web-browser",
       "skill": "browse-x",
-      "bytes": 1533,
-      "sha256": "5941e7be8610fa1f0f9ffe81ff454383704466370dc008af1dffdbee31301712"
+      "bytes": 1472,
+      "sha256": "b501f9ee9beb77bc44a16d8e5cbecf83b1ac45dccb0a6ce79f9681699bc9211a"
     },
     {
       "path": "skills/web-browser/browse-x/scripts/browse-x.ts",
@@ -993,8 +986,8 @@
       "path": "skills/web-browser/playwright/SKILL.md",
       "category": "web-browser",
       "skill": "playwright",
-      "bytes": 5665,
-      "sha256": "225fec62f26bd95d19549452409f583f6ebc1ed3b71c0911a6db47cb82a5e124"
+      "bytes": 5682,
+      "sha256": "9789a1064f780857b13455ac080ecb54517c94d516b498c51a151525e78789aa"
     },
     {
       "path": "skills/web-browser/playwright/agents/openai.yaml",
