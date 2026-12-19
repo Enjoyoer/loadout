@@ -41,7 +41,7 @@ import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--pushing-agent ID] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
-  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] [--title T] [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
+  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] --title T (required for launches: "MPM: ", "PPM: " or "Worker: ") [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
 export { PARITY_OPUS_REASON };
@@ -1097,7 +1097,8 @@ function withBench(flags, result) {
 const LAUNCH_MODE = { antigravity: 'full-access', codex: 'full-access', claude: 'bypassPermissions' };
 function splitLaunch(argv) {
   const launch = { labels: [] }, rest = [];
-  const pmClass = ['pm', 'main-pm'].includes(argv[argv.indexOf('--class') + 1]);
+  const cls = argv[argv.indexOf('--class') + 1];
+  const pmClass = ['pm', 'main-pm'].includes(cls);
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].slice(2);
     // A worker's --project is only its label; PM classes also route on it.
@@ -1107,6 +1108,11 @@ function splitLaunch(argv) {
     } else if (!argv[i].startsWith('--') && (i === 0 || !argv[i - 1].startsWith('--') || BOOLEAN_FLAGS.includes(argv[i - 1].slice(2)))) {
       launch.prompt = argv[i];
     } else rest.push(argv[i]);
+  }
+  if (launch.title !== undefined || launch.prompt || launch['brief-file']) {
+    const prefix = cls === 'main-pm' ? 'MPM: ' : cls === 'pm' && rest[rest.indexOf('--named') + 1] !== 'unstuck' ? 'PPM: ' : 'Worker: ';
+    if (!launch.title?.startsWith(prefix) || !launch.title.slice(prefix.length).trim() || /[\r\n]/.test(launch.title))
+      throw Error(`--title must start with "${prefix}" followed by a nonempty name`);
   }
   if (launch['brief-file']) launch.prompt = readFileSync(launch['brief-file'], 'utf8');
   return { launch: launch.prompt ? launch : null, rest, cwd: launch.cwd };

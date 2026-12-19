@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from generate_manifest import SCHEMA_VERSION, build, git
 
@@ -23,6 +24,15 @@ def difference(recorded: dict, expected: dict) -> str:
     return ""
 
 
+def package_sizes(manifest: dict) -> dict[str, int]:
+    sizes = {}
+    for kind, files in (("skill", "files"), ("plugin", "plugin_files")):
+        for entry in manifest[files]:
+            key = f"{kind}/{entry[kind]}"
+            sizes[key] = sizes.get(key, 0) + entry["bytes"]
+    return sizes
+
+
 def main() -> None:
     """Check the manifest committed at HEAD against HEAD's own committed skill and plugin trees."""
     head = git("rev-parse", "HEAD").decode().strip()
@@ -33,6 +43,11 @@ def main() -> None:
     detail = difference(manifest, build(head))
     if detail:
         raise SystemExit(f"Manifest differs from the committed trees at {head}: {detail}")
+    baseline = json.loads(Path(__file__).with_name("size-baseline.json").read_text())
+    for key, size in package_sizes(manifest).items():
+        old = baseline.get(key)
+        if old and 100 * size >= 120 * old:
+            print(f"simplifier due: {key.split('/', 1)[1]} +{100 * (size - old) // old}%")
     skills = {entry["skill"] for entry in manifest["files"]}
     print(f"Verified {len(skills)} skills, {len(manifest['plugins'])} plugins, and "
           f"{len(manifest['files']) + len(manifest['plugin_files'])} committed files at {head}")
