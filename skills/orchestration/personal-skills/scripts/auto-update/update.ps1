@@ -830,7 +830,7 @@ function Python-Patch($id,$old,$new) {
     ForEach-Object { $_.Trim() } | Where-Object { $_ -match $patch -and (Newer $_ $old) } |
     Sort-Object { [version]$_ } -Descending | Select-Object -First 1
 }
-function Check-SshLogin {
+function Check-SshLogin([bool]$trial = $false) {
   if ($env:UPDATE_PM_HOST -notmatch '^ssh://([a-z0-9][a-z0-9_.-]*)$') { throw 'missing SSH probe relay' }
   $relay = $Matches[1]; $target = $env:COMPUTERNAME.ToLowerInvariant()
   if ($target -notmatch '^[a-z0-9][a-z0-9-]*$') { throw 'invalid SSH return host' }
@@ -845,7 +845,7 @@ foreach ($entry in [Environment]::GetEnvironmentVariable('Path','User').Split(';
     exit $LASTEXITCODE
   }
 }
-exit 1
+exit 42
 '@
   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($check))
   # Use the inbox client, independent of the upgraded package, and never reuse a control socket.
@@ -857,7 +857,9 @@ exit 1
     $null = $probe.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
     if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'SSH login timed out' }
     $probe.WaitForExit()
+    if ($trial -and $probe.ExitCode -eq 42) { return $false }
     if ($probe.ExitCode -ne 0 -or [IO.File]::ReadAllText($out).Trim() -ne $target) { throw 'fresh SSH login failed host or user PATH check' }
+    if ($trial) { return $true }
   } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
 }
 # These functions also run in the detached SYSTEM task, without a profile or relay credentials.
@@ -938,6 +940,57 @@ function Repair-Ssh($root) {
       if ($service.Status -ne 'Running' -or $service.StartType -ne 'Automatic') { throw 'sshd not running automatically' }
     }
   }
+}
+function Sync-SshPath {
+  # Only the host with the original Loadout backup and its exact terminal block opts in.
+  if (!(Test-Path "$sshRoot\sshd_config.before-path-*") -or (Stopped) -or (Restart-Window)) { return }
+  $config = "$env:ProgramData\ssh\sshd_config"
+  $text = [IO.File]::ReadAllText($config)
+  $block = [regex]::Match($text, '\r\nMatch User ([\w.-]+)\r\n    SetEnv "Path=([^"\r\n]+)"\r\n\z')
+  if (!$block.Success -or $block.Groups[1].Value -ne [Environment]::UserName) { return }
+  $sshd = "$env:ProgramFiles\OpenSSH\sshd.exe"
+  $version = (Get-Item $sshd).VersionInfo.FileVersion
+  $stamp = "$sshRoot\path-required.version"
+  $native = $version -ne '10.4.0.0' -and !(Has $stamp $version)
+  $machine = [Environment]::GetEnvironmentVariable('Path','Machine')
+  $user = [Environment]::GetEnvironmentVariable('Path','User')
+  $path = "$machine;$user"
+  $old = $block.Groups[2]
+  if (!$native -and $path -ceq $old.Value) { return }
+  Assert-Tree $sshRoot
+  Assert-Tree "$env:ProgramData\ssh"
+  $backup = "$sshRoot\sshd_config.path-backup"
+  $temp = "$sshRoot\sshd_config.path-new"
+  $prefix = $text.Substring(0,$block.Index)
+  $changed = $false
+  try {
+    # Try native merging once per new version. Fall back to the current registry snapshot.
+    do {
+      $candidate = $prefix
+      if (!$native) {
+        if ($path -match '["\x00-\x1f]' -or !$machine -or !$user) { throw 'unsafe SSH PATH' }
+        $candidate = $text.Remove($old.Index,$old.Length).Insert($old.Index,$path)
+      }
+      [IO.File]::WriteAllText($temp,$candidate)
+      $effective = X $sshd -T -f $temp -C "user=$([Environment]::UserName)"
+      if (!$native -and $effective -cnotcontains "SetEnv Path=$path") { throw 'invalid SSH PATH snapshot' }
+      if (!$changed) {
+        if ((Stopped) -or (Restart-Window)) { return }
+        if ([IO.File]::ReadAllText($config) -cne $text) { throw 'sshd_config changed during PATH refresh' }
+        [IO.File]::Replace($temp,$config,$backup)
+        $changed = $true
+      } else { [IO.File]::Copy($temp,$config,$true) }
+      Restart-Service sshd
+      if (!$native) { Check-SshLogin; break }
+      if (Check-SshLogin $true) { break }
+      $native = $false
+    } while ($true)
+    if (!$native) { [IO.File]::WriteAllText($stamp,$version) }
+    Log "OpenSSH $version verified user PATH (native=$native)"
+  } catch {
+    if ($changed) { [IO.File]::Copy($backup,$config,$true); Restart-Service sshd; Check-SshLogin }
+    throw
+  } finally { [IO.File]::Delete($temp) }
 }
 function Start-SshUpdate($old,$new) {
   if ($new -notmatch '^\d+(\.\d+){3}$' -or -not (Elevated)) { throw 'requires a numeric MSI release and elevation' }
@@ -1229,6 +1282,9 @@ if ($Mode -eq 'run' -and (Elevated) -and (Test-Path "$sshRoot\pending.json")) {
   Verify-SshUpdate
   Flush
   if (Test-Path "$sshRoot\pending.json") { exit 0 }
+}
+if ($Mode -eq 'run' -and (Elevated)) {
+  try { Sync-SshPath } catch { Say "OpenSSH PATH maintenance failed: $_"; Flush }
 }
 foreach ($name in 'claude', 'codex', 'pi', 'agy', 'cursor', 'mcporter', 'node', 'paseo', 'rustdesk', 'tailscale') {
   if ($Only.Count -and $Only -notcontains $name) { continue }
