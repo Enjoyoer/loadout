@@ -349,8 +349,8 @@
       "path": "skills/orchestration/personal-skills/fleet/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 88017,
-      "sha256": "f36d873b3205135d048913ab31734da47020770ccc3429bfdb2baceccd6a5036"
+      "bytes": 88268,
+      "sha256": "4089ec2dd4fdb954d783aed7e3671970c766a44853f73fd50e16c9ddfaa1ebdc"
     },
     {
       "path": "skills/orchestration/personal-skills/fleet/example/auto-update/switch.json",
