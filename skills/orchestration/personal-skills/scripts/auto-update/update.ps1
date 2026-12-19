@@ -941,10 +941,44 @@ function Repair-Ssh($root) {
     }
   }
 }
+# sshd -T never returns on a bad config when its output is captured through a pipe, as X does (10.4, reproduced under conhost --headless); file redirects exit at once.
+function Test-Sshd($file) {
+  $so = [IO.Path]::GetTempFileName(); $se = "$so.err"
+  try {
+    $p = Start-Process "$env:ProgramFiles\OpenSSH\sshd.exe" -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se `
+      -ArgumentList '-T','-f',"`"$file`"",'-C',"user=$([Environment]::UserName)"
+    $null = $p.Handle
+    if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'sshd -T timed out' }
+    $p.WaitForExit()
+    if ($p.ExitCode) { throw "sshd -T exit $($p.ExitCode): $(@(Get-Content $se) | Select-Object -Last 1)" }
+    @(Get-Content $so)
+  } finally { Remove-Item $so,$se -ErrorAction SilentlyContinue }
+}
+# Inside quotes sshd_config unescapes \\ \' \"; an unescaped trailing \ would swallow the closing quote.
+function Ssh-Quote($v) { [regex]::Replace($v,'\\(?=[\\''"]|$)','\\') }
 function Sync-SshPath {
   # Only the host with the original Loadout backup and its exact terminal block opts in.
-  if (!(Test-Path "$sshRoot\sshd_config.before-path-*") -or (Stopped) -or (Restart-Window)) { return }
+  if (!(Test-Path "$sshRoot\sshd_config.before-path-*")) { return }
   $config = "$env:ProgramData\ssh\sshd_config"
+  $backup = "$sshRoot\sshd_config.path-backup"
+  $temp = "$sshRoot\sshd_config.path-new"
+  $pending = "$sshRoot\path-pending"
+  function Restore-SshPath {
+    [IO.File]::Copy($backup,$temp,$true)
+    if (Test-Path $config) { [IO.File]::Replace($temp,$config,[NullString]::Value) }
+    else { [IO.File]::Move($temp,$config) }
+    Restart-Service sshd
+    [IO.File]::Delete($pending)
+  }
+  if (Test-Path $pending) {
+    Assert-Tree $sshRoot
+    Assert-Tree "$env:ProgramData\ssh"
+    Restore-SshPath
+    Check-SshLogin
+    return
+  }
+  if ((Get-Service sshd).Status -ne 'Running') { Start-Service sshd }
+  if ((Stopped) -or (Restart-Window)) { return }
   $text = [IO.File]::ReadAllText($config)
   $block = [regex]::Match($text, '\r\nMatch User ([\w.-]+)\r\n    SetEnv "Path=([^"\r\n]+)"\r\n\z')
   if (!$block.Success -or $block.Groups[1].Value -ne [Environment]::UserName) { return }
@@ -956,11 +990,13 @@ function Sync-SshPath {
   $user = [Environment]::GetEnvironmentVariable('Path','User')
   $path = "$machine;$user"
   $old = $block.Groups[2]
-  if (!$native -and $path -ceq $old.Value) { return }
+  $value = Ssh-Quote $path
+  if (!$native -and $value -ceq $old.Value) { return }
+  # A failed refresh waits for a changed PATH or OpenSSH version, or 6 hours, so it cannot restart sshd every run.
+  $failed = "$St\sshpath.failed"; $tag = "$version $path"
+  if ((Test-Path $failed) -and (Recent $failed 21600) -and (Has $failed $tag)) { return }
   Assert-Tree $sshRoot
   Assert-Tree "$env:ProgramData\ssh"
-  $backup = "$sshRoot\sshd_config.path-backup"
-  $temp = "$sshRoot\sshd_config.path-new"
   $prefix = $text.Substring(0,$block.Index)
   $changed = $false
   try {
@@ -969,27 +1005,34 @@ function Sync-SshPath {
       $candidate = $prefix
       if (!$native) {
         if ($path -match '["\x00-\x1f]' -or !$machine -or !$user) { throw 'unsafe SSH PATH' }
-        $candidate = $text.Remove($old.Index,$old.Length).Insert($old.Index,$path)
+        $candidate = $text.Remove($old.Index,$old.Length).Insert($old.Index,$value)
       }
       [IO.File]::WriteAllText($temp,$candidate)
-      $effective = X $sshd -T -f $temp -C "user=$([Environment]::UserName)"
+      $effective = Test-Sshd $temp
       if (!$native -and $effective -cnotcontains "SetEnv Path=$path") { throw 'invalid SSH PATH snapshot' }
       if (!$changed) {
+        $null = Check-SshLogin $true  # A stale PATH is repairable; a failed relay is not.
         if ((Stopped) -or (Restart-Window)) { return }
         if ([IO.File]::ReadAllText($config) -cne $text) { throw 'sshd_config changed during PATH refresh' }
-        [IO.File]::Replace($temp,$config,$backup)
+        [IO.File]::Copy($config,$backup,$true)
+        [IO.File]::WriteAllText($pending,$version)
         $changed = $true
-      } else { [IO.File]::Copy($temp,$config,$true) }
+      }
+      [IO.File]::Replace($temp,$config,[NullString]::Value)
       Restart-Service sshd
       if (!$native) { Check-SshLogin; break }
       if (Check-SshLogin $true) { break }
       $native = $false
     } while ($true)
     if (!$native) { [IO.File]::WriteAllText($stamp,$version) }
+    [IO.File]::Delete($pending)
     Log "OpenSSH $version verified user PATH (native=$native)"
+    Remove-Item $failed -ErrorAction SilentlyContinue
   } catch {
-    if ($changed) { [IO.File]::Copy($backup,$config,$true); Restart-Service sshd; Check-SshLogin }
-    throw
+    if ($changed) { Restore-SshPath }
+    [IO.File]::WriteAllText($failed,$tag)  # only once sshd runs the restored config; a failed restart retries next run
+    if ($changed) { Check-SshLogin }
+    Once "sshpath $tag" "OpenSSH PATH refresh failed$(if ($changed) { ' and was rolled back' }): $_"
   } finally { [IO.File]::Delete($temp) }
 }
 function Start-SshUpdate($old,$new) {
