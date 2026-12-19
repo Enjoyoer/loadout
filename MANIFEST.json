@@ -426,8 +426,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/README.md",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 29298,
-      "sha256": "094bab64e9377734d6d6790536ee34d87f6548461c3d05d543e89f03d2f313e5"
+      "bytes": 31181,
+      "sha256": "e8abd38155bcbd49f48696f6cb97a2dcee7bfc187bcf1f47faaf56edf2b3486c"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/brew.rb",
@@ -444,18 +444,25 @@
       "sha256": "23cbe73ead376c02dc989ec223b406571da79ae4bff41374db2ea8ae2ee2798b"
     },
     {
+      "path": "skills/orchestration/personal-skills/scripts/auto-update/rollout.mjs",
+      "category": "orchestration",
+      "skill": "personal-skills",
+      "bytes": 7854,
+      "sha256": "92e1d2c9ff3e9bb7a490af10a1b60cea71b715a54f512f300ee2c017c444aa43"
+    },
+    {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.ps1",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 92118,
-      "sha256": "144ea7731dde70e347042ffd8d970fc0d9a430e907d431eaa7319e274104bbba"
+      "bytes": 94296,
+      "sha256": "7ce9b4a2796280de490336887e128980c763f6259b763ec3f89ffb22d23bd9d9"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 73987,
-      "sha256": "b59942f30bc212670383f9a087c028ac687314fdaf1c6c014896a88a57035f74"
+      "bytes": 75821,
+      "sha256": "226f6cfda0943e0852554cb9c7c49bdeac157a2eab9c8bec77e12ec8436bc425"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/bin/common/burn",

@@ -23,9 +23,35 @@ ago (`last-check`). Explicit tool selections bypass this debounce. A run waits a
 Shared services (`cpa`, `paseo`, `rustdesk`, `tailscale`) restart in the same run. On macOS and Linux they skip
 weekdays 08:00 to 09:30 America/New_York.
 
-On macOS and Linux, Paseo holds below 10% free on its install volume or while `<state>/failed` lists a newer Paseo than installed. Remove the `paseo <ver>` line to clear that failure hold.
+On macOS and Linux, Paseo holds below 10% free on its install volume or while `<state>/failed` lists a newer Paseo than installed and at least as new as the candidate. Remove the `paseo <ver>` line to clear that failure hold.
 Both fleet GPT and Claude must return `OK` through Pi (60 seconds per turn, probes deleted). A failed baseline skips the switch; a failed candidate rolls back, retrying the old start if recovery fails.
-The detached switch allows 300 seconds for readiness and ignores HUP, INT and TERM. SIGKILL and OOM are not covered.
+The detached switch uses the host startup budget and allows 300 seconds for provider readiness and ignores HUP, INT and TERM. SIGKILL and OOM are not covered.
+
+
+### Ordered shared updates
+
+For Paseo, Pi, Codex CLI and Claude Code, keep each timer and configure the same least-critical-first
+`~/.local/state/loadout/rollout/order.json` on each host (including Windows). Example:
+
+```json
+[{"ssh":"spare","seconds":90},{"ssh":"primary","hostname":"desk","seconds":300,"node":"/opt/homebrew/bin/node"}]
+```
+
+Use SSH aliases with batch access in both directions, each host's measured daemon startup allowance in seconds,
+optional Node path for noninteractive SSH and optional hostname if different from the alias (or set `UPDATE_HOST_ALIAS`).
+Install the updater including `rollout.mjs` under `~/.claude/skills/personal-skills/scripts/auto-update` on each host.
+Missing configuration holds these tools. The fleet switch still only controls whether runs are allowed.
+
+Each timer checks the previous reachable host's exact tool/version receipt over SSH. A refused, timed-out or
+unroutable connection skips that peer for this check; missing receipts, authentication errors and unreadable state
+hold the update. A returning host runs the same gates. A partition can split the order until connectivity returns.
+Each switch checks the tool, times any Paseo start, then requires two real Pi replies (GPT and Claude, 60 seconds each)
+and a unique worker report echoed by its probe PM. Probes are deleted. Already-installed versions without a receipt
+run the turns once; no backup is invented. A pass publishes `<tool>/healthy.json` beside the order file.
+
+Failed gates or `node rollout.mjs break TOOL VERSION` for a later regression publish `<tool>/bad-VERSION` locally
+and to peers, invoking their locked rollback to the kept version. Offline or busy hosts reconcile on the next run.
+Markers are version-specific; a newer fix is eligible automatically. No release-age wait.
 
 | Tool | Latest | Backup and switch | Health |
 |---|---|---|---|
