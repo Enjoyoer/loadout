@@ -866,7 +866,7 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
   if (['main-pm', 'pm', 'opn-browser'].includes(canonicalWorkerClass(flags.class))) {
     throw Error(`${flags.class} is a resolver-only policy and cannot replay a managed Worker lane`);
   }
-  const differ = differingLaneFlags(recorded.route, flags, ownerRoute);
+  const differ = differingLaneFlags(recorded, flags, ownerRoute);
   if (flags.head != null && recorded.head_sha !== flags.head) differ.push('head');
   if (flags.escalation && recordedRowId(recorded) !== 'RSEC-ESC') differ.push('escalation');
   if (flags.named) differ.push('named');
@@ -890,7 +890,8 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
   };
 }
 
-function differingLaneFlags(stored, flags, ownerRoute) {
+function differingLaneFlags(recorded, flags, ownerRoute) {
+  const stored = recorded.route;
   const differ = [];
   if (ownerRoute) {
     if (stored.source !== 'owner-explicit' || ownerRoute.model !== stored.model) differ.push('owner-model');
@@ -903,7 +904,7 @@ function differingLaneFlags(stored, flags, ownerRoute) {
         ? canonicalWorkerClass(stored.kind) === canonicalWorkerClass(flags.class)
         : ownerRoute != null;
     if (fits && stored.source !== 'task-default') {
-      try { validateLaneClass(stored, flags.class, null, { recorded: true }); } catch { fits = false; }
+      try { validateLaneClass(stored, flags.class, null, { recorded }); } catch { fits = false; }
     }
     if (!fits) differ.push('class');
   }

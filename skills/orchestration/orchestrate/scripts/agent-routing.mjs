@@ -118,9 +118,10 @@ export function rejectRetiredClass(taskClass, route) {
   }
 }
 const workerRule = kind => WORKER_DEFAULT_ROUTES[canonicalWorkerClass(kind)];
+const ordinaryGptModel = model => matchesModelId(model, ORDINARY_CODE_MODEL) || formerOrdinaryCodeRule(model) != null;
 // Match ordinary task defaults without relaxing the preserved or owner-named code minimum.
 export const ordinaryCodeRoute = route => route?.source === 'task-default' &&
-  canonicalWorkerClass(route.kind) === 'code' && (!!ladderRule(route) || matchesModelId(route.model, ORDINARY_CODE_MODEL) || formerOrdinaryCodeRule(route.model) != null ||
+  canonicalWorkerClass(route.kind) === 'code' && (!!ladderRule(route) || ordinaryGptModel(route.model) ||
     matchesModelId(route.model, ORDINARY_OPUS_ROUTE.model) && route.fastMode === false && (route.effort === STOP_XH.effort ? [STOP_XH_REASON, burnReason('claude')]
       : route.effort === ORDINARY_OPUS_ROUTE.effort ? [ORDINARY_OPUS_REASON, ORDINARY_OPUS_STOP_REASON, QUOTA_OPUS_REASON, burnReason('claude')] : []).includes(route.reason));
 // Published Codex burns use the current REV-SOL output; recorded Sol routes retain their original rule.
@@ -276,7 +277,6 @@ function classFastProblem(route, taskClass, rows = null) {
 
 // Owner-named routes keep their model and effort within class minimums and hard rules.
 // A class in FORMER_CLASS_MINIMUMS keeps a lower floor for the routes it names there.
-const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 // A class's floor below its default: review-security ran only non-GPT routes at high or above before decision 332 (an
 // Opus, Sonnet or Fable lane), and those recorded non-GPT lanes still rebuild (gpt: false, fresh: false); review keeps
 // a high floor for owner-named and historical reviews. Current ladders and published burns use their selected rows.
@@ -285,7 +285,7 @@ const CLAUDE_ONLY_CLASSES = Object.freeze(['code']);
 const FORMER_CLASS_MINIMUMS = Object.freeze({ 'review-security': Object.freeze({ effort: 'high', gpt: false, fresh: false }),
   screen: Object.freeze({ effort: 'medium', gpt: true, fresh: true }),
   review: Object.freeze({ effort: 'high', gpt: true, fresh: true }) });
-function laneProblem(route, taskClass, rows, recorded = false) {
+function laneProblem(route, taskClass, rows, recorded) {
   taskClass = canonicalWorkerClass(taskClass);
   requireBrowserModel(taskClass, route.model);
   if ((route.source === 'task-default' || route.source === 'burn') && canonicalWorkerClass(route.kind) !== taskClass) return `it is a ${route.kind} route`;
@@ -309,7 +309,9 @@ function laneProblem(route, taskClass, rows, recorded = false) {
   // The other GPT exception: the exact off-pace backup in an eligible off-pace class, which records only through its
   // admitted off-pace resolution and launches only from its own recorded lane (owner decisions 310, 316, 393a).
   const backup = (route.source === 'pace-backup' || route.source === CURSOR_OVERFLOW_SOURCE) && offPace;
-  if (CLAUDE_ONLY_CLASSES.includes(taskClass) && isGptOrWebModel(route.model, rows) && !backup && !ordinary) {
+  // Classless historical owner lanes (including Sol security reviews) cannot be relabeled as code.
+  if (taskClass === 'code' && isGptOrWebModel(route.model, rows) && !backup && !ordinary &&
+      !(route.source === 'owner-explicit' && (!recorded || recorded.class === 'code') && ordinaryGptModel(route.model))) {
     return `${route.model} is a GPT or web model and the ${taskClass} class runs ${rule.label}`;
   }
   // The backup's medium is the owner's own level for it (2026-11-21), below the class minimum by decision.
@@ -331,7 +333,7 @@ function defaultIdentityProblem(route, rows) {
 
 // A fresh lane's route checked against its intended class (recording, and a launch with no recorded route); with
 // recorded, a lane's recorded route checked against the class it was recorded for (route.mjs replaying its flags).
-export function validateLaneClass(route, taskClass, catalog = null, { recorded = false } = {}) {
+export function validateLaneClass(route, taskClass, catalog = null, { recorded = null } = {}) {
   taskClass = canonicalWorkerClass(taskClass);
   if (!knownClass(taskClass)) throw workerRouteUnresolved();
   const rows = Array.isArray(catalog) ? catalog : catalog?.[ladderRule(route)?.provider ?? 'pi'];
@@ -816,7 +818,7 @@ function validateWorkerRoute(route) {
 // the class minimum up to its ceiling, which the Pi catalog must still serve, or
 // exactly a former default of the class (FORMER_CLASS_ROUTES). A Luna class lane recorded with Fast off is refused
 // (owner 2026-11-17).
-function validateRebuild(route, taskClass, rows) {
+function validateRebuild(route, taskClass, rows, recorded) {
   taskClass = canonicalWorkerClass(taskClass);
   const valid = validateRecordedWorkerRoute(route);
   if (route.effort === 'max') throw Error('max effort is not permitted');
@@ -824,7 +826,7 @@ function validateRebuild(route, taskClass, rows) {
     : WORKER_DEFAULT_ROUTES[taskClass];
   const ceiling = rule && (rule.ceiling ?? rule.effort);
   const former = recordedFormerDefault(route, taskClass, rows);
-  const problem = laneProblem(route, taskClass, rows, true) ?? (route.source !== 'task-default' || former ? null
+  const problem = laneProblem(route, taskClass, rows, recorded) ?? (route.source !== 'task-default' || former ? null
     : route.fastMode !== rule.fastMode && (!GPT_WEB_LABELS.includes(rule.label) || ordinaryCodeRoute(route)) ? `Fast ${route.fastMode ? 'on' : 'off'} does not match the ${taskClass} class`
       : effortOrder.indexOf(route.effort) > effortOrder.indexOf(ceiling) ? `effort ${route.effort} is above the ${taskClass} ceiling ${ceiling}`
         : claudeClassOnGptModel(rule, route) ? `${route.model} is a GPT or web model and the ${taskClass} class runs ${rule.label}`
@@ -900,7 +902,7 @@ function validateLaunchedWorkerRoute(route, { task = null, lane = null, taskClas
     if (solReviewRoute(route) && taskClass === 'review-security' && recorded.rowId !== 'RSEC-SOL') {
       throw Error('recorded Sol security default lacks its RSEC-SOL row; cannot rebuild');
     }
-    return validateRebuild(route, taskClass, rows);
+    return validateRebuild(route, taskClass, rows, recorded);
   }
   const valid = validateWorkerRoute(route);
   if (taskClass != null) validateLaneClass(route, taskClass, rows);
