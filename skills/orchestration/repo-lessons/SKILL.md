@@ -1,6 +1,6 @@
 ---
 name: repo-lessons
-description: "Maintain assigned project or durable workstream STATUS.html and LESSONS.md: root/ownership rules, five-section dashboard and capped durable lessons."
+description: "Maintain STATUS.html and LESSONS.md; handoff, resume note, context packet or outgoing PM replacement."
 ---
 
 # Project Memory
@@ -63,7 +63,13 @@ Durable entries carry `Status`, `Verified`, `Evidence`, and `Review when`. Put h
 
 ## Handoff
 
-Use `$handoff` for handoffs; a successor resumes by reading the pair as in "Read once, then maintain".
+For an explicit handoff, resume note, context packet or before PM replacement, update the pair in full. The successor reads it directly. No separate file.
+
+1. **Resolve the root.** Use the owned root: the current project root you were working in, or its Git root if inside a repository. A Worker never writes into a PM's pair; if the only pair in reach belongs to someone else, stop and report that.
+2. **Create if missing.** If `STATUS.html` or `LESSONS.md` is absent at that root, create it there. An explicit handoff request authorizes this, even in a project that had no memory pair; it is the one exception to the rule above against seeding unrelated projects.
+3. **Update the pair.** Rewrite all five `STATUS.html` sections, preserving every active identifier and owner gate, so a successor can continue from this file alone. Add every durable, non-obvious fact from the session to `LESSONS.md` within its cap. Point to source paths, commits, and PRs instead of copying them. If the user passed arguments, treat them as the next session's focus.
+4. **Commit.** If the root is in a Git repository, commit only `STATUS.html` and `LESSONS.md` with a message such as `Handoff: <short topic>`. Leave unrelated changes unstaged. Push or open a PR only when that repository's own instructions require it for memory changes.
+5. **Report** the commit hash (or that the root is not a Git repository) and one line saying the pair is ready for the successor.
 
 ## Evidence and contradictions
 

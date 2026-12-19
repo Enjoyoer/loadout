@@ -1,9 +1,11 @@
 ---
 name: wizard
-description: "Whenever you would ask the user to run commands or terminal steps, write a wizard script with one copy-paste launch line. Also for human-only setup, credentials or cutovers; not agent-doable steps."
+description: "User terminal commands or human-only setup, credentials or cutovers."
 ---
 
 # Wizard
+
+Whenever the user must run commands, provide a wizard with one copy-paste launch line. Do agent-doable steps yourself.
 
 A **wizard** is a bash script that walks a human, step by step, through a manual procedure that's tedious to do by hand and tedious to re-explain to an AI every time. It opens each URL, says exactly what to click and copy, captures the values, writes them where they belong (`.env`, GitHub secrets), confirms at every stage, and shows how many stages are left. It might configure third-party services, run a one-off migration, or move the project from one state to another.
 

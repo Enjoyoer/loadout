@@ -2022,7 +2022,7 @@ export function searchHistory(branch, { query, before, limit } = {}) {
   return hits;
 }
 // Handover (owner 628a): a PM that replaced another reads the predecessor's sessions, read-only, when its own agent dir
-// holds a `predecessor` file with that agent's full id (reassign-pm writes it). Only that one sibling agent dir is read.
+// holds a `predecessor` file with that agent's full id (the PM takeover procedure writes it). Only that one sibling agent dir is read.
 const PREDECESSOR_MAX = 256 * 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Only lines that can match are parsed: a term with no quote, backslash or bracket appears in a JSONL line exactly as in

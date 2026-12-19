@@ -1,6 +1,6 @@
 ---
 name: unstuck
-description: "Fresh PM review to unblock projects after many hours or worker lanes without reaching the core goal, or on \"stuck\", \"why isn't this done\" or \"scope explosion\"."
+description: "Stalled project, stuck, why isn't this done, or scope explosion."
 ---
 
 # Unstuck
@@ -61,4 +61,4 @@ Reply with a short report: the numbers table, the timeline, the one-line cause, 
 - Add no new guard layers until the core cycle has run end to end once, live.
 - Keep review loops short: merge on green and send findings to follow-up lanes instead of another round.
 - Every review follows OPC's [review rules](../orchestrate/references/web-reviewer.md#review-rules): a round cap and one reviewer at a time.
-- Then take over with `$reassign-pm`, or keep reviewing if the user says so.
+- Then take over using [PM reassignment](../orchestrate/references/reassign-pm.md), or keep reviewing if the user says so.

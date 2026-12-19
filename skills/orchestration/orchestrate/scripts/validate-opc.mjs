@@ -51,7 +51,7 @@ export function validateInstructions(documents, entry = 'SKILL.md') {
   const scouted = instructionPath(documents, ['scouting'], entry);
   assert.ok(scouted.words <= 1500, `scouted normal-path word budget: ${scouted.words} (<=1500)`);
   const all = instructionPath(documents, ['scouting', 'review', 'sites', 'recovery', 'risk', 'maintenance', 'evidence', 'large-input', 'routing',
-    'main', 'project', 'code', 'noncode', 'cleanup', 'host'], entry);
+    'main', 'project', 'code', 'noncode', 'cleanup', 'host', 'reassign'], entry);
   assert.deepEqual(new Set(all.files), new Set(Object.keys(documents)), 'every instruction document needs a reachable branch');
   return { entryWords, normalWords: normal.words, scoutedNormalWords: scouted.words, normalFiles: normal.files };
 }

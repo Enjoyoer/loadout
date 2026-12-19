@@ -219,7 +219,7 @@ def antigravity_notes(directory: Path, files: dict) -> dict:
     if root.is_symlink() or not root.is_dir():
         raise fleet.FleetError("Antigravity needs the source fleet local-notes directory")
     notes = {}
-    for name in ("orchestrate", "wo", "repo-lessons", "handoff", "personal-skills"):
+    for name in ("orchestrate", "wo", "repo-lessons", "personal-skills"):
         if f"{name}/SKILL.md" not in files:
             raise fleet.FleetError(f"Antigravity needs the {name} skill")
     for name in sorted({rel.split("/")[0] for rel in files}):

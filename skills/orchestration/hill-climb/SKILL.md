@@ -1,6 +1,6 @@
 ---
 name: hill-climb
-description: "Agree on a score; improve it iteratively with builders and separate judges. For \"hill-climb\", measurable improvement or speedups."
+description: "Hill-climb, measurable improvement or speedups."
 ---
 
 # Hill climb

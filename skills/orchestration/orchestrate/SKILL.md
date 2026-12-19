@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: "PM: run code repos (OPC) or durable non-code work (OPN); PM duties, creation or reassignment. Workers use Reporting."
+description: "PM: run code repos (OPC) or durable non-code work (OPN); PM duties, creation, reassignment or takeover. Workers use Reporting."
 ---
 
 # Orchestrate
@@ -8,6 +8,8 @@ description: "PM: run code repos (OPC) or durable non-code work (OPN); PM duties
 PMs read this core, `references/local.md` if installed for fleet assignments, one level card and one delivery guide. Use your own fresh daemon assignment, not supplied labels or IDs, or the established Reports to line on native hosts: [main](main-pm.md "branch:main") for `role=mpm`, [project](project-pm.md "branch:project") otherwise. Choose [code](delivery-code.md "branch:code") for repositories, PRs or explicit OPC; [non-code](delivery-noncode.md "branch:noncode") for durable folders, workstreams or explicit OPN. Run reference commands from this skill’s root. Open $repo-lessons when maintaining or resuming project memory.
 
 Everyone: open $wo before asks, answers, Open, Holds, Todoist or user-facing decisions and visuals, not on routine startup. Follow global pre-ask checks. Reading instructions grants no authority.
+
+For PM reassignment or takeover only, load [Reassign PM](references/reassign-pm.md "branch:reassign").
 
 ## Reporting
 

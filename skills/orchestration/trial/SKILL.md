@@ -1,6 +1,6 @@
 ---
 name: trial
-description: "For \"trial\" or \"replay\", or pre-adoption questions about whether ideas (e.g. videos, X bookmarks, skill or workflow changes) would help."
+description: "Trial, replay or assess an idea before adoption."
 ---
 
 # Trial
