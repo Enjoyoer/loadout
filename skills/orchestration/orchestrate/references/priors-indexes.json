@@ -1,0 +1,168 @@
+{
+  "code": {
+    "benchmark": "aa-frontiercode-2-0",
+    "antigravityCandidate": {"provider": "antigravity", "model": "claude-opus-5-5", "effort": "high", "score": 35.927854, "rank": 40, "ci": null, "costUsd": 0.01365, "deltaPct": -49.16, "status": "below today", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 28.876414, "rank": 61, "ci": null, "meetsTarget": false},
+        {"effort": "high", "score": 27.542778, "rank": 70, "ci": null, "meetsTarget": false},
+        {"effort": "low", "score": 21.822449, "rank": 98, "ci": null, "meetsTarget": false}
+      ]
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6.3-astra", "effort": "medium", "score": 44.775556, "scoreEffort": "medium", "rank": 12, "ci": null, "costUsd": 0.02685, "scoreEffortCostUsd": 0.02685},
+    "primary": {"provider": "OpenAI", "model": "gpt-6.3-astra", "effort": "medium", "score": 44.775556, "rank": 12, "ci": null, "costUsd": 0.02685, "deltaPct": 0, "status": "meets"},
+    "backup": {"provider": "Claude", "model": "claude-fable-5-2", "effort": "high", "score": 49.127576, "rank": 1, "ci": null, "costUsd": 0.06207, "deltaPct": 131.17, "status": "meets"}
+  },
+  "review": {
+    "benchmark": "bughunt",
+    "antigravityCandidate": {"provider": "antigravity", "model": "claude-sonnet-5-5", "effort": "high", "score": 32.7, "rank": 55, "ci": null, "costUsd": 0.00836, "deltaPct": -60.4, "status": "below today", "eligibleAuthor": "OpenAI", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 27.6, "rank": 73, "ci": null, "meetsTarget": false},
+        {"effort": "medium", "score": 25.4, "rank": 82, "ci": null, "meetsTarget": false},
+        {"effort": "high", "score": 18.4, "rank": 111, "ci": null, "meetsTarget": false},
+        {"effort": "low", "score": 15, "rank": 128, "ci": null, "meetsTarget": false}
+      ]
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "claude-opus-5-5", "effort": "xhigh", "score": 34.3, "scoreEffort": "xhigh", "rank": 49, "ci": null, "costUsd": 0.02111, "scoreEffortCostUsd": 0.02111},
+    "byAuthor": {
+      "OpenAI": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "xhigh", "score": 34.3, "rank": 50, "ci": null, "costUsd": 0.01258, "deltaPct": -40.41, "status": "meets"},
+      "Claude": {"provider": "OpenAI", "model": "gpt-6.2-sol", "effort": "low", "score": 34.3, "rank": 47, "ci": null, "costUsd": 0.01188, "deltaPct": -43.72, "status": "meets"}
+    }
+  },
+  "review-security": {
+    "benchmark": "gdpx-cybersecurity",
+    "antigravityCandidate": {"provider": "antigravity", "status": "no score at offered efforts", "eligibleAuthor": "OpenAI", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 14.81, "rank": 8, "ci": null, "meetsTarget": true}
+      ]
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "claude-opus-5-5", "effort": "xhigh", "score": 9.26, "scoreEffort": "max", "rank": 12, "ci": null, "costUsd": 0.02111, "scoreEffortCostUsd": 0.03973},
+    "byAuthor": {
+      "OpenAI": {"provider": "Claude", "model": "claude-opus-5-5", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.02111, "deltaPct": 0, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 9.26, "rank": 12}},
+      "Claude": {"provider": "OpenAI", "model": "gpt-6-luna", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.005842, "deltaPct": -72.33, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 11.11, "rank": 9}}
+    },
+    "gap": "Both reviewers unmeasured after max step-down"
+  },
+  "plan": {
+    "benchmark": "corpo-index-orchestrator",
+    "antigravityCandidate": {"provider": "antigravity", "status": "no score at offered efforts", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing score and subscription cost", "costUsd": null,
+      "measurements": []
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "claude-fable-5-2", "effort": "high", "score": 62.1, "scoreEffort": "xhigh", "rank": 5, "ci": [52.4,71.9], "costUsd": 0.06207, "scoreEffortCostUsd": 0.101},
+    "primary": {"provider": "OpenAI", "model": "gpt-6-luna", "effort": "xhigh", "score": 52.5, "rank": 22, "ci": [46.7,58.3], "costUsd": 0.005842, "deltaPct": -90.59, "status": "CI overlap"},
+    "backup": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "xhigh", "score": 63.3, "rank": 3, "ci": [56.7,70], "costUsd": 0.01258, "deltaPct": -79.73, "status": "meets"}
+  },
+  "main-pm": {
+    "benchmark": "corpo-index-orchestrator",
+    "antigravityCandidate": {"provider": "antigravity", "status": "flag only; no score at offered efforts", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing score and subscription cost", "costUsd": null,
+      "measurements": []
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gemini-4-neon", "effort": "medium", "score": 58.4, "scoreEffort": "xhigh", "rank": 12, "ci": [47.9,68.9], "costUsd": 0.01835, "scoreEffortCostUsd": 0.05522},
+    "primary": null,
+    "backup": null,
+    "gap": "Current provider outside comparison"
+  },
+  "pm": {
+    "benchmark": "aa-automationbench-aa",
+    "antigravityCandidate": {"provider": "antigravity", "model": "claude-opus-5-5", "effort": "high", "score": 63.206775, "rank": 77, "ci": null, "costUsd": 0.01365, "deltaPct": -49.16, "status": "below today", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 65.558351, "rank": 62, "ci": null, "meetsTarget": false},
+        {"effort": "high", "score": 63.519373, "rank": 74, "ci": null, "meetsTarget": false},
+        {"effort": "low", "score": 56.738374, "rank": 119, "ci": null, "meetsTarget": false}
+      ]
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6.3-astra", "effort": "medium", "score": 72.318296, "scoreEffort": "medium", "rank": 25, "ci": null, "costUsd": 0.02685, "scoreEffortCostUsd": 0.02685},
+    "primary": {"provider": "OpenAI", "model": "gpt-6.3-astra", "effort": "medium", "score": 72.318296, "rank": 25, "ci": null, "costUsd": 0.02685, "deltaPct": 0, "status": "meets"},
+    "backup": {"provider": "Claude", "model": "claude-fable-5-2", "effort": "xhigh", "score": 74.162932, "rank": 18, "ci": null, "costUsd": 0.101, "deltaPct": 276.16, "status": "meets"}
+  },
+  "research": {
+    "benchmark": "terminalbench-4.1",
+    "antigravityCandidate": {"provider": "antigravity", "status": "no score at offered efforts", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 38.79, "rank": 36, "ci": [35.2, 42.38], "meetsTarget": false}
+      ]
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6.1-terra", "effort": "high", "score": 53.33, "scoreEffort": "max", "rank": 22, "ci": [50.24, 56.42], "costUsd": 0.007074, "scoreEffortCostUsd": 0.01672},
+    "primary": {"provider": "OpenAI", "model": "gpt-6.1-terra", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.008336, "deltaPct": 17.84, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 53.33, "rank": 22}},
+    "backup": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.01258, "deltaPct": 77.83, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 63.94, "rank": 5}},
+    "gap": "Both picks unmeasured after max step-down"
+  },
+  "sites": {
+    "benchmark": "vals-vibe-code-v1-1-1",
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6-luna", "effort": "xhigh", "score": 65.315, "scoreEffort": "max", "rank": 4, "ci": null, "costUsd": 0.005842, "scoreEffortCostUsd": 0.005181},
+    "primary": {"provider": "OpenAI", "model": "gpt-6-luna", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.005842, "deltaPct": 0, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 65.315, "rank": 4}},
+    "backup": null,
+    "gap": "Codex only; rank within four catalog models; Primary unmeasured after max step-down"
+  },
+  "screen": {
+    "benchmark": "aa-automationbench-aa",
+    "antigravityCandidate": {"provider": "antigravity", "model": "claude-sonnet-5-5", "effort": "high", "score": 59.42923, "rank": 100, "ci": null, "costUsd": 0.00836, "deltaPct": 18.18, "status": "meets", "pool": "third-party", "alreadyPaid": true},
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6.1-terra", "effort": "high", "score": 58.460596, "scoreEffort": "high", "rank": 105, "ci": null, "costUsd": 0.007074, "scoreEffortCostUsd": 0.007074},
+    "primary": {"provider": "OpenAI", "model": "gpt-6.1-terra", "effort": "high", "score": 58.460596, "rank": 105, "ci": null, "costUsd": 0.007074, "deltaPct": 0, "status": "meets"},
+    "backup": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "high", "score": 59.42923, "rank": 100, "ci": null, "costUsd": 0.00836, "deltaPct": 18.18, "status": "meets"}
+  },
+  "opn-browser": {
+    "benchmark": "aa-automationbench-aa",
+    "antigravityCandidate": {"provider": "antigravity", "model": "claude-sonnet-5-5", "effort": "high", "score": 59.42923, "rank": 100, "ci": null, "costUsd": 0.00836, "deltaPct": 18.18, "status": "meets", "pool": "third-party", "alreadyPaid": true},
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6.1-terra", "effort": "high", "score": 58.460596, "scoreEffort": "high", "rank": 105, "ci": null, "costUsd": 0.007074, "scoreEffortCostUsd": 0.007074},
+    "primary": {"provider": "OpenAI", "model": "gpt-6.1-terra", "effort": "high", "score": 58.460596, "rank": 105, "ci": null, "costUsd": 0.007074, "deltaPct": 0, "status": "meets"},
+    "backup": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "high", "score": 59.42923, "rank": 100, "ci": null, "costUsd": 0.00836, "deltaPct": 18.18, "status": "meets"}
+  },
+  "call-coach": {
+    "benchmark": "arena-text-multi-turn",
+    "antigravityCandidate": {"provider": "antigravity", "model": "claude-opus-5-5", "effort": "high", "score": 1506.18761, "rank": 12, "ci": [1494.854760757983,1517.5204585416645], "costUsd": 0.01365, "deltaPct": 92.96, "status": "meets", "pool": "third-party", "alreadyPaid": true},
+    "grokCandidate": {
+      "provider": "grok-xsub", "model": "grok-4.7",
+      "status": "missing subscription cost", "costUsd": null,
+      "measurements": [
+        {"effort": "xhigh", "score": 1432.294986, "rank": 112, "ci": [1422.8016013055949,1441.7883705439358], "meetsTarget": false}
+      ]
+    },
+    "snapshot": "2026-12-16",
+    "costBasis": "subscription",
+    "today": {"model": "gpt-6.1-terra", "effort": "high", "score": 1475.895875, "scoreEffort": "max", "rank": 55, "ci": [1462.432468,1489.359282], "costUsd": 0.007074, "scoreEffortCostUsd": 0.01672},
+    "primary": {"provider": "OpenAI", "model": "gpt-6.1-terra", "effort": "xhigh", "score": null, "rank": null, "ci": null, "costUsd": 0.008336, "deltaPct": 17.84, "status": "unmeasured", "stepDownFrom": {"effort": "max", "score": 1475.895875, "rank": 55}},
+    "backup": {"provider": "Claude", "model": "claude-sonnet-5-5", "effort": "xhigh", "score": 1464.035051, "rank": 75, "ci": [1452.996552,1475.073549], "costUsd": 0.01258, "deltaPct": 77.83, "status": "CI overlap"},
+    "gap": "Primary unmeasured after max step-down"
+  }
+}
