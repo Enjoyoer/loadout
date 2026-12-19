@@ -760,7 +760,8 @@ function Msys-Update {
       $failure = $_
       if ($rollback.Count) { Msys-Pacman "-U --noconfirm $(($rollback | ForEach-Object { "'$_'" }) -join ' ')" $true | Out-Null }
       $restored = @(Msys-Pacman '-Q')
-      if (@($prior | Where-Object { $_ -notin $restored }).Count) { throw 'MSYS2 rollback unverified' }
+      $unrestored = @($prior | Where-Object { $_ -notin $restored } | Sort-Object -Unique)
+      if ($unrestored.Count) { throw "MSYS2 rollback unverified: $($unrestored -join ', ')" }
       $residual = @($uncovered | Where-Object { $_ -notin $restored })
       try { Msys-Pacman '-Dk' | Out-Null; $db = 'healthy' } catch { $db = 'UNHEALTHY' }
       if ($residual.Count) { throw "MSYS2 partial rollback, still changed: $($residual -join ', '); database $db; $failure" }
