@@ -1,5 +1,4 @@
-// Pi validates --thinking and clamps it before extensions run. Only an explicit
-// Persistent launch loads this shim. Leave the ordinary effort ladder untouched.
+// Pi clamps thinking before extensions run, including mid-session picker changes.
 import { registerHooks } from 'node:module';
 import { dirname } from 'node:path';
 import { realpathSync } from 'node:fs';

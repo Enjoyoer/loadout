@@ -579,10 +579,9 @@ if (isolated && probe) {
     '-e', 'builtin:llama.cpp', ...own(shared));
 }
 let command = process.execPath, argv = [cli, ...args];
-if (args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent')) {
-  if (isolated) refuse('Persistent requires the regular Pi provider');
-  argv.unshift('--import', pathToFileURL(join(root, 'persistent.mjs')).href);
-}
+if (isolated && args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent'))
+  refuse('Persistent requires the regular Pi provider');
+if (!isolated) argv.unshift('--import', pathToFileURL(join(root, 'persistent.mjs')).href);
 if (sandboxed) {
   // A profile lets Pi write only under PI_HOME and CWD, so its temp files go to PI_HOME/tmp, owner-only. An existing
   // tmp that is not a plain directory (a link the agent left) refuses.
