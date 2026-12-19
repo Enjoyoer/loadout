@@ -41,8 +41,8 @@
       "path": "skills/operations-integrations/bw-login/SKILL.md",
       "category": "operations-integrations",
       "skill": "bw-login",
-      "bytes": 33829,
-      "sha256": "a53ede8860d1534daee0732e59c761d734cd90876b71b8204d6c333c48cdaeea"
+      "bytes": 19403,
+      "sha256": "5300ddad28ba3131b6a2164e392512e8da70b741db1365068256795d43698a79"
     },
     {
       "path": "skills/operations-integrations/bw-login/agents/openai.yaml",
