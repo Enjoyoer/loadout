@@ -454,8 +454,8 @@
       "path": "skills/orchestration/personal-skills/scripts/auto-update/update.sh",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 73987,
-      "sha256": "b59942f30bc212670383f9a087c028ac687314fdaf1c6c014896a88a57035f74"
+      "bytes": 74591,
+      "sha256": "3cee5e8250702dfd3d480ebb3006f84de7e7299c62a7cb5e3813421dc76433c4"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/bin/common/burn",
