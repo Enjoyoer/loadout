@@ -706,8 +706,8 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 158876,
-      "sha256": "3a81fd88b12a43264274dc40aecc810acaa9bcfe574b400e14135e6489e78f4d"
+      "bytes": 159641,
+      "sha256": "8d6c25e252828bef651cbe87b3cebf5c43122fdcc6d440793b9bd8b9a0243130"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",

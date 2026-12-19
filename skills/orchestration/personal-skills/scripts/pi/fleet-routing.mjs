@@ -1,6 +1,7 @@
 // Router protocol metadata and an explicit, catalog-checked service tier (Fast/Standard/Ultrafast).
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { appendFileSync, chmodSync, renameSync, rmSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -364,11 +365,25 @@ export function tierDecision(intent, model, catalogTiers) {
     return { status: 'unsupported', error: `service tier "${intent.tier}" is not supported for ${model.id}: the fleet catalog lists [${catalogTiers.join(', ')}]` };
   return { status: catalogTiers ? 'explicit' : 'explicit-unverified', wire: TIER_WIRE[intent.tier], header: intent.tier };
 }
-// The Bearer of the scoped "paseo" server Paseo registers for this agent: Paseo 0.21 refuses /mcp/agents without one.
+// Native Paseo tools aren't callable from before_agent_start. Only ls includes labels, not inspect.
+const runFile = promisify(execFile);
+async function localAgentLabels(id) {
+  const args = ['ls', '--global', '--background', '--json'];
+  const [command, ...argv] = process.platform === 'win32'
+    ? ['cmd.exe', '/d', '/c', 'paseo', ...args] : ['paseo', ...args];
+  try {
+    const { stdout } = await runFile(command, argv, { cwd: homedir(), timeout: 10000, windowsHide: true });
+    const labels = JSON.parse(stdout).find(row => row.id === id)?.labels;
+    if (labels && typeof labels === 'object' && !Array.isArray(labels)) return labels;
+  } catch { /* Never include CLI output in route evidence. */ }
+  throw Error('local route snapshot unavailable');
+}
 async function agentLabels(pi) {
   const url=process.env.LOADOUT_PI_MCP_URL;const id=process.env.PASEO_AGENT_ID;
   if (!url || !id) return {};
-  const auth=pi?.getMcpServers?.().find(server=>server.name==='paseo')?.config?.headers?.Authorization;
+  const server = pi.getMcpServers().find(server => server.name === 'paseo')?.config;
+  if (!server?.url) return localAgentLabels(id);
+  const auth = server.headers?.Authorization;
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...(typeof auth==='string'?{Authorization:auth}:{})},body:JSON.stringify({jsonrpc:'2.0',id:'route-status',method:'tools/call',params:{name:'get_agent_status',arguments:{agentId:id}}}),signal:AbortSignal.timeout(10000)});
   const text=await response.text();const value=response.headers.get('content-type')?.includes('text/event-stream') ? JSON.parse(text.split('\n').find(line=>line.startsWith('data:')).slice(5)) : JSON.parse(text);
   if (!response.ok || value.error || value.result?.isError) throw Error('route snapshot unavailable');
