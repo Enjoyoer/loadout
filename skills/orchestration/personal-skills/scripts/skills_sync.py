@@ -316,6 +316,15 @@ def run_host(state: dict, host: dict, emit: Callable[[str], None]) -> str:
         payload.update(clients=host.get("clients", []), bin_retire=sync_bin and only is None,
                        bin={rel.split("/")[-1]: f for rel, f in state["bin"].items()
                             if rel.split("/")[1] in ("common", host["os"])} if sync_bin else {})
+    if sync_bin:
+        private = {key.casefold() for key in payload["bin"]}
+        for scope in ("common", host["os"]):
+            prefix = f"personal-skills/scripts/bin/{scope}/"
+            for dest, helper in files.items():
+                if dest.startswith(prefix):
+                    filename = dest[len(prefix):]
+                    if "/" not in filename and filename.casefold() not in private:
+                        payload["bin"][filename] = helper
     if host.get("antigravity_customizations") is True and only is None:
         if not glob or keep is None or host.get("paseo_home"):
             raise fleet.FleetError("Antigravity needs global instructions, a complete sync and the default daemon home")

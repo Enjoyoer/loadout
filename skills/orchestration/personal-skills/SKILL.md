@@ -34,7 +34,7 @@ To sync the fleet, run `python3 scripts/sync.py --dry-run` beside this `SKILL.md
 - Packages may ship `slash/<name>.md` (a lowercase, hyphenated command name). Sync installs these flat at `${CODEX_HOME:-$HOME/.codex}/prompts/<name>.md` and `<runtime-root>/agent/prompts/<name>.md`, on every OS. Prompt names must be unique across selected packages. Codex invokes them as `/prompts:<name>` (custom prompts are deprecated); Pi as `/<name>`, after `/reload` in an active session. Claude Code already invokes user skills as `/<skill-name>`, so it gets no duplicate command file.
 - `wo` uses the skill as its only slash entry: Claude Code and Codex `/wo`, Pi `/skill:wo`. It ships no separate prompt file.
 - Resolve home directories and path syntax on the target host. A client is present when its binary or skills root exists; skip and report an absent client.
-- The skills step also installs private fleet `bin/common/` and the host-OS folder flat into the user's `.local/bin` (see [Helpers in `bin/`](fleet/README.md#helpers-in-bin)).
+- Install `scripts/bin/` and [private fleet helpers](fleet/README.md#helpers-in-bin) (`common/` and host OS) flat into `~/.local/bin`. Private names win.
 - Skill sync installs global instructions only from the user's fleet description, and never installs credentials, model settings, or other agent-client configuration.
 
 ## Antigravity customizations
