@@ -400,13 +400,15 @@ apply_update() {
   elif [[ $f == tailscale && $OS == Darwin ]] && ! ts_running; then
     step ts_restart  # restore failed before the health check; preserve the failure status
   fi
+  if [[ $f == paseo && $rc != 0 ]]; then
+    step paseo_start "$PSR" && [[ $(readlink "$PS") == "$PSR/node_modules/@getpaseo/cli/bin/paseo" ]] && step paseo_ok "$cur"; rc=$?
+  fi
   if [[ $f == node ]]; then NODE_VERSION=; [[ $rc == 0 ]] && NODE_VERSION=$cur; fi
   if [[ $rc == 0 ]]; then
     discard_stage
     step retire_candidate; if [[ $? != 0 ]]; then say "$t: failed install retained: $candidate"; fi
     say "$t $new failed ($why); rolled back to $cur"
   else say "$t $new failed ($why) and the rollback to $cur FAILED; backup in $B, needs a person"; fi
-  if [[ $f == paseo && $rc != 0 ]]; then step paseo_start "$PSR"; fi
   if [[ $f == tailscale ]]; then ts_running alert; fi
 }
 
@@ -799,11 +801,11 @@ pswitch() {  # pswitch FROM TO (install folders)
 }
 paseo_apply() { pswitch "$PSR" "$(proot "$2" "$1")"; }
 paseo_turn() (
-  local cli=$1/node_modules/@getpaseo/cli/bin/paseo tag result id=''
+  local cli=$1/node_modules/@getpaseo/cli/bin/paseo tag workspace result id=''
   unset PASEO_AGENT_ID PASEO_WORKSPACE_ID
   tag=$(node -p 'crypto.randomUUID()') || exit 1
   # A killed run may have created the agent without printing its ID.
-  cleanup_turn() {
+  delete_probe_agent() {
     if [[ -z $id ]]; then
       id=$(timeout -k 2 15 node "$cli" ls -ag --label "probe=$tag" --json |
         json "j.find(a=>a.labels?.probe==='$tag')?.id||''") || return 1
@@ -812,9 +814,19 @@ paseo_turn() (
     [[ $id =~ ^[0-9a-f-]{36}$ && $id != -* ]] || return 1
     timeout -k 2 15 node "$cli" agent delete "$id" --json | json 'j.deletedCount===1' | grep -x true >/dev/null
   }
+  # Own the workspace before running so even a failed launch can be cleaned up.
+  workspace=$(timeout -k 2 15 node "$cli" workspace create --isolation local --path "$ST" --background --json |
+    json 'j.workspaceId') || exit 1
+  [[ $workspace =~ ^wks_[a-zA-Z0-9_-]+$ ]] || exit 1
+  cleanup_turn() {
+    local rc=0
+    delete_probe_agent || rc=1
+    timeout -k 2 15 node "$cli" workspace archive "$workspace" --json >/dev/null || return 1
+    return "$rc"
+  }
   trap 'cleanup_turn || exit 1' EXIT
   log "Paseo Pi turn: $2"
-  result=$(timeout -k 2 75 node "$cli" run --provider "pi/fleet/$2" --cwd "$ST" --label "probe=$tag" \
+  result=$(timeout -k 2 75 node "$cli" run --provider "pi/fleet/$2" --workspace "$workspace" --label "probe=$tag" \
     --title 'Worker: Paseo health check' --wait-timeout 60s --json 'Reply with exactly OK. Do not use tools.') || exit 1
   id=$(json 'j.agentId||""' <<< "$result") || exit 1
   [[ -n $id && $(json 'j.status' <<< "$result") == completed ]] || exit 1
