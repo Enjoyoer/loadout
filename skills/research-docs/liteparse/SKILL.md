@@ -7,7 +7,7 @@ description: "OCR scanned or image-only PDFs; get PDF page screenshots, bounding
 
 ## Rule
 
-Use `pdftotext -layout` first for text PDFs. Use `lit` only when a PDF is scanned or image-only and needs OCR, and then use `lit parse --format text`, not markdown: markdown splits labels from values and table rows.
+Start with `pdftotext -layout`. If `pdftotext` returns nothing or near nothing, treat the PDF as scanned. Use `lit` only when a PDF is scanned or image-only and needs OCR, and then use `lit parse --format text`, not markdown: markdown splits labels from values and table rows.
 
 `lit screenshot` and `lit parse --format json` (bounding boxes, page coordinates) stay fine for any PDF when you need rendered pages or positions.
 
@@ -15,7 +15,7 @@ Route DOCX to `documents:documents`, XLSX/CSV to `spreadsheets:Spreadsheets`, PP
 
 ## Commands
 
-Use `pdftotext -layout` for text PDFs; for scans use `lit parse --format text`, or `lit screenshot` / `lit parse --format json` for pages and coordinates. See `lit --help` for page ranges, OCR language and output options.
+See `lit --help` for page ranges, OCR language and output options.
 
 ## Fallbacks
 

@@ -25,4 +25,4 @@ Propose no features, refactors, new tooling or new tests. An item already record
 
 The PM adopts or rejects each item with a one-line reason. Adopted items go through the normal review flow.
 
-Review requests authorize findings only. For requested implementation, follow the repository’s delivery and ownership rules and report any verification gaps.
+Review requests authorize findings only. For requested implementation, follow the repository’s delivery and ownership rules and report any verification gaps. This skill does not grant publication, merge, delegation, or destructive-cleanup authority.

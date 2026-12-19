@@ -67,7 +67,7 @@ On a fresh Chrome or Edge profile, Chrome checks whether the Windows account has
 
 ## Workflow
 
-Run the wrapper with `bash "$PWCLI"`; use `--help` for commands. Snapshot before using element refs and after navigation or significant DOM changes. Close tabs you opened unless the user must act or a named step reuses them; report those kept.
+Run the wrapper with `bash "$PWCLI"`; use `--help` for commands. Snapshot before using element refs and after navigation or significant DOM changes. Close tabs you opened unless the user must act or a named step reuses them; report which tabs you kept and why.
 
 ## Wrapper script
 
