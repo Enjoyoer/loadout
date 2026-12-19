@@ -284,7 +284,7 @@ for(const state of [{tools:['read'],mode:'on'},{tools:['codemode'],mode:'off'}])
         root = Path(tmp).resolve()  # the launcher checks settings against its own resolved path
         for name, data in build(spec, root).items():
             (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_text(json.dumps(data))
-        for name in ['launch.mjs', 'fleet-routing.mjs', 'credential.py']:
+        for name in ['launch.mjs', 'persistent.mjs', 'fleet-routing.mjs', 'credential.py']:
             (root/name).write_bytes((PI/name).read_bytes())
         app = root/'app/node_modules/@earendil-works/pi-coding-agent'
         (app/'dist/bundle').mkdir(parents=True)
@@ -1759,7 +1759,7 @@ assert.equal(r.resolveWorkerSurface({provider:'pi/fleet/gpt-6.2-sol'}).provider,
         root = base/'pi'
         for name, data in build(spec, root).items():
             (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_text(json.dumps(data))
-        for name in ['launch.mjs', 'fleet-routing.mjs', 'credential.py']:
+        for name in ['launch.mjs', 'persistent.mjs', 'fleet-routing.mjs', 'credential.py']:
             (root/name).write_bytes((PI/name).read_bytes())
         app = root/'app/node_modules/@earendil-works/pi-coding-agent'
         (app/'dist/bundle').mkdir(parents=True)

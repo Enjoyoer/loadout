@@ -2399,9 +2399,6 @@ export default function(pi) {
     enforceCodemode(pi);turnId=randomUUID();
     persistent = undefined;
     if (blocked && guarded(ctx.model)) return;
-    if (ctx.thinkingLevel === 'persistent') {
-      try { persistent = persistentTurn(); } catch { /* refuse in the request hook below */ }
-    }
     // Fail closed for this turn until its own lookup succeeds; never keep the previous turn's tier.
     intent={tier:null,source:'opc labels',lookupFailed:true,error:'agent label lookup did not complete'};tiers=null;
     try{const labels=await agentLabels(pi);limit.labels(labels);intent=resolveTierIntent(labels);}
@@ -2441,7 +2438,7 @@ export default function(pi) {
         if(on&&rejectedAt!==null) row.advisorRejected=true;
         sent={advisor:row.advisor,key,requestId:id,turnId};
       }
-      if (ctx.thinkingLevel === 'persistent') persistent(prepared);
+      if (ctx.thinkingLevel === 'persistent') (persistent ??= persistentTurn())(prepared);
       prepared=withAdvisorHistory(prepared);
       record(row);
       return prepared;

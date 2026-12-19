@@ -188,8 +188,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 9342,
-      "sha256": "7fcb99de925da555362c1dfd6b3356f2fe0820551577280fc42128d04bbdf7f3"
+      "bytes": 9348,
+      "sha256": "60d7a8faf588515f0a1dd38ee58335a9b965a32c2ed6fa981aae98f1b78f0417"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -608,8 +608,8 @@
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers.py",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 47618,
-      "sha256": "7db4a01fef5a665657fa0ec012ceb57fdd2e36a54b406833cc84d36fb264f212"
+      "bytes": 47963,
+      "sha256": "0d6be7b99f0666c0be7f84495b19fae56639ca8e7603fae3913f44259855aa59"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/paseo_providers_merge.js",
@@ -678,22 +678,22 @@
       "path": "skills/orchestration/personal-skills/scripts/pi/fleet-routing.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 159655,
-      "sha256": "f806cb1eee0ea323d2dbc7e6fc9c1db73e816788e252440101f41f15c1c683f7"
+      "bytes": 159532,
+      "sha256": "572bcafcbf11a46dd1c52ccfe5202f652a69fa1735fcbabf2ccff694674dbf54"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/launch.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 43053,
-      "sha256": "0ac0603bf11ebfc20ed60bc0ea6b8ffd78109983291cf91a9ef254203a3ff574"
+      "bytes": 43320,
+      "sha256": "88d0bad53d5db465f3accb70b22d80ab1c31b61692a51a0c03118e3cc392795a"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/persistent.mjs",
       "category": "orchestration",
       "skill": "personal-skills",
-      "bytes": 958,
-      "sha256": "9e8a08bbd9c3f0c5de69bdfad1dfbe66814116495ce95466b51f88136cc1cd30"
+      "bytes": 878,
+      "sha256": "22e5ad29996bf4f87d597e42bd394d18ba2b0bd3617c2240a12b0c09007e6a15"
     },
     {
       "path": "skills/orchestration/personal-skills/scripts/pi/pi-app/package-lock.json",

@@ -579,9 +579,12 @@ if (isolated && probe) {
     '-e', 'builtin:llama.cpp', ...own(shared));
 }
 let command = process.execPath, argv = [cli, ...args];
-if (args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent')) {
-  if (isolated) refuse('Persistent requires the regular Pi provider');
-  argv.unshift('--import', pathToFileURL(join(root, 'persistent.mjs')).href);
+const required = args.some((arg, i) => arg === '--thinking' && args[i + 1] === 'persistent');
+if (isolated && required) refuse('Persistent requires the regular Pi provider');
+if (!isolated) {
+  const shim = pathToFileURL(join(root, 'persistent.mjs')).href;
+  const optional = `await import(${JSON.stringify(shim)}).catch(() => console.error('Pi: Persistent unavailable; continuing without it'))`;
+  argv.unshift('--import', required ? shim : 'data:text/javascript,' + encodeURIComponent(optional));
 }
 if (sandboxed) {
   // A profile lets Pi write only under PI_HOME and CWD, so its temp files go to PI_HOME/tmp, owner-only. An existing
