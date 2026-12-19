@@ -132,8 +132,8 @@
       "path": "skills/orchestration/orchestrate/references/codex-sites.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 3771,
-      "sha256": "6ce880b083606aa32474625c93fe76ccfc90b220beb9b8d76611c5847693a64f"
+      "bytes": 3531,
+      "sha256": "5e33b600d72ef1e71c63144d07d273d1fa944d1865dc9f824070f0a037f76f7c"
     },
     {
       "path": "skills/orchestration/orchestrate/references/host-adapters.md",
@@ -188,8 +188,8 @@
       "path": "skills/orchestration/orchestrate/references/routing.md",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 9348,
-      "sha256": "60d7a8faf588515f0a1dd38ee58335a9b965a32c2ed6fa981aae98f1b78f0417"
+      "bytes": 9331,
+      "sha256": "c7b3eda14e298609e49138c3bb85ee1dda8f67538d295b771c15519eebfb5a6c"
     },
     {
       "path": "skills/orchestration/orchestrate/references/simplifier-review.md",
@@ -223,8 +223,8 @@
       "path": "skills/orchestration/orchestrate/scripts/agent-routing.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 94319,
-      "sha256": "b3064407cab2a036c3c35b095ceb9c0a9fc6072a902163581c0e01edc8e5347c"
+      "bytes": 80548,
+      "sha256": "bf1b0b713ac764f24042d475e70f43a8ffb20f2ac0de74be3401b1902027a2ea"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/burn",
@@ -244,8 +244,8 @@
       "path": "skills/orchestration/orchestrate/scripts/paseo-worker.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 17200,
-      "sha256": "e88c44f6f46a88b71fd11312e07bd988ba9b330d5b2be57f77a01b4b3e94c674"
+      "bytes": 15910,
+      "sha256": "26d20933bb69d696d125e39d07e1db7271b900c3351ad98e4498e84ecb4964d8"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/remote-target.mjs",
@@ -272,8 +272,8 @@
       "path": "skills/orchestration/orchestrate/scripts/route-ladders.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 2738,
-      "sha256": "2aca5100291d336af535f7c07d9d35739866521a410714802bc9425759e0835b"
+      "bytes": 2500,
+      "sha256": "7a0a34e9aa8c5175bc007ffea12904516f2b28f84b504fe1450e196a27b8f795"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route-meters.mjs",
@@ -286,15 +286,15 @@
       "path": "skills/orchestration/orchestrate/scripts/route-table.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 25929,
-      "sha256": "debd819b1f1b959573392e21a891ee793e7a2812c488aab7258dbf1dbb856da3"
+      "bytes": 22226,
+      "sha256": "c077b592ee0e44d5dccf391802cb08ed90264f3397d95c634cb1cba933a12716"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/route.mjs",
       "category": "orchestration",
       "skill": "orchestrate",
-      "bytes": 76861,
-      "sha256": "dd9b96532de77e2c52ad1a7cc57f6e44f23b891e79990f2b3ef526e2cdfcc546"
+      "bytes": 75849,
+      "sha256": "f608a8c8682b5c01aa164e29db2182a48e308493bbffe8c3cf355c7b49db956b"
     },
     {
       "path": "skills/orchestration/orchestrate/scripts/run-pq.mjs",
@@ -923,8 +923,8 @@
       "path": "skills/web-browser/browser/SKILL.md",
       "category": "web-browser",
       "skill": "browser",
-      "bytes": 9307,
-      "sha256": "12d404ba6bb2f5d5c78131277bf324b8d1314a5a1b66665eb821bbddf350054d"
+      "bytes": 9290,
+      "sha256": "34867b2d07af3697ea2a94002e9e809a7392cb0189c0b3b7b176cc78a3114c06"
     },
     {
       "path": "skills/web-browser/browser/scripts/LICENSE.txt",

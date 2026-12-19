@@ -1,14 +1,12 @@
 import {
   CURSOR_OVERFLOW_SOURCE, exactClaudeRow, OFF_PACE_SOURCES,
   OPN_BROWSER_EXCEPTION, OPN_BROWSER_STOP, opnBrowserStopRoute,
-  isOpnBrowserRoute, ladderRule, servesExactEffort, launchFastMode, legacySolReviewShape, recordedRouteEntry, resolveOpnBrowserRow,
+  isOpnBrowserRoute, ladderRule, servesExactEffort, launchFastMode, resolveOpnBrowserRow,
   resolveWorkerSurface, selectOpnBrowserMode, withBrowserBrief,
 } from './agent-routing.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { withRouteInputs } from './route-inputs.mjs';
-// route.mjs imports this module too; ownerFastSealed is only called at launch time, after both have loaded.
-import { ownerFastSealed } from './route.mjs';
 
 const lanePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const idPattern = /^[A-Za-z0-9-]{8,128}$/;
@@ -53,19 +51,6 @@ function settings(value) {
     throw Error('Worker settings may contain only thinkingOptionId and boolean fast_mode');
   }
   return structuredClone(value);
-}
-// The Fast a Worker launches with (decision 452). For the retired Sol review shape it is the lane's verified recorded
-// decision, or with no record the resolver's private seal for this lane and task (route.mjs ownerFastSealed); public
-// live-stamp metadata never raises it. models: the catalog rows the builder maps with.
-function workerLaunchFast(route, models, { task = null, lane }) {
-  const entry = recordedRouteEntry(task, lane, route);
-  if (!legacySolReviewShape(route) || entry) return launchFastMode(route, models, entry);
-  return ownerFastSealed(route, { lane, ...(task ? { taskId: task.id } : {}) });
-}
-// A native request's fast_mode is the same launch Fast as the Pi label.
-function withLaunchFast(requested, route, fast) {
-  if (legacySolReviewShape(route) && requested.features) requested.features.fast_mode = fast;
-  return requested;
 }
 
 export function managedWorkerNames({ taskId, lane }) {
@@ -145,10 +130,10 @@ function buildManagedIn({ taskId, lane, title, provider, initialPrompt,
   const cursorOverflow = route?.source === CURSOR_OVERFLOW_SOURCE;
   const agentProvider = mappedRoute.provider;
   const effectiveCapabilities = mappedRoute.capabilities ?? capabilities;
-  const launchFast = workerLaunchFast(route, effectiveCapabilities?.models, { task, lane });
+  const launchFast = launchFastMode(route, effectiveCapabilities?.models);
   // A Cursor-host overflow's settings are its table row's own (Grok: ACP auto_accept), never a caller's.
   const requestedSettings = cursorOverflow ? structuredClone(mappedRoute.agentSettings)
-    : withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
+    : settings(mappedRoute.agentSettings);
   const pi = agentProvider.split('/')[0] === 'pi';
   const modeId = cursorOverflow ? mappedRoute.modeId : pi ? selectPiMode(effectiveCapabilities) : selectUnattendedMode(effectiveCapabilities);
   const prompt = managedPrompt(initialPrompt, { workspaceId: workspace.workspaceId, worktreePath: workspace.cwd, branchName: names.branchName });
@@ -225,9 +210,8 @@ function buildInPlaceIn({ title, initialPrompt, route, taskClass, capabilities, 
   const mappedRoute = resolveWorkerSurface({ provider, agentSettings, role: 'worker', route, surface, nativeAuthorization,
     catalog: capabilities?.models, lane: laneSlug, taskClass, capabilities, target, inPlace: true });
   const agentProvider = mappedRoute.provider;
-  // Decision 452: an in-place launch has no task record; its retired-Sol Fast comes only from the resolver's private seal.
-  const launchFast = workerLaunchFast(route, capabilities?.models, { lane: laneSlug });
-  const requestedSettings = withLaunchFast(settings(mappedRoute.agentSettings), route, launchFast);
+  const launchFast = launchFastMode(route, capabilities?.models);
+  const requestedSettings = settings(mappedRoute.agentSettings);
   const pi = agentProvider.split('/')[0] === 'pi';
   const modeId = pi ? selectPiMode(capabilities) : selectUnattendedMode(capabilities);
   return Object.freeze({

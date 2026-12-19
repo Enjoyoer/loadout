@@ -1,7 +1,6 @@
 // The one ordered OPC route policy table (decisions 448, 447a, 451a). Selection reads only normalized inputs (INPUTS);
 // the first row whose `when` matches wins, and a row either selects its output or refuses with a code. Rows carry stable
-// ids and order numbers with gaps, so a new row never renumbers another; retired rows are former defaults that only a
-// recorded lane (REC) still matches. Everything here is plain data: the same bytes, and so the same TABLE_HASH, on every
+// ids and order numbers with gaps, so a new row never renumbers another. The table has the same TABLE_HASH on every
 // host. agent-routing.mjs derives its route constants from these rows and route.mjs selects through selectRow; evidence
 // checks outside this file only produce an input before selection or refuse the selected row after it.
 import { LADDERS } from './route-ladders.mjs';
@@ -43,14 +42,13 @@ const PI_TERRA = 'fleet/gpt-6.1-terra';
 const worker = (label, effort, { ceiling = null, fastMode = false, model = undefined } = {}) =>
   Object.freeze({ label, effort, ceiling, fastMode, ...(model ? { model } : {}) });
 // Runtimes keep the exact shapes the launch validators compare against.
-const NEON_HIGH = Object.freeze({ provider: 'antigravity', model: 'gemini-4-neon', effort: 'high', fastMode: false, mode: 'auto' });
-const AGY_OPUS_HIGH = Object.freeze({ provider: 'antigravity', model: 'claude-opus-5-5', effort: 'high', fastMode: false, mode: 'auto' });
+export const NEON_HIGH = Object.freeze({ provider: 'antigravity', model: 'gemini-4-neon', effort: 'high', fastMode: false, mode: 'auto' });
+export const AGY_OPUS_HIGH = Object.freeze({ provider: 'antigravity', model: 'claude-opus-5-5', effort: 'high', fastMode: false, mode: 'auto' });
 const CURSOR_NEON = Object.freeze({ provider: 'cursor', model: 'gemini-4-neon', effort: null, fastMode: false, context: '300k' });
 // Tri 2026-12-16 via Config: the second Grok Build account, only its plan-included model; mode is its Agent mode, made
 // unattended by the ACP auto_accept feature (the provider advertises no unattended mode).
 const GROK_XSUB = Object.freeze({ provider: 'grok-xsub', model: 'grok-4.7', effort: null, fastMode: false, mode: 'default',
   features: Object.freeze({ auto_accept: true }) });
-const TERRA_HIGH = worker('Terra', 'high', { model: PI_TERRA });
 const ASTRA_MEDIUM = worker('Astra', 'medium', { model: 'fleet/gpt-6.3-astra' });
 const SOL_MEDIUM = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'medium', fastMode: false });
 const SOL_HIGH = Object.freeze({ model: PI_SOL, label: 'Sol', effort: 'high', fastMode: false });
@@ -133,7 +131,7 @@ const ROWS = [
     refuses: [{ when: { sec: ['sol'] }, code: 'security-review-status-unverified' }] },
   { order: 400, id: 'RESEARCH', when: { class: ['research'] }, source: 'task-default', output: worker('Terra', 'high') },
   // Owner 2026-12-06: one screen class for browser and computer use (aliases browser, computer-use, cuse), native Codex
-  // full-access. Owner 2026-12-08: Terra high (Sol medium before, R-SCREEN-SOL).
+  // full-access. Owner 2026-12-08: Terra high.
   { order: 410, id: 'SCREEN', when: { class: ['screen'] }, source: 'task-default', provider: 'codex', output: worker('Terra', 'high') },
   { order: 430, id: 'SITES', when: { class: ['sites'] }, source: 'task-default', provider: 'codex', output: worker('Luna', 'xhigh', { fastMode: true }) },
   { order: 465, id: 'CC-TERRA', when: { class: ['call-coach'] }, source: 'task-default', output: worker('Terra', 'high', { model: PI_TERRA }) },
@@ -163,44 +161,6 @@ export const LABEL_POOLS = Object.freeze({ Opus: 'claude', Sonnet: 'claude', Fab
 export const providerStopped = (weekly, provider) => ['codex', 'claude'].includes(provider) &&
   (weekly === 'both' || weekly === provider || weekly === provider + '-other-unknown');
 
-// Former defaults: a lane recorded on one still validates and rebuilds on it; no fresh lane selects one. Exception: a
-// lane recorded as browser Sol low (before the screen class, 2026-12-06) is below the screen minimum and resolves fresh.
-const RETIRED = [
-  { id: 'CODE-STOP-OPUS', output: OPUS_MEDIUM }, { id: 'CODE-QUOTA-OPUS', output: OPUS_MEDIUM },
-  { id: 'OPNB-STOP', output: BROWSER_STOP }, { id: 'SCREEN-STOP', output: BROWSER_STOP },
-  { id: 'CC-SONNET-STOP', output: BROWSER_STOP }, { id: 'SITES-STOP', output: worker('Terra', 'medium') },
-  { id: 'RESEARCH-STOP', output: OPUS_HIGH }, { id: 'RESEARCH-QUOTA', output: OPUS_HIGH },
-  { id: 'FBL-SOL', output: SOL_MEDIUM },
-  // Historical receipts only. These rows never issue Worker requests, even with a caller-supplied proof.
-  ...['CP-F-CUR', 'CP-P-CUR'].map(id => ({ id, source: 'cursor-overflow', output: CURSOR_NEON })),
-  ...['CODE-STOP', 'FBL', 'CP-F', 'CP-P'].flatMap(prefix => [
-    { id: prefix + '-NH', source: 'replacement', output: NEON_HIGH },
-    { id: prefix + '-OH', source: 'replacement', output: AGY_OPUS_HIGH },
-  ]),
-  { id: 'R-PLAN-SOL', class: 'plan', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
-  // Sol high ran Fast off before decision 327 and Fast on after it, until decision 411a.
-  { id: 'R-REV-SOL-FAST', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: true }) },
-  { id: 'R-REV-SOL', class: 'review', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
-  { id: 'R-REV-OPUS-XH', class: 'review', output: Object.freeze({ label: 'Opus', effort: 'xhigh', fastMode: false }) },
-  // Opus high before decision 332, then Sol xhigh, Fast on until decision 411a.
-  { id: 'R-RSEC-OPUS', class: 'review-security', output: Object.freeze({ label: 'Opus', effort: 'high', fastMode: false }) },
-  { id: 'R-RSEC-SOL-FAST', class: 'review-security', output: Object.freeze({ label: 'Sol', effort: 'xhigh', fastMode: true }) },
-  // Before the owner's 2026-12-08 frontier picks. The screen row is a class former default; the ordinary code and research
-  // stop rows are read only through their ids (a recorded lane of their exact shape), never as class former defaults.
-  { id: 'R-SCREEN-SOL', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'medium', fastMode: false }) },
-  // A screen lane recorded at the former SCREEN ceiling (Sol high) still rebuilds.
-  { id: 'R-SCREEN-SOL-HIGH', class: 'screen', output: Object.freeze({ label: 'Sol', effort: 'high', fastMode: false }) },
-  // Former CC-SONNET records have the exact CC-SONNET-STOP profile.
-  { id: 'CC-SONNET', output: worker('Sonnet', 'high', { model: PI_SONNET }) },
-  // C61 (and Tri 2026-12-14 for the former xhigh code stop): preserve recorded routes by exact id, never as fresh defaults.
-  { id: 'CODE-STOP-XH', source: 'task-default', output: worker('Opus', 'xhigh', { model: PI_OPUS }) },
-  { id: 'REV-QUOTA-SOL', source: 'task-default', output: worker('Sol', 'high', { model: PI_SOL }) },
-  { id: 'CODE-ORD-OPUS', output: OPUS_MEDIUM },
-  { id: 'R-CODE-ORD-SOL', output: SOL_MEDIUM },
-  { id: 'R-CODE-ORD-TERRA', output: TERRA_HIGH },
-  { id: 'R-RESEARCH-STOP-FABLE', output: worker('Fable', 'high') },
-];
-
 // Per-project PM overrides (owner 618f, 2026-12-04): `route.mjs --class pm|main-pm --project <name>` returns the row's
 // output instead of the class default; with no row for the project the output is unchanged. A named start (unstuck)
 // and an owner-named route ignore them. provider/model is the Paseo provider and model id, effort its thinking; next, when
@@ -223,9 +183,8 @@ export const ROUTE_ROWS = deepFreeze(ROWS);
 export const PROJECT_PM_ROWS = deepFreeze(PROJECT_PM);
 if (new Set(PROJECT_PM_ROWS.map(row => row.class + ' ' + row.project)).size !== PROJECT_PM_ROWS.length) throw Error('one project PM row per class and project');
 if (ROUTE_ROWS.some((row, i) => i > 0 && !(row.order > ROUTE_ROWS[i - 1].order))) throw Error('route table orders must increase');
-export const RETIRED_ROWS = deepFreeze(RETIRED.map(row => ({ ...row, retired: true })));
-const byId = new Map([...ROUTE_ROWS, ...RETIRED_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
-if (byId.size !== ROUTE_ROWS.length + RETIRED_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
+const byId = new Map([...ROUTE_ROWS, ...PROJECT_PM_ROWS].map(row => [row.id, row]));
+if (byId.size !== ROUTE_ROWS.length + PROJECT_PM_ROWS.length) throw Error('route table row ids must be unique');
 export const rowById = id => byId.get(id) ?? null;
 export const isRowId = id => typeof id === 'string' && byId.has(id);
 export const rowOutput = id => byId.get(id)?.output ?? null;
@@ -239,9 +198,9 @@ export function requireBrowserModel(kind, model, label) {
 }
 for (const kind of browserClasses) {
   const burns = Object.values(BURN[kind] ?? {});
-  for (const row of [...ROUTE_ROWS, ...RETIRED_ROWS]) {
+  for (const row of ROUTE_ROWS) {
     const wildcard = row.when && !row.when.class && Object.values(row.when).every(values => values.length);
-    if (!(wildcard || row.when?.class?.includes(kind) || row.class === kind || burns.includes(row.id))) continue;
+    if (!(wildcard || row.when?.class?.includes(kind) || burns.includes(row.id))) continue;
     if (row.output) requireBrowserModel(kind, row.output.model, row.output.label);
     for (const step of LADDERS[row.id] ?? []) requireBrowserModel(kind, step.model, step.label);
   }
@@ -253,7 +212,7 @@ const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(
     ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
-export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
+export const TABLE_HASH = sha256(canonical({ inputs: INPUTS, rows: ROUTE_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN, ladders: LADDERS }));
 export const projectPmRow = (kind, project) => PROJECT_PM_ROWS.find(row => row.class === kind && row.project === project) ?? null;
 
@@ -302,8 +261,8 @@ export const selectionStamp = selection => Object.freeze({ rowId: selection.rowI
   ...(selection.rungId ? { rungId: selection.rungId, inputsHash: sha256(canonical([selection.inputs, selection.rungId])) }
     : { inputsHash: inputsHash(selection.inputs) }) });
 
-// `route.mjs --rows`: every current and retired row with the table hash; reads nothing from the host.
-export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS, retired: RETIRED_ROWS,
+// `route.mjs --rows`: every row with the table hash; reads nothing from the host.
+export const tableListing = () => ({ tableHash: TABLE_HASH, inputs: INPUTS, rows: ROUTE_ROWS,
   projectPms: PROJECT_PM_ROWS, burn: BURN, ladders: LADDERS });
 
 // `route.mjs --inputs FILE`: stated normalized inputs evaluated with no host reads. It returns a row id and its output or

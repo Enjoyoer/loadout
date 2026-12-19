@@ -18,8 +18,8 @@ import {
   reviewFamily, isClaudeModel, isGptOrWebRoute, canonicalWorkerClass, CURSOR_OVERFLOW_SOURCE, overflowByModel, overflowByProvider,
   rejectRetiredClass, cursorEligibilityProblem, DEVIN_FIRST_RUNTIME, DEVIN_FIRST_SOURCE,
   devinFirstReason, isReplacementMode, isTargetId, launcherChain, OFF_PACE_CLASSES,
-  isOpnBrowserRoute, launchFastMode, legacySolReviewShape, localDaemonId, ladderRule,
-  codexStopRoute, exactClaudeRow, OPN_BROWSER_STOP, RETIRED_REPLACEMENT, ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed, OWNER_FAST_REASON,
+  isOpnBrowserRoute, launchFastMode, localDaemonId, ladderRule,
+  claudeBurnRule, exactClaudeRow, OPN_BROWSER_STOP, ordinaryCodeRoute, OFF_PACE_SOURCES, offPaceLaunchAllowed,
   OPUS_REPLACEMENT_RUNTIME, PACE_BACKUP_RUNTIME, paceBackupReason, PARITY_BACKUP_REASON, PARITY_OPUS_REASON,
   recordedLaneEntry, recordedRowId, REPLACEMENT_RUNTIME, requireCodeScope, requireCatalogId, requireWorkerModel, validateRecordedWorkerRoute,
   replacementRuntimeForModel, routeReason, selectWorkerRoute, solReviewRoute, stampLiveResolution,
@@ -36,7 +36,7 @@ import {
   lastRouteInputsRead, publishedBurn, utcTime, publishedWeeklyStop, readRouteInputs, withRouteInputs,
 } from './route-inputs.mjs';
 import { ROUTE_BENCH } from './route-bench.mjs';
-import { mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, requireBrowserModel, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
+import { isRowId, mainPmAliases, mainPmProviders, mainPmProjects, providerStopped, evaluateStatedInputs, projectPmRow, requireBrowserModel, rowOutput, selectionStamp, selectRow, tableListing, TABLE_HASH } from './route-table.mjs';
 import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
@@ -60,12 +60,6 @@ function switchMode(doc, now) {
 }
 
 const fablePin = { model: 'fleet/claude-fable-5-2', provider: 'pi/fleet/claude-fable-5-2' };
-const ownerFastSeals = new WeakMap();
-export function ownerFastSealed(route, { lane, taskId } = {}) {
-  const seal = ownerFastSeals.get(route);
-  return seal != null && seal.lane === lane && (taskId === undefined || seal.taskId === taskId);
-}
-
 const alternationPath = () => join(homedir(), '.config', 'opc', 'code-alternation.json');
 const MAX_LAUNCHERS = 256;
 const launcherId = id => typeof id === 'string' && /^[A-Za-z0-9-]{8,128}$/.test(id);
@@ -229,10 +223,9 @@ const ALTERNATION_SOURCES = Object.freeze(['task-default', ...OFF_PACE_SOURCES])
 function providerForRoute(route, taskClass) {
   const rung = ladderRule(route);
   if (rung) return rung.provider + '/' + rung.model;
-  if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
   if (route.source === CURSOR_OVERFLOW_SOURCE) return `${overflowByModel(route.model)?.runtime.provider}/${route.model}`;
   if (route.source === 'burn') return route.provider + '/' + route.model;
-  if (['screen', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !codexStopRoute(route)) return `codex/${route.model}`;
+  if (['screen', 'sites'].includes(canonicalWorkerClass(taskClass ?? route.kind)) && !claudeBurnRule(route)) return `codex/${route.model}`;
   return `pi/${route.model}`;
 }
 
@@ -746,10 +739,6 @@ async function selectInScope(options) {
       route, reason: routeReason(route), fast, provider: built.provider ?? providerForRoute(route, kind), host,
       taskClass: kind, taskId, lane: boundLane, launchable: selection.launchable, selection,
     });
-    // Only this resolver seals a retired-Sol-shape Fast-on route for its exact lane and task, if any (decision 452).
-    if (selection.launchable && fast && legacySolReviewShape(route) && boundLane != null) {
-      ownerFastSeals.set(route, Object.freeze({ taskId, lane: boundLane }));
-    }
     return decision;
   }
   const opnBrowser = ['OPNB', 'BURN-OPNB'].includes(selection.rowId);
@@ -775,7 +764,6 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   // The ordinary code default takes no admission and consumes no decision 359 turn (decision 443a).
   const needsAdmission = !ordinaryCodeRoute(route) && (replacement != null || route?.source === DEVIN_FIRST_SOURCE) &&
     (ALTERNATION_SOURCES.includes(route?.source) || route?.source === DEVIN_FIRST_SOURCE);
-  if (route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
   const admission = needsAdmission
     ? offPaceAdmission({ ...(replacement ?? {}), task, lane }, { taskClass, catalog }, state, pre) : null;
   if (specialSource && (reason !== route.reason || !isDeepStrictEqual(admission?.route, route))) {
@@ -789,12 +777,6 @@ function recordLane(task, { lane, route, reason, head = null, taskClass = null, 
   const laneClass = taskClass ?? (route.source === 'task-default' ? route.kind : null);
   if (laneClass != null) validateLaneClass(route, laneClass, catalog);
   const round = reviewProofs.get(route);
-  if (legacySolReviewShape(route)) {
-    if (ownerFastSealed(route, { lane, taskId: task.id })) reason = OWNER_FAST_REASON;
-    else if (reason === OWNER_FAST_REASON) {
-      throw Error(`lane ${lane}: ${OWNER_FAST_REASON} records only from a fresh resolveWorkerRoute for this task and lane; resolve again`);
-    }
-  }
   // Decision 451a: the record stores the table row that selected it: the admission's, the live resolution's, or for an
   // owner-named route with no live stamp the row its shape derives to; never a caller's value.
   const rowId = admission?.rowId ?? liveResolutionMeta(route)?.rowId ?? deriveRowId(route, reason);
@@ -850,7 +832,8 @@ function recordInScope(taskPath, { lane, route, reason, head = null, taskClass =
 
 function replayLane(recorded, lane, flags, ownerRoute, catalog) {
   rejectRetiredClass(flags.class, recorded.route);
-  if (recorded.route.source === 'replacement') throw Error(RETIRED_REPLACEMENT);
+  validateRecordedWorkerRoute(recorded.route);
+  if (recorded.rowId != null && !isRowId(recorded.rowId)) throw Error('unknown recorded route row: ' + recorded.rowId);
   if (flags.catalog) catalog = readTargetCatalog(flags.catalog);
   requireWorkerModel(recorded.route?.model, catalog);
   if (ownerRoute) requireWorkerModel(ownerRoute.model, catalog);
@@ -869,7 +852,7 @@ function replayLane(recorded, lane, flags, ownerRoute, catalog) {
   requireBrowserModel(canonicalWorkerClass(flags.class ?? recorded.class ?? recorded.route.kind), recorded.route.model);
   // The record replays unchanged; fast is the Fast it launches with (launchFastMode, decision 452), read against an
   // explicitly supplied --catalog (never fetched here). A reason recorded with another Fast is labelled historical.
-  const fast = launchFastMode(recorded.route, catalog, recorded);
+  const fast = launchFastMode(recorded.route, catalog);
   const historical = fast !== recorded.route.fastMode;
   return {
     ...(recorded.route.rungId ? { rungId: recorded.route.rungId, relaunchOnly: ladderRule(recorded.route).relaunchOnly } : {}),
@@ -1008,7 +991,7 @@ async function main(argv, cwd) {
     if (Object.keys(flags).length !== 1) throw Error(`--rows and --inputs take no other option; ${usage}`);
     if (flags.rows) {
       const listing = tableListing();
-      return { out: listing, summary: `route table: ${listing.rows.length} rows, ${listing.retired.length} retired; tableHash=${TABLE_HASH}` };
+      return { out: listing, summary: `route table: ${listing.rows.length} rows; tableHash=${TABLE_HASH}` };
     }
     const out = evaluateStatedInputs(readJson(resolve(flags.inputs), 'inputs'));
     const summary = Array.isArray(out.results) ? `route inputs: ${out.results.length} vectors; tableHash=${TABLE_HASH} resultsHash=${out.resultsHash}`
