@@ -485,7 +485,6 @@ class OpcDeliveryTest(unittest.TestCase):
         # PM-specified (decision 332 repair): exact original flags, class or alias, replay a recorded lane; mutated flags
         # or another class are refused; a fresh standalone owner-named route below xhigh is refused.
         root = Path(self.task).parent.parent
-        (root / "catalog.json").write_text(json.dumps(self.security_catalog()))
         owner = {"role": "worker", "source": "owner-explicit", "model": "fleet/claude-opus-5-5", "effort": "high", "fastMode": False}
         sol = {**owner, "model": "fleet/gpt-6.2-sol", "effort": "xhigh", "fastMode": True}
         code = {"role": "worker", "source": "task-default", "kind": "code", "model": "fleet/gpt-6.3-astra",
@@ -493,6 +492,17 @@ class OpcDeliveryTest(unittest.TestCase):
         self.write_routes(self.task, {"opus-owner": owner, "sol-owner": sol, "code": code})
         cli = ("node", str(SCRIPTS / "route.mjs"), "--catalog", str(root / "catalog.json"), "--task", self.task)
         original = ("--owner-model", "fleet/claude-opus-5-5", "--owner-effort", "high", "--owner-fast", "off")
+        astra = {**owner, "model": code["model"]}
+        astra_flags = ("--class", "code", "--owner-model", astra["model"], *original[2:])
+        catalog = self.security_catalog() + [{"id": astra["model"], "label": "Astra", "thinkingOptions": [{"id": "high"}]}]
+        (root / "catalog.json").write_text(json.dumps(catalog))
+        fresh = run(*cli, "--lane", "astra-owner", *astra_flags)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        replayed = run(*cli, "--lane", "astra-owner", *astra_flags)
+        self.assertEqual(json.loads(replayed.stdout or "{}").get("route"), astra, replayed.stderr)
+        built = self.launch(self.task, "astra-owner", json.dumps(astra), catalog, task_class="code")
+        self.assertEqual(built["request"].get("provider"), "pi/fleet/gpt-6.3-astra", built)
+        self.assertEqual(built["request"]["settings"], {"thinkingOptionId": "high"})
         for flags in ((), ("--class", "review-security", *original), ("--class", "security", *original)):
             replayed = run(*cli, "--lane", "opus-owner", *flags)
             self.assertEqual(replayed.returncode, 0, (flags, replayed.stderr))
