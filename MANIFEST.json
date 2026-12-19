@@ -6,8 +6,8 @@
       "path": "skills/operations-integrations/bw-login/SKILL.md",
       "category": "operations-integrations",
       "skill": "bw-login",
-      "bytes": 19495,
-      "sha256": "2d5e51d62b9000e8be8d0909a6071465c77e3c24abbfe56961886636ea0e87f5"
+      "bytes": 19602,
+      "sha256": "159724da11bef900622acf7b6ea36f617b02ba6af93d88bf0beb69b22e518861"
     },
     {
       "path": "skills/operations-integrations/bw-login/agents/openai.yaml",
@@ -811,8 +811,8 @@
       "path": "skills/orchestration/wo/SKILL.md",
       "category": "orchestration",
       "skill": "wo",
-      "bytes": 10142,
-      "sha256": "8965b413057aeb7bb78a12ae278b79f741583f7d9ffba57f699686a33427a492"
+      "bytes": 10154,
+      "sha256": "aadc17a87c385b5419503f12915b465102f83ba2de66f8f3409bad20ac0ff1fc"
     },
     {
       "path": "skills/orchestration/wo/agents/openai.yaml",

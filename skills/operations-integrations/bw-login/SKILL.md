@@ -9,11 +9,11 @@ Only authorized sign-ins. Use bw-paste; never expose secrets to the model, tools
 
 ## Pick the path
 
-Follow browser skill routing and stops. Apple: Helium existing session or manual handoff, not iframe automation. No unapproved fill workarounds.
+Apple sign-in goes through Helium.
 
 - Paseo browser tools: c only in an existing eligible automation-owned Chromium on your host. Never paste into Paseo, type/fill credentials, debug the live app or create a profile to evade limitations. Require proven c-equivalent safeguards including no credential arguments or clipboard history, not just modifier support.
 - Codex app Browser Use: b. Chrome extension uses a virtual clipboard, not a; use c in separate permitted Playwright. Task-launched Chromium: c. Firefox/WebKit automation: stop and report.
-- Desktop: a only on Mac/Windows with independent proof shell and browser share host and logged-in desktop, not SSH. Windows SSH has a different clipboard; Linux copies to Mac, never use a there. If uncertain use c on your host if permitted or stop.
+- Desktop: a only on Mac/Windows with independent proof shell and browser share host and logged-in desktop, not SSH (for example, the user told you, or the browser and your shell share the hostname and `SSH_CONNECTION` is unset). Windows SSH has a different clipboard; Linux copies to Mac, never use a there. If uncertain use c on your host if permitted or stop.
 - No safe automation: stop, report exact safe error, open sign-in via browser skill extension in desktop Helium, leave tab for user and identify it. No restart, debugging or credentials. This doesn't replace required c/add/rotate profile steps.
 
 ## 1. Pick the login
@@ -31,9 +31,11 @@ Only query current site: bw-paste <site> lists matching login metadata. Choose o
 
 ### a. Real desktop keys
 
-First probe: empty username, verify length zero, OS-copy probe123, paste, return only equality to probe123, clear and recheck zero. Failure: stop a, use c only if eligible. For each field clear and verify zero, run bw-paste <id> username or bw-paste <id> password, click field and Cmd+V (Windows Ctrl+V) before 20-second auto-clear. Check positive length each time. Submit immediately via Enter or saved ref, then section 2.
+First probe: empty username, verify length zero, OS-copy probe123, paste, return only equality to probe123, clear and recheck zero. Failure: stop a, use c only if eligible. A passing probe shows the clipboard reaches the field; it does not replace the checks above. For each field clear and verify zero, run bw-paste <id> username or bw-paste <id> password, click field and Cmd+V (Windows Ctrl+V) before 20-second auto-clear. Check positive length each time. Submit immediately via Enter or saved ref, then section 2.
 
 ### b. Codex app Browser Use
+
+The error `Browser Use virtual clipboard has no data to paste` means this path.
 
 - Run `bw-paste` with the agent's shell tool (`exec_command`), never inside the REPL: the REPL may not be able to start it.
 - Read the OS clipboard in the REPL with `execFileSync` from `node:child_process`: on Windows `execFileSync('powershell',['-NoProfile','-Command','Get-Clipboard -Raw']).toString().replace(/\r?\n$/,'')`, on Mac `pbpaste`.
@@ -90,7 +92,7 @@ Browser guard must cover all tabs, frames, popups and workers. Blocks recognizab
   4. If the code or prompt expires, wait for the next `STAGE NOW` and start again. Do not save, echo, or reuse the code. Never ask the user to type a code in a non-main-PM chat.
   Push approvals, passkeys, and hardware keys stay with the user.
 - Authenticator-app (TOTP) code: when `ente-fill` is on PATH, click the code field and run `ente-fill <site> --cdp-profile <dir>/profile --submit` (path c endpoints). It types the current code from the user's Ente Auth vault into that field, for allowlisted sites only, and prints `filled code for <site>`; the code never reaches you. On any other exit, use the relay above.
-- A code prompt in the same form as the password (bw-paste exits 5 and has cleared the password): fill the code first, then run password `--submit` again only if no prior submission or possible send and no stricter stop applies.
+- A code prompt in the same form as the password (bw-paste exits 5 and has cleared the password): fill the code first, then run the password `--submit` again.
 - Passkey prompt (the browser or system passkey dialog, "Use a passkey", "Sign in with Face ID/Touch ID"), at sign-in and in the sign-ins of add and rotate: press Escape once, then look once for the site's own password option ("Use password instead", "Try another way", "Sign in with password", "More options"). Click it and continue the normal password fill. If there is none, skip the site and report it as "passkey only: the user signs in by hand". Never create, register or use a passkey, and never repeat these steps.
 - Vault locked (exit 3): ask the user to run `bw-unlock`. Never run `bw-unlock` or `bw-lock` yourself, not even with `--help`.
 
