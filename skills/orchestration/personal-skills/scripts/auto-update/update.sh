@@ -801,7 +801,7 @@ pswitch() {  # pswitch FROM TO (install folders)
 }
 paseo_apply() { pswitch "$PSR" "$(proot "$2" "$1")"; }
 paseo_turn() (
-  local cli=$1/node_modules/@getpaseo/cli/bin/paseo tag workspace result id=''
+  cli=$1/node_modules/@getpaseo/cli/bin/paseo id=''
   unset PASEO_AGENT_ID PASEO_WORKSPACE_ID
   tag=$(node -p 'crypto.randomUUID()') || exit 1
   # A killed run may have created the agent without printing its ID.
@@ -824,7 +824,7 @@ paseo_turn() (
     timeout -k 2 15 node "$cli" workspace archive "$workspace" --json >/dev/null || return 1
     return "$rc"
   }
-  trap 'cleanup_turn || exit 1' EXIT
+  trap 'cleanup_turn || log "probe cleanup failed: $workspace"' EXIT
   log "Paseo Pi turn: $2"
   result=$(timeout -k 2 75 node "$cli" run --provider "pi/fleet/$2" --workspace "$workspace" --label "probe=$tag" \
     --title 'Worker: Paseo health check' --wait-timeout 60s --json 'Reply with exactly OK. Do not use tools.') || exit 1
