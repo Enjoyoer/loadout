@@ -539,6 +539,7 @@ function Assert-Tree($dir) {
   }
 }
 function Remove-Tree($dir) {
+  if (-not (Test-Path -LiteralPath $dir)) { return }
   Assert-Tree $dir
   Remove-Item -LiteralPath $dir -Recurse -Force
 }
@@ -659,7 +660,8 @@ function Msys-Pacman($operation,[bool]$commit=$false) {
   Sweep-Command $bash $cmd $commit 600
 }
 function Sweep-Failure($manager,$failure) {
-  $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '( exit -?\d+):[\s\S]*','$1' -replace '[\r\n]+',' '
+  $reason = $failure.Exception.Message -replace ' PID \d+','' -replace '[\r\n]+',' '
+  if ($manager -eq 'WinGet') { $reason = $reason -replace '( exit -?\d+):[\s\S]*','$1' }
   Once "$manager $script:sweepTarget $reason" "$manager sweep incomplete: $failure"
 }
 function Sweep-Space($manager) {
@@ -705,8 +707,7 @@ function Msys-Update {
     if ((Stopped) -or (Restart-Window) -or (Msys-Busy)) { Skip-Package MSYS2 'deferred'; return }
     Msys-Pacman "-Syuw --noconfirm $ignore" | Out-Null
     $targets = @(Msys-Pacman "-Sup --print-format '%n' --noconfirm $ignore")
-    if (-not $targets.Count) { return }
-    $script:sweepTarget = ($targets | Sort-Object -Unique) -join ','
+    if (-not $targets.Count) { Log 'msys2 up to date'; return }
     foreach ($package in $targets) {
       if ($package -notmatch '^[a-zA-Z0-9@+_.-]+$') { throw 'unrecognized pacman plan' }
       $old = @($current | Where-Object { $_.StartsWith("$package ") })
