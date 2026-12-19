@@ -3,48 +3,39 @@ name: wo
 description: "Ask questions and read answers in the user's preferred format (`open-item`, `open-page`). For any needed user decision or step, \"/wo\" or \"what's open\". Load before Open, Holds, answers, user visuals or any Todoist access, including by workers."
 ---
 
-# wo: what's open
+# What's open
 
-Before use, read `references/local.md` if installed for prefixes, ownership, archive and mirror assignments and visual eligibility. Follow [orchestrate](../orchestrate/SKILL.md) routing, reporting and decision rights, including its fleet assignments. This grants no PM powers. Never guess a missing assignment or write without confirmed ownership.
+Read installed `references/local.md` first for prefixes, assignments, archives, mirrors and visual eligibility. Follow [orchestrate](../orchestrate/SKILL.md) routing, reporting and decision rights. No extra PM powers; never guess assignments or write without ownership.
 
 ## Asking the user
 
-- Put everything you need from the user in one list at the end of the reply, never scattered or as prose. That covers decisions and his own steps alike (send a reply or a draft, 2FA, a dry run, a payment). Record every ask with `open-item` before showing it; a chat card or button only mirrors that ID. An ask shown without an ID is not asked.
-- In text, the open list has a bold heading, **Open**, then one bullet per item, `- **<ID>** <short title> (<recommendation, deadline if any, reply hint if a step>)`, with a blank line between items. Never use `1.` lists: chat apps renumber them, showing wrong IDs.
-- Under each item line, add indented sub-bullets. A choice gets one bullet per option: `- **a.** ...`, `- **b.** ...`, `- **c.** ...`. A single step for the user gets one bullet stating the exact step.
-- Each line is plain words, answerable briefly: yes/no, a pick, a value, or "done" for a step.
+Record **every** decision or user step (including sending drafts, 2FA, dry runs and payments) with `open-item` before showing it. Cards/buttons mirror IDs; no ID means not asked. Collect all asks at reply end, never scattered or in prose. Use plain words, answerable by yes/no, choice, value or “done”.
+
 - An open `do` or `decide` item must state in its first line an action only the user can take. Close it when no action remains for him; never keep it open or reply just to thank, acknowledge or report progress: item replies can ping his phone. Answer questions or revision requests on the item as below, or close it if settled. If you need him again later, open a new item then.
 - An item stays on Open until it is done or the user holds it. A draft the user needs to send stays on Open until he sends it or holds it. Do not use Todoist to get the user to do something. Sync projections below do not change this rule.
-- An item the user tracks himself, as his own Todoist task (not a sync projection) or in a Codex thread or task he works in directly, stays off the Open list. The owning agent still follows up on it, and may send him a one-line FYI when its state changes.
-- **IDs.** Each item has an ID: your PM prefix and a small number, such as `C3`. See Open-list IDs below for main PM prefixes and exceptions; any other PM uses two letters from its `project` label, uppercased: the first letters of its first two words (split on `-` or `_`), or the first two letters of a one-word label (`sample-app` gives `SA`, `garden` gives `GA`). An item keeps its ID across lists; never renumber an open item. For a converted Open block, use the writer to mint IDs, which are never reused. For legacy free-text lists only, a new item takes the lowest number not used in your scope in the last 3 days: not open now and not closed less than 3 days ago. Keep a small ledger (ID, opened, closed) in legacy STATUS.html "Waiting on you". Options under an item keep their letters (`C3a`, `C3b`). A decision log line carries the date and the ID (`2026-12-05 C3a`), so reused legacy numbers stay unique there.
 
-## Open-list IDs
+Exclude items the user personally tracks in Todoist (not projections) or directly works in a Codex thread/task. Owner still follows up; optional one-line FYI on change.
 
-Use the fleet's one-letter main PM prefixes and local exceptions. For a two-letter collision the alphabetically later label uses its first and last letters.
+### IDs and layout
 
-### List layout
-- Nest only the option or step bullets under their item, one level deep.
-- Example:
+Use main PM's assigned letter and local exceptions; otherwise uppercase first initials of first two project words (split on - or _), first two letters for one word. Collision: alphabetically later label takes first and last letters. Keep prefix+number and option letters across lists. Converted blocks: writer mints nonreusable IDs. Legacy free text only: lowest number neither open nor closed within three days in scope; log ID/opened/closed in STATUS.html “Waiting on you”. Date decision lines with ID including choice (2026-12-05 C3a).
 
-  ```markdown
-  **Open**
+Text: bold Open heading, blank line between item bullets, bold IDs, short title, recommendation, applicable deadline and step reply hint. Never use `1.` lists: chat apps renumber them, showing wrong IDs. Indent only one level: one bold-letter bullet per choice or one exact step.
 
-  - **C1** Update Claude Code to 2.1.299 on all hosts (recommend yes)
-    - Run the fleet update and verify version readback on all four hosts.
+**Open**
 
-  - **C2** Plan (recommend a)
-    - **a.** Free
-    - **b.** Teams at $6/mo
+- **C2** Plan (recommend a)
+  - **a.** Free
+  - **b.** Paid
 
-  - **C3** Landlord reply (reply "done")
-    - Send the drafted reply above.
-  ```
+- **C3** Reply (by Friday, reply “done”)
+  - Send the draft above.
 
 ## Paseo GenUI in user replies
 
-Use the six patterns below only if your fleet designates you a main PM. In a Paseo conversation with the user, use GenUI if your own toolset includes GenUI tools or instructions. Use text if you have neither, or on a `[genui]` failed-render repair; do not retry the card on that reply. If you are not a designated main PM, use text. For Open, the fallback is always the bulleted text above with the same IDs. Keep card specs short; never put them in progress notes or agent messages.
+Only designated main PMs with GenUI tools or instructions in Paseo user chat. Otherwise use text, also on failed-render repair (no retry); preserve IDs. Short specs, never in progress or agent messages.
 
-**Open list.** End with one `Open` card containing one `Form`. The card is the list: no second heading, text copy or separate action card for a listed item. Label each decision's `Radio` with its ID, short title and any deadline. Give it short lettered options without detail lines; append `(rec)` to the recommended option itself. Bind each decision's `Radio` and its `<n> other` `Input` to their own empty state named by the ID (`$dC12`, `$oC12`). Never reuse a binding. Start the steps Checklist empty. Prefix each step with its ID; keep its recommendation and deadline if any. Keep checklist entries comma-free. One submit, `Send all`:
+End with one Open card, one Form, no duplicate heading, list or action card. Each Radio label includes ID/title/deadline; short lettered options without detail, visible recommendation marked (rec) on option. Unique empty ID bindings for each Radio and corresponding other Input. Empty checklist, comma-free steps with IDs, recommendations and deadlines. One submit:
 
 ```ui
 $dC12 = ""
@@ -57,76 +48,46 @@ Card("Open", [Form([
 ], submit: "Send all")])
 ```
 
-Outside the Open list, choose the presentation for the task:
+Outside the list:
 
-- **One decision.** Give the question and one button per choice, e.g. `Card("C12 Report frequency", [Text("How often should the report run?"), Button("Weekly (rec)", Send("C12a")), Button("Monthly", Send("C12b")), Button("Skip", Send("C12c"))])`. Each tap sends exactly `<ID><letter>`.
-- **Standing status.** Report only what changed with `Status([{name: ..., status: ..., note: ...}])`. Pair it with `Progress(done, max: total, label: ...)` when the counts are known; omit the bar rather than invent a number. Never include status in `/wo`.
-- **Quick values.** Use a `Form` with a distinct ID label and empty binding for each field: `Radio` for a choice, `Input` for a value such as a name or email. A value field can stand alone; do not add a choice just to collect text.
-- **Risky or irreversible approval.** State exactly what will happen in a `Callout`. Use `KeyValue` for who is affected, the target path and whether it can be undone. Offer explicit `Approve` and `Hold` buttons, e.g. `Button("Approve", Send("C18a"))` and `Button("Hold", Send("C18 hold"))`. No default approval. Act only on an explicit, unambiguous approval of that action; Hold follows the Held items policy below.
-- **Physical handoff.** Show `Image` only from an approved, privacy-safe local device-screen attachment or workspace file. If none is available, use text; never invent a screen, use a remote image or expose private data. Use `Steps` with actual step status (`done`, `current` or `blocked` as applicable). The `Done` button sends the exact completion line for the item, e.g. `Button("Done", Send("C15 done"))`.
+- Single decision: question plus button per option sending exactly ID+letter. Quick values: Form with unique ID labels and empty bindings, Radio for choice, Input alone for value.
+- Standing status: Status changes only, Progress only with known counts; neither in /wo.
+- Risky/irreversible: Callout exact action, KeyValue affected parties/path/reversibility, explicit Approve and Hold buttons sending e.g. C18a and C18 hold. No default; require explicit unambiguous approval of that action.
+- Physical handoff: Steps with actual done/current/blocked states; Done sends exact completion line (C15 done). Image only from approved privacy-safe local device attachment/workspace file, else text. Never fabricate, expose private data or use remote images.
 
 ### Visuals for the user
 
-Before an `Image` or `Compare` card, copy the file into `$BB_THREAD_STORAGE` (fallback `/tmp`) and reference that path; scratch and other folders outside the workspace don't load unless explicitly allowed in GenUI settings.
+Same eligibility. Copy approved local Image/Compare files to `$BB_THREAD_STORAGE` (fallback `/tmp`) and reference there. Device changes: Compare reference first, matched captures where possible, include labeled pixel diff if available, else describe changed region (side-by-side only). Calendar for dates/trips/due items only for work or personal main PMs; otherwise text.
 
-Use the same main-PM and GenUI toolset rule. For device-screen changes, use `Compare([...])` with the reference first, matched captures where possible, and a labeled pixel-diff image if one is available. Paseo's Compare shows images side by side; it does not compute a pixel diff. Without a diff image, name the changed region in plain words. Use approved local images only. Main PMs whose scope covers work or personal matters can use `Calendar([{date: "YYYY-MM-DD", title: ...}])` for dates, trips and due items; other PMs use text for calendars.
+Numbers: Adam Holter style, one point per chart stated in title, large Metric, series named directly or alongside, short source/date/caveat footnote. Optional Draft for user messages; require approval to send. Never show Findings, review cards or benchmark/test tables; give plain outcome.
 
-For numbers, follow Adam Holter's (@p4cs) plan-value chart style: one point per chart, a title that states the point, a large `Metric` for the key value, and series identified by name in the chart or adjacent labels so the user need not decode a legend. Add a short source, date and caveat footnote. A `Draft` card is optional for text to be sent as the user; never send it without the required approval. Never show the user `Findings`, review cards, or benchmark and test-result tables. Give the outcome in plain words.
+## Priorities and holds
 
-## Priorities
-
-When creating or rechecking an Open or Hold item, use PM judgment to assign the highest applicable priority. Set priority on the item itself. Only sync updates mirrored priorities. Do not create a Todoist task just to assign priority.
-
-- **p1:** Blocks money or other work, or has a deadline within three days.
-- **p2:** Due or needed this week, or high value.
-- **p3:** Useful but not time-bound.
-- **p4:** Someday or low value.
-
-Rescore on every recheck. Order Open from p1 to p4, oldest first within each priority, without renumbering. On the next run only, each main PM backfills priorities for its own existing Open and Hold items. Never reprioritize another owner's tasks.
-
-## Held items
-
-A held item carries its own hold date via `open-item set <ID> --hold YYYY-MM-DD`; file no separate Hold task.
+Set highest applicable priority on own Open/Hold items at creation and every recheck. p1 blocks money/work or due within three days; p2 due/needed this week or high value; p3 useful untimed; p4 someday/low value. Main PMs backfill own existing items once next run. Never reprioritize others or create tasks for priority. Order p1 to p4, oldest first within priority. Hold via `open-item set <ID> --hold YYYY-MM-DD`, no separate task.
 
 ## Reading his answers
 
-A message beginning `open-page <10-hex id>:` is a pointer. Read the answers with `open-page verify <id> --project <your project label>` on the page host.
-Act only on verified lines, once per send ID, using the usual wo grammar. An indented line continues the note above; compare the configured “saw” snapshot (what the user saw) with the current item and ask if its meaning differs.
-A note after `: ` or `?` applies only to that item and never widens the approved action.
-For an unknown or closed ID, say so and do nothing for that line. If a different answer already came in chat, the first answer stands; ask for `<ID> reopen` to change it.
-Verification proves passage through the page service or access as its operating user, not necessarily who initiated it. Tagged devices are not necessarily user-owned; retain normal confirmation rules for drop, money, outward messages, irreversible actions and sign-ins.
-If a verified Open page answer asks a question or requests a revision, answer **on that item in the same turn**. Use `open-item set <ID> --ask "<answer in plain words, then the question again>"`; update `--opt` or `--rec` if the choices changed. Use `--reply` for the answer only once the Open page supports it. If the answer settles the item, take any authorized action and run `open-item close <ID>` instead. Never leave an answered item unchanged or reply only in chat: the page would still show "No reply yet".
-After updating or closing the item, run `open-page refresh` on the configured page host, and reply one line per item.
-
-- Match labeled fields and explicit IDs to their original items **before** mapping by position. A Form sends one `label: value` line per field. For a Radio, match the submitted option to the full text of an option shown for that ID, not just its letter. Match `<ID> other` only to that decision, and the comma-separated checked steps by ID. A bare number means your own letter. A blank or the U+2014 empty-field marker means no answer. Unanswered decisions and unchecked steps stay open. If a choice and its free text conflict, an ID is unclear, or selections are ambiguous, ask about that item; never infer approval. A bare submit does nothing.
-- In a multi-line reply with no item IDs, line N answers the Nth item of the last Open list you showed, in order. A bare "?" on a line means: explain that item's options and recommend one. A line that clearly names another item wins over position.
-- "ok", "k", "ye", "lgtm" mean yes. "no" means no. "ok but X" means yes with change X. "hold" moves the item to Held.
-- A line ending in "?" is a question about that item. Answer it, then re-ask only that item.
+- For `open-page <10-hex id>:` verify on page host: `open-page verify <id> --project <your project label>`. Only verified lines, once per send ID. Indentation continues prior note; notes after “: ” or “?” affect only that item, never expand consent. Compare saw snapshot to current meaning; clarify changes. Unknown/closed: say so, skip. Earlier chat answer wins conflicts; request `<ID> reopen`. Service/operator access proves neither identity nor device ownership. Retain confirmations for drop, money, outward messages, irreversible actions and sign-ins.
+- Verified question/revision: respond **on item this turn**, not chat alone. `open-item set <ID> --ask "plain answer then question again"`; adjust --opt/--rec if changed. Use --reply only once supported. If settled, act within authorization and `open-item close <ID>` instead. After updates/closures run `open-page refresh` on page host; reply one line per item.
+- Match labels, IDs and named items before position. Bare number uses own prefix. Form label: value lines: match full displayed Radio option for that ID, not letter alone; bind other only to same ID and checked comma-separated steps by ID. Blank/U+2014, unchecked and bare submit do nothing. Clarify conflicts, unclear IDs and ambiguity, never infer approval.
+- ID-free multiline: line N maps to item N of last shown list unless explicitly named otherwise. Voice or 4+ answer lines: start “Read as: C3 yes, C7 hold, C8 ?”. Act only on clear items.
 - Fewer lines than items: the rest stay open.
-- For a batch of 4 or more answer lines, or a voice answer, start your reply with the mapping: "Read as: C3 yes, C7 hold, C8 ?". Act only on the clear items; ask about a line that could belong to two items, never guess.
-- Only "drop" or "stop mentioning" removes an item for good, or the user taking it into his own Todoist or a Codex thread or task he works in directly.
+- ok/k/ye/lgtm = yes; no = no; ok but X = yes with change X; hold = Held. Trailing ? asks about item; bare ? explain choices and recommend. Answer then re-ask only that item. Only drop, stop mentioning or user takeover as above permanently removes pending items.
 
 ## /wo
 
-`/wo <ID>` or `wo <ID>` (a bare number means your own letter) shows that item only: its status, the ask and the options, from your Open list or Holds. If the item is not yours, name the PM that owns it and fetch it from them (check main PMs' Open and Holds lists). Show the full list only for a bare /wo.
-
-When the user types `/wo` or asks what's open, reply with only the **Open** list of everything you are still waiting on him for, in your own scope (for "what's open everywhere", follow the fleet's PM routing and show each PM's IDs as they are), in priority order as above. Use the single Open Form card in eligible Paseo conversations or the bulleted text list as fallback. Preserve your recommendation and any deadline in every format. Print no Held line or section. If nothing is open, say "Nothing open." Do not repeat status or finished work.
-
-When the user asks "what's open everywhere", the designated main PM merges all main PMs' Open lists into one.
+Bare /wo or what's open: **only** own pending Open list in priority order, eligible Form or text above. Preserve visible recommendations and deadlines. No Held, status or finished work. Empty: “Nothing open.” Everywhere: designated main PM merges all main lists preserving IDs. `/wo <ID>` or `wo <ID>`: only that Open/Held item's status, ask and options; for others name and fetch from owner, checking main PM lists.
 
 ## Task ownership
 
-- Todoist otherwise holds the user's own tasks. Only a PM or standalone agent on a user-assigned task creates or closes tasks; workers ask their PM. Follow local task assignments. Never touch Inbox, unassigned projects or either Archive section, even for old tasks. For cross-scope items the PM with the next action owns them; the user settles disputes.
+Todoist otherwise holds user tasks. Only PMs or standalone agents on user-assigned tasks create/close; workers ask PM. Follow local assignments. Never touch Inbox, unassigned projects or either Archive, even old tasks. Next-action PM owns cross-scope; user settles disputes.
 
 ## Mirrored projects
 
-- Only sync writes in a reserved pilot project. Never create, edit or complete tasks there.
-- Keep titles plain. Write mirrored asks in Markdown for Todoist on a phone: put the ask in one sentence on the first line, then use **What happened** and **What I need from you** as short headings.
-- Separate blocks with blank lines. Use flat `-` bullets or `1.` steps, never tables, nesting or HTML. Put each draft email, message or post to approve in full in the ask as `> ` Markdown quote lines under its own bold heading. Never say "see chat" or give only a link; a link may be a backup. Keep the ask under about 15,000 characters, with room for the attribution prefix in synced Todoist comments. If the draft is too long, quote the part the user must judge and link the rest.
-- Every `decide` needs at least two `--opt` choices and `--rec` naming one of their letters; `open-item` refuses it otherwise. For `open-item add` and `open-item set`, pass `--ask` real newlines from `printf` or a file, not literal `\n`.
-- Answer-first (Tri 12/16): for a decide item about new project direction; MaCo strategy only (new deals, hiring, pricing, company structure); Ksenia; a new purchase or commitment of $500 or more, pass `--answer-first` so the recommendation stays hidden until Tri answers (it auto-reveals at the item's `--due`; no due, no auto-reveal). Never for day-to-day work operations (texts to Victor and other work messages, routine approvals, scheduling, paying regular bills), never in respond-as-Tri / oversleep modes, never same-day or urgent items: those keep today's flow with the rec visible as the tickable subtask. A bare "?" from him still reveals your view. After he answers: if you agree, proceed; if you differ, one line on where and why, then follow his call. Never use it for code, technical or reversible choices. Usage: `open-item add --kind decide ... --opt <a> --opt <b> --rec a --answer-first` or `open-item set <ID> --answer-first`; keep the ask and options neutral and omit the rec in chat until he answers.
-- Only `open-page todoist-sync` projections are mirrors. The entire pilot is reserved. Future projects require reliable per-task projection identity, never wholesale conversion. Non-projections retain ownership and Archive limits. Mirroring neither transfers ownership nor holds items. Only sync writes mirrored tasks/subtasks, including priority, comments, dates and completion.
-- PMs replacing mirrors with user tasks: use `open-item handoff ID --to-task DEST`. Recheck 2027-03-18.
-- Task title: `<ID>: <title>`. Options are subtasks. For `do`, ticking means done. For `decide`, the user can tick one option or comment. An option ticked or a comment made before the parent tick wins. Ticking the parent never selects the recommendation: a parent tick alone, or an unclear cascade, is rejected and the item reopens asking him to tick one option or comment. Use exactly the same verified `open-page <sendid>` flow in Reading his answers, including deduplication and confirmation gates. Never act on raw task state. Deleting or renaming is no answer; clarify on the item, never infer consent.
-- Reply ON ITEM using `open-item set <ID> --ask` (sync posts the comment); when settled use `open-item close <ID>` and the task completes itself. Apply the same refresh and reply requirements. Date = item due date, otherwise creation date; preserve the user's date edits.
-- NOTIFICATION PLACEHOLDER: comments using the user's token do not notify. Due-time reminder under test, not guaranteed or authorized here.
+Only `open-page todoist-sync` projections count; entire pilot reserved, future projects require reliable per-task identity, never wholesale conversion. Only sync writes projections/subtasks including priorities, comments, dates and completion. No ownership transfer, automatic hold or Archive exception. PM replacement with user task: `open-item handoff ID --to-task DEST` (recheck 2027-03-18).
+
+Plain `<ID>: <title>`. Phone Markdown asks: first sentence asks, then **What happened** and **What I need from you**. Blank lines between blocks, flat - bullets or 1. steps, no HTML/tables/nesting. Each draft in full under separate bold heading as > quote lines; never refer to chat or link alone. Stay under ~15,000 characters allowing attribution; if too long quote decision portion and link remainder. add/set --ask takes real newlines via printf/file. Every decide requires at least two --opt and --rec letter.
+
+**Answer-first:** add/set --answer-first for decisions about new project direction, MaCo strategy (new deals/hiring/pricing/company structure only), Ksenia or new purchases/commitments ≥$500. Never for code, technical/reversible choices, routine work (including messages to Victor, approvals, scheduling and regular bills), respond-as-Tri/oversleep modes, urgent or same-day items; keep visible tickable rec there. Otherwise when flagged keep ask/options neutral, hide rec including chat until answer (auto-reveal at --due only if set; bare ? reveals view). If aligned proceed; if different state where and why in one line then follow his call.
+
+Options are subtasks. do tick = done. decide requires one option tick or comment; prior option/comment beats parent tick. Parent alone or ambiguous cascade reopens for option/comment, never selects rec. Rename/delete: clarify on item, no consent. Never act on raw state; use verified page flow above including gates, dedup, on-item answers (sync comments), closure (auto-completes), refresh and reply. Date due else creation; preserve user edits. User-token comments don't notify; due reminder unproven and unauthorized here.
