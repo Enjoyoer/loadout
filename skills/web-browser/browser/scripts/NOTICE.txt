@@ -1,4 +1,4 @@
-This skill includes material derived from the Microsoft playwright-cli repository.
+The CLI wrapper retains the following upstream attribution from its original package.
 
 Source:
 - Repository: microsoft/playwright-cli
@@ -13,3 +13,4 @@ Modifications:
 - Adapted for the Codex skill collection.
 - Added a wrapper script and local reference guides.
 - Runs the CLI from the stable playwright-core release and documents a sandboxed browser config.
+- Retained the wrapper with Windows profile safeguards under browser/scripts; removed the original guides.
