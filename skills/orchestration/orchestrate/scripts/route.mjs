@@ -41,7 +41,7 @@ import { readTask, updateTask, withFileLock } from './task-state.mjs';
 
 const usage = 'usage: route.mjs --class <class|screen|pm|main-pm|opn-browser|call-coach> [--project NAME (route for pm, main-pm; label for all)] [--scope ordinary|preserved] [--catalog FILE] ' +
   '[--owner-model ID --owner-effort LEVEL [--owner-fast on|off]] [--pushing-agent ID] [--head COMMIT_SHA] [--security FILE:LINE:BOUNDARY] [--fallback-of LANE --fallback-agent ID] [--named unstuck|opn-code|persistent] [--escalation] ' +
-  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] --title T (required for launches: "MPM: ", "PPM: " or "Worker: ") [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
+  '[--task TASK_JSON --lane SLUG] [--bench] [--host ssh://H] [--cwd DIR] --title T (required for launches: main-pm "MPM: "; pm "PPM: " or "Worker: "; others "Worker: ") [--label K=V]... [--brief-file FILE | PROMPT (launches)] | --rows | --inputs FILE | --burn claude|codex|antigravity|off [--until ISO]';
 const BOOLEAN_FLAGS = Object.freeze(['rows', 'escalation', 'bench']);
 
 export { PARITY_OPUS_REASON };
@@ -1110,9 +1110,9 @@ function splitLaunch(argv) {
     } else rest.push(argv[i]);
   }
   if (launch.title !== undefined || launch.prompt || launch['brief-file']) {
-    const prefix = cls === 'main-pm' ? 'MPM: ' : cls === 'pm' && rest[rest.indexOf('--named') + 1] !== 'unstuck' ? 'PPM: ' : 'Worker: ';
-    if (!launch.title?.startsWith(prefix) || !launch.title.slice(prefix.length).trim() || /[\r\n]/.test(launch.title))
-      throw Error(`--title must start with "${prefix}" followed by a nonempty name`);
+    const prefixes = cls === 'main-pm' ? ['MPM: '] : cls === 'pm' ? ['PPM: ', 'Worker: '] : ['Worker: '];
+    if (!prefixes.some(p => launch.title?.startsWith(p) && launch.title.slice(p.length).trim()) || /[\r\n]/.test(launch.title))
+      throw Error(`--title must start with "${prefixes.join('" or "')}" followed by a nonempty name`);
   }
   if (launch['brief-file']) launch.prompt = readFileSync(launch['brief-file'], 'utf8');
   return { launch: launch.prompt ? launch : null, rest, cwd: launch.cwd };

@@ -34,7 +34,7 @@ Start open: assume the idea might help until a replay or a measurement shows oth
 - Use the same model and prompt each time: once with the current text and once with the proposed text.
 - Count only what you saw happen in those runs. A reasoned prediction is not a result.
 - With no past case to replay, measure instead: run the idea once on a fresh scratch task where it should matter, next to the current way.
-- The owning PM launches every replay agent with `route.mjs` and `--cwd <scratch-clone>` (no remote). Check the agent's cwd before sending the prompt. A default cwd can land in the real repo.
+- The owning PM launches every replay agent with `route.mjs --cwd <scratch-clone> --title 'Worker: Replay <case>'` (no remote). Check the agent's cwd before sending the prompt. A default cwd can land in the real repo.
 - During a replay:
   - never push, merge, message other agents, or touch live services or real accounts;
   - stop if the replay would need any of those.
