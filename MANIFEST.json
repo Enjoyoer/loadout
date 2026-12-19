@@ -3,41 +3,6 @@
   "hash_basis": "git-blob",
   "files": [
     {
-      "path": "skills/engineering/codebase-design/DEEPENING.md",
-      "category": "engineering",
-      "skill": "codebase-design",
-      "bytes": 2553,
-      "sha256": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1"
-    },
-    {
-      "path": "skills/engineering/codebase-design/DESIGN-IT-TWICE.md",
-      "category": "engineering",
-      "skill": "codebase-design",
-      "bytes": 2750,
-      "sha256": "48a5474150a46d02c54287b8308d01fca0dc79e20205467e87ed4a1e6f269d0b"
-    },
-    {
-      "path": "skills/engineering/codebase-design/LICENSE.txt",
-      "category": "engineering",
-      "skill": "codebase-design",
-      "bytes": 1068,
-      "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"
-    },
-    {
-      "path": "skills/engineering/codebase-design/SKILL.md",
-      "category": "engineering",
-      "skill": "codebase-design",
-      "bytes": 6313,
-      "sha256": "fe20c04eecdea55fa318d0a9aa73dd35d28bd3aed2b6443a3ed9bf798eae331f"
-    },
-    {
-      "path": "skills/engineering/codebase-design/agents/openai.yaml",
-      "category": "engineering",
-      "skill": "codebase-design",
-      "bytes": 102,
-      "sha256": "edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f"
-    },
-    {
       "path": "skills/engineering/improve-codebase-architecture/LICENSE.txt",
       "category": "engineering",
       "skill": "improve-codebase-architecture",
@@ -48,8 +13,8 @@
       "path": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "category": "engineering",
       "skill": "improve-codebase-architecture",
-      "bytes": 4264,
-      "sha256": "8dee60e5ee83697eef33b7ba9916c830816bd029a132711da8aa3567eec53b69"
+      "bytes": 2433,
+      "sha256": "52e53823ed53479151f47113bafcad5500a878924259d3c6f5f4f82b73fb524d"
     },
     {
       "path": "skills/engineering/improve-codebase-architecture/agents/openai.yaml",
@@ -62,8 +27,8 @@
       "path": "skills/engineering/uv-python/SKILL.md",
       "category": "engineering",
       "skill": "uv-python",
-      "bytes": 1930,
-      "sha256": "3d298518e3d4d1681dba5c00cc5219cb1e45e4b6fca4b822715e8fea43a730b7"
+      "bytes": 1405,
+      "sha256": "aa21aef5bcf0516e7f73e5032cc4fd0bac50fb538c1591b26cd1ee10f24fa60a"
     },
     {
       "path": "skills/engineering/uv-python/agents/openai.yaml",
@@ -892,32 +857,11 @@
       "sha256": "3a674d7daaba685515a5c319a238ab40b4d92c3a214df91269f8f3d70707b418"
     },
     {
-      "path": "skills/research-docs/find-docs/LICENSE.txt",
-      "category": "research-docs",
-      "skill": "find-docs",
-      "bytes": 1079,
-      "sha256": "85cfb556dc2b22b55d2565674fcdaac82f3f2f6b7a928d27003132721bb6736c"
-    },
-    {
-      "path": "skills/research-docs/find-docs/SKILL.md",
-      "category": "research-docs",
-      "skill": "find-docs",
-      "bytes": 6136,
-      "sha256": "a01c77039adad1be585e510a59c79dc5cf2882f493ae1b9d1f39d2f65ff80c9f"
-    },
-    {
-      "path": "skills/research-docs/find-docs/agents/openai.yaml",
-      "category": "research-docs",
-      "skill": "find-docs",
-      "bytes": 169,
-      "sha256": "90ad9cb20dcf1fa45a1128753edc3ef1a579f6f21b1b4a02a65d93fda025a1f6"
-    },
-    {
       "path": "skills/research-docs/liteparse/SKILL.md",
       "category": "research-docs",
       "skill": "liteparse",
-      "bytes": 2306,
-      "sha256": "a7c793a63985efba4db9505b69b7f406af66531ce73436c52fd316c5bc396565"
+      "bytes": 1357,
+      "sha256": "4ff0e8f144c1a11149b27f2c185af1542170a07ec05fe5a8ab49ebd8f12376d9"
     },
     {
       "path": "skills/research-docs/liteparse/agents/openai.yaml",
@@ -979,8 +923,8 @@
       "path": "skills/web-browser/browse-x/SKILL.md",
       "category": "web-browser",
       "skill": "browse-x",
-      "bytes": 3152,
-      "sha256": "68f80017e804e71b5d5c201d003a3a9c2e4d49ffbc0545da5be379c6a753a1bf"
+      "bytes": 1533,
+      "sha256": "5941e7be8610fa1f0f9ffe81ff454383704466370dc008af1dffdbee31301712"
     },
     {
       "path": "skills/web-browser/browse-x/scripts/browse-x.ts",
@@ -1049,8 +993,8 @@
       "path": "skills/web-browser/playwright/SKILL.md",
       "category": "web-browser",
       "skill": "playwright",
-      "bytes": 7193,
-      "sha256": "ac3154b7b3a3ba5f13a0f4487f1238d9859a2250318fff1780367f0100fe5d7b"
+      "bytes": 5665,
+      "sha256": "225fec62f26bd95d19549452409f583f6ebc1ed3b71c0911a6db47cb82a5e124"
     },
     {
       "path": "skills/web-browser/playwright/agents/openai.yaml",
