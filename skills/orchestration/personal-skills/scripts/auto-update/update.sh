@@ -778,6 +778,29 @@ pswitch() {  # pswitch FROM TO (install folders)
   else node "$2/node_modules/@getpaseo/cli/bin/paseo" daemon start --timeout 300; fi
 }
 paseo_apply() { pswitch "$PSR" "$(proot "$2" "$1")"; }
+paseo_turn() (
+  local cli=$1/node_modules/@getpaseo/cli/bin/paseo tag result id=''
+  unset PASEO_AGENT_ID PASEO_WORKSPACE_ID
+  tag=$(node -p 'crypto.randomUUID()') || exit 1
+  # A killed run may have created the agent without printing its ID.
+  cleanup_turn() {
+    if [[ -z $id ]]; then
+      id=$(timeout -k 2 15 node "$cli" ls -ag --label "probe=$tag" --json |
+        json "j.find(a=>a.labels?.probe==='$tag')?.id||''") || return 1
+    fi
+    [[ -n $id ]] || return 0
+    [[ $id =~ ^[0-9a-f-]{36}$ && $id != -* ]] || return 1
+    timeout -k 2 15 node "$cli" agent delete "$id" --json | json 'j.deletedCount===1' | grep -x true >/dev/null
+  }
+  trap 'cleanup_turn || exit 1' EXIT
+  log "Paseo Pi turn: $2"
+  result=$(timeout -k 2 75 node "$cli" run --provider "pi/fleet/$2" --cwd "$ST" --label "probe=$tag" \
+    --title 'Worker: Paseo health check' --wait-timeout 60s --json 'Reply with exactly OK. Do not use tools.') || exit 1
+  id=$(json 'j.agentId||""' <<< "$result") || exit 1
+  [[ -n $id && $(json 'j.status' <<< "$result") == completed ]] || exit 1
+  timeout -k 2 15 node "$cli" logs "$id" --json --filter text |
+    json 'j.items.filter(x=>x.type==="assistant_message").at(-1)?.text.trim()==="OK"' | grep -x true >/dev/null
+)
 paseo_ok() {
   local r i v; r=$(readlink "$PS"); r=${r%%/node_modules/*}
   local deadline=$((SECONDS + 300))  # systemd can return before readiness; Pi models may take longer
@@ -787,7 +810,10 @@ paseo_ok() {
     [[ $v != "$1" ]] && (( SECONDS >= deadline )) && break; sleep 10
   done
   [[ $(P "$r" daemon status --json | json 'j.daemonVersion') == "$1" ]] || return 1; sleep 30
-  [[ $(P "$r" plugin ls --json | json 'j.filter(p=>p.status==="running").length') -ge $(cat "$B/paseo-plugins") ]]
+  [[ $(P "$r" plugin ls --json | json 'j.filter(p=>p.status==="running").length') -ge $(cat "$B/paseo-plugins") ]] || return 1
+  if [[ $r != "$PSR" ]]; then
+    paseo_turn "$r" gpt-6.3-astra && paseo_turn "$r" claude-sonnet-5-5
+  fi
 }
 paseo_back() { pswitch "$(proot "$2" "$1")" "$PSR"; }
 

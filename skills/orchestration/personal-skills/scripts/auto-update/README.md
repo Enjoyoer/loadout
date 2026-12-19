@@ -22,7 +22,7 @@ on the host lock. After locking, a full run skips if the previous full check sta
 ago (`last-check`). Explicit tool selections bypass this debounce. A run waits a random 0 to 5 seconds before checking sources; plans do not wait.
 Shared services (`cpa`, `paseo`, `rustdesk`, `tailscale`) restart in the same run. On macOS and Linux they skip
 weekdays 08:00 to 09:30 America/New_York. Paseo also holds below 10% free on its install volume or while `failed` lists a newer Paseo than installed.
-Its detached switch allows 300 seconds for readiness, checks health, rolls back on failure and retries the old start if recovery fails.
+Its detached switch allows 300 seconds for readiness. The candidate must also return `OK` through Pi on both fleet GPT and Claude routes (60 seconds per turn, probes deleted). Failure rolls back, retrying the old start if recovery fails.
 
 | Tool | Latest | Backup and switch | Health |
 |---|---|---|---|
