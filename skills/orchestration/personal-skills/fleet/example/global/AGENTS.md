@@ -5,6 +5,7 @@
 
 ## Execution
 - Preserve unrelated working behavior.
+- Web lookups: `websearch "<query>"`; open a page with curl/fetch; use $browser only for pages that need a signed-in session or interaction, never to run a search engine.
 
 ## Secrets
 - API keys and tokens live in the team secrets manager (project <project-name>). Run commands that need them with `secret-run -- "<command>"` (keys arrive as env vars, output is hidden); add new ones with `secret-load`. Never print, paste, commit or save key values.

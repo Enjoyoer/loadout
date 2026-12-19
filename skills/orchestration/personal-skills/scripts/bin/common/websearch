@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$OS" in
+    Windows_NT) exec python -X utf8 "$(dirname "$0")/websearch.py" "$@" ;;
+    *) exec python3 "$(dirname "$0")/websearch.py" "$@" ;;
+esac

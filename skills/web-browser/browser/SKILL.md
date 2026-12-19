@@ -7,9 +7,11 @@ metadata:
 
 # Browser
 
-Code first: when the task can be done through files, an API, a CLI, or a download or upload, do it that way. Drive the web UI only as the fallback.
+Prefer files, APIs, CLIs and direct transfers.
 
-Off-screen check: confirm that the task is done with a readback that does not re-read the same screen. Download the saved file and inspect it, read the setting back through the API or CLI, or open a different view. If only the screen is available, zoom or crop to the exact value and report that the check was visual.
+Web lookups: `websearch "<query>"`; open a page with curl/fetch; use $browser only for pages that need a signed-in session or interaction, never to run a search engine.
+
+Verify via download, API, CLI or another view. For screen-only checks, zoom or crop to the value; report visual verification.
 
 | Task | Host or session | Path |
 |---|---|---|
