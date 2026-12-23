@@ -1,0 +1,6 @@
+interface:
+  display_name: "Orchestrate"
+  short_description: "Split a big job, start helpers together, check their work"
+  default_prompt: "Use $orchestrate for this job."
+policy:
+  allow_implicit_invocation: true

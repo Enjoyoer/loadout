@@ -1,0 +1,7 @@
+interface:
+  display_name: "Call Coach"
+  short_description: "One worker owns call prep, live coaching and page edits"
+  default_prompt: "Use $call-coach to coach me on this call."
+
+policy:
+  allow_implicit_invocation: true

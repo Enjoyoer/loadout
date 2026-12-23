@@ -1,0 +1,4 @@
+interface:
+  display_name: "Repo lessons"
+  short_description: "Maintain project memory or commit a handoff"
+  default_prompt: "Use $repo-lessons to maintain affected owned memory files after material changes or prepare a handoff for the next session."
