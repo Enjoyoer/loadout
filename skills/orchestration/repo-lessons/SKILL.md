@@ -28,7 +28,7 @@ When resuming a workstream or relying on earlier decisions, read the relevant ow
 
 `STATUS.html` is a fixed visual dashboard, subordinate to source evidence: browser-openable, restrained CSS, at most 25,000 bytes excluding the JSON block maintained by `open-item`. That block has no byte cap, but keep each item ask under about 15,000 characters. Directly under the project name, a PM's dashboard has one line, `Reports to: <PM or owner>` (see `$orchestrate`). Below it are exactly these five sections, in this order:
 
-1. **Waiting on you**: owner decisions, by priority, then oldest first, each with recommendation and deadline if known.
+1. **Waiting on you**: owner decisions, by priority, then oldest first, each with visible recommendation when permitted and deadline if known.
 2. **In flight**: each item with its exact known agent, workspace, branch, PR, session, and schedule IDs, its state, and its next action or trigger.
 3. **Blocked**: each blocker with its dependency and the party it waits on.
 4. **Done last 7 days**.
@@ -46,20 +46,7 @@ Rewrite facts in place after a material milestone, blocker or ownership change, 
 
 Keep only facts whose loss would likely cause a future mistake or wasted investigation. Add or edit an entry after a non-obvious project-specific discovery, proven workaround, ownership rule, path, tooling fact, or behavior. Do not copy current status, progress, worker profiles, global policy, secrets, or facts already clear in source documentation.
 
-Cap `LESSONS.md` at 8,192 UTF-8 bytes. Keep the highest-risk actionable lessons first, especially ownership and safety boundaries and demonstrated recurring pitfalls; merge duplicate advice, point to evidence, and drop lower-risk history instead of exceeding the cap.
-
-Durable entries carry `Status`, `Verified`, `Evidence`, and `Review when`. Put highest-risk entries first. Remove stale, duplicate, or superseded material when it no longer prevents a likely regression. `Verified` is the last evidence-backed verification date: advance it only when a current check confirms the fact. Failed or unavailable checks leave the recorded date unchanged and set `Status` to `needs-review`. Use `not verified` only for a fact with no established verification; never invent dates. A temporary rule or lesson states its end date in its text (for example `until 2026-12-17`); remove it after that date.
-
-```markdown
-### YYYY-MM-DD - short title
-- **Status:** active | superseded | needs-review
-- **Verified:** YYYY-MM-DD | not verified
-- **Evidence:** project-relative path, source URL, or commit ID
-- **Review when:** concrete event that can invalidate this fact
-- **What:** ...
-- **Why it matters:** ...
-- **Fix / workaround:** ...
-```
+Use short dated bullets with evidence, highest-risk ownership and safety lessons first. Merge duplicates and remove superseded facts. Never invent verification dates. State an end date for every temporary rule or lesson and remove it after that date.
 
 ## Handoff
 
@@ -67,7 +54,7 @@ For an explicit handoff, resume note, context packet or before PM replacement, u
 
 1. **Resolve the root.** Use the owned root: the current project root you were working in, or its Git root if inside a repository. A Worker never writes into a PM's pair; if the only pair in reach belongs to someone else, stop and report that.
 2. **Create if missing.** If `STATUS.html` or `LESSONS.md` is absent at that root, create it there. An explicit handoff request authorizes this, even in a project that had no memory pair; it is the one exception to the rule above against seeding unrelated projects.
-3. **Update the pair.** Rewrite all five `STATUS.html` sections, preserving every active identifier and owner gate, so a successor can continue from this file alone. Add every durable, non-obvious fact from the session to `LESSONS.md` within its cap. Point to source paths, commits, and PRs instead of copying them. If the user passed arguments, treat them as the next session's focus.
+3. **Update the pair.** Rewrite all five `STATUS.html` sections, preserving every active identifier and owner gate, so a successor can continue from this file alone. Add every durable, non-obvious fact from the session to `LESSONS.md`. Point to source paths, commits, and PRs instead of copying them. If the user passed arguments, treat them as the next session's focus.
 4. **Commit.** If the root is in a Git repository, commit only `STATUS.html` and `LESSONS.md` with a message such as `Handoff: <short topic>`. Leave unrelated changes unstaged. Push or open a PR only when that repository's own instructions require it for memory changes.
 5. **Report** the commit hash (or that the root is not a Git repository) and one line saying the pair is ready for the successor.
 
@@ -75,7 +62,7 @@ For an explicit handoff, resume note, context packet or before PM replacement, u
 
 Store evidence as project-relative paths (identify the owning project when needed), source URLs, or commit IDs; resolve paths in the current environment. Keep the portable contract independent of host paths, shells, usernames, model profiles, and platform task handles. Label genuinely platform-specific facts with their applicability so another platform does not inherit them as universal truths. This contract defines no cross-machine sync or transport; unavailable evidence remains unverified.
 
-Live source/config and successful harmless checks outrank notes; `STATUS.html` outranks `LESSONS.md`, which outranks transcript memory. Before relying on a lesson during non-trivial work, check its evidence and review trigger with a bounded read-only check. Do not mutate from a stale or unverified memory claim.
+Live source/config and successful harmless checks outrank notes; `STATUS.html` outranks `LESSONS.md`, which outranks transcript memory. Do not mutate from a stale or unverified memory claim.
 
 When evidence conflicts with memory, mark the affected owned lessons `needs-review`; correct, supersede or remove stale claims once evidence is clear. A PM corrects stale Worker facts in its own summary, never in the Worker's files. Block only decisions that depend on unresolved facts.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- `browser` moves Chrome client discovery from an inline example to a reusable script.
+- `bw-login` adds a reference for checking submit buttons and recovering from failed fills.
+- `tco-search` compares options by total cost over the time you plan to keep them, including used options and what you already own.
+- `unstuck` now asks whether a simpler design would solve the same problem.
+
 ## 1.0.0
 
 First numbered release.

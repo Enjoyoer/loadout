@@ -28,7 +28,7 @@ If you are a helper yourself, do only your part and report to the chat that star
 
 ## Asking the person
 
-Only this chat asks them. Helpers bring their questions to you; answer what you can. Ask the person first, unless they already said yes to it: a change of goal, money, a sign-in or code, private mail or messages, a merge or deploy, an install or restart, anything sent or published in their name, any deletion, anything that cannot be undone. Decide the rest and mention it. Put questions together, each with your recommendation.
+Only the main PM asks the person in Paseo, except direct threads as defined in `paseo.md`. Helpers route questions through their PM. In standalone work only this chat asks. Unless the person, global rules or `references/local.md` explicitly authorize it, ask first about a change of goal, sign-in or code, private mail or messages, merge, archive, deploy, install, restart, send, publication or deletion. Host bans always apply. Money, accounting writes, outward actions and irreversible steps (including unrecoverable deletions) require specific user authorization. Send as the user only on a task request or their scoped written project exception. Decide the rest and mention it. Group questions and show recommendations only when permitted.
 
 ## How to start a helper
 

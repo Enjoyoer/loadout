@@ -38,10 +38,12 @@ Read `references/local.md` first if it exists. A helper here is a fresh agent th
 ## 5. Stop rules
 Stop when one of these holds:
 - every gating judge meets the bar in every category;
-- the person's budget is spent;
-- 2 rounds pass with no gain above the noise floor. End with a report: best version, scores, what was tried.
+- the person's budget is spent.
 
-Save the passing version before trying any higher bar. Raise the bar only when the person asks. Ask before you replace the original, publish or send anything.
+After two consecutive rounds with no gain above the noise floor, hand off to a fresh builder if another round is allowed.
+Keep the score definition. As an exception to section 4, pass along only the best version, its score and a short note on what was tried and ruled out.
+
+End with a report: best version, scores, what was tried. Save the passing version before trying any higher bar. Raise the bar only when the person asks. Ask before you replace the original, publish or send anything.
 
 ## 6. Phase 2 (optional)
 - Once the bar is met, the person may ask to cut size, tokens or time. Every gating judge must still meet the bar after each cut; a cut that drops the score is logged as "no win".

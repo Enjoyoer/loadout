@@ -1,17 +1,17 @@
 ---
 name: browser
-description: "Route browser work with the screen or opn-browser class. Use the browser extension or Paseo browser tools, never Computer Use for web pages."
+description: "Route browser work with the screen or opn-browser class. Use the browser extension or Paseo browser tools for web pages."
 metadata:
   version: "1.4.0"
 ---
 
 # Browser
 
-Ask the person before you merge, archive, deploy, publish, install, restart, sign in, send or delete, even where this page says you may.
+Read `references/local.md` first if installed. Unless the user, global rules or local instructions explicitly authorize the action, ask through the main PM (directly in a standalone chat) before merging, archiving, deploying, publishing, installing, restarting, signing in, sending or deleting. Host bans always apply. Money, accounting writes, outward actions and irreversible steps (including unrecoverable deletions) require specific user authorization. Send as the user only on a task request or their scoped written project exception. Never start a browser or Playwright on a prohibited host, even headless or seeded. Use only explicitly permitted existing sessions there.
 
 Prefer files, APIs, CLIs and direct transfers.
 
-Web lookups: `websearch "<query>"`; open a page with curl/fetch; use $browser only for pages that need a signed-in session or interaction, never to run a search engine.
+Never use browser automation to run a search engine.
 
 Verify via download, API, CLI or another view. For screen-only checks, zoom or crop to the value; report visual verification.
 
@@ -21,7 +21,7 @@ Verify via download, API, CLI or another view. For screen-only checks, zoom or c
 | The resolver returns a non-Codex browser route | The PM's host | The routed browser worker with the Paseo browser tools ([below](#start-a-browser-worker)). If the task needs the user's existing desktop browser profile, report the blocker instead. |
 | Codex extension fails | Same host | Stop and report the blocker to the PM. |
 | Run an authorized headless test without a person's browser profile | Approved test host | [Playwright](#authorized-automation) for the test only, not as a fallback for browser work. |
-| Sign in | Supported browser and host | `$bw-login`, as your owner's instructions allow. For its CDP path, launch your own automation Chromium or Chrome profile in scratch, never the user's profiles. |
+| Sign in | Supported browser and host | `$bw-login`, as your owner's instructions allow. For its CDP path, only on an allowed host, launch your own automation Chromium or Chrome profile in scratch, never the user's profiles. |
 | Desktop app, OS settings or dialog, remote GUI session | Host with Computer Use | `screen` worker with Computer Use, under the rules below. |
 | Read public X material | Supported host | `$browse-x`, if installed, only for X. |
 
@@ -41,7 +41,7 @@ For approved tests or the CDP path in `$bw-login`, set `PWCLI` to the absolute p
 
 Set `{"browser":{"browserName":"chromium","launchOptions":{"channel":"chrome","chromiumSandbox":true}}}` in `~/.playwright/cli.config.json` or the session config. On Linux without Chrome use channel `chromium` (`bash "$PWCLI" install-browser chromium`). Never pass `--no-sandbox` or set `chromiumSandbox` to false, including in session configs. Stop and report if sandboxing fails.
 
-On Windows the wrapper seeds Chrome and Edge profiles before launch to prevent failed blank-password logons and account lockout. Leave `browser.isolated` unset. For direct launches, run `scripts/seed_local_state.ps1 -Profile <dir>` first, even for new profiles. Stop if seeding fails. Windows profile guard exit 2 means no browser started.
+Only where host policy permits Windows launches, the wrapper seeds Chrome and Edge profiles before launch to prevent failed blank-password logons and account lockout. Leave `browser.isolated` unset. For direct launches, run `scripts/seed_local_state.ps1 -Profile <dir>` first, even for new profiles. Stop if seeding fails. Windows profile guard exit 2 means no browser started.
 
 ## Start a browser worker
 
@@ -51,25 +51,13 @@ For the extension, tell the worker to drive web pages only through the Codex **c
 
 ## Codex chrome plugin
 
-In the worker's `node_repl`, `process` is unavailable. On Windows `nodeRepl.homeDir` can be null; replace the `chromeRoot` expression with `new URL('file:///C:/Users/<account>/.codex/plugins/cache/openai-bundled/chrome/')` for the actual account. If the session's own **chrome** plugin entry reports its live path, use that path; otherwise check numeric versions newest first, ignoring aliases. Never substitute the **browser** plugin.
+In `node_repl`, use the session’s live **chrome** client path if available. Otherwise import `chromeClient` from the installed `scripts/chrome-client.mjs` by absolute file URL. Pass the plugin root URL (trailing slash) to find the newest numeric version with a client. `process` is unavailable. If `nodeRepl.homeDir` is null on Windows, use `new URL('file:///C:/Users/<account>/.codex/plugins/cache/openai-bundled/chrome/')` for `chromeRoot`.
 
 ```js
-const { readdir, stat } = await import('node:fs/promises');
 const { pathToFileURL } = await import('node:url');
+const { chromeClient } = await import('file:///absolute/path/to/browser/scripts/chrome-client.mjs');
 const chromeRoot = pathToFileURL(nodeRepl.homeDir + '/.codex/plugins/cache/openai-bundled/chrome/');
-const versions = (await readdir(chromeRoot, { withFileTypes: true }))
-  .filter(entry => entry.isDirectory() && /^\d+(\.\d+)*$/.test(entry.name))
-  .map(entry => entry.name)
-  .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
-let pluginPath;
-for (const version of versions) {
-  const client = new URL([version, 'scripts', 'browser-client.mjs'].join('/'), chromeRoot);
-  const file = await stat(client).catch(error => {
-    if (error.code !== 'ENOENT') throw error;
-  });
-  if (file?.isFile()) { pluginPath = client.href; break; }
-}
-if (!pluginPath) throw new Error('No installed Codex chrome client; no browser list available');
+const pluginPath = await chromeClient(chromeRoot);
 const { setupBrowserRuntime } = await import(pluginPath);
 const rt = await setupBrowserRuntime();
 const browsers = await rt.browsers.list();

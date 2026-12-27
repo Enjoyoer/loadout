@@ -25,6 +25,7 @@ Date each jump in scope that the goal did not need. Test these against the numbe
 - (b) A rewrite would fail the same way.
 - (c) Cutting down to the proven core is fastest. Proven means by live runs or tests that caught real bugs.
 - (d) An existing tool already does the hard part.
+- (e) Step back: is this the right design at all? Name the simplest setup a newcomer would choose today for the same goal (stock or vendor tools, a managed service, a short script) and compare it with the current one on the measured numbers: live successes, failure rate, lines, upkeep, security. Include how the project treats what its own earlier versions left behind.
 
 ## 3. Report
 
@@ -32,7 +33,7 @@ One short reply, no file:
 
 1. The cause in one line, and what evidence would change it.
 2. A small table: key numbers and dated scope jumps.
-3. A line each on (a) to (d), inconclusive ones included; answer starting over directly. A line on how the user's own rules or requests fed the problem, or that the numbers show they did not.
+3. A line each on (a) to (e), inconclusive ones included; answer starting over directly: keep, cut down or replace. A line on how the user's own rules or requests fed the problem, or that the numbers show they did not.
 4. The shortest path to one real end-to-end success.
 5. The user's decisions, numbered, each with a recommended default, so "yes to all" is a full answer: what to delete and keep, and any that apply of branches and pull requests to close, rules to change, a tool to adopt and its license, review needed, agents to stop, and what may touch production or real accounts.
 
