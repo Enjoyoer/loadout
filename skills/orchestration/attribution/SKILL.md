@@ -7,7 +7,7 @@ description: "For attribution reports, latency maps and questions about where ti
 
 Identify the resource, scope (system and window or snapshot), and decision the report should inform. If any are unclear from context, ask once before measuring, all three in one message, filled in where you know them.
 
-Work read-only. Propose cuts; do not apply them. Ask before you sign in anywhere or open mail, messages, bank or other private records. For a big job, give separate parts to helper agents if you have them. Consult `references/local.md` if present.
+Work read-only. Propose cuts; do not apply them. Ask before you sign in anywhere or open mail, messages, bank or other private records. For a big job, give separate parts to subagents if you have them. Consult `references/local.md` if present.
 
 ## What to count
 

@@ -2,7 +2,7 @@
 name: browser
 description: "Route browser work with the screen or opn-browser class. Use the browser extension or Paseo browser tools for web pages."
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
 ---
 
 # Browser
@@ -50,6 +50,8 @@ If the Paseo part of `orchestrate` is installed, run from the directory that hol
 For the extension, tell the worker to drive web pages only through the Codex **chrome** plugin. Verify the selected catalog serves the exact resolved model and the provider offers the `full-access` mode. Keep the worker visible on the host with the intended browser profile. In the brief, name the host and the browser's `metadata.extensionInstanceId` from `references/local.md`, not the product name. Do not add a “stop if the product is not listed” condition. Do not use the Codex **browser** plugin in Paseo or CLI; it is for the Codex app's in-app browser, not the extension.
 
 ## Codex chrome plugin
+
+**Paseo workers: use `node_repl` for all browser and extension access, never `cua_repl`.** `cua_repl` runs with `--require-browser-access` and needs `BROWSER_USE_ACCESS_PIPE_PATH` and `BROWSER_USE_ACCESS_VERIFYING_IDENTITY`, which only the Codex desktop app sets. If you see "The browser access host is unavailable", you called `cua_repl`. The browser and extension are not down: switch to `node_repl` at once and continue. Do not report a blocker for this error.
 
 In `node_repl`, use the session’s live **chrome** client path if available. Otherwise import `chromeClient` from the installed `scripts/chrome-client.mjs` by absolute file URL. Pass the plugin root URL (trailing slash) to find the newest numeric version with a client. `process` is unavailable. If `nodeRepl.homeDir` is null on Windows, use `new URL('file:///C:/Users/<account>/.codex/plugins/cache/openai-bundled/chrome/')` for `chromeRoot`.
 

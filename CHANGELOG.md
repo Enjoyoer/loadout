@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1
+
+Fixes for people who are new here.
+
+- `repo-lessons` works without my private script. `orchestrate` works without my setup.
+- Your agent writes down what it installed in `~/.loadout.md`. The update prompt reads that file.
+- `browse-reddit` says where to get a key and how to set it. `call-coach` is shorter and works without Paseo.
+- `wo`, `bw-login` and `browser` are now under "My setup, for reference". They need things you can't get here.
+- The example rules now say to test a new check on past data first.
+
 ## 1.1.0
 
 - `browser` moves Chrome client discovery from an inline example to a reusable script.

@@ -33,10 +33,10 @@ Options:
   --json               {note, data, warnings} as JSON
   --out <abs-path>     write the result (or the error, Retry-After and exit code) to this NEW file, mode 0600,
                        instead of stdout; an existing path or a symlink is refused (exit 2). Use it when a
-                       secret runner hides the helper's output
+                       secret runner hides the script's output
   --query-file <file>  read the search query from a file (keeps untrusted text out of the shell)
   --help
-Needs MONID_API_KEY in the environment (supply it with a secret runner).
+Needs MONID_API_KEY in the environment (SKILL.md says how to set it).
 Free tier: 50 calls/hour, 200/day per Monid workspace, shared with Monid's other free social tools.
 Exit: 0 ok or no results, 1 error, 2 bad arguments or no key, 3 rate limited (wait Retry-After).
 `
@@ -168,7 +168,7 @@ const redact = (text: string, key: string) => (key ? text.split(key).join('[reda
 const call = async (endpoint: string, body: Record<string, unknown>, env: NodeJS.ProcessEnv, fetcher: typeof fetch) => {
   if (!ENDPOINTS.has(endpoint)) throw new CliError(`browse-reddit: endpoint '${endpoint}' is not allowed\n`, 1)
   const key = env.MONID_API_KEY?.trim()
-  if (!key) fail('MONID_API_KEY is not set; run the helper under a secret runner that supplies it')
+  if (!key) fail('MONID_API_KEY is not set; SKILL.md says how to set it')
   let response: Response
   try {
     response = await fetcher(MONID_RUN_URL, {

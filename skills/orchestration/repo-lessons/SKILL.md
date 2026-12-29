@@ -14,7 +14,7 @@ Edit both in place. Never write backup copies of them (`.bak`, dated copies, or 
 
 ## Root and ownership
 
-Resolve write ownership from the assigned role and root: a PM owns its project-root pair; a durable Worker owns its assigned workstream-root pair. Git is optional. Existing files do not confer ownership. A Worker must not walk upward into a PM's pair or take it over because its own pair is absent. If the assignment leaves the root unclear, clarify before writing memory; unrelated safe work may continue.
+Resolve write ownership from the assigned role and root: a PM owns its project-root pair; a durable Worker owns its assigned workstream-root pair. Git is optional. Existing files do not confer ownership. A Worker must not walk upward into a PM's pair or take it over because its own pair is absent. If the assignment leaves the root unclear, clarify before writing memory; unrelated safe work may continue. In a setup without PMs or Workers, this chat is the owner and the project folder is its root.
 
 Each owner writes only its own pair. A PM reads relevant Worker files one-way when needed and maintains its own summary. Workers do not wait for the PM or mirror its state. Memory maintenance needs no callbacks, acknowledgments, registration or task links.
 
@@ -37,8 +37,10 @@ When resuming a workstream or relying on earlier decisions, read the relevant ow
 - Use at most one standalone `data-pm-` marker line per `STATUS.html`. Under **Blocked**, put `<p data-pm-until="YYYY-MM-DD">Who or what: what you wait for</p>` on its own line. Keep the text plain and under 200 bytes. The date is when to look again (ET), not when work will finish.
 - Under **In flight**, put `<p data-pm-done>Nothing open.</p>` on its own line only when you know nothing is open, even between chats. Never add it when anything is stuck. Remove it when work resumes.
 
-Use open-item list/init/add/set/close/repair --file STATUS.html for section 1, and supply kind, title, ask and p1-p4 on add.
-Keep the local open-item counter-floor state and do not sync or delete it.
+Section 1 has an optional private script, `open-item`:
+
+- **Installed (`command -v open-item`):** use open-item list/init/add/set/close/repair --file STATUS.html for section 1, and supply kind, title, ask and p1-p4 on add. Keep the local open-item counter-floor state and do not sync or delete it.
+- **Not installed:** write section 1 by hand, one line per question. If the file already has the script's JSON block, leave section 1 alone and say that the script is missing.
 
 Rewrite facts in place after a material milestone, blocker or ownership change, closeout, or maintenance correction. Do not put raw logs, secrets, historical narrative, archives, or model-policy notes here. No design skill is required to maintain this operational file.
 

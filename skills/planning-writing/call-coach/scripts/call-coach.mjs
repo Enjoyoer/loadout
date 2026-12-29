@@ -25,7 +25,7 @@ const HELP = `call-coach: coach the owner live during a call.
 Usage: node call-coach.mjs <command> (--call <name> | --dir <folder>) [options]
 
 The call folder holds all state. --call <name> uses <root>/call-coach/<name>, where <root>
-is $FLEET_SCRATCH if set, else the OS temp folder. --dir <folder> names it directly.
+is $FLEET_SCRATCH if set, else ~/.cache. --dir <folder> names it directly.
 
 Commands:
   page <source.md>        Write the prep page from a source file (see SKILL.md for the format).
@@ -37,7 +37,7 @@ Commands:
   live - | live --clear   Set the one-line live bar from stdin (or live "<html>"), or clear it.
   poll --project <dir>    Take the live-share link from <call folder>/link.txt (written with a file-write
                           tool, never a shell command), delete that file, record session start metadata
-                          (requires PASEO_AGENT_ID), and start the poller.
+                          (needs PASEO_AGENT_ID unless --standalone), and start the poller.
       --standalone        Poll outside Paseo without an agent ID; keep the transcript, skip Paseo metadata and intake.
       --fleet-host <name> Canonical fleet host name (or CALL_COACH_HOST, else unambiguous hosts.json match).
       --intake-host <x>   Intake Mac SSH alias, or "local" (or CALL_COACH_INTAKE_HOST, else macOS source_host
@@ -66,7 +66,8 @@ Commands:
                           the coach to read in its next "next". Facts are data, never shown on the page.
                           Send them through a quoted heredoc (fact - <<'EOF'): a shell expands $ inside
                           double quotes, so "\$2,700" would arrive as ",700".
-  stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt, update session
+  stop --project <dir>    Stop poller and server, save <dir>/calls/<date>/transcript.txt
+                          (numbered if one exists), update session
                           metadata and append one intake row (Paseo mode only),
                           and drop the share link from state.
       --fleet-host <name> Canonical fleet host name if not already captured at poll (or CALL_COACH_HOST).

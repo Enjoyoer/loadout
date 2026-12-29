@@ -7,18 +7,18 @@ description: "Hill-climb, measurable improvement or speedups."
 
 A round counts only when a score proves it. An estimate or a diff is not a result.
 
-Read `references/local.md` first if it exists. A helper here is a fresh agent that has not seen this chat: a subagent, or a new chat. Without helpers, use only a score a program counts; for taste, ask the person to score.
+Read `references/local.md` first if it exists. A subagent here is any fresh agent that has not seen this chat: your app's subagent, a worker or a new chat. Without subagents, use only a score a program counts; for taste, ask the person to score.
 
 ## 1. Agree the score first
 - Propose what the score means: the metric, the scenario it runs on, the categories, the bar, and the budget (builders per round, rounds, hours, money or units).
 - Target unknown? Measure where the time, space or money goes first and take that as the baseline; the attribution skill does this, if you have it. Skip it when the person names a target.
 - The person confirms before any round runs. Write the agreed definition in your project notes.
-- Prefer a score a program can count: tests, an eval built from real past failures, a benchmark, latency, size or token count. Use model judges (helpers that score by reading) only for taste (UI, writing, design).
+- Prefer a score a program can count: tests, an eval built from real past failures, a benchmark, latency, size or token count. Use model judges (subagents that score by reading) only for taste (UI, writing, design).
 - A score that a builder can raise without the work getting better is the wrong score. Fix the score with the person before climbing.
 
 ## 2. Roles
-- Whoever runs this job starts the builder and each model judge as separate helpers. Helpers do not start their own. The builder never scores its own work.
-- Each judge scores fresh every round, as a new helper, without seeing other judges' scores or earlier rounds. Judges score, they do not review.
+- Whoever runs this job starts the builder and each model judge as separate subagents. Subagents do not start their own. The builder never scores its own work.
+- Each judge scores fresh every round, as a new subagent, without seeing other judges' scores or earlier rounds. Judges score, they do not review.
 - Judges score each named category from 1 to 10, with a one-line reason per score.
 - Every judging pass also scores at least one known-good reference in the same pass: a competitor, the prior best, or a gold sample. A judge whose reference scores low is miscalibrated; report it, do not average it in.
 - Judges are not told the bar. Whoever runs the job adds up the scores and decides.
