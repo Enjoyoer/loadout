@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 710" width="660" height="710" role="img" aria-labelledby="title desc">
+  <title id="title">Which Loadout skill to use when</title>
+  <desc id="desc">Nine skills in four groups. Find out: attribution, where do time and money go; unstuck, why isn't this done; tco-search, what's the cheapest that works; browse-reddit, what does Reddit say; trial, is this idea worth adopting. Do it: orchestrate, split a big job and check the parts; hill-climb, improve it, proven by a score. Keep it: repo-lessons, status and lessons in two files. A line joins these three groups in order. Apart from them, on a call: call-coach, short prompts while you talk.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #f3f6f1 }
+    .g { font-size: 32px; font-weight: 700 }
+    .n { font-size: 23px; font-weight: 600 }
+    .d { font-size: 22px; fill: #c3d8cd }
+  </style>
+  <rect width="660" height="710" rx="10" fill="#1b4a40"/>
+  <path d="M45 61V493" stroke="#8fb3a3" stroke-width="3"/>
+  <g fill="#f3f6f1">
+    <circle cx="45" cy="61" r="9"/>
+    <circle cx="45" cy="337" r="9"/>
+    <circle cx="45" cy="493" r="9"/>
+  </g>
+  <circle cx="45" cy="609" r="7.5" fill="none" stroke="#f3f6f1" stroke-width="3"/>
+
+  <text class="g" x="76" y="72">Find out</text>
+  <text class="n" x="76" y="114">attribution</text><text class="d" x="268" y="114">Where do time and money go?</text>
+  <text class="n" x="76" y="154">unstuck</text><text class="d" x="268" y="154">Why isn’t this done?</text>
+  <text class="n" x="76" y="194">tco-search</text><text class="d" x="268" y="194">What’s the cheapest that works?</text>
+  <text class="n" x="76" y="234">browse-reddit</text><text class="d" x="268" y="234">What does Reddit say?</text>
+  <text class="n" x="76" y="274">trial</text><text class="d" x="268" y="274">Is this idea worth adopting?</text>
+
+  <text class="g" x="76" y="348">Do it</text>
+  <text class="n" x="76" y="390">orchestrate</text><text class="d" x="268" y="390">Split a big job and check the parts</text>
+  <text class="n" x="76" y="430">hill-climb</text><text class="d" x="268" y="430">Improve it, proven by a score</text>
+
+  <text class="g" x="76" y="504">Keep it</text>
+  <text class="n" x="76" y="546">repo-lessons</text><text class="d" x="268" y="546">Status and lessons in two files</text>
+
+  <text class="g" x="76" y="620">On a call</text>
+  <text class="n" x="76" y="662">call-coach</text><text class="d" x="268" y="662">Short prompts while you talk</text>
+</svg>

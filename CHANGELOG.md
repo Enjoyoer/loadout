@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2
+
+The skills are the same as in 1.1.1. Only the pages around them changed.
+
+- The README is shorter and starts with how to install. It has a picture of which skill to use when, three lines to copy a skill yourself, and a real example of what you get back.
+- The walkthrough for your agent and the update prompt are now in `docs/INSTALL.md`. The line you paste points there.
+- `wo`, `bw-login` and `browser` moved to `docs/my-setup.md`.
+
 ## 1.1.1
 
 Fixes for people who are new here.

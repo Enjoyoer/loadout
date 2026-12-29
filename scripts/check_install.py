@@ -1,4 +1,4 @@
-"""Copy the skill folders as the README describes and check that every link in them resolves."""
+"""Copy the skill folders as docs/INSTALL.md describes and check that every link in them resolves."""
 from pathlib import Path
 import re
 import shutil
@@ -10,7 +10,7 @@ MENTION = re.compile(r'(?:\.\./)+[\w-]+/[\w./-]+|(?:[\w-]+/)?(?:scripts|referenc
 
 
 def install(home):
-    """Copy every skill folder side by side, as the README tells an agent to."""
+    """Copy every skill folder side by side, as docs/INSTALL.md tells an agent to."""
     for skill in (ROOT / "skills").glob("*/*/SKILL.md"):
         shutil.copytree(skill.parent, home / skill.parent.name)
     return list(home.iterdir())
